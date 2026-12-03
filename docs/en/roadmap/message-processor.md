@@ -6,8 +6,8 @@ DataPipe in Go becomes just one stage of MessageProcessor.
 
 0. All subscriptions converge on `domain.com/+` through typing
 1. Count incoming messages and bytes
-2. Validate against the schemas from [New schemas](./type-for-schemas.md)
-3. Convert units of measurement according to [New schemas](./type-for-schemas.md)
+2. Validate against the schemas from [New schemas](/roadmap/type-for-schemas)
+3. Convert units of measurement according to [New schemas](/roadmap/type-for-schemas)
 4. Forward to other UnitIO topics
 5. DataPipe processing, when enabled for the UnitIO. DataPipe can be enabled for any Input or Output, including standard IOs.
 

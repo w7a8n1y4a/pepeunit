@@ -2,33 +2,24 @@
 
 ## Main tasks of Federation
 
-1. For UnitNode, the ability to create a link between instances to receive data with qos <= 1
-1. Synchronization of public Repo Registry, for a single registry of available repositories
+1. Links between UnitIO on different instances for data delivery at QoS 1 or lower
+1. Synchronization of public repositories in a shared registry
 1. The ability for a user to download all of their data - to make a backup of their account
 
-## UnitNode link between instances
+## UnitIO link between instances
 
-A UnitNode link between instances, including between different users, is signed with the users' private keys on the users' side. Two signatures are needed.
+A UnitIO link between instances, including between different users, is signed with the users' private keys on the users' side. Two signatures are needed.
 
-1. The owner of the unit on the first instance signs the request with their private key: which output of their UnitNode writes to which input of a UnitNode on the second instance.
+1. The Unit owner on the first instance uses their private key to sign a request that identifies their UnitIO output and the destination UnitIO input on the second instance.
 1. The owner of the unit on the second instance receives a notification from the other instance asking to sign the link. The notification already contains the signature made with the private key of the user who owns the unit on the first instance.
 1. The link is enabled after the second signature. Until then, messages to this input are not accepted.
 1. Both instances must have the initiator's accounts, for pair
 1. The domain is verified through a separate https request
 
 ## Moderation of instances in the federation
-1. Automatic ban (increment 1, 7, 30 days) of external UnitNode that exceed the limits between instances
+1. Automatic ban (increment 1, 7, 30 days) of external UnitIO that exceed the limits between instances
 1. An automatic system for breaking trust between instances by adding an instance to a blacklist
 1. Manual disconnection of instances by the administrator using blacklists. For extreme cases
-
-## Load
-
-Once an hour [MessageProcessor](/roadmap/message-processor) compares the total Unit load with the instance resources and sets a status:
-
-1. Green — available for creating Unit, load < 70%
-1. Yellow — the system is on the verge of throttling, load > 70% < 90%
-1. Red — the system is throttling, load > 90%
-    - Some Unit are forcibly disabled, system throttling is returned as the error
 
 ## MessageProcessor improvements
 
@@ -37,20 +28,21 @@ Once an hour [MessageProcessor](/roadmap/message-processor) compares the total U
 1. Everything works on the current table of external links + signatures
     - this table shows where to relay internal messages
     - this table shows which messages can be trusted from outside
-1. Transport - gRPC
+1. The transport uses gRPC or an equivalent protocol
 1. When sending mqtt -> gRPC, when receiving gRPC -> mqtt
 1. Sets ttl and other message parameters to avoid loops and duplicates
 1. Denies service when the limit of external messages is exceeded
 1. Breaks trust between instances if there are many anomalous topics
+1. Validates `unit.yml` when the link is created
 
 - Secure and stable external communication
 
-### Mechanism for signing a link between two UnitNode on different instances
+### Mechanism for signing a link between two UnitIO on different instances
 
 - The user trusts both instances
 - There are always two signatures. The second is placed on an already half-signed contract, which arrives as a notification
 - One multi-account on different instances: the same account signs both times with its private key: the second time on the other instance.
-- Two multi-accounts on different instances: the second signature is made by another owner, after checking the fingerprint of the other party's permanent public key. It is important that the account of the first multi-account is present on both instances
+- With two multi-accounts on different instances, the other Unit owner checks the fingerprint of the initiator's permanent public key and adds the second signature. The initiator's account must be present on both instances.
 - revision number
 
 | # | Stage | What happens | Keys |
