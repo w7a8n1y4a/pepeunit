@@ -1,26 +1,17 @@
 # DataPipe
 
-`DataPipe` принимает данные Unit из MQTT, пропускает их через конвейеры (фильтры, преобразования, политики хранения, уведомления) и записывает в [ClickHouse](/deployment/dependencies/clickhouse). Как настроить конвейер, описано в [руководстве пользователя](/user/datapipe/datapipe).
-
-:::info
-Отдельного контейнера у `DataPipe` нет: он входит в образ [Backend](/deployment/dependencies/backend) и работает внутри контейнера `backend`. Собственных переменных окружения тоже нет.
-:::
+DataPipe работает в Rust-процессе `backend`. Он принимает MQTT-сообщения через внутреннее подключение к [EMQX](/deployment/dependencies/emqx), проверяет типы и права IO, передаёт значения по связям и собирает телеметрию. Сбор данных на отдельном IO настраивается в [редакторе DataPipe](/user/datapipe/datapipe).
 
 ## Как работает
 
-1. При старте `backend` запускает `DataPipe` и следит за ним: если процесс упал, он поднимается заново.
-1. Конфигурации конвейеров `DataPipe` берёт из [PostgreSQL](/deployment/dependencies/postgresql). Новые и изменённые конвейеры подхватываются сами.
-1. Данные накапливаются в буфере и пишутся в [ClickHouse](/deployment/dependencies/clickhouse) пачками.
+1. Сервер читает конфигурацию IO и связи из PostgreSQL и обновляет её после изменений.
+2. MQTT-сообщения проходят проверку по контракту из `unit.yml`. Включённый конвейер применяет фильтры, преобразования, политику хранения и условия уведомлений.
+3. `LastValue` хранится в PostgreSQL. Исторические политики и логи Unit записываются пакетами в ClickHouse. В ClickHouse также хранится статистика запросов и байтов IO.
 
 ## Настройка
 
-Подключения `DataPipe` берёт из тех же [переменных окружения Backend](/deployment/env-variables/backend), что и сервер.
-
-Остальное меняет `Owner` в клиенте без перезапуска: флаги `pu_ff_datapipe_enable` и `pu_ff_notification_enable` в [флагах](/deployment/instance-settings#флаги), интервалы и размеры буфера в [настройках DataPipe](/deployment/instance-settings#datapipe). Если `pu_ff_datapipe_enable` выключен, процесс не запускается, а возможности `DataPipe` скрываются в клиенте. Если выключен `pu_ff_notification_enable`, конвейеры не пишут уведомления.
+Используются `PU_MQTT_INTERNAL_HOST` и `PU_MQTT_INTERNAL_PORT` из [окружения Backend](/deployment/env-variables/backend). `Owner` меняет [интервалы и лимиты](/deployment/instance-settings#datapipe) в клиенте. `pu_ff_datapipe_enable` управляет сбором данных и доступностью настроек, `pu_ff_notification_enable` управляет уведомлениями.
 
 ## Логи
 
-Логи `DataPipe` идут вместе с логами сервера:
-```bash
-docker logs -f backend
-```
+Логи конвейера идут в общий журнал сервера. Для просмотра используйте `docker compose logs -f backend`.

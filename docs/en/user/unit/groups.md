@@ -1,15 +1,5 @@
-# Unit groups
+# Unit groups when moving from 1.5
 
-A `UnitGroup` gathers several `Unit` together for convenience. A group does not affect visibility or access, and only its creator sees it. One `Unit` can belong to several groups.
+Groups were part of the 1.5 client and API. In 1.6, the Units menu opens creation and search. Search supports name, visibility, update mode, and a switch between your own Units and all visible Units. [Find and manage Units](/user/unit/manage).
 
-`Units` → `Groups`: the list of groups with a search by name.
-
-Cell | What it does
--- | --
-`Create group` | Enter a name, then `Create group`
-`Name` | Changes the name of the group
-`Icon` | Picks the icon of the group
-`Members` | The `Unit` of the group. `Add` opens the `Unit` picker
-`Delete` | Deletes the group, the `Unit` stay on the instance
-
-A tap on a `Unit` among the members gives a choice: `Open` its menu or `Remove` it from the group.
+For automation, use `GET /pepeunit/api/v1/units` and keep your own collections of Unit UUIDs. The collections in the 1.5 interface were separate from visibility and [access grants](/development-pepeunit/mechanics/permission).

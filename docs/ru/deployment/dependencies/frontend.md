@@ -2,18 +2,12 @@
 
 ## Frontend в широком смысле
 
-Два сервиса: `Frontend` и [Grafana](/deployment/dependencies/grafana). Вместе они дают [Пользователям](/development-pepeunit/mechanics/roles#user) доступ к [Backend](/deployment/dependencies/backend).
+Клиент Pepeunit использует REST API [Backend](/deployment/dependencies/backend). [Grafana](/deployment/dependencies/grafana) показывает панели и графики IO по отдельному адресу `/grafana/`.
 
 ## Frontend-сервис
 
-Веб-версия клиента Pepeunit. Образ `w7a8n1y4a/pepeunit`, контейнер `frontend`, исходники в [`pepeunit`](/development-pepeunit/maps). Клиент написан на `Flutter` и отдаётся как набор статических файлов. Порт в контейнере 80, на хосте 5292. Сам ничего не хранит и общается с `Backend` по REST. [Переменные окружения](/deployment/env-variables/frontend)
-
-Те же исходники собираются в нативные приложения для `Android`, `iOS`, `Linux`, `macOS` и `Windows`. В `docker compose` они не входят, инстанс в них выбирается в разделе `Сеть`. Ссылки на сборки есть в клиенте: `Библиотека` → `О приложении`.
-
-Клиент и `Backend` должны быть совместимы: этой версии клиента подходит `Backend` `1.5.x`.
-
-После обновления образа пользователь получает новую версию без очистки кэша.
+Контейнер `frontend` отдаёт веб-сборку Flutter на порту 80 внутри Docker. [Инструкция для 1.6](/deployment/docker/deploy) собирает её из исходников и публикует через общий Nginx. Клиент совместим с сервером 1.6.x. Нативные сборки для Linux, macOS, Windows, Android и iOS используют те же экраны. Ссылки на приложения находятся в `Библиотека` → `О приложении`.
 
 ### Как клиент узнаёт свой инстанс
 
-Адрес инстанса `make_env.py` собирает из файла настроек, а веб-клиент подключается к нему при загрузке. Если адрес пустой, у клиента нет избранного инстанса, и его выбирают через поиск инстансов.
+На вебе контейнер создаёт `instance-config.json` из [`INSTANCE_URL`](/deployment/env-variables/frontend). Адрес можно изменить через `Сеть`. Для нативных сборок `INSTANCE_URL` задаётся при сборке.

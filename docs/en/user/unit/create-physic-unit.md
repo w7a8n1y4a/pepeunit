@@ -1,50 +1,33 @@
 # Running a Unit on a device
 
-A created [Unit](/user/unit/create-unit) has to be moved to the device by hand once. After that it updates itself: [Update system](/development-pepeunit/mechanics/update-system).
+After [creating a Unit](/user/unit/create-unit), install its program and environment on the device. The program or its library handles later updates through [instance commands](/developer/mqtt/default-mqtt-command).
 
 ## Environment variables
 
-`Units` → `Unit` → `Environment variables`. The cell exists only for the creator of the `Unit`. The `env.json` editor opens.
+Open `Units` → the Unit card → `Environment variables`. The Unit creator can edit the environment as JSON. Custom fields are declared in the `env` section of [`unit.yml`](/developer/files/struct-unit-yml). The repository README explains each field and how to start the Unit.
 
-The [Unit developer](/development-pepeunit/mechanics/roles#unit-developer) has usually already set up the variables, but some must be filled with your own data, for example `WIFI_SSID` and `WIFI_PASS`. What each variable means is written in the README of the repository: the link to it is in `Summary` of the `Repo`.
+- Fill in required fields that have no default in the manifest. Keep numbers, booleans, and objects in their JSON types.
+- Tap `Save` before the first firmware download. The server validates the values, adds runtime fields, and stores the encrypted environment. The editor displays the calculated maximum length of the device file.
+- `Reset` removes the saved values. Read the environment again, fill in the required fields, and save it before the next installation. [How the server builds the environment](/development-pepeunit/mechanics/alg-env).
 
-Button | What it does
--- | --
-`Save` | Writes the variables to the instance [encrypted](/development-pepeunit/mechanics/cipher)
-`Reset` | Deletes the saved variables: what remains is what the [env.json generation algorithm](/development-pepeunit/mechanics/alg-env) returns
+The device reads the environment from [`.env`](/developer/files/struct-env-json). The file contains the Unit token and keys. Store it where the program expects to find it.
 
-:::warning
-Keys from [env_example.json](/developer/files/struct-env-example-json) must not be removed: with a missing variable `Save` returns an error.
-:::
+## Device files
 
-:::danger
-Until you tap `Save`, `PU_SECRET_KEY` and `PU_ENCRYPT_KEY` are created anew each time `env.json` is issued: the archive and the next `Update environment` will give different keys. Tap `Save` before downloading the files, even if you changed nothing.:::
-
-## Files for the device
-
-`Units` → `Unit` → `Manage unit`. The set of files differs depending on the type of the program.
+Open `Control unit` → `Program files`.
 
 ### Interpreted Unit
 
-`Program archives` → `ZIP`, `TAR`, or `TGZ`. The archive holds the whole program, `env.json`, and `schema.json`.
+Download `ZIP`, `TAR`, or `TGZ`. Place the program and the `.env` file from the archive as instructed in the repository.
 
 ### Compiled Unit
 
-Two sets of files are needed:
+Download the [build for your device](/developer/release-assets) from `Platforms`. Extract `.env` from the `ZIP`, `TAR`, or `TGZ` archive and place it where the program can read it.
 
-1. `Platforms` → the link to the build for your platform, see [Compilation for different platforms](/developer/release-assets). The cell exists only for compilable `Unit`
-1. `Program archives` → the archive. It holds only `env.json` and `schema.json`
+The client library fetches [`io_topics.yml`](/developer/files/struct-io-topics-yml) at startup. The `MQTT topics` cell downloads the current map for troubleshooting and manual configuration. [Archive contents](/developer/files/struct-archive-update).
 
-Put the files from the archive next to the build so that the program can see them. More: [Archive structure](/developer/files/struct-archive-update).
+## First start
 
-## First run
+Follow the project README. A script needs its interpreter and dependencies. A microcontroller needs firmware and an upload method for that board.
 
-Upload the files to the device and start it.
-
-- Microcontrollers (`esp32`, `stm`): files go to `flash`, start with the `reset` button
-- `Micropython`: the interpreter is installed on the device first
-- Desktop programs: run the binary file or use the interpreter command
-
-There is no single rule: the order of starting is described in the README of the repository.
-
-When the `Unit` gets in touch, its state and version appear in `Unit` → `Information`, and its messages appear in `Manage unit` → `Logs`. If they did not appear, see [Managing a Unit](/user/unit/manage).
+Open `Information` to see the device state and installed commit. Use `Logs` and the [input and output cards](/user/unit/io) for troubleshooting. If the device remains offline, check the addresses in `.env` and whether the device can reach HTTP and MQTT from its network.

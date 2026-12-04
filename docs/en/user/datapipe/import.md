@@ -1,68 +1,36 @@
-# Importing data into DataPipe
+# Import data into DataPipe
 
-`UnitIO` → `DataPipe` → `Upload data`: choose a `CSV` file with records. `Download data` takes the data back: the client saves a `zip` with `CSV`. The `LastValue` policy has neither upload nor download: only one last record is stored.
+Open `UnitIO` → `DataPipe` → `Upload data` and choose a CSV file. A successful import replaces the IO's history for its current policy. To save records first, use `Download data` to create a ZIP containing a CSV. With `LastValue`, you can view the [latest sample](/user/datapipe/datapipe#processing-policy).
 
-Every row goes through the checks from the [YML configuration](/user/datapipe/datapipe), and at the first error the upload stops, the message gives the row number. The rules:
+The server validates the rows before replacing the history. Sort rows by ascending `create_datetime`. Each date must fit the `active_period` and each `state` must pass the filters. Put the final values to be stored in the CSV. Use ISO 8601 dates with an explicit time zone, for example `2026-12-04T11:23:44Z`.
 
-- Rows are sorted by `create_datetime` from oldest to newest
-- `create_datetime` falls into `active_period`, the value passes `filters`. `max_rate` and `last_unique_check` are checked for `NRecords` and `TimeWindow`
-- `NRecords`: no more rows than `n_records_count`
-- `TimeWindow`: `create_datetime` is not from the future and not older than `time_window_size` from the current moment
-- `Aggregation`: window fields have no seconds, `end_window_datetime` - `start_window_datetime` equals `time_window_size`, the distance between the ends of neighboring windows is a multiple of `time_window_size`, and `create_datetime` differs from `end_window_datetime` by less than `60` seconds
-
-Date and time are in ISO 8601 format. Without a time zone, `UTC` is assumed. Below are files with the minimum set of fields for each `policy_type`. The dates in them are examples: replace them with your own, especially for `TimeWindow`.
+The API accepts CSV in the multipart `data` field at `POST /unit_ios/set_data_pipe_data_csv?uuid=...`. `GET /unit_ios/get_data_pipe_data_csv/{uuid}` returns a ZIP. Use a `UnitIO` UUID. Paths are relative to `/pepeunit/api/v1`.
 
 ## NRecords
 
+The row count must fit `n_records_count`. Consecutive rows must satisfy `max_rate` and `last_unique_check` when these filters are active.
+
 ```csv
 state,create_datetime
-9.95,2025-09-10 08:27:00
-4.21,2025-09-10 09:27:00
-5.69,2025-09-10 10:27:00
-1.43,2025-09-10 11:27:00
-7.84,2025-09-10 12:27:00
-6.47,2025-09-10 13:27:00
-8.93,2025-09-10 14:27:00
-1.85,2025-09-10 15:27:00
-7.26,2025-09-10 16:27:00
-2.96,2025-09-10 17:27:00
-6.58,2025-09-10 18:27:00
+9.95,2026-12-04T08:27:00Z
+4.21,2026-12-04T09:27:00Z
 ```
 
 ## TimeWindow
 
+Each timestamp must fall between the import time minus `time_window_size` and the import time. Replace the example timestamp with a recent one. The `max_rate` and `last_unique_check` filters apply.
+
 ```csv
 state,create_datetime
-"{""level"": ""info"", ""TitleMessage"": ""Test Info One""}",2025-09-14 11:23:42
-"{""level"": ""info"", ""TitleMessage"": ""Test Info One""}",2025-09-14 11:23:44
-"{""level"": ""info"", ""TitleMessage"": ""Test Info One""}",2025-09-14 11:23:46
-"{""level"": ""warning"", ""TitleMessage"": ""Test Info Two""}",2025-09-14 11:23:48
-"{""level"": ""info"", ""TitleMessage"": ""Test Info Two""}",2025-09-14 11:23:50
-"{""level"": ""error"", ""TitleMessage"": ""Test Info Two""}",2025-09-14 11:23:52
-"{""level"": ""error"", ""TitleMessage"": ""Test Info One""}",2025-09-14 11:23:54
-"{""level"": ""info"", ""TitleMessage"": ""Test Info Two""}",2025-09-14 11:23:56
-"{""level"": ""warning"", ""TitleMessage"": ""Test Info One""}",2025-09-14 11:23:58
-"{""level"": ""warning"", ""TitleMessage"": ""Test Info One""}",2025-09-14 11:24:00
-"{""level"": ""warning"", ""TitleMessage"": ""Test Info Two""}",2025-09-14 11:24:02
-"{""level"": ""error"", ""TitleMessage"": ""Test Info Two""}",2025-09-14 11:24:04
-"{""level"": ""info"", ""TitleMessage"": ""Test Info One""}",2025-09-14 11:24:06
+"{""level"":""info"",""text"":""Connected""}",2026-12-04T11:23:44Z
 ```
 
 ## Aggregation
 
-Windows of `1` minute, that is `time_window_size: 60`.
+The `state` is an already aggregated number. Both window boundaries fall on whole minutes. The end minus the start equals `time_window_size`. The distance between successive window ends is a multiple of that size. The difference between `create_datetime` and the window end must be less than the instance's shortest window, which is 60 seconds in 1.6.0. The example uses 60-second windows.
 
 ```csv
 state,create_datetime,start_window_datetime,end_window_datetime
--15.13,2025-09-13 02:08:00,2025-09-13 02:07:00,2025-09-13 02:08:00
--5.91,2025-09-13 02:09:00,2025-09-13 02:08:00,2025-09-13 02:09:00
-8.3,2025-09-13 02:10:00,2025-09-13 02:09:00,2025-09-13 02:10:00
--8.72,2025-09-13 02:11:00,2025-09-13 02:10:00,2025-09-13 02:11:00
-7.56,2025-09-13 02:12:00,2025-09-13 02:11:00,2025-09-13 02:12:00
--15.75,2025-09-13 02:13:00,2025-09-13 02:12:00,2025-09-13 02:13:00
--0.94,2025-09-13 02:14:00,2025-09-13 02:13:00,2025-09-13 02:14:00
--1.45,2025-09-13 02:15:00,2025-09-13 02:14:00,2025-09-13 02:15:00
-1.49,2025-09-13 02:16:00,2025-09-13 02:15:00,2025-09-13 02:16:00
--12.69,2025-09-13 02:17:00,2025-09-13 02:16:00,2025-09-13 02:17:00
--6.51,2025-09-13 02:18:00,2025-09-13 02:17:00,2025-09-13 02:18:00
+12.53,2026-12-04T08:28:00Z,2026-12-04T08:27:00Z,2026-12-04T08:28:00Z
+14.21,2026-12-04T08:29:00Z,2026-12-04T08:28:00Z,2026-12-04T08:29:00Z
 ```

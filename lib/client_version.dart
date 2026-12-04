@@ -1,4 +1,4 @@
 const clientVersion = String.fromEnvironment(
   'CLIENT_VERSION',
-  defaultValue: '1.5.0',
+  defaultValue: '1.6.0',
 );

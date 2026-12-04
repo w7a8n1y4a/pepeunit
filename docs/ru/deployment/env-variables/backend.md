@@ -1,65 +1,58 @@
-# Backend
+# Переменные Backend
 
-Вручную `.env` заполнять не нужно: все переменные лежат в одном [файле настроек](/deployment/docker/deploy#файл-настроек), `make_env.py` собирает из него `.env`. Если переменная не задана, [Backend](/deployment/dependencies/backend) подставит значение по умолчанию. Если указана неверно, он выведет ошибки в лог и не запустится.
-
-Здесь только то, что нельзя изменить на работающем инстансе. Флаги, лимиты, Telegram Bot и логи меняются из клиента: [Настройки инстанса](/deployment/instance-settings).
+Переменные считываются при запуске сервера. Для Compose редактируйте [файл настроек](/deployment/docker/deploy#файл-настроек) и запускайте `make_env.py`. При запуске из исходников используйте серверный `.env_example` как шаблон. Флаги и лимиты меняются через [настройки инстанса](/deployment/instance-settings).
 
 ## Адрес и запуск
 
-Переменная | По умолчанию | Значения | Зачем нужна?
--- | -- | -- | --
-PU_DOMAIN | - | hostname, до 128 символов | Домен или `ip` инстанса без `http://`. Попадает в ссылки, [Unit ENV](/developer/files/struct-env-example-json) и имена MQTT топиков
-PU_SECURE | True | True / False | Если True, ссылки строятся с `https`
-PU_APP_PREFIX | /pepeunit | начинается с `/`, не заканчивается на `/` | Префикс адреса [Backend](/deployment/dependencies/backend), обычно не меняется
-PU_API_V1_PREFIX | /api/v1 | начинается с `/` | Префикс версии REST API
-PU_WORKER_COUNT | 2 | 2–128 | Число воркеров. Больше воркеров - выше нагрузка, которую выдержит Backend
-PU_SAVE_REPO_PATH | repo_cache | до 128 символов | Каталог для скачанных Git репозиториев, к нему подключён том `backend_repo_cache`
-PU_PROMETHEUS_MULTIPROC_DIR | ./prometheus_metrics | до 128 символов | Каталог для метрик [Prometheus](/deployment/dependencies/prometheus), очищается при старте
+| Переменная | По умолчанию | Назначение |
+| --- | --- | --- |
+| `PU_DOMAIN` | Обязательна | Домен или IP без схемы. Используется в ссылках, токенах и MQTT-адресах |
+| `PU_SECURE` | `True` | При `True` публичные ссылки используют HTTPS. TLS завершается на прокси |
+| `PU_APP_PREFIX` | `/pepeunit` | Префикс Backend и Swagger |
+| `PU_API_V1_PREFIX` | `/api/v1` | Префикс версии API после `PU_APP_PREFIX` |
+| `PU_LISTEN_ADDR` | `0.0.0.0:5000` | Адрес и порт HTTP-сервера внутри контейнера |
+| `PU_SAVE_REPO_PATH` | `repo_cache` | Каталог Git-кэша. В Compose путь относительно `/app` |
 
 ## Секретные ключи
 
-Переменная | По умолчанию | Значения | Зачем нужна?
--- | -- | -- | --
-PU_SECRET_KEY | - | 16–128 символов | Ключ подписи токенов авторизации. После смены все выданные токены перестают работать
-PU_ENCRYPT_KEY | - | base64, 16, 24 или 32 байта | Ключ шифрования данных. После смены зашифрованные данные не расшифровать
+| Переменная | Назначение |
+| --- | --- |
+| `PU_SECRET_KEY` | Обязательный ключ подписи токенов. Смена ключа аннулирует старые токены |
+| `PU_ENCRYPT_KEY` | Ключ AES-GCM в Base64 для [хранения секретов](/development-pepeunit/mechanics/cipher). Оставьте существующий ключ при обновлении, чтобы сервер мог читать сохранённые значения |
 
-:::info
-В файле настроек оставьте у обоих ключей значение `<32-bit-key>`: `make_env.py` создаст ключи при первом запуске и больше не тронет.
-:::
+При новой установке `make_env.py` заменяет `<32-bit-key>` ключом из 32 случайных байт в Base64 и сохраняет его в файл настроек.
 
 ## Базы данных
 
-Переменная | По умолчанию | Значения | Зачем нужна?
--- | -- | -- | --
-PU_SQLALCHEMY_DATABASE_URL | - | postgresql, postgresql+psycopg2 или postgresql+asyncpg | Адрес [PostgreSQL](/deployment/dependencies/postgresql). Из него `make_env.py` берёт `POSTGRES_USER`, `POSTGRES_PASSWORD` и `POSTGRES_DB`
-PU_CLICKHOUSE_DATABASE_URL | - | clickhouse+native://user:password@host:port/db | Адрес [ClickHouse](/deployment/dependencies/clickhouse). Из него берутся `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` и `CLICKHOUSE_DB`
-PU_REDIS_URL | redis://redis:6379/0 | redis или rediss | Адрес [Redis](/deployment/dependencies/redis) для Backend. Должен совпадать с `PU_MQTT_REDIS_AUTH_URL`
+| Переменная | Назначение |
+| --- | --- |
+| `PU_POSTGRES_DATABASE_URL` | Обязательный DSN PostgreSQL, например `postgresql://user:password@postgres:5432/pepeunit` |
+| `PU_CLICKHOUSE_DATABASE_URL` | Обязательный нативный DSN ClickHouse, например `clickhouse://admin:password@clickhouse:9000/default` |
+| `PU_REDIS_URL` | Redis для сессий, уведомлений и MQTT. По умолчанию `redis://redis:6379/0` |
+
+В проверенной версии `pepeunit_deploy` генератор читает PostgreSQL DSN из прежней переменной `PU_SQLALCHEMY_DATABASE_URL`. [Файл Compose для 1.6](/deployment/docker/deploy#файл-compose-для-16) передаёт это значение Rust-серверу под именем `PU_POSTGRES_DATABASE_URL`. `PU_WORKER_COUNT` и `PU_PROMETHEUS_MULTIPROC_DIR` относятся к прежней реализации.
 
 ## EMQX
 
-Переменная | По умолчанию | Значения | Зачем нужна?
--- | -- | -- | --
-PU_MQTT_HOST | - | hostname, до 128 символов | Домен или `ip` [EMQX](/deployment/dependencies/emqx) без `http://`. По нему подключаются Unit и Backend
-PU_MQTT_SECURE | True | True / False | Как [Backend](/deployment/dependencies/backend) находит REST API EMQX: при True по `https`, иначе по `http`. Подробнее в [Как Backend настраивает EMQX](/deployment/dependencies/emqx#как-backend-настраивает-emqx)
-PU_MQTT_PORT | 1883 | 1–65535 | MQTT порт для Unit и Backend. Если меняете, поменяйте и порт `emqx` в `docker-compose.yml`
-PU_MQTT_API_PORT | 18083 | 1–65535 | Порт REST API EMQX при `PU_MQTT_SECURE=False`
-PU_MQTT_USERNAME | - | не пусто | Имя администратора EMQX
-PU_MQTT_PASSWORD | - | не пусто | Пароль администратора EMQX
-PU_MQTT_REDIS_AUTH_URL | redis://redis:6379/0 | redis или rediss | Адрес Redis для EMQX. Должен совпадать с `PU_REDIS_URL`
+| Переменная | По умолчанию | Назначение |
+| --- | --- | --- |
+| `PU_MQTT_HOST` | Обязательна | Адрес брокера для устройств и имя хоста API управления |
+| `PU_MQTT_PORT` | `1883` | MQTT-порт для устройств |
+| `PU_MQTT_SECURE` | `True` | HTTPS для API управления на порту 443 при `True`. При `False` используется HTTP |
+| `PU_MQTT_API_PORT` | `18083` | Порт API управления в режиме HTTP |
+| `PU_MQTT_INTERNAL_HOST` | `emqx` | Хост MQTT для подключения сервера |
+| `PU_MQTT_INTERNAL_PORT` | Значение `PU_MQTT_PORT` | Внутренний порт MQTT. Пример Compose закрепляет `1883` |
+| `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD` | Обязательны | Реквизиты администратора брокера для настройки EMQX |
+| `PU_MQTT_REDIS_AUTH_URL` | Значение `PU_REDIS_URL` | Адрес той же базы Redis со стороны EMQX |
 
-## Grafana и Loki
+## Grafana и мониторинг
 
-Переменная | По умолчанию | Значения | Зачем нужна?
--- | -- | -- | --
-PU_GRAFANA_ADMIN_USER | пусто | до 128 символов | Логин администратора [Grafana](/deployment/dependencies/grafana). Без него и без пароля [интеграцию с Grafana](/deployment/instance-settings#флаги) включить нельзя
-PU_GRAFANA_ADMIN_PASSWORD | пусто | до 128 символов | Пароль администратора Grafana
-PU_NOTIFICATION_LOKI_URL | http://loki:3100 | http или https | Адрес [Loki](/deployment/dependencies/loki) для ежедневной сводки ошибок
+| Переменная | По умолчанию | Назначение |
+| --- | --- | --- |
+| `PU_GRAFANA_ADMIN_USER`, `PU_GRAFANA_ADMIN_PASSWORD` | Пусто | Администратор Grafana, нужен для встроенной интеграции |
+| `PU_LOGPORTER_URL` | `http://logporter:9333` | Источник метрик контейнеров для истории ресурсов |
+| `PU_NOTIFICATION_LOKI_URL` | `http://loki:3100` | Источник серверных логов для ежедневной сводки |
 
 ## Тестирование
 
-:::info
-Переменные `PU_TEST_*` и `LOCUST_*` нужны только при запуске тестов, контейнеру их никто не передаёт:
-- [Интеграционные тесты](/development-pepeunit/tests/integration-test#переменные-интеграционного-тестирования)
-- [Нагрузочные тесты MQTT](/development-pepeunit/tests/load-test#тестирование-mqtt)
-- [Нагрузочные тесты REST](/development-pepeunit/tests/load-test#тестирование-rest)
-:::
+Параметры `PU_TEST_API_E2E_*` и `PU_TEST_LOAD_*` описаны в [интеграционных](/development-pepeunit/tests/integration-test) и [нагрузочных](/development-pepeunit/tests/load-test) тестах.

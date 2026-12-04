@@ -26,4 +26,6 @@ Cell | What it means
 
 Operation results cannot be turned off.
 
+The owner receives `InstanceResourceLimit` when CPU, RAM, network speed, or database usage exceeds 90% of the relevant limit. Hide the type through `Visible types`. Usage history and monthly traffic are available in [instance resources](/deployment/instance-settings#resources).
+
 If the instance has the Telegram bot enabled (`pu_ff_telegram_bot_enable`), link it: `Network` → the card of the favorite instance → `Telegram Bot`, then turn on `Telegram`. Linking is described in [Key sign-in](/development-pepeunit/mechanics/authentication#telegram).

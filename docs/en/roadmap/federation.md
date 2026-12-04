@@ -1,4 +1,6 @@
-# Federation
+# Cross-instance links
+
+Proposal for links between devices on different instances. In 1.6, [federation](/development-pepeunit/mechanics/federation) exchanges profiles and public repositories.
 
 ## Main tasks of Federation
 

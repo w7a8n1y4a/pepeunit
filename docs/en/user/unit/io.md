@@ -1,41 +1,38 @@
 # Inputs and outputs
 
-A `UnitIO` is an input (`Input`) or an output (`Output`) of a `Unit`: one MQTT topic from `input_topic` and `output_topic` of the [schema_example.json](/developer/files/struct-schema-example-json) file. They appear on their own when a `Unit` is created and updated. Standard topics such as `state/pepeunit` do not get into the list.
+A UnitIO is an `Input` or `Output` of a Unit. The server creates them from the `input` and `output` sections of the [manifest](/developer/files/struct-unit-yml) and the standard declarations in the dictionary. Each topic has a type, codec, and QoS.
 
-`Units` → `Unit` → `Inputs and outputs`, then choose the one you need. The `UnitIO` menu:
+Open `Units` → the Unit card → `Inputs and outputs` and select a topic.
 
-Cell | What it does | Who
--- | -- | --
-`Topic` | Topic, type, and visibility. A tap rereads the data | Everyone who sees the `UnitIO`
-`Value` | The last value | Everyone who sees the `UnitIO`
-`Settings` | Link limit, visibility, overwriting | Creator
-`DataPipe` | [Data pipeline](/user/datapipe/datapipe) | Creator, if the conditions from the pipeline article are met
-`Links` | Links to outputs of other `Unit`, only for `Input` | Everyone who sees the `UnitIO`
-`Access` | Who is allowed to use a private `UnitIO` | Creator, only for `Private`
+Cell | What it shows or does
+-- | --
+`Topic` | Name, direction, and visibility. Tap to refresh
+`Value` | Latest value, message processing error, and topic resources
+`Settings` | Visibility, connection limit, and input write access. Available to the creator
+`DataPipe` | [Processing and storage](/user/datapipe/datapipe) for the creator when the instance enables it
+`Links` | Outputs linked to the input
+`Access` | Grants on a private topic. The creator manages them
 
 ## Value
 
-`Value` opens the last value of the topic. For your own `Input` it is editable, and `Send` publishes the text to MQTT exactly as typed. Check the type of the value yourself: the client converts nothing.
+The input creator can enter a value and tap `Send`. The server validates the value against the topic contract before publishing. Enter JSON text for `json`, plain text for `utf8`, or Base64 for `raw`. [Message formats](/developer/mqtt/struct-topic-messages).
+
+When MQTT message processing fails, the card marks the failure and the value window shows the details. `Resources` opens hourly measurements of requests and bytes per second and DataPipe storage growth.
 
 ## Settings
 
-Setting | What it means
--- | --
-`Max links` | How many `Link` a `UnitIO` can have
-`Visibility` | Not softer than that of the `Unit`, see [Visibility](/development-pepeunit/mechanics/visibility#relation-between-unit-and-unitio)
-`Rewritable` | Whether another `Unit` can write to this `Input`
-
-Then `Save`.
+- `Max links` sets the number of links for this topic.
+- `Visibility` follows the limits of the parent Unit. [Visibility rules](/development-pepeunit/mechanics/visibility#unit-and-unitio).
+- `Rewritable` allows other Units with access to send values to the input through REST. Tap `Save` after changing the settings.
 
 ## Links
 
-A `Link` connects the output of one `Unit` to the input of another: the output address goes into the [schema.json](/developer/files/struct-schema-json) of the input, and the `Unit` subscribes to it. `Input` → `Links` → `Add`, then choose a `Unit` and its output. After creation Pepeunit itself sends the schema update command to the `Unit` with the input. If the `Unit` was offline, tap `Update schema` in `Manage unit` → `Commands`.
+Open `Links` on an input and tap `Add`. Select a Unit and its output. The server checks compatible types, constraints, and units of measurement. If compatibility depends on the value, the client asks for confirmation. Both topics must be visible and have a free link slot. [Link compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
 
-A tap on a link deletes it: the creator of the link or the creator of the input can do this.
+A link updates the forwarding route on the server. Devices continue subscribing to their own inputs and publishing to their own outputs. To refresh the map after changes to the Unit's topics, open `Control unit` → `Commands` → `Update topics`.
 
-- Both `UnitIO` must be visible to you, and neither must have used up its `Max links`
-- Pepeunit itself grants the needed permissions so that linked `Unit` see each other even on private `UnitIO`, see [Permissions](/development-pepeunit/mechanics/permission#permission-from-link)
+The creator of a link or the input creator can remove the link. A link lets a device [find its linked inputs](/development-pepeunit/mechanics/permission#permission-from-link).
 
 ## Access
 
-`Access` → `Add` → `User` or `Unit` → pick from the list. A tap on an agent in the list revokes the access immediately, without confirmation. What an access gives: [Permissions](/development-pepeunit/mechanics/permission).
+In `Access` → `Add`, select a user or a Unit. Tap an entry to revoke access. [Access grants and their scope](/development-pepeunit/mechanics/permission).

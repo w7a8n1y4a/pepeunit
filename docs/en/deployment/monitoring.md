@@ -1,39 +1,23 @@
-# Grafana Monitoring
+# Instance monitoring
 
 ## Services
-Four monitoring services are started with the instance by default:
-- [Prometheus](/deployment/dependencies/prometheus)
-- [Logporter](/deployment/dependencies/logporter)
-- [Loki](/deployment/dependencies/loki)
-- [Promtail](/deployment/dependencies/promtail)
 
-Together with [Grafana](/deployment/dependencies/grafana) they provide a set of panels about the state of the instance. Panels of [Users](/development-pepeunit/mechanics/roles#user) with UnitIO data charts are created from the client and are not related to them.
+[Prometheus](/deployment/dependencies/prometheus) scrapes REST, broker, and Docker metrics. [Logporter](/deployment/dependencies/logporter) exposes container metrics. [Loki](/deployment/dependencies/loki) stores logs from the [collector](/deployment/dependencies/promtail).
+
+In 1.6, the server reads Logporter metrics and database sizes directly. The owner can view [resource history](/deployment/instance-settings#resources) in Pepeunit. The daily error report reads Backend logs from Loki.
 
 ## Grafana Dashboards
 
-Ready-made panels are connected automatically from the `data/grafana/provisioning/dashboards` directory into the `Main Org` organization. Data in [Grafana](/deployment/dependencies/grafana) is refreshed no more often than once a minute.
+The standard monitoring dashboards are provisioned from `data/grafana/provisioning/dashboards` into Grafana's `Main Org`. They are available to the Grafana administrator. [User dashboards](/user/dashboards) live in user organizations.
 
-All panels are visible to the `Grafana` administrator; other [Users](/development-pepeunit/mechanics/roles#user) work in their own organization, see [Signing in to Grafana](/deployment/dependencies/grafana#signing-in-to-grafana).
+| Dashboard | Shows |
+| --- | --- |
+| Docker Logs | Container logs |
+| Backend Aggregated Logs | Grouped Backend events with level filtering |
+| Backend Load Metrics | Requests to the server and their duration |
+| EMQX Load Metrics | MQTT load |
+| Docker Resource Metrics | CPU, memory, disk, and network metrics for containers |
 
-Name | Access | Description
--- | -- | --
-Docker Logs | Admin | Logs of any containers
-Backend Aggregated Logs | Admin | `Backend` logs grouped by message with a level selector
-Backend Load Metrics | View | `Backend` load
-EMQX Load Metrics | View | `EMQX` load
-Docker Resource Metrics | View | Resources consumed by the system and by each container
+## Disabling monitoring
 
-:::warning
-The logs contain everything the containers write. Leave access to `Docker Logs` and `Backend Aggregated Logs` to the administrator only.
-:::
-
-## Turning off monitoring
-
-1. In `docker-compose.yml`, comment out the four services, and remove `prometheus` from `depends_on` of `grafana`
-1. Turn off the `pu_ff_prometheus_enable` flag in the [instance settings](/deployment/instance-settings#flags) and restart the server: [applying changes](/deployment/instance-settings#applying-changes)
-1. Delete all `.json` files from `data/grafana/provisioning/dashboards`
-1. Restart Pepeunit: [docker compose commands](/deployment/docker/commands)
-
-:::warning
-`Grafana` is needed for the panels of Users, do not turn it off.
-:::
+Prometheus metrics, Loki data, and resource history can be configured independently. To turn off server metrics, change `pu_ff_prometheus_enable`. If removing Prometheus or Loki from your Compose stack, update service dependencies and Grafana provisioning. Turning off Logporter removes the source for server CPU, RAM, and network samples. Grafana can continue to serve user dashboards through REST.

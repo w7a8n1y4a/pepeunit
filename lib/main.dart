@@ -29,6 +29,7 @@ import 'features/library/tools_page.dart';
 import 'features/library/tree_page.dart';
 import 'features/menu/placeholder_page.dart';
 import 'features/network/instance_page.dart';
+import 'features/network/instance_resources_page.dart';
 import 'features/network/instance_settings_page.dart';
 import 'features/network/member_page.dart';
 import 'features/network/setting_category_page.dart';
@@ -50,7 +51,6 @@ import 'features/units/name_pick_page.dart';
 import 'features/units/unit_access_page.dart';
 import 'features/units/unit_create_page.dart';
 import 'features/units/unit_forms.dart';
-import 'features/units/unit_group_pages.dart';
 import 'features/units/unit_info_page.dart';
 import 'features/units/unit_io_pages.dart';
 import 'features/units/unit_pipe_pages.dart';
@@ -225,6 +225,10 @@ class _PepeunitAppState extends State<PepeunitApp> {
             builder: (context, state) => const InstanceTunePage(),
             routes: [
               GoRoute(
+                path: 'resources',
+                builder: (context, state) => const InstanceResourcesPage(),
+              ),
+              GoRoute(
                 path: ':category',
                 builder: (context, state) => SettingCategoryPage(
                   categoryId: state.pathParameters['category']!,
@@ -338,6 +342,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
             builder: (context, state) => UnitPipeDataPage(
               uuid: state.pathParameters['uuid']!,
               scope: scaleTickOf(state.uri),
+              initialType: state.uri.queryParameters['type'],
             ),
           ),
           GoRoute(
@@ -441,38 +446,6 @@ class _PepeunitAppState extends State<PepeunitApp> {
                     },
                   );
                 },
-              ),
-            ],
-          ),
-          GoRoute(
-            path: 'groups',
-            builder: (context, state) =>
-                GroupsPage(scope: scaleTickOf(state.uri)),
-            routes: [
-              GoRoute(
-                path: 'new',
-                builder: (context, state) => const GroupCreatePage(),
-              ),
-              GoRoute(
-                path: ':gid',
-                builder: (context, state) =>
-                    GroupPage(uuid: state.pathParameters['gid']!),
-                routes: [
-                  GoRoute(
-                    path: 'members',
-                    builder: (context, state) => GroupMembersPage(
-                      uuid: state.pathParameters['gid']!,
-                      scope: scaleTickOf(state.uri),
-                    ),
-                  ),
-                  GoRoute(
-                    path: 'unit/:uid',
-                    builder: (context, state) => MembershipPage(
-                      groupUuid: state.pathParameters['gid']!,
-                      unitUuid: state.pathParameters['uid']!,
-                    ),
-                  ),
-                ],
               ),
             ],
           ),

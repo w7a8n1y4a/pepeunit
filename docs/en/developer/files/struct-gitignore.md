@@ -1,17 +1,15 @@
 # .gitignore
 
-:::info
-Lists the files and folders that Git must not version. Usually these are:
-1. Library environments, for example .venv in Python
-1. Secrets that must not be published. For Pepeunit these are env.json and schema.json, in other projects .env files often play this role
-:::
+Keep source code and [`unit.yml`](/developer/files/struct-unit-yml) in Git. Ignore the environment file containing the token, local project files, and cached topic maps.
 
 ## Example
 
 ```gitignore
-.idea
-.nvim
-env.json
-schema.json
-tmp
+.env
+io_topics.yml
+.venv/
+.idea/
+tmp/
 ```
+
+Use [`.pepeignore`](/developer/files/struct-pepeignore) to control which server-side files reach the device.

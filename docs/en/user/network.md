@@ -4,7 +4,7 @@ The `Network` section: Pepeunit instances, users, and instance management. How i
 
 ## Favorite instance
 
-The favorite instance is the one the app works with: it holds your account, `Unit`, `Repo`, and `Dashboard`. In a browser, the instance that served the page becomes the favorite.
+The favorite instance is the one the app works with. It holds your account, `Unit`, `Repo`, and `Dashboard`. A web deployment can set the initial address with `INSTANCE_URL`. The card shows the server version. This client works with 1.6.x.
 
 1. `Network` → `Search instances`: the list of known instances. The search field filters by address. The color and captions of the cell show trust, ping, and version
 1. Open the card of the instance you need
@@ -25,7 +25,7 @@ Cell | What it shows or does
 
 ## Your own instance lists
 
-`Search instances` → `Search settings`. The lists are stored only in the app and affect the search:
+`Search instances` → `Settings`. The lists are stored only in the app and affect the search:
 
 - `Add locally` - adds the `/instances/current` address of an instance the search does not know yet. Nothing is registered on the server
 - `Allowed` - if the list is not empty, the search shows only it
@@ -45,5 +45,6 @@ See [Roles](/development-pepeunit/mechanics/roles).
 `Manage instance` is opened by `Owner`:
 
 - `Settings`: instance parameters, instance avatar. See [Instance settings](/deployment/instance-settings)
+- `Resources` shows usage for the last 1, 6, or 24 hours, estimated monthly traffic, and the share of the limit used. Tap a usage or traffic cell for details. Use `Limits` to configure disk and network limits. [Monitoring](/deployment/monitoring).
 - `Commands`: `Tests`, `Poll neighbors`, `Update repositories`, `Update all`, `Reboot`. The result arrives as a [notification](/user/alerts), and what each command does: [Operations and notifications](/development-pepeunit/mechanics/operations)
 - `Add instance`: registers a neighbor by its `/instances/current` address on the favorite instance

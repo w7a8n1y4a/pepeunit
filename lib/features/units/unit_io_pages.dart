@@ -7,12 +7,14 @@ import '../../app_scope.dart';
 import '../../hive/hex_motion.dart';
 import '../../hive/hex_scene.dart';
 import '../../instances/network_view.dart';
+import '../../locale/failure.dart';
 import '../../navigation/back.dart';
 import '../../navigation/pick.dart';
 import '../../registry/repo.dart';
 import '../../units/unit.dart';
 import '../../units/unit_read.dart';
 import '../../units/unit_view.dart';
+import '../code/code_modal.dart';
 import '../hex_page.dart';
 import '../line_input.dart';
 import '../network/network_chrome.dart';
@@ -271,14 +273,8 @@ class _UnitIoPageState extends State<UnitIoPage> {
     final wide = hexWide(MediaQuery.sizeOf(context));
     final io = _io;
     final owned = unitOwnedBy(io?.creatorUuid ?? '', model.target?.userUuid);
-    // The instance keeps DataPipe on unless its portrait says otherwise. A
-    // node can have the pipe only on a topic ending in `/pepeunit`, or when
-    // it already has one.
-    final featureOn =
-        model.portraitOf(model.target?.url ?? '')?.datapipe != false;
     final datapipe =
-        featureOn &&
-        (io == null || unitIoPipeCapable(io.topic) || io.pipeActive);
+        model.portraitOf(model.target?.url ?? '')?.datapipe != false;
     final placed = cardBoard(
       ioMenuIds(
         owned: owned,
@@ -354,6 +350,9 @@ class _UnitIoPageState extends State<UnitIoPage> {
           id: 'value',
           title: localized(language, 'Значение', 'Value'),
           center: io == null ? null : ioValueGlance(io.state),
+          footer: io?.lastMessageError == null
+              ? null
+              : localized(language, 'Ошибка сообщения', 'Message error'),
           color: color,
           q: slot.q,
           r: slot.r,
@@ -856,34 +855,85 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
       return;
     }
     if (id == 'add') {
-      if (_adding) return;
-      // Search shows only units that have an output; its card opens the
-      // outputs of that unit, and the chosen output comes back here.
-      final output = await openPick<String>(context, '/units/pick?outputs=1');
-      if (output == null || !mounted) return;
-      setState(() {
-        _adding = true;
-        _failure = null;
-        _open = false;
-      });
-      try {
-        await AppScope.of(context)
-            .createIoLink(outputUuid: output, inputUuid: widget.uuid);
-        if (!mounted) return;
-        setState(() => _adding = false);
-        await _load();
-      } catch (error) {
-        if (!mounted) return;
-        setState(() {
-          _adding = false;
-          _failure = '$error';
-        });
-      }
+      await _add();
       return;
     }
     final link = _find(id);
     if (link != null) await _delete(link);
   }
+
+  Future<void> _add() async {
+    if (_adding) return;
+    final output = await openPick<String>(context, '/units/pick?outputs=1');
+    if (output == null || !mounted) return;
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    final url = model.target?.url;
+    final token = model.target?.token;
+    setState(() {
+      _adding = true;
+      _failure = null;
+      _open = false;
+    });
+    try {
+      final result = await model.checkLinkCompatibility(
+        outputUuid: output,
+        inputUuid: widget.uuid,
+      );
+      if (!mounted) return;
+      final path = result.path.isEmpty ? r'$' : result.path.join('.');
+      if (!result.compatible) {
+        final reason = _compatibilityIssue(result.issue);
+        throw LocalFailure(
+          'Выход и вход несовместимы. $path — ${reason.$1}.',
+          'Output and input are incompatible. $path — ${reason.$2}.',
+        );
+      }
+      if (result.dependsOnValue) {
+        setState(() => _adding = false);
+        final confirmed = await showCodeText(
+          context,
+          title: localized(
+            language,
+            'Условная совместимость',
+            'Conditional compatibility',
+          ),
+          color: unitLinkColor,
+          text: localized(
+            language,
+            'Вход примет только подходящие значения поля $path.',
+            'The input accepts only matching values at $path.',
+          ),
+          confirmLabel: localized(language, 'Связать', 'Link'),
+        );
+        if (!confirmed || !mounted) return;
+        setState(() => _adding = true);
+      }
+      if (model.target?.url != url || model.target?.token != token) return;
+      await model.createIoLink(outputUuid: output, inputUuid: widget.uuid);
+      if (mounted) await _load();
+    } catch (error) {
+      if (mounted) setState(() => _failure = '$error');
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  (String, String) _compatibilityIssue(String? issue) => switch (issue) {
+    'type' => ('разные типы', 'different types'),
+    'nullable' => ('вход не принимает null', 'the input rejects null'),
+    'unit' => ('разные единицы измерения', 'different units of measurement'),
+    'range' => ('разные диапазоны', 'different ranges'),
+    'length' => ('разные ограничения длины', 'different length limits'),
+    'required_field' => (
+      'нет обязательного поля',
+      'a required field is missing',
+    ),
+    'extra_field' => ('лишнее поле', 'an extra field is present'),
+    'variant' => ('несовместимые варианты', 'incompatible variants'),
+    'enum' => ('разные наборы значений', 'different allowed values'),
+    _ => ('проверьте контракт поля', 'check the field contract'),
+  };
 
   /// A tap on a link asks the backend to remove it. A refusal is shown in the
   /// error cell and the link stays.
@@ -928,23 +978,32 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
 }
 
 class UnitPipeDataPage extends StatefulWidget {
-  const UnitPipeDataPage({required this.uuid, required this.scope, super.key});
+  const UnitPipeDataPage({
+    required this.uuid,
+    required this.scope,
+    this.initialType,
+    super.key,
+  });
 
   final String uuid;
   final int scope;
+  final String? initialType;
 
   @override
   State<UnitPipeDataPage> createState() => _UnitPipeDataPageState();
 }
 
 class _UnitPipeDataPageState extends State<UnitPipeDataPage> {
-  String _type = 'LastValue';
+  late String _type = pipePolicies.contains(widget.initialType)
+      ? widget.initialType!
+      : 'LastValue';
   var _offset = 0;
   var _count = 0;
   List<PipeRow> _rows = const [];
   String? _failure;
   var _open = false;
   var _loading = true;
+  var _ticket = 0;
 
   Color get _tone => unitPipeColor;
 
@@ -952,6 +1011,14 @@ class _UnitPipeDataPageState extends State<UnitPipeDataPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void didUpdateWidget(UnitPipeDataPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.scope == oldWidget.scope) return;
+    _offset = 0;
+    _load();
   }
 
   @override
@@ -1048,7 +1115,7 @@ class _UnitPipeDataPageState extends State<UnitPipeDataPage> {
       frame: (scene) => ScopeFrame(
         scope: widget.scope,
         canZoomIn: board.canZoomIn,
-        path: '/units/pipe/${widget.uuid}/data',
+        path: '/units/pipe/${widget.uuid}/data?type=$_type',
         child: scene,
       ),
     );
@@ -1063,10 +1130,12 @@ class _UnitPipeDataPageState extends State<UnitPipeDataPage> {
   String? _rowTime(String id) {
     final index = int.tryParse(id.startsWith('row:') ? id.substring(4) : '');
     if (index == null || index < 0 || index >= _rows.length) return null;
-    return _rows[index].time;
+    return shortStamp(_rows[index].time);
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
+    final ticket = ++_ticket;
     setState(() {
       _loading = true;
       _failure = null;
@@ -1078,14 +1147,14 @@ class _UnitPipeDataPageState extends State<UnitPipeDataPage> {
         offset: _offset,
         limit: AppScope.of(context).cappedLimit(headPageLimit(widget.scope)),
       );
-      if (!mounted) return;
+      if (!mounted || ticket != _ticket) return;
       setState(() {
         _rows = page.rows;
         _count = page.count;
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || ticket != _ticket) return;
       setState(() {
         _loading = false;
         _failure = '$error';

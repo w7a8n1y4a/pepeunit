@@ -77,6 +77,7 @@ class _UnitPipePageState extends State<UnitPipePage> {
         : [
             'flag',
             'editor',
+            'data',
             if (!lastValue) ...['import', 'export'],
             'clear',
           ];
@@ -152,6 +153,15 @@ class _UnitPipePageState extends State<UnitPipePage> {
           en: 'Upload data',
           icon: 'actions/upload.svg',
         );
+      case 'data':
+        return _action(
+          slot,
+          language,
+          enabled: usable,
+          ru: 'Данные',
+          en: 'Data',
+          icon: 'objects/fridge.svg',
+        );
       case 'export':
         return _action(
           slot,
@@ -223,6 +233,10 @@ class _UnitPipePageState extends State<UnitPipePage> {
         }
       case 'error':
         setState(() => _open = true);
+      case 'data':
+        if (!_ready || !_on || _pending != null) return;
+        final policy = pipePolicyOfStored(_io?.pipeYml) ?? 'LastValue';
+        context.push('/units/pipe/${widget.uuid}/data?type=$policy');
       case 'flag':
         await _toggle();
       case 'editor':
@@ -515,6 +529,16 @@ class _UnitPipePanelState extends State<UnitPipePanel> with CodePanelState {
           hint: 'button-pipe-export',
         ),
       ],
+      footer: (font) => [
+        CodeWordButton(
+          label: localized(language, 'Допустимые параметры', 'Allowed options'),
+          font: font,
+          enabled: idle,
+          busy: pending == 'options',
+          onTap: _showOptions,
+          hint: 'button-pipe-options',
+        ),
+      ],
       body: (_, layout) => CodeEditor(
         controller: _text,
         layout: layout!,
@@ -589,9 +613,12 @@ class _UnitPipePanelState extends State<UnitPipePanel> with CodePanelState {
     }
     setState(() => _syntax = null);
     final issues = await ask(
-      (model) => model.checkPipe(Uint8List.fromList(utf8.encode(text))),
+      (model) =>
+          model.checkPipe(widget.uuid, Uint8List.fromList(utf8.encode(text))),
     );
-    if (issues == null || ticket != _generation) return false;
+    if (issues == null || ticket != _generation || _text.text != text) {
+      return false;
+    }
     setState(() {
       _issues = issues;
       _verdictFor = text;
@@ -617,6 +644,24 @@ class _UnitPipePanelState extends State<UnitPipePanel> with CodePanelState {
         _saved = localized(language, 'Конфиг корректен', 'The config is valid');
       }
     });
+  }
+
+  Future<void> _showOptions() async {
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    var text = '';
+    final ok = await work('options', () async {
+      final options = await model.pipeOptions(widget.uuid);
+      text = const JsonEncoder.withIndent('  ').convert(options);
+    }, hold: false);
+    if (!ok || !mounted) return;
+    await showCodeText(
+      context,
+      title: localized(language, 'Параметры DataPipe', 'DataPipe options'),
+      color: unitPipeColor,
+      text: text,
+      language: CodeLanguage.json,
+    );
   }
 
   Future<void> _save() async {

@@ -1,189 +1,79 @@
-# Nginx
+# Конфигурации Nginx
 
-:::warning
-Уведомления приходят по долгому соединению (`/pepeunit/api/v1/notifications/stream`). Каждый `nginx` на пути к [Backend](/deployment/dependencies/backend) должен отключить буферизацию (`proxy_buffering off`, `proxy_cache off`) и держать длинные таймауты (`proxy_read_timeout`, `send_timeout`). Иначе уведомления в клиенте не появятся. В примерах ниже это уже настроено.
-:::
-
-:::info
-В примерах `/pepeunit` - это `PU_APP_PREFIX` по умолчанию. Если вы его меняли, замените и в конфигах.
-:::
+Веб-клиент, API и Grafana используют один адрес инстанса. HTTP-интерфейсы и MQTT обслуживаются разными портами.
 
 ## Nginx Docker Compose
 
-Конфиг по умолчанию. Контейнер `nginx` получает его сам: `make_env.py` собирает `data/nginx/nginx.conf` из `data/nginx/nginx.conf.template`. Править нужно только шаблон.
-
-Он объединяет всё на порту `80`:
-
-Адрес | Куда ведёт
--- | --
-/pepeunit | [Backend](/deployment/dependencies/backend), до 50 МБ в теле запроса
-/ | [Frontend](/deployment/dependencies/frontend)
-/grafana/ | [Grafana](/deployment/dependencies/grafana)
-
-Кроме маршрутов, конфиг ограничивает частоту запросов и число соединений с одного `IP` (внутренние сети без ограничений), при превышении отвечает `429`, не буферизует ответы `Backend` и разрешает CORS для API.
-
-Для клиента лимит выше, чем для API: при первой загрузке он запрашивает десятки файлов подряд, и отказ `429` не даст ему запуститься.
+`make_env.py` генерирует `data/nginx/nginx.conf` из шаблона. Маршруты ведут к `frontend:80` для `/`, к `backend:5000` для `/pepeunit` и к `grafana:3000` для `/grafana/`. Префикс Backend передаётся целиком, в том числе для `/pepeunit/docs` и `/pepeunit/api/v1`. Статические файлы и пути приложения обслуживает контейнер `frontend`. [Шаблон Nginx](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/data/nginx/nginx.conf.template)
 
 ## Nginx Reverse Proxy
 
-Внешний `Nginx` принимает `https` и передаёт запросы во внутренний `Nginx` из `Docker Compose`. Это основной вариант для публичного инстанса, в файле настроек укажите `PU_SECURE=True`.
+Если внешний Nginx работает на том же сервере, сохраните `compose.public.yml` рядом с [файлами Compose](/deployment/docker/deploy#файл-compose-для-16). Пример оставляет обычный MQTT на порту 1883. Ограничьте доступ к нему сетью устройств или подключите отдельный TLS listener и укажите его порт в `PU_MQTT_PORT`.
 
-```conf
+```yaml
+services:
+  nginx:
+    ports: !override
+      - "127.0.0.1:8080:80"
+  emqx:
+    ports: !override
+      - "127.0.0.1:18083:18083"
+      - "1883:1883"
+```
+
+Включите третий файл в значение `COMPOSE_FILE` для запуска, [бэкапов и восстановления](/deployment/docker/backup-update).
+
+```bash
+export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml:compose.public.yml
+docker compose config --quiet
+docker compose up -d
+```
+
+Перед запуском проверьте, что сертификаты выпущены на ваши домены, `PU_DOMAIN=unit.example.com` и `PU_SECURE=True`. Замените домены и пути на свои.
+
+```nginx
 server {
-    listen 443;
-    server_name unit.pepeunit.com;
+    listen 443 ssl;
+    server_name unit.example.com;
+    ssl_certificate /etc/letsencrypt/live/unit.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/unit.example.com/privkey.pem;
+    client_max_body_size 50m;
 
     location / {
-        proxy_pass http://192.168.0.22:80;
-        proxy_http_version 1.1;
-        proxy_buffering off;
-        proxy_cache off;
-        proxy_read_timeout 3600s;
-        send_timeout 3600s;
         proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Forwarded-Host $host;
-        proxy_set_header Connection "";
-
-        client_max_body_size 50M;
-    }
-
-    ssl_certificate /etc/letsencrypt/live/pepeunit.com-0001/fullchain.pem; # managed by Certbot
-    ssl_certificate_key /etc/letsencrypt/live/pepeunit.com-0001/privkey.pem; # managed by Certbot
-    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
-    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
-}
-
-server {
-    listen 80;
-    server_name unit.pepeunit.com;
-
-    location /pepeunit {
-        proxy_pass http://192.168.0.22:80;
-        proxy_http_version 1.1;
-        proxy_buffering off;
-        proxy_cache off;
         proxy_read_timeout 3600s;
-        send_timeout 3600s;
-        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_pass http://127.0.0.1:8080;
     }
 }
 ```
 
-Блок на порту `80` нужен для `esp8266`: у этих микроконтроллеров сертификат не помещается в память.
-
-:::warning
-Внутренний `Nginx` принимает запросы к API до `50M`, поэтому внешний `client_max_body_size` не должен быть меньше, иначе крупные файлы не загрузятся.
-:::
+Для перенаправления HTTP добавьте vhost порта 80 с перенаправлением на HTTPS, сохраняя нужный маршрут проверки сертификата. Проверьте конфигурацию `nginx -t`, затем проверьте `/pepeunit/api/v1/instances/current`, Swagger и `/grafana/` с адреса инстанса. Домен должен разрешаться и открываться из контейнеров.
 
 ## Nginx One Config
 
-Один внешний `Nginx` напрямую ведёт на [Backend](/deployment/dependencies/backend) (порт `5291`), [Frontend](/deployment/dependencies/frontend) (`5292`) и [Grafana](/deployment/dependencies/grafana) (`3000`), с `https`. Порты те же, что в `Docker Compose`, а контейнер `nginx` в `docker-compose.yml` при этом отключается.
-
-```conf
-server {
-    listen 443;
-    server_name unit.pepeunit.com;
-
-    location /pepeunit {
-        add_header 'Access-Control-Allow-Origin' "$http_origin" always;
-        add_header 'Access-Control-Allow-Credentials' 'true' always;
-
-        if ($request_method = 'OPTIONS') {
-            add_header 'Access-Control-Allow-Origin' '*';
-            add_header 'Access-Control-Allow-Credentials' 'true';
-            add_header 'Access-Control-Allow-Methods' '*';
-            add_header 'Access-Control-Allow-Headers' '*';
-            add_header 'Access-Control-Max-Age' 86400;
-            add_header 'Content-Type' 'text/plain charset=UTF-8';
-            add_header 'Content-Length' 0;
-            return 204;
-        }
-
-        proxy_pass http://192.168.0.22:5291;
-        proxy_http_version 1.1;
-        proxy_buffering off;
-        proxy_cache off;
-        proxy_read_timeout 3600s;
-        proxy_connect_timeout 90;
-        send_timeout 3600s;
-        proxy_redirect off;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Host $host;
-        proxy_set_header X-NginX-Proxy true;
-        proxy_set_header Connection "";
-
-        client_max_body_size 50M;
-    }
-
-    location /grafana/ {
-        proxy_pass http://192.168.0.22:3000;
-
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
-        proxy_set_header X-Script-Name /grafana;
-    }
-
-    location / {
-        proxy_pass http://192.168.0.22:5292;
-    }
-
-    ssl_certificate /etc/letsencrypt/live/pepeunit.com-0001/fullchain.pem; # managed by Certbot
-    ssl_certificate_key /etc/letsencrypt/live/pepeunit.com-0001/privkey.pem; # managed by Certbot
-    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
-    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
-}
-
-server {
-    listen 80;
-    server_name unit.pepeunit.com;
-
-    location /pepeunit {
-        proxy_pass http://192.168.0.22:5291;
-        proxy_http_version 1.1;
-        proxy_buffering off;
-        proxy_cache off;
-        proxy_read_timeout 3600s;
-        send_timeout 3600s;
-        proxy_set_header Connection "";
-    }
-}
-```
+Один Nginx может обслуживать TLS и маршрутизацию, если он доступен к каждому upstream. В этом случае перенесите маршруты из штатного шаблона, сохраните URI и `Host`, обработку CORS для браузера, скачивание архивов, лимиты запросов и доступ к `/grafana/`. Web-клиент должен видеть `INSTANCE_URL` с публичным URL API. [Настройка Frontend](/deployment/env-variables/frontend).
 
 ## EMQX API за HTTPS
 
-Если `PU_MQTT_SECURE=True`, [Backend](/deployment/dependencies/backend) обращается к REST API [EMQX](/deployment/dependencies/emqx) по `https://PU_MQTT_HOST`. Поэтому `PU_MQTT_HOST` должен быть отдельным доменом (например `emqx.pepeunit.com`, не `PU_DOMAIN`), открываться по `https` и вести на порт `18083` контейнера `emqx`:
+При `PU_MQTT_SECURE=True` Backend подключается к API управления по `https://PU_MQTT_HOST`, на 443. В примере `PU_MQTT_HOST=mqtt.example.com`. Замените `192.0.2.10` на адрес, с которого Backend обращается к внешнему прокси. API и страница управления должны быть доступны только администраторам и Backend.
 
-```conf
+```nginx
 server {
-    listen 443;
-    server_name emqx.pepeunit.com;
+    listen 443 ssl;
+    server_name mqtt.example.com;
+    ssl_certificate /etc/letsencrypt/live/mqtt.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/mqtt.example.com/privkey.pem;
 
     location / {
-        proxy_pass http://192.168.0.22:18083;
-        proxy_http_version 1.1;
+        allow 192.0.2.10;
+        deny all;
         proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto https;
+        proxy_pass http://127.0.0.1:18083;
     }
-
-    ssl_certificate /etc/letsencrypt/live/emqx.pepeunit.com/fullchain.pem; # managed by Certbot
-    ssl_certificate_key /etc/letsencrypt/live/emqx.pepeunit.com/privkey.pem; # managed by Certbot
-    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
-    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
 }
 ```
 
-MQTT сообщения Unit и `Backend` не шифруются и идут на порт `PU_MQTT_PORT` (по умолчанию `1883`). `https` нужен только для REST API `EMQX`.
-
-:::danger
-Через этот адрес доступна панель администратора `EMQX`. Смените пароль из образца и, если можно, разрешите доступ только с `ip` сервера `Backend`.
-:::
+Брокер обращается к API авторизации Pepeunit по адресу инстанса. Включение HTTPS для API управления не настраивает TLS для MQTT-подключений устройств. Проверьте схему подключения в используемом [SDK](/developer/libraries/framework).

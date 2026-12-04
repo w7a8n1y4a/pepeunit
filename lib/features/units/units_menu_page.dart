@@ -11,7 +11,7 @@ import '../hex_page.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
 
-/// First screen of the units section: add, search and groups.
+/// First screen of the units section: add and search.
 class UnitsMenuPage extends StatelessWidget {
   const UnitsMenuPage({super.key});
 
@@ -34,8 +34,6 @@ class UnitsMenuPage extends StatelessWidget {
             context.push('/units/new');
           case 'search':
             context.push('/units/search');
-          case 'groups':
-            context.push('/units/groups');
         }
       },
     );
@@ -54,7 +52,7 @@ class UnitsMenuPage extends StatelessWidget {
           r: slot.r,
           icon: 'assets/icons/actions/unit_add.svg',
         );
-      case 'search':
+      default:
         return HexSlot(
           id: 'search',
           title: localized(language, 'Поиск', 'Search'),
@@ -63,15 +61,6 @@ class UnitsMenuPage extends StatelessWidget {
           q: slot.q,
           r: slot.r,
           icon: 'assets/icons/actions/search.svg',
-        );
-      default:
-        return HexSlot(
-          id: 'groups',
-          title: localized(language, 'Группы', 'Groups'),
-          color: unitGroupsColor,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/objects/groups.svg',
         );
     }
   }

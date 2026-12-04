@@ -1,14 +1,14 @@
 # Getting started
 
-The Pepeunit client opens in a browser at the instance address and is installed as an app on Linux, macOS, Windows, Android, and iOS: `Library` → `About` → `Native apps`.
+Open Pepeunit in a browser at the instance address or find the app for Linux, macOS, Windows, Android, and iOS in `Library` → `About` → `Native apps`. This client release requires a 1.6.x server.
 
 ## Choosing an instance
 
-In a browser, the instance that served the page is already chosen. In the app, choose it yourself: `Network` → `Search instances` → the instance card → `Make favorite`. All sections work with the favorite instance: [Network](/user/network#favorite-instance).
+The web build picks an instance automatically when the deployment sets `INSTANCE_URL`. To pick it yourself, open `Network` → `Search instances` → the instance card → `Make favorite`. The app uses that instance for its working sections. [Choosing an instance](/user/network#favorite-instance).
 
 ## Account
 
-There are no passwords: an account is a file with a private key.
+Sign in with the account's private key.
 
 1. `Account` → `Registration` → `Generate key`
 1. `Account` → `Download key` and hide the file: without it you cannot get back into the account
@@ -30,7 +30,7 @@ Section | What it is for | When it is available
 
 ## First Unit
 
-1. [Add a Repo](/user/repo) with a program or take a ready-made public one
+1. [Add a Repo](/user/repo) with a program and `unit.yml`, or find one with the `With manifest` filter
 1. [Create a Unit](/user/unit/create-unit) from this `Repo`
 1. [Fill in the environment variables and run the Unit on a device](/user/unit/create-physic-unit)
 1. [Watch logs and values](/user/unit/manage), [link Units to each other](/user/unit/io)

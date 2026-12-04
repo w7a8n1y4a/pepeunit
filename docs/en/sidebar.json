@@ -64,8 +64,7 @@
           { "text": "Creating a Unit", "link": "/user/unit/create-unit" },
           { "text": "Running a Unit on a device", "link": "/user/unit/create-physic-unit" },
           { "text": "Managing a Unit", "link": "/user/unit/manage" },
-          { "text": "Inputs and outputs", "link": "/user/unit/io" },
-          { "text": "Unit groups", "link": "/user/unit/groups" }
+          { "text": "Inputs and outputs", "link": "/user/unit/io" }
         ]
       },
       {
@@ -92,12 +91,11 @@
         "collapsed": true,
         "items": [
           { "text": "GIT repository structure", "link": "/developer/files/struct-git-repo" },
-          { "text": "schema_example.json", "link": "/developer/files/struct-schema-example-json" },
-          { "text": "schema.json", "link": "/developer/files/struct-schema-json" },
-          { "text": "env_example.json", "link": "/developer/files/struct-env-example-json" },
-          { "text": "env.json", "link": "/developer/files/struct-env-json" },
-          { "text": "pepeunit.toml", "link": "/developer/files/struct-pepeunit-toml" },
-          { "text": "readme.md", "link": "/developer/files/struct-readme" },
+          { "text": "unit.yml", "link": "/developer/files/struct-unit-yml" },
+          { "text": "IO typing", "link": "/roadmap/type-for-schemas" },
+          { "text": "io_topics.yml", "link": "/developer/files/struct-io-topics-yml" },
+          { "text": ".env", "link": "/developer/files/struct-env-json" },
+          { "text": "README.md", "link": "/developer/files/struct-readme" },
           { "text": ".gitignore", "link": "/developer/files/struct-gitignore" },
           { "text": ".pepeignore", "link": "/developer/files/struct-pepeignore" },
           { "text": "Update archive", "link": "/developer/files/struct-archive-update" }
@@ -107,11 +105,12 @@
         "text": "Unit libraries",
         "collapsed": true,
         "items": [
-          { "text": "Pepeunit Framework", "link": "/developer/libraries/framework" },
-          { "text": "Micropython", "link": "/developer/libraries/micropython" },
+          { "text": "Unit libraries overview", "link": "/developer/libraries/framework" },
+          { "text": "MicroPython", "link": "/developer/libraries/micropython" },
           { "text": "ESP-IDF", "link": "/developer/libraries/esp-idf" },
-          { "text": "Golang", "link": "/developer/libraries/golang" },
-          { "text": "Python", "link": "/developer/libraries/python" }
+          { "text": "Go", "link": "/developer/libraries/golang" },
+          { "text": "Python", "link": "/developer/libraries/python" },
+          { "text": "Rust", "link": "/developer/libraries/rust" }
         ]
       },
       {
@@ -124,7 +123,19 @@
         ]
       },
       { "text": "Unit state storage", "link": "/developer/state-storage-unit" },
-      { "text": "Compiling for different platforms", "link": "/developer/release-assets" }
+      { "text": "Compiling for different platforms", "link": "/developer/release-assets" },
+      {
+        "text": "Migrating from 1.5 to 1.6",
+        "link": "/developer/migration-1-6",
+        "collapsed": true,
+        "items": [
+          { "text": "schema_example.json", "link": "/developer/files/struct-schema-example-json" },
+          { "text": "schema.json", "link": "/developer/files/struct-schema-json" },
+          { "text": "env_example.json", "link": "/developer/files/struct-env-example-json" },
+          { "text": "pepeunit.toml", "link": "/developer/files/struct-pepeunit-toml" },
+          { "text": "Unit groups", "link": "/user/unit/groups" }
+        ]
+      }
     ]
   },
   {
@@ -132,6 +143,7 @@
     "collapsed": true,
     "items": [
       { "text": "Repository map", "link": "/development-pepeunit/maps" },
+      { "text": "REST API 1.6", "link": "/development-pepeunit/mechanics/api" },
       {
         "text": "Mechanics",
         "collapsed": true,
@@ -143,9 +155,10 @@
           { "text": "Access", "link": "/development-pepeunit/mechanics/permission" },
           { "text": "Updates", "link": "/development-pepeunit/mechanics/update-system" },
           { "text": "Encryption", "link": "/development-pepeunit/mechanics/cipher" },
-          { "text": "Generating a Unit's env.json", "link": "/development-pepeunit/mechanics/alg-env" },
+          { "text": "Generating the Unit environment", "link": "/development-pepeunit/mechanics/alg-env" },
           { "text": "Instance federation", "link": "/development-pepeunit/mechanics/federation" },
-          { "text": "Operations and notifications", "link": "/development-pepeunit/mechanics/operations" }
+          { "text": "Operations and notifications", "link": "/development-pepeunit/mechanics/operations" },
+          { "text": "Message processing", "link": "/roadmap/message-processor" }
         ]
       },
       {
@@ -153,7 +166,7 @@
         "collapsed": true,
         "items": [
           { "text": "Module", "link": "/development-pepeunit/tests/module-test" },
-          { "text": "Integration", "link": "/development-pepeunit/tests/integration-test" },
+          { "text": "Integration and API E2E", "link": "/development-pepeunit/tests/integration-test" },
           { "text": "Load", "link": "/development-pepeunit/tests/load-test" }
         ]
       },
@@ -164,8 +177,6 @@
     "text": "Roadmap",
     "collapsed": true,
     "items": [
-      { "text": "IO typing", "link": "/roadmap/type-for-schemas" },
-      { "text": "MessageProcessor", "link": "/roadmap/message-processor" },
       { "text": "Federation", "link": "/roadmap/federation" },
       { "text": "Monetization for instance holders", "link": "/roadmap/monetisation" },
       { "text": "System design", "link": "/roadmap/system-design" },

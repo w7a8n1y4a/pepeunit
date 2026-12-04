@@ -1,4 +1,6 @@
-# MCP агентная система
+# Агентная система MCP
+
+План интеграции MCP. [Роли и агенты](/development-pepeunit/mechanics/roles) описывают реализованный доступ в 1.6.
 
 - роли AgentRead AgentReadWrite
 - позволит промтами собирать:

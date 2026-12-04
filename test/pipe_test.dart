@@ -184,7 +184,7 @@ list:
       final (_, api, _) = await open(tester, _PipeApi());
       expect(cell(tester, 'flag').enabled, isTrue);
       expect(cell(tester, 'flag').footer, 'выкл');
-      for (final id in ['editor', 'import', 'export', 'clear']) {
+      for (final id in ['editor', 'data', 'import', 'export', 'clear']) {
         expect(cell(tester, id).enabled, isFalse, reason: id);
       }
       final colors = {for (final slot in cells(tester)) slot.id: slot.color};
@@ -202,7 +202,7 @@ list:
       await tester.pumpAndSettle();
       expect(api.patch, {'is_data_pipe_active': true});
       expect(cell(tester, 'flag').footer, 'вкл');
-      for (final id in ['editor', 'import', 'export', 'clear']) {
+      for (final id in ['editor', 'data', 'import', 'export', 'clear']) {
         expect(cell(tester, id).enabled, isTrue, reason: id);
       }
       expect(cell(tester, 'editor').center, '.yml');
@@ -232,10 +232,9 @@ list:
           yml: '{"processing_policy": {"policy_type": "LastValue"}}',
         ),
       );
-      expect(
-        [for (final slot in cells(tester)) slot.id],
-        unorderedEquals(['flag', 'editor', 'clear', 'back']),
-      );
+      expect([
+        for (final slot in cells(tester)) slot.id,
+      ], unorderedEquals(['flag', 'editor', 'data', 'clear', 'back']));
       expect(cell(tester, 'editor').footer, 'Последнее значение');
     });
 
@@ -260,6 +259,10 @@ list:
       expect(find.text('Проверить'), findsOneWidget);
       expect(find.text('Загрузить'), findsOneWidget);
       expect(find.text('Выгрузить'), findsOneWidget);
+      await tester.tap(find.text('Допустимые параметры'));
+      await tester.pumpAndSettle();
+      expect(find.text('Параметры DataPipe'), findsOneWidget);
+      expect(api.calls, contains('options:io1'));
     });
 
     testWidgets('a broken text shows its error under the editor', (
@@ -415,9 +418,19 @@ class _PipeApi extends PepeunitApi {
   }
 
   @override
-  Future<List<PipeIssue>> checkPipe(String token, Uint8List yml) async {
+  Future<List<PipeIssue>> checkPipe(
+    String token,
+    Uint8List yml, {
+    String? uuid,
+  }) async {
     calls.add('check');
     return issues;
+  }
+
+  @override
+  Future<Map<String, Object?>> pipeOptions(String token, String uuid) async {
+    calls.add('options:$uuid');
+    return {'value_type': 'string', 'modes': {}, 'time_window_sizes': []};
   }
 
   @override

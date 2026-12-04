@@ -1,35 +1,19 @@
 # Dashboards
 
-A `Dashboard` is a [Grafana](/deployment/dependencies/grafana) page with charts of the data of your `UnitIO`. The `Dashboards` section is available after signing in if the instance has the `pu_ff_grafana_integration_enable` flag on, see [Instance settings](/deployment/instance-settings#flags). A dashboard is visible only to its creator.
-
-A `DashboardPanel` is one chart on a dashboard. In the client it is called `Panel`.
-
-Grafana draws the data of a [DataPipe](/user/datapipe/datapipe): only your own `UnitIO` with DataPipe enabled and configured gets into a panel.
+A Pepeunit dashboard is published to [Grafana](/deployment/dependencies/grafana). It contains visualizations (`DashboardPanel`), each of which can read data from several IOs you own. `Dashboards` appears after signing in when the instance enables `pu_ff_grafana_integration_enable`. The data comes from [DataPipe](/user/datapipe/datapipe).
 
 ## Creating
 
-1. `Dashboards` → `Add dashboard`, enter a name: 4-20 characters, Latin letters, digits, `_`, `.`, `-`. Then `Create dashboard`
-1. Open the dashboard → `Panels` → `Add`. Enter a title, choose the `Type` (the kind of Grafana chart), and tap `Create`
-1. Open the panel → `Inputs and outputs` → `Add`. Choose a `Unit` and its `UnitIO`, then `Link`
-1. Go back to the dashboard and tap `Send to Grafana`
-1. `Open in Grafana`
+1. Open `Dashboards` → `Add dashboard`, enter a name, and tap `Create dashboard`. Names use 4 to 20 ASCII letters, digits, `_`, `.`, or `-`.
+2. In the dashboard open `Panels` → `Add`. Enter a title using the same rules, select the `Type`, and tap `Create`.
+3. In the panel, open `Inputs and outputs` → `Add` and choose your Unit and a `UnitIO` with DataPipe enabled and configured.
+4. Before tapping `Link`, choose `Only last value` to show one value or `Value as JSON` to parse a value as JSON, when needed.
+5. Return to the dashboard and tap `Send to Grafana`, then `Open in Grafana`.
 
-Flags on `Link`:
-
-Flag | What it means
--- | --
-`Only last value` | Show only the last value, not the history
-`Value as JSON` | Parse the value as JSON, for panel types that need it
-
-One panel can hold no more `UnitIO` than the instance setting `pu_datapipe_limit_unit_io_per_one_panel` allows, `10` by default.
+`pu_datapipe_limit_unit_io_per_one_panel` caps the IOs per visualization. The default is 10. History depends on the pipeline policy. With `LastValue`, the datasource contains the last record.
 
 ## Working
 
-Dashboard cell | What it does
--- | --
-`Information` | Sync state, Grafana version, time of the last upload
-`Send to Grafana` | Moves the dashboard and panels to Grafana. Needed after every change: it does not update by itself
-`Open in Grafana` | Opens the dashboard. No password is needed, sign-in goes through Pepeunit
-`Delete dashboard` | After confirmation, deletes the dashboard and its panels from Pepeunit
+`Information` shows sync status and time and the Grafana version. After changing the dashboard structure, send it to Grafana again. Charts read data from active pipelines over the API. You sign in to Grafana [through Pepeunit](/development-pepeunit/mechanics/authentication#signing-in-to-grafana).
 
-In a panel: `Inputs and outputs` leads to the list of linked `UnitIO`, and a tap on a `UnitIO` removes it from the panel. The `UnitIO` itself and its data stay. `Delete` removes the panel.
+To remove an assignment, open the panel, select `Inputs and outputs`, and tap the linked IO. This removes it from the visualization. `Delete dashboard` asks for confirmation and removes the dashboard and its visualizations.

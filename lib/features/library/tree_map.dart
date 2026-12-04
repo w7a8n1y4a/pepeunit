@@ -67,8 +67,6 @@ Color treeColorOf(ScreenNode node, ScreenMap map) {
       return addColor;
     case 'danger':
       return errorColor;
-    case 'groups':
-      return unitGroupsColor;
     case 'io':
       return unitIoColor;
     case 'pipe':

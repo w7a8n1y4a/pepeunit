@@ -289,6 +289,7 @@ class UnitEnvPanel extends StatefulWidget {
 class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
   final _text = CodeController(language: CodeLanguage.json);
   String _baseline = '';
+  num? _maxChars;
 
   @override
   void initState() {
@@ -307,6 +308,15 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
     final language = AppScope.of(context).vault.language;
     final syntax = loading ? null : envIssue(language, _text.text);
     final clean = _text.text == _baseline;
+    final problem = syntax?.text ?? failure;
+    final maxChars = _maxChars;
+    final sizeHint = maxChars == null
+        ? null
+        : localized(
+            language,
+            'Максимум $maxChars симв. в окружении',
+            'Maximum of $maxChars characters in the environment',
+          );
     return CodeModal(
       title: localized(
         language,
@@ -316,7 +326,8 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
       color: unitsColor,
       onClose: widget.onClose,
       barrierCloses: clean && pending == null,
-      note: syntax?.text ?? failure,
+      note: problem ?? sizeHint,
+      noteColor: problem == null ? hexMuted : errorColor,
       text: _text.text,
       copy: () => _text.text,
       actions: (font) => [
@@ -349,6 +360,7 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
   }
 
   Future<void> _load() async {
+    if (!loading) setState(() => loading = true);
     final env = await ask((model) => model.unitEnv(widget.uuid));
     if (env == null) return;
     final pretty = envText(env);
@@ -358,8 +370,13 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
     );
     setState(() {
       _baseline = pretty;
-      loading = false;
       failure = null;
+    });
+    final maxChars = await ask((model) => model.unitEnvMaxChars(widget.uuid));
+    if (!mounted) return;
+    setState(() {
+      _maxChars = maxChars;
+      loading = false;
     });
   }
 
@@ -410,6 +427,7 @@ class _UnitIoValuePanelState extends State<UnitIoValuePanel>
     with CodePanelState {
   final _text = CodeController();
   String _baseline = '';
+  String? _lastMessageError;
 
   @override
   void initState() {
@@ -432,22 +450,31 @@ class _UnitIoValuePanelState extends State<UnitIoValuePanel>
       color: unitIoTone(widget.input),
       onClose: widget.onClose,
       barrierCloses: !widget.editable || (clean && pending == null),
-      note: failure,
+      note: failure ?? _lastMessageError,
+      noteLines: 4,
+      stackActions: true,
       text: _text.text,
       copy: () => _text.text,
-      actions: widget.editable
-          ? (font) => [
-              CodeWordButton(
-                label: localized(language, 'Отправить', 'Send'),
-                font: font,
-                color: unitAddColor,
-                enabled: !loading && pending == null,
-                busy: pending == 'send',
-                onTap: _send,
-                hint: 'button-value-send',
-              ),
-            ]
-          : null,
+      actions: (font) => [
+        if (widget.editable)
+          CodeWordButton(
+            label: localized(language, 'Отправить', 'Send'),
+            font: font,
+            color: unitAddColor,
+            enabled: !loading && pending == null,
+            busy: pending == 'send',
+            onTap: _send,
+            hint: 'button-value-send',
+          ),
+        CodeWordButton(
+          label: localized(language, 'Ресурсы', 'Resources'),
+          font: font,
+          enabled: !loading && pending == null,
+          busy: pending == 'resources',
+          onTap: _showResources,
+          hint: 'button-io-resources',
+        ),
+      ],
       body: (_, layout) => widget.editable
           ? CodeEditor(
               controller: _text,
@@ -468,6 +495,7 @@ class _UnitIoValuePanelState extends State<UnitIoValuePanel>
     );
     setState(() {
       _baseline = shown;
+      _lastMessageError = io.lastMessageError;
       loading = false;
       failure = null;
     });
@@ -477,6 +505,7 @@ class _UnitIoValuePanelState extends State<UnitIoValuePanel>
   Future<void> _send() async {
     final model = AppScope.of(context);
     final sent = _text.text;
+    UnitIo? updated;
     final ok = await work('send', () async {
       // The broker drops a message over `pu_mqtt_max_payload_size`; say so
       // before the request instead of after it.
@@ -490,11 +519,43 @@ class _UnitIoValuePanelState extends State<UnitIoValuePanel>
               '$limit B (${limit ~/ 1024} KB).',
         );
       }
-      await model.setInputState(widget.uuid, sent);
+      updated = await model.setInputState(widget.uuid, sent);
     });
     if (ok) {
-      setState(() => _baseline = sent);
+      setState(() {
+        _baseline = sent;
+        _lastMessageError = updated?.lastMessageError;
+      });
       widget.onSent?.call();
     }
+  }
+
+  Future<void> _showResources() async {
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    final windows = <UnitIoResourceWindow>[];
+    final ok = await work('resources', () async {
+      windows.addAll(await model.unitIoResources(widget.uuid));
+    }, hold: false);
+    if (!ok || !mounted) return;
+    final requests = localized(language, 'запр./с', 'req/s');
+    final bytesPerSecond = localized(language, 'Б/с', 'B/s');
+    final text = windows.isEmpty
+        ? localized(language, 'Замеров пока нет', 'No measurements yet')
+        : [
+            for (final row in windows) ...[
+              '${shortStamp(row.start)} — ${shortStamp(row.end)} UTC',
+              '${row.requestsPerSecond.toStringAsFixed(2)} $requests  ·  '
+                  '${row.bytesPerSecond.toStringAsFixed(2)} $bytesPerSecond',
+              'DataPipe +${byteText(row.dataPipeBytes, language)}',
+              '',
+            ],
+          ].join('\n').trimRight();
+    await showCodeText(
+      context,
+      title: localized(language, 'Ресурсы топика', 'Topic resources'),
+      color: unitIoTone(widget.input),
+      text: text,
+    );
   }
 }

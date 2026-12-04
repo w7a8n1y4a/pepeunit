@@ -1,15 +1,5 @@
 # Loki
 
-`Loki` - система хранения логов от `Grafana Labs`. Контейнер `loki`, порт `3100`, данные в томе `loki_data`.
+Контейнер `loki` принимает журналы от [сборщика](/deployment/dependencies/promtail) и отдаёт их Grafana и Backend. В штатном `data/loki/local-config.yaml` логи хранятся 168 часов. Том `loki_data` не входит в [архив бэкапа](/deployment/docker/backup-update).
 
-:::info
-`Loki` принимает логи от [Promtail](/deployment/dependencies/promtail) и отдаёт их в [Grafana](/deployment/dependencies/grafana). Логи хранятся 7 дней.
-:::
-
-Ежедневная сводка ошибок для [Администратора](/development-pepeunit/mechanics/roles#admin) читает из `Loki` записи `ERROR` и `CRITICAL` за сутки. Адрес можно сменить через `PU_NOTIFICATION_LOKI_URL`.
-
-:::warning
-Сводка читает логи как `JSON`. Если в [настройках инстанса](/deployment/instance-settings#логи) выбрать формат `plain`, она перестанет находить ошибки.
-:::
-
-Том `loki_data` не входит в [резервные копии](/deployment/docker/backup-update).
+Сервер использует `PU_NOTIFICATION_LOKI_URL` для ежедневной сводки ошибок. Чтобы сводка находила серверные события, сохраняйте логи Backend в формате JSON и передавайте метку `app="backend"`. [Мониторинг](/deployment/monitoring).

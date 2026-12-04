@@ -1,0 +1,435 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:pepeunit_client/account/vault_store.dart';
+import 'package:pepeunit_client/api/pepeunit_api.dart';
+import 'package:pepeunit_client/app_model.dart';
+import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/network/instance_resources_page.dart';
+import 'package:pepeunit_client/features/units/unit_form_parts.dart';
+import 'package:pepeunit_client/features/units/unit_forms.dart';
+import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/instances/settings_catalog.dart';
+import 'package:pepeunit_client/registry/repo.dart';
+
+const _root = '/pepeunit/api/v1';
+const _sample = {
+  'create_datetime': '2026-12-04T00:05:00Z',
+  'cpu_percent': 2.2,
+  'ram_percent': 42,
+  'network_width_percent': 10,
+  'pu_instance_network_speed_limit': 16777216,
+  'pg_disk_percent': 20,
+  'cc_disk_percent': 1,
+};
+
+PepeunitApi _api(Future<http.Response> Function(http.Request) handle) {
+  final api = PepeunitApi(
+    'https://instance.example',
+    client: MockClient(handle),
+  );
+  addTearDown(api.close);
+  return api;
+}
+
+http.Response _json(Object data) => http.Response(
+  jsonEncode(data),
+  200,
+  headers: {'content-type': 'application/json'},
+);
+
+void main() {
+  test(
+    'manifest tools upload unit.yml and read validation paths and UTF-8',
+    () async {
+      final api = _api((request) async {
+        expect(request.method, 'POST');
+        expect(
+          request.headers['content-type'],
+          startsWith('multipart/form-data'),
+        );
+        expect(request.body, contains('name="file"; filename="unit.yml"'));
+        expect(request.body, contains('contract_version: v1'));
+        switch (request.url.path) {
+          case '$_root/unit_manifests/validate':
+            expect(request.headers['x-auth-token'], isNull);
+            return _json([
+              {
+                'path': ['input', 'value', 0],
+                'message': 'Field required',
+                'error_code': 385120,
+              },
+            ]);
+          case '$_root/unit_manifests/readme':
+            expect(request.headers['x-auth-token'], 't');
+            return http.Response.bytes(utf8.encode('# Датчик\n'), 200);
+          default:
+            fail('Unexpected path ${request.url.path}');
+        }
+      });
+      final yaml = Uint8List.fromList(utf8.encode('contract_version: v1\n'));
+      final issues = await api.validateManifest(null, yaml);
+      expect(issues.single.path, ['input', 'value', 0]);
+      expect(issues.single.code, 385120);
+      expect(await api.manifestReadme('t', yaml), '# Датчик\n');
+    },
+  );
+
+  test(
+    'the manual preview carries the patch and returns schema warnings',
+    () async {
+      final patch = {'is_auto_update_unit': false, 'target_commit': 'def'};
+      final api = _api((request) async {
+        expect(request.url.path, '$_root/units/check_manual_update/u1');
+        expect(request.method, 'POST');
+        expect(jsonDecode(request.body), patch);
+        return _json({
+          'selected_commit': 'abc',
+          'target_commit': 'def',
+          'warnings': [
+            {
+              'kind': 'type_changed',
+              'path': ['output', 'value'],
+              'before_type': 'int',
+              'after_type': 'string',
+            },
+          ],
+        });
+      });
+      final preview = await api.checkManualUpdate('t', 'u1', patch);
+      expect(preview.selectedCommit, 'abc');
+      expect(preview.targetCommit, 'def');
+      expect(preview.warnings.single.path, ['output', 'value']);
+      expect(preview.warnings.single.afterType, 'string');
+    },
+  );
+
+  testWidgets(
+    'manual settings wait for confirmation when the contract changes',
+    (tester) async {
+      const unit = {
+        'uuid': 'u1',
+        'name': 'pump',
+        'creator_uuid': 'me',
+        'repo_uuid': 'r1',
+        'visibility_level': 'Private',
+        'is_auto_update_unit': false,
+        'target_branch': 'main',
+        'target_commit': 'old',
+      };
+      var saved = 0;
+      final api = _api((request) async {
+        if (request.method == 'GET' && request.url.path == '$_root/units/u1') {
+          return _json(unit);
+        }
+        expect((jsonDecode(request.body) as Map)['target_commit'], 'new');
+        if (request.method == 'POST') {
+          expect(request.url.path, '$_root/units/check_manual_update/u1');
+          return _json({
+            'selected_commit': 'old',
+            'target_commit': 'new',
+            'warnings': [
+              {
+                'kind': 'removed',
+                'path': ['output', 'value'],
+              },
+            ],
+          });
+        }
+        expect(request.method, 'PATCH');
+        expect(request.url.path, '$_root/units/u1');
+        saved++;
+        return _json({...unit, 'target_commit': 'new'});
+      });
+      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+      addTearDown(model.dispose);
+      model.vault.instances.add(
+        InstanceRecord(
+          url: devInstanceUrl,
+          token: 't',
+          userUuid: 'me',
+          active: true,
+        ),
+      );
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const UnitSettingsPage(uuid: 'u1'),
+          ),
+          GoRoute(
+            path: '/units/new/updates',
+            builder: (context, _) => Scaffold(
+              body: TextButton(
+                onPressed: () => context.pop(
+                  const UnitUpdateDraft(
+                    compilable: false,
+                    auto: false,
+                    tagsOnly: false,
+                    commit: 'new',
+                  ),
+                ),
+                child: const Text('Select commit'),
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel(RegExp(r'^Обновления')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select commit'));
+      await tester.pumpAndSettle();
+
+      final save = find.bySemanticsLabel('Сохранить');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('Изменения контракта'), findsOneWidget);
+      expect(saved, 0);
+      await tester.tap(find.bySemanticsLabel('Закрыть'));
+      await tester.pumpAndSettle();
+      expect(saved, 0);
+
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Сохранить'));
+      await tester.pumpAndSettle();
+      expect(saved, 1);
+    },
+  );
+
+  test(
+    'input is checked before publish and a rejected value is never sent',
+    () async {
+      final paths = <String>[];
+      final api = _api((request) async {
+        final path = request.url.path;
+        paths.add(path);
+        final body = jsonDecode(request.body) as Map;
+        if (path == '$_root/unit_ios/check_input_state/io1') {
+          expect(request.method, 'POST');
+          return http.Response('', body['state'] == 'bad' ? 422 : 204);
+        }
+        expect(path, '$_root/unit_ios/set_state_input/io1');
+        expect(request.method, 'PATCH');
+        expect(body, {'state': ' 42 '});
+        return _json({
+          'uuid': 'io1',
+          'state': ' 42 ',
+          'last_message_error': null,
+        });
+      });
+      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+      addTearDown(model.dispose);
+      model.vault.instances.add(
+        InstanceRecord(url: devInstanceUrl, token: 't', active: true),
+      );
+
+      await expectLater(
+        model.setInputState('io1', 'bad'),
+        throwsA(isA<ApiException>()),
+      );
+      expect(paths, ['$_root/unit_ios/check_input_state/io1']);
+      final sent = await model.setInputState('io1', ' 42 ');
+      expect(sent.state, ' 42 ');
+      expect(paths.skip(1), [
+        '$_root/unit_ios/check_input_state/io1',
+        '$_root/unit_ios/set_state_input/io1',
+      ]);
+    },
+  );
+
+  test(
+    'link preview distinguishes conditional matches from incompatibility',
+    () async {
+      final api = _api((request) async {
+        expect(request.url.path, '$_root/unit_ios/check_link_compatibility');
+        expect(request.method, 'POST');
+        final body = jsonDecode(request.body) as Map;
+        expect(body['output_uuid'], 'output');
+        final conditional = body['input_uuid'] == 'number';
+        return _json({
+          'compatible': conditional,
+          'depends_on_value': conditional,
+          'path': ['data', 'value'],
+          'issue': conditional ? null : 'type',
+        });
+      });
+      final conditional = await api.checkLinkCompatibility(
+        't',
+        outputUuid: 'output',
+        inputUuid: 'number',
+      );
+      expect(conditional.compatible, isTrue);
+      expect(conditional.dependsOnValue, isTrue);
+      expect(conditional.path, ['data', 'value']);
+      final incompatible = await api.checkLinkCompatibility(
+        't',
+        outputUuid: 'output',
+        inputUuid: 'other',
+      );
+      expect(incompatible.compatible, isFalse);
+      expect(incompatible.issue, 'type');
+    },
+  );
+
+  test('DataPipe checks the selected topic and reads LastValue rows', () async {
+    final api = _api((request) async {
+      expect(request.url.queryParameters['uuid'], 'io1');
+      switch (request.url.path) {
+        case '$_root/unit_ios/check_data_pipe_config':
+          expect(request.method, 'POST');
+          expect(request.body, contains('name="data"; filename="pipe.yml"'));
+          return _json([]);
+        case '$_root/unit_ios/get_data_pipe_data/':
+          expect(request.url.queryParameters['type'], 'LastValue');
+          return _json({
+            'count': 1,
+            'pipe_data': [
+              {
+                'unit_io_uuid': 'io1',
+                'state': '42',
+                'last_update_datetime': '2026-12-04T03:00:00Z',
+              },
+            ],
+          });
+        default:
+          fail('Unexpected path ${request.url.path}');
+      }
+    });
+    expect(await api.checkPipe('t', Uint8List(1), uuid: 'io1'), isEmpty);
+    final last = await api.pipeData(
+      token: 't',
+      uuid: 'io1',
+      type: 'LastValue',
+      offset: 0,
+      limit: 1,
+    );
+    expect(last.rows.single.text, '42');
+    expect(last.rows.single.time, '2026-12-04T03:00:00Z');
+  });
+
+  test('a repository exposes the manifest found by the backend', () {
+    final repo = RegistryRepo.fromJson({
+      'is_have_front_unit_yml': true,
+      'front_unit_yml_search': {
+        'name': 'Temperature probe',
+        'type': 'sensor',
+        'execution_type': 'interpretable',
+        'description': 'Measures temperature',
+        'platforms': ['Micropython'],
+      },
+    });
+    expect(repo.hasManifest, isTrue);
+    expect(repo.manifest?.platforms, ['Micropython']);
+    expect(
+      repoSummaries(repo, 'en').any(
+        (page) =>
+            page.title == 'unit.yml' &&
+            page.lines.contains('Temperature probe'),
+      ),
+      isTrue,
+    );
+  });
+
+  test(
+    'resource limits round trip as exact positive 64-bit JSON integers',
+    () async {
+      const key = 'pu_instance_network_monthly_traffic_limit';
+      const max = '9223372036854775807';
+      final field = settingCategory('resource-limits')!.fields
+          .firstWhere((f) => f.key == key);
+      final value = BigInt.parse(max);
+      expect(parseSetting(field, max), value);
+      expect(parseSetting(field, '9223372036854775808'), isNull);
+      expect(parseSetting(field, '0'), isNull);
+      final api = _api((request) async {
+        expect(request.url.path, '$_root/instances/settings');
+        if (request.method == 'PATCH') expect(request.body, '{"$key":$max}');
+        return http.Response('{"$key":$max}', 200);
+      });
+      expect((await api.settings('t'))[key], value);
+      expect((await api.patchSettings('t', {key: value}))[key], value);
+    },
+  );
+
+  test(
+    'resource history sends UTC timestamps and parses usage measures',
+    () async {
+      final api = _api((request) async {
+        expect(request.url.path, '$_root/instances/resources');
+        expect(request.url.queryParameters, {
+          'start_datetime': '2026-12-04T00:00:00.000Z',
+          'end_datetime': '2026-12-04T01:00:00.000Z',
+        });
+        return _json([_sample]);
+      });
+      final samples = await api.instanceResources(
+        't',
+        start: DateTime.parse('2026-12-04T03:00:00+03:00'),
+        end: DateTime.parse('2026-12-04T04:00:00+03:00'),
+      );
+      expect(samples.single.cpuPercent, 2.2);
+      expect(samples.single.networkBytesPerSecondLimit, 16777216);
+    },
+  );
+
+  testWidgets('the owner sees resource usage and can open its history', (
+    tester,
+  ) async {
+    final api = _api((request) async {
+      expect(request.headers['x-auth-token'], 't');
+      switch (request.url.path) {
+        case '$_root/instances/resources':
+          return _json([_sample]);
+        case '$_root/instances/resources/network_traffic':
+          return _json({
+            'period_start': '2026-12-01T00:00:00Z',
+            'period_end': '2027-01-01T00:00:00Z',
+            'sampled_minutes': 240,
+            'elapsed_minutes': 300,
+            'estimated_bytes': 1024,
+            'limit_bytes': 4096,
+            'limit_percent': 25,
+          });
+        default:
+          fail('Unexpected path ${request.url.path}');
+      }
+    });
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    addTearDown(model.dispose);
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 't',
+        role: 'Owner',
+        active: true,
+      ),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: InstanceResourcesPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CPU 2.2% · RAM 42.0%'), findsOneWidget);
+    expect(find.textContaining('1 КБ / 4 КБ'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^Нагрузка')));
+    await tester.pumpAndSettle();
+    expect(find.text('История нагрузки'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

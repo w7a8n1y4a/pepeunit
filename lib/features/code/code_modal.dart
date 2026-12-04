@@ -13,7 +13,49 @@ import '../../hive/hint.dart';
 import '../../hive/marks.dart';
 import '../../locale/languages.dart';
 import '../../navigation/escape.dart';
+import 'code_highlight.dart';
 import 'code_view.dart';
+
+/// Opens read-only text, with an optional confirmation on the modal bar.
+Future<bool> showCodeText(
+  BuildContext context, {
+  required String title,
+  required Color color,
+  required String text,
+  CodeLanguage language = CodeLanguage.plain,
+  String? confirmLabel,
+}) async {
+  final model = AppScope.of(context);
+  final confirmed = await showGeneralDialog<bool>(
+    context: context,
+    transitionDuration: Duration.zero,
+    barrierColor: Colors.transparent,
+    pageBuilder: (dialog, _, _) => AppScope(
+      model: model,
+      child: CodeModal(
+        title: title,
+        color: color,
+        onClose: () => Navigator.of(dialog).pop(),
+        copy: () => text,
+        text: text,
+        stackActions: confirmLabel != null,
+        actions: confirmLabel == null
+            ? null
+            : (font) => [
+                CodeWordButton(
+                  label: confirmLabel,
+                  font: font,
+                  color: addColor,
+                  onTap: () => Navigator.of(dialog).pop(true),
+                  hint: 'button-confirm',
+                ),
+              ],
+        body: (_, layout) => CodeView(layout: layout!, language: language),
+      ),
+    ),
+  );
+  return confirmed ?? false;
+}
 
 /// The one frame for every panel that shows text or code: logs, storage,
 /// values, editors, notices. Change its look here and every panel follows.

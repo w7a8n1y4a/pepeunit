@@ -1,20 +1,26 @@
-# env.json
+# Окружение аппарата
 
-:::warning Для чего нужен env.json?
-Это контракт четырёх сторон: Unit, Pepeunit, [Пользователя](/development-pepeunit/mechanics/roles#user) и владельца инстанса:
-1. Unit берёт для значений из env_example.json данные из env.json
-1. Pepeunit заполняет стандартные переменные, когда env.json создаётся впервые
-1. Pepeunit обеспечивает Unit авторизацию в [EMQX](/deployment/dependencies/emqx) и [Backend](/deployment/dependencies/backend) по токену PU_AUTH_TOKEN
-1. Pepeunit позволяет менять env.json
-1. Pepeunit хранит env.json в [шифрованном виде](/development-pepeunit/mechanics/cipher)
-1. Pepeunit отдаёт env.json только создателю Unit и самому Unit
-1. Владелец инстанса не передаёт env.json никому, кроме сторон этого контракта
-:::
+В клиенте создатель редактирует окружение как объект JSON. Устройство читает те же значения из `.env`, который скачивается в архиве или через API. Поля и их допустимые значения объявлены в [`unit.yml`](/developer/files/struct-unit-yml).
 
-Файлы окружения, такие как env.json или [переменные Backend](/deployment/env-variables/backend), подгоняют общий код под конкретное устройство или экземпляр приложения. Через env.json можно настраивать Unit и менять его состояние без полного обновления программы, а ещё он сообщает Unit, какому инстансу тот принадлежит.
+## Служебные переменные Pepeunit
 
-:::danger
-env.json секретен, его нельзя никому передавать. Используйте только доверенные инстансы Pepeunit: владелец инстанса технически может расшифровать env.json.
-:::
+Переменные | Назначение
+-- | --
+`PU_DOMAIN`, `PU_HTTP_TYPE`, `PU_APP_PREFIX`, `PU_API_ACTUAL_PREFIX` | Из них собирается базовый URL API. Пример `https://unit.example.com/pepeunit/api/v1`
+`PU_MQTT_HOST`, `PU_MQTT_PORT`, `PU_MQTT_KEEPALIVE`, `PU_MQTT_PING_INTERVAL` | Адрес брокера и настройки MQTT-клиента
+`PU_AUTH_TOKEN` | Токен аппарата для HTTP и MQTT
+`PU_SECRET_KEY`, `PU_ENCRYPT_KEY` | Ключи аппарата в Base64
+`PU_COMMIT_VERSION` | Коммит программы, который устройство сообщает в состоянии
+`PU_STATE_SEND_INTERVAL` | Интервал отправки состояния в секундах
+`PU_MIN_LOG_LEVEL`, `PU_MAX_LOG_LENGTH` | Настройки локального журнала устройства
 
-Где править env.json в клиенте: `Аппараты` → Unit → `Переменные окружения`.
+## Получение и изменение
+
+Все пути ниже указаны относительно `/pepeunit/api/v1`.
+
+- `GET /units/env/{uuid}` возвращает JSON создателю и текст `.env` самому аппарату.
+- `PATCH /units/env/{uuid}` принимает поле `env_json_string` со строкой JSON-объекта. Сервер проверяет и сохраняет окружение.
+- `DELETE /units/env/{uuid}` сбрасывает сохранённые значения.
+- `GET /units/env/{uuid}/max_size` выдаёт `max_chars`, расчётный максимум длины сериализованного `.env` в кодовых точках Unicode.
+
+Файл `.env` использует UTF-8. Каждая строка имеет вид `NAME=value` и заканчивается LF. Числа, логические значения и `null` записываются как литералы. Строки с пробелами, специальными символами или совпадающие с JSON-литералом используют двойные кавычки и JSON-экранирование. Массивы и объекты записываются как компактный JSON внутри одинарных кавычек dotenv. Используйте парсер [библиотеки аппарата](/developer/libraries/framework), чтобы сохранить исходные типы. [Порядок сборки и проверки](/development-pepeunit/mechanics/alg-env).

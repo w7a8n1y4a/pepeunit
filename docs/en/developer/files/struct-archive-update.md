@@ -1,20 +1,18 @@
-# Update archive structure
+# Program archives
 
-Pepeunit builds ready-made update archives for Units. The algorithm differs for compiled and interpreted Units.
+In the client, open `Control unit` → `Program files`. The server builds the archive for the Unit's selected commit. Its creator and the Unit itself can download the archive from the API with a token.
 
-The archive can be obtained in tgz, tar and zip formats: through the [MQTT command UPDATE](/developer/mqtt/default-mqtt-command#update-updatepepeunit) and REST, or in the client: `Units` → Unit → `Manage unit` → `Program archives`.
+## Contents
 
-## Compiled
+Unit | Files
+-- | --
+Interpreted | The Git program subject to [`.pepeignore`](/developer/files/struct-pepeignore) and generated [`.env`](/developer/files/struct-env-json)
+Compiled | Generated `.env`. The binary comes from the [platform release](/developer/release-assets)
 
-The archive contains only the configuration, the program itself is downloaded separately, [details](/developer/release-assets).
+Fetch [`io_topics.yml`](/developer/files/struct-io-topics-yml) separately at startup and when applying a topic update command.
 
-1. The [target version](/development-pepeunit/mechanics/update-system#algorithm-for-calculating-the-current-unit-version) is calculated
-1. env.json and schema.json for this version are added
-1. The target version is written to env.json: PU_COMMIT_VERSION
-1. The archive is created
+## Formats
 
-## Interpreted
+Relative to `/pepeunit/api/v1`, use `GET /units/firmware/zip/{uuid}`, `GET /units/firmware/tar/{uuid}`, or `GET /units/firmware/tgz/{uuid}`.
 
-The steps are the same, but after calculating the target version and before adding env.json and schema.json:
-1. A temporary copy of the files of this commit is created
-1. Files that are not needed for the Unit to work are deleted according to [.pepeignore](/developer/files/struct-pepeignore)
+For `tgz`, the server compresses TAR through zlib. The defaults are `wbits=9` and `level=9`. The `wbits` parameter controls the wrapper and window size. Values 9 through 15 produce zlib, 25 through 31 produce gzip, and -15 through -9 produce raw DEFLATE. The level accepts -1 and integers from 0 to 9. Select a decompressor that matches the request parameters.

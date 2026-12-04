@@ -21,10 +21,17 @@ String noticeStatusLabel(String language, {required bool read}) {
   return localized(language, 'Не прочитана', 'Unread');
 }
 
+String noticeTypeLabel(String language, String type) =>
+    type == 'InstanceResourceLimit'
+    ? localized(language, 'Лимит ресурсов', 'Resource limit')
+    : type;
+
 String noticeIcon(String type) {
   switch (type) {
     case 'InstanceDailyState':
       return 'assets/icons/status/exclaim.svg';
+    case 'InstanceResourceLimit':
+      return 'assets/icons/status/error.svg';
     case 'UnitDailySummary':
       return 'assets/icons/sections/micro.svg';
     case 'DataPipeAlert':

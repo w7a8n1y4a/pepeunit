@@ -193,12 +193,12 @@ void main() {
   });
 
   test('the table names every code of the backend next to this repo', () {
-    final file = File('../pepeunit_backend/app/configs/error_codes.py');
+    final file = File('../pepeunit_server/src/entities/shared/error_code.rs');
     if (!file.existsSync()) return;
-    final codes = RegExp(
-      r'^\s{4}([A-Z][A-Z0-9_]+) = \d+_\d+\s*$',
-      multiLine: true,
-    ).allMatches(file.readAsStringSync()).map((m) => m.group(1)!).toList();
+    final codes = RegExp(r'=>\s*\("([A-Z][A-Z0-9_]+)", \d+_\d+\)')
+        .allMatches(file.readAsStringSync())
+        .map((m) => m.group(1)!)
+        .toList();
     expect(codes, isNotEmpty);
     final lacking = [
       for (final code in codes)

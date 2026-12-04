@@ -10,7 +10,7 @@ const unitVisibilities = ['Public', 'Internal', 'Private'];
 const unitCommands = [
   'Update',
   'EnvUpdate',
-  'SchemaUpdate',
+  'IOTopicsUpdate',
   'LogSync',
   'Reset',
 ];
@@ -99,16 +99,62 @@ class Unit {
 }
 
 /// The version resolved by the server from the unit's update settings.
-class UnitTargetVersion {
-  const UnitTargetVersion({required this.commit, this.tag});
+class UnitSelectedVersion {
+  const UnitSelectedVersion({required this.commit, this.tag});
 
   final String commit;
   final String? tag;
 
-  factory UnitTargetVersion.fromJson(Map<String, Object?> json) {
-    return UnitTargetVersion(
+  factory UnitSelectedVersion.fromJson(Map<String, Object?> json) {
+    return UnitSelectedVersion(
       commit: json['commit'] as String,
       tag: _text(json['tag']),
+    );
+  }
+}
+
+class UnitUpdatePreview {
+  const UnitUpdatePreview({
+    required this.selectedCommit,
+    required this.targetCommit,
+    required this.warnings,
+  });
+
+  final String selectedCommit;
+  final String targetCommit;
+  final List<UnitSchemaWarning> warnings;
+
+  factory UnitUpdatePreview.fromJson(Map<String, Object?> json) {
+    return UnitUpdatePreview(
+      selectedCommit: json['selected_commit'] as String,
+      targetCommit: json['target_commit'] as String,
+      warnings: [
+        for (final row in json['warnings'] as List)
+          UnitSchemaWarning.fromJson((row as Map).cast<String, Object?>()),
+      ],
+    );
+  }
+}
+
+class UnitSchemaWarning {
+  const UnitSchemaWarning({
+    required this.kind,
+    required this.path,
+    this.beforeType,
+    this.afterType,
+  });
+
+  final String kind;
+  final List<String> path;
+  final String? beforeType;
+  final String? afterType;
+
+  factory UnitSchemaWarning.fromJson(Map<String, Object?> json) {
+    return UnitSchemaWarning(
+      kind: json['kind'] as String,
+      path: (json['path'] as List).cast<String>(),
+      beforeType: json['before_type'] as String?,
+      afterType: json['after_type'] as String?,
     );
   }
 }
@@ -170,6 +216,7 @@ class UnitIo {
     this.pipeStatus,
     this.pipeError,
     this.state,
+    this.lastMessageError,
   });
 
   final String uuid;
@@ -185,6 +232,7 @@ class UnitIo {
   final String? pipeError;
   final String created;
   final String? state;
+  final String? lastMessageError;
   final String unitUuid;
   final String creatorUuid;
 
@@ -206,35 +254,58 @@ class UnitIo {
       pipeError: _text(json['data_pipe_error']),
       created: json['create_datetime'] as String? ?? '',
       state: _text(json['state']),
+      lastMessageError: _text(json['last_message_error']),
       unitUuid: json['unit_uuid'] as String? ?? '',
       creatorUuid: json['creator_uuid'] as String? ?? '',
     );
   }
 }
 
-class UnitGroup {
-  const UnitGroup({
-    required this.uuid,
-    required this.iconUuid,
-    required this.name,
-    required this.created,
-    required this.creatorUuid,
+class IoLinkCompatibility {
+  const IoLinkCompatibility({
+    required this.compatible,
+    required this.dependsOnValue,
+    required this.path,
+    this.issue,
   });
 
-  final String uuid;
-  final String iconUuid;
-  final String name;
-  final String created;
-  final String creatorUuid;
+  final bool compatible;
+  final bool dependsOnValue;
+  final List<String> path;
+  final String? issue;
 
-  factory UnitGroup.fromJson(Map<String, Object?> json) {
-    final icon = json['icon_uuid'];
-    return UnitGroup(
-      uuid: json['uuid'] as String? ?? '',
-      iconUuid: icon is String ? icon : '',
-      name: json['name'] as String? ?? '',
-      created: json['create_datetime'] as String? ?? '',
-      creatorUuid: json['creator_uuid'] as String? ?? '',
+  factory IoLinkCompatibility.fromJson(Map<String, Object?> json) {
+    return IoLinkCompatibility(
+      compatible: json['compatible'] as bool,
+      dependsOnValue: json['depends_on_value'] as bool,
+      path: (json['path'] as List).cast<String>(),
+      issue: json['issue'] as String?,
+    );
+  }
+}
+
+class UnitIoResourceWindow {
+  const UnitIoResourceWindow({
+    required this.start,
+    required this.end,
+    required this.requestsPerSecond,
+    required this.bytesPerSecond,
+    required this.dataPipeBytes,
+  });
+
+  final String start;
+  final String end;
+  final num requestsPerSecond;
+  final num bytesPerSecond;
+  final num dataPipeBytes;
+
+  factory UnitIoResourceWindow.fromJson(Map<String, Object?> json) {
+    return UnitIoResourceWindow(
+      start: json['start_window_datetime'] as String,
+      end: json['end_window_datetime'] as String,
+      requestsPerSecond: json['requests_per_second'] as num,
+      bytesPerSecond: json['bytes_per_second'] as num,
+      dataPipeBytes: json['total_datapipe_bytes_increment'] as num,
     );
   }
 }
@@ -351,9 +422,12 @@ class PipeRow {
   factory PipeRow.fromJson(Map<String, Object?> json) {
     final state = json['state'];
     final agg = json['aggregation_type'];
-    final time = json['create_datetime'] ?? json['start_window_datetime'] ?? '';
+    final time =
+        json['create_datetime'] ??
+        json['start_window_datetime'] ??
+        json['last_update_datetime'];
     final label = agg == null ? '$state' : '$agg $state';
-    return PipeRow(text: label, time: time is String ? time : '$time');
+    return PipeRow(text: label, time: time as String? ?? '');
   }
 }
 
@@ -403,17 +477,14 @@ int? unitIoMaxConnections(String text) {
   return value;
 }
 
-/// DataPipe is switched on only for topics the backend forwards to itself.
-bool unitIoPipeCapable(String topic) => topic.endsWith('/pepeunit');
-
 String unitCommandLabel(String language, String command) {
   switch (command) {
     case 'Update':
       return localized(language, 'Обновить прошивку', 'Update firmware');
     case 'EnvUpdate':
       return localized(language, 'Обновить окружение', 'Update environment');
-    case 'SchemaUpdate':
-      return localized(language, 'Обновить схему', 'Update schema');
+    case 'IOTopicsUpdate':
+      return localized(language, 'Обновить топики', 'Update topics');
     case 'LogSync':
       return localized(language, 'Синхронизировать логи', 'Sync logs');
     case 'Reset':

@@ -56,7 +56,8 @@ class AlertTypesPage extends StatelessWidget {
     final on = query.types.contains(type);
     return HexSlot(
       id: 'type:$type',
-      title: type,
+      hint: type == 'InstanceResourceLimit' ? 'resource-limit' : null,
+      title: noticeTypeLabel(language, type),
       footer: on
           ? localized(language, 'Вкл', 'On')
           : localized(language, 'Выкл', 'Off'),

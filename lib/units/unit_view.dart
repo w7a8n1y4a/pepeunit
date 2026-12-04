@@ -63,9 +63,9 @@ class UnitQuery {
   }
 }
 
-/// Add, search and groups around Back. The menu stays on tick 1.
+/// Add and search around Back. The menu stays on tick 1.
 NetworkBoard unitsMenuBoard({bool wide = false}) {
-  const ids = ['add', 'search', 'groups'];
+  const ids = ['add', 'search'];
   final frame = hexFrame(count: ids.length, back: HexBack.center, wide: wide);
   final back = frame.back!;
   return NetworkBoard(

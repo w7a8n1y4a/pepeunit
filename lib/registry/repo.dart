@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../locale/languages.dart';
+import '../units/manifest.dart';
 
 /// One row of `GET /repo`. `creator_uuid` is not a search filter.
 class RegistryRepo {
@@ -15,6 +16,8 @@ class RegistryRepo {
     this.childUnitCount = 0,
     this.creatorUuid = '',
     this.releasesData,
+    this.hasManifest = false,
+    this.manifest,
     this.syncStatus,
     this.syncError,
     this.syncLast,
@@ -37,6 +40,8 @@ class RegistryRepo {
   /// Units linked to this repository.
   final int childUnitCount;
   final String? releasesData;
+  final bool hasManifest;
+  final RepoManifest? manifest;
   final String? syncStatus;
   final String? syncError;
   final String? syncLast;
@@ -50,6 +55,7 @@ class RegistryRepo {
     final icon = json['icon_uuid'];
     final releases = json['releases_data'];
     final creator = json['creator_uuid'];
+    final manifest = json['front_unit_yml_search'];
     return RegistryRepo(
       uuid: json['uuid'] as String? ?? '',
       iconUuid: icon is String ? icon : '',
@@ -60,6 +66,10 @@ class RegistryRepo {
       localSize: size is num ? size.round() : 0,
       childUnitCount: units is num ? units.round() : 0,
       releasesData: releases is String && releases.isNotEmpty ? releases : null,
+      hasManifest: json['is_have_front_unit_yml'] == true,
+      manifest: manifest is Map
+          ? RepoManifest.fromJson(manifest.cast<String, Object?>())
+          : null,
       syncStatus: json['sync_status'] as String?,
       syncError: json['sync_error'] as String?,
       syncLast: json['sync_last_datetime'] as String?,
@@ -69,6 +79,32 @@ class RegistryRepo {
         for (final item in json['branches'] as List<Object?>? ?? const [])
           if (item is String && item.isNotEmpty) item,
       ],
+    );
+  }
+}
+
+class RepoManifest {
+  const RepoManifest({
+    required this.name,
+    required this.description,
+    required this.type,
+    required this.executionType,
+    required this.platforms,
+  });
+
+  final String name;
+  final String description;
+  final String type;
+  final String executionType;
+  final List<String> platforms;
+
+  factory RepoManifest.fromJson(Map<String, Object?> json) {
+    return RepoManifest(
+      name: json['name'] as String,
+      description: json['description'] as String,
+      type: json['type'] as String,
+      executionType: json['execution_type'] as String,
+      platforms: (json['platforms'] as List).cast<String>(),
     );
   }
 }
@@ -259,6 +295,23 @@ List<RepoSummary> repoSummaries(RegistryRepo repo, String language) {
       ],
     ),
   ];
+  final manifest = repo.manifest;
+  if (repo.hasManifest || manifest != null) {
+    pages.add(
+      RepoSummary(
+        title: unitManifestFilename,
+        lines: manifest == null
+            ? [localized(language, 'Манифест найден', 'Manifest found')]
+            : [
+                manifest.name,
+                _joined([manifest.type, manifest.executionType]),
+                if (manifest.platforms.isNotEmpty)
+                  manifest.platforms.join(', '),
+                if (manifest.description.isNotEmpty) manifest.description,
+              ],
+      ),
+    );
+  }
   final error = repo.syncError?.trim() ?? '';
   final syncLines = <String>[if (error.isNotEmpty) error];
   if (syncLines.isNotEmpty) {

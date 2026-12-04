@@ -1,17 +1,15 @@
 # .gitignore
 
-:::info
-Перечисляет файлы и папки, которые Git не должен версионировать. Обычно это:
-1. Окружения библиотек, например .venv в Python
-1. Секреты, которые нельзя публиковать. Для Pepeunit это env.json и schema.json, в других проектах такую роль часто играют файлы .env
-:::
+Храните в Git исходники и [`unit.yml`](/developer/files/struct-unit-yml). Добавьте в `.gitignore` окружение с токеном, локальные файлы проекта и кэш карты топиков.
 
 ## Пример
 
 ```gitignore
-.idea
-.nvim
-env.json
-schema.json
-tmp
+.env
+io_topics.yml
+.venv/
+.idea/
+tmp/
 ```
+
+Список файлов, которые с сервера попадут на устройство, настраивается через [`.pepeignore`](/developer/files/struct-pepeignore).

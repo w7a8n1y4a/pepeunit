@@ -1,1 +1,1 @@
-Shows the branch, commit and update mode. Select text to copy it.
+Shows the commit on the device, the selected firmware version, and the update status.

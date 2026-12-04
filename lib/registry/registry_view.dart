@@ -8,6 +8,7 @@ class RepoQuery {
   String text = '';
   final Set<String> kinds = {'public', 'private'};
   String order = 'asc';
+  bool? hasManifest;
 
   /// `true` public, `false` private, `null` when both kinds stay on.
   bool? get publicOnly {

@@ -463,8 +463,8 @@ class _UnitWorkPageState extends State<UnitWorkPage> {
           'archives' => _cell(
             slot,
             language,
-            'Архивы программ',
-            'Program archives',
+            'Файлы программы',
+            'Program files',
             'objects/archive.svg',
           ),
           'state' => _cell(

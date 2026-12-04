@@ -1,99 +1,69 @@
 # DataPipe
 
-[DataPipe](/deployment/dependencies/datapipe) is a pipeline that takes the values of a `UnitIO` topic, filters and transforms them, and stores them under the chosen policy. Every `UnitIO` has its own pipeline, and it is described by a YAML config.
-
-The way to it: `Units` → `Unit` → `Inputs and outputs` → the `UnitIO` you need → `DataPipe`. The creator of the `UnitIO` gets the cell if DataPipe is enabled on the instance (`pu_ff_datapipe_enable`) and the topic ends with `/pepeunit`.
+DataPipe processes input and output `UnitIO` messages within the 1.6 server. It filters messages, transforms and stores samples, and generates alerts. [IO payload types and constraints](/developer/mqtt/struct-topic-messages) are checked before the pipeline. DataPipe stores a processed copy. Links deliver messages according to the [MQTT and type rules](/user/unit/io).
 
 ## Enabling
 
-1. Turn on the `DataPipe` cell: while it is `off`, the other cells do not work
-1. `Editor`: an empty config starts with the `LastValue` template. Set the one you need and press `Save`
-1. `Upload data`, `Download data` and `Delete all data` work with the accumulated records, see [Data import](/user/datapipe/import)
-
-If the instance setting `pu_datapipe_default_last_value_enable` is on, such `UnitIO` are created with the `LastValue` policy right away.
+1. Check that the instance has `pu_ff_datapipe_enable` enabled. Open a Unit you created, then `Inputs and outputs` → the relevant `UnitIO` → `DataPipe`.
+2. Turn on `DataPipe`. Open the `Editor` and configure the YAML. If `pu_datapipe_default_last_value_enable` is on, the server configures `LastValue` for newly created custom IOs.
+3. Save the configuration. Open `Data` and check for samples after publishing a message. [Grafana charts](/user/dashboards) use stored samples.
 
 ## Editor
 
-Button | What it does
--- | --
-`Save` | Validates and saves the config. Unavailable while the text has errors
-`Check` | Checks the syntax and the rules without saving anything
-`Upload` | Loads the config from a `YML` file into the editor
-`Download` | Saves the editor text to a `YML` file
-`LastValue`, `NRecords`, `TimeWindow`, `Aggregation`, `Alerts` | Copy a ready-made [example](/user/datapipe/example) to the clipboard, the editor text does not change
+The `Editor` opens saved YAML or a template for a new pipeline. `Upload` reads YAML from a file, and the example buttons copy [templates](/user/datapipe/example). `Options` shows allowed modes and the numeric range for the selected IO. `Check` runs server validation for that IO. `Save` applies the configuration. `Download` in the editor downloads the configuration. `Download data` on the DataPipe screen exports [CSV](/user/datapipe/import).
 
-The text is checked as you type: the `YML` syntax right away, the pipeline rules by the server. Errors are shown under the editor.
+For automation, use `GET /unit_ios/get_data_pipe_config_options/{uuid}`. Send the YAML file in the multipart `data` field to `POST /unit_ios/check_data_pipe_config` or `POST /unit_ios/set_data_pipe_config`. Set the `uuid` query parameter to validate for a specific IO. It is required for saving. `GET /unit_ios/get_data_pipe_config/{uuid}` downloads the saved configuration. Paths are relative to `/pepeunit/api/v1`.
 
 ## Parameter reference
 
-Required pipeline stages: `active_period`, `filters`, `processing_policy`. Optional: `transformations` and `alerts`
+The `active_period`, `filters`, and `processing_policy` stages are required. Add `transformations` and `alerts` as needed. Messages are processed in this order. The server evaluates alert conditions after transformations for each accepted message, including with aggregation.
 
 ## active_period
 
-Limits the time of data collection: for a period, from a date, until a date, or permanently.
+| Field | Meaning |
+| --- | --- |
+| `type` | `Permanent` always accepts messages, `FromDate` starts after `start`, `ToDate` stops at `end`, and `DateRange` accepts messages between `start` and `end` |
+| `start` | Required for `FromDate` and `DateRange`. Example value `2026-01-01T00:00:00Z` |
+| `end` | Required for `ToDate` and `DateRange`. It must be later than `start` for a date range |
 
-Parameter name | Possible values | Required? | Comment
--- | -- | -- | --
-`type` | `DateRange`, `FromDate`, `ToDate`, `Permanent` | Yes | Choice of the time limit
-`start` | Date in the format `2023-11-15T12:43:56Z` | Required for the types: `DateRange` and `FromDate` | Start of the `DateRange` period or start of work for `FromDate`. For `DateRange` it is less than `end`
-`end` | Date in the format `2023-11-15T12:43:56Z` | Required for the types: `DateRange` and `ToDate` | End of the `DateRange` period or end of work for `ToDate`
+MQTT processing excludes the endpoints. Use dates with a time zone.
 
 ## filters
 
-Parameter name | Possible values | Required? | Comment
--- | -- | -- | --
-`type_input_value` | `Text` or `Number` | Yes | Type of the processed data. `Number` is `float64` from Golang
-`type_value_filtering` | `WhiteList` and `BlackList` | No | Type of value filtering
-`filtering_values` | A list of only numeric or only text values | Required if `type_value_filtering` is set | The check depends on the type from `type_input_value`
-`type_value_threshold` | `Min`, `Max` or `Range` | No | Type of range filtering of numeric values
-`threshold_min` | Integer | Required if `type_value_threshold` is set with the types `Min` and `Range` | Works only with `type_input_value` = `Number`. For `Range` it is less than `threshold_max`
-`threshold_max` | Integer | Required if `type_value_threshold` is set with the types `Max` and `Range` | Works only with `type_input_value` = `Number`
-`max_rate` | `0 <= max_rate <= 86400`, integers only | Yes | After how many seconds the next message will be processed. `0` means no limit
-`last_unique_check` | `true`, `false` | Yes | If `true`, a value passes only if it differs from the previous one. `false` by default
-`max_size` | `0 <= max_size <= pu_mqtt_max_payload_size * 1024` | Yes | Maximum message length in characters, a longer one is skipped. `0` means no limit. `pu_mqtt_max_payload_size` is an [instance setting](/deployment/instance-settings#mqtt)
+| Field | Meaning |
+| --- | --- |
+| `type_input_value` | Required. `Text` works with every IO type, including structured values as JSON and raw bytes as Base64. `Number` works with `int` and `float`. Numeric operations use double-precision floating point |
+| `type_value_filtering`, `filtering_values` | `WhiteList` accepts listed values, and `BlackList` accepts the rest. If a mode is set, list numbers for `Number` or strings for `Text` |
+| `type_value_threshold`, `threshold_min`, `threshold_max` | The `Min`, `Max`, and `Range` modes set inclusive integer bounds for `Number`. Set the lower bound for `Min`, the upper bound for `Max`, or both for `Range` |
+| `max_rate` | Minimum seconds between accepted messages. `0` or an omitted field removes this limit |
+| `last_unique_check` | When `true`, compares the incoming value with the last value after transformation. Defaults to `false` |
+| `max_size` | Length limit in bytes before transformations. `0` or an omitted field removes the pipeline limit. Binary messages are measured in Base64 |
+
+Numeric list entries and bounds must fit the manifest range for the `UnitIO`. The `max_size` cannot exceed the MQTT payload limit in [instance settings](/deployment/instance-settings#mqtt).
 
 ## transformations
 
-The parameters depend on `type_input_value` from `filters`.
+| Mode | Field | Meaning |
+| --- | --- | --- |
+| `Number` | `multiplication_ratio` | Multiplier. The product is formatted to six decimal places before any subsequent rounding |
+| `Number` | `round_decimal_point` | Nonnegative number of decimal places. `0` produces a whole-number representation |
+| `Text` | `slice_start`, `slice_end` | The starting position is inclusive and the end is exclusive. Byte indexes start at zero and negative indexes count from the end. Omit these fields to keep the full text |
 
-For `type_input_value` = `Number`:
-Parameter name | Possible values | Required? | Comment
--- | -- | -- | --
-`multiplication_ratio` | `float64` from Golang | No | The given value can be multiplied by this number - a linear transformation
-`round_decimal_point` | `0 <= round_decimal_point <= 7` | No | How many digits remain after the decimal point
-
-For `type_input_value` = `Text`:
-Parameter name | Possible values | Required? | Comment
--- | -- | -- | --
-`slice_start` | Integer | No | Works like the first element of a slice in `python3` - `any_list[slice_start:]`
-`slice_end` | Integer | No | Works like the second element of a slice in `python3` - `any_list[:slice_end]`
+When slicing UTF-8 text, choose character boundaries so the result remains valid text.
 
 ## processing_policy
 
-Parameter name | Possible values | Required? | Comment
--- | -- | -- | --
-`policy_type` | `LastValue`, `NRecords`, `TimeWindow`, `Aggregation` | Yes | One of the `4` processing policies
-`n_records_count` | Number of stored records `0 < n_records_count =< 1024` | Required only for `policy_type` = `NRecords` | Defines how many records will be stored
-`time_window_size` | One of the values: `[60, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 14400, 21600, 28800, 43200, 86400]` | Required for `policy_type` = `TimeWindow` or `Aggregation` | Window size in seconds, it must divide `86400` evenly
-`aggregation_functions` | `Avg`, `Min`, `Max`, `Sum` | Required for `policy_type` = `Aggregation` | The function used to calculate the final value over `time_window_size`
+| `policy_type` | Stored data | Additional fields |
+| --- | --- | --- |
+| `LastValue` | The latest sample and its time in PostgreSQL | |
+| `NRecords` | The most recent records in ClickHouse | `n_records_count` from 1 to 1024 |
+| `TimeWindow` | Unexpired records in ClickHouse | `time_window_size` in seconds |
+| `Aggregation` | One aggregate per nonempty window in ClickHouse | `Number` mode, `time_window_size`, and one `aggregation_functions` value from `Avg`, `Min`, `Max`, `Sum` |
+
+Choose a `time_window_size` from the pipeline options. The 1.6.0 instance reports `60, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 14400, 21600, 28800, 43200, 86400` seconds.
 
 ## alerts
 
-Checks a value that has already passed `filters` and `transformations`, and writes a notification to the creator of the `UnitIO`. The condition matches the `filters` stage: a notification is sent for a value that the same filter would have let through.
+The server creates alerts for the Unit's creator when `pu_ff_notification_enable` and `alerts.is_enabled: true` are set. Use the same list and threshold fields as in the filters. `WhiteList` matches a listed value and `BlackList` matches an unlisted value. `Min` and `Max` include their bounds, and `Range` matches within both bounds. When both rules are set, a value must match both. Without rules, every accepted value matches.
 
-`WhiteList` fires when the value is in `filtering_values`. `BlackList` fires when the value is not in the list. `Min` fires when the value is greater than or equal to `threshold_min`, `Max` when the value is less than or equal to `threshold_max`, `Range` when the value is inside both bounds. If both a list and a threshold are set, the value must pass both rules. If neither `type_value_filtering` nor `type_value_threshold` is set, a notification is created for any value: `is_enabled` is enough.
-
-`max_rate` and `last_unique_check` from `filters` decide which values reach this check at all. The first notification is sent after `consecutive_count` matches in a row. While the value keeps matching, the next notification of the same `UnitIO` comes no more often than once every `max_frequency` seconds. A value that does not match the rule resets the `consecutive_count` counter.
-
-The stage works when the instance setting `pu_ff_notification_enable` is on. If you turn off `DataPipe` in the [notification settings](/user/alerts#settings), the rule stays in the pipeline, but notifications stop coming.
-
-Parameter name | Possible values | Required? | Comment
--- | -- | -- | --
-`is_enabled` | `true`, `false` | No, `true` by default | `false` turns the check off
-`type_value_filtering` | `WhiteList`, `BlackList` | No | Type of the list
-`filtering_values` | A list of numbers or strings | Required if `type_value_filtering` is set | The type of values is taken from `filters.type_input_value`
-`type_value_threshold` | `Min`, `Max`, `Range` | No | Only with `filters.type_input_value` = `Number`
-`threshold_min` | Integer | Required for `Min` and `Range` | For `Range` it is less than `threshold_max`
-`threshold_max` | Integer | Required for `Max` and `Range` | For `Range` it is greater than `threshold_min`
-`consecutive_count` | Integer `1`–`1024`, `1` by default | No | How many matches in a row are needed before the first notification
-`max_frequency` | Integer `10`–`86400`, `10` by default | No | Minimum seconds between two notifications of one `UnitIO`
+Set `consecutive_count` for the required streak of matches and `max_frequency` for the minimum interval between alerts in seconds. Set both explicitly. The server enforces a minimum interval of 10 seconds. A value that reaches the alert stage and fails the condition resets the streak. Delivery depends on [notification settings](/user/alerts#settings).

@@ -1,5 +1,7 @@
 # Monetization for instance holders
 
+Monetization proposal. Version 1.6 provides [resource usage and limits](/deployment/instance-settings#resources).
+
 ## Main points
 
 1. Enabled and disabled with a flag
@@ -20,7 +22,7 @@ The more popular an instance is, the harder it is to maintain, and the more fund
 
 The monetization module aims to prevent an instance from going down by responding to new Unit being created or existing Unit consuming more resources. The goal is to keep instance utilization below 90% of capacity, always reserving 10% for spikes from existing Unit. Users will always have an incentive to look for an instance with a lower rate.
 
-[MessageProcessor](/roadmap/message-processor) calculates the following (see [MessageProcessor](/roadmap/message-processor) for calculation details):
+The proposal uses [message processor metrics](/roadmap/message-processor) to estimate the following values.
 
 1. How many resources each Unit consumes
 2. How many resources the instance has in total

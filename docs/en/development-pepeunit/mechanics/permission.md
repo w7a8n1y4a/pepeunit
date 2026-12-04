@@ -1,59 +1,37 @@
-# Working with access
-
-The access system works only for `Unit` and `UnitIO` with the `Private` [visibility level](/development-pepeunit/mechanics/visibility). `Public` and `Internal` need no access. For `Repo`, access is granted not by the creator but by the [access credentials](/development-pepeunit/mechanics/entities#repo) of each `User`.
+# Access to Units and UnitIOs
 
 ## What a Permission is
 
-A `Permission` is a record of two parts: who (the agent) and to what (the resource).
+A `Permission` connects an agent (`User` or `Unit`) to a resource (`Unit` or `UnitIO`). The creator grants access so the agent can see a private resource. What the agent can do depends on [visibility and the operation](/development-pepeunit/mechanics/visibility).
 
-Part | Allowed values
--- | --
-Agent | `User` or `Unit`
-Resource | `Unit` or `UnitIO`
+## Granting access
 
-A `Permission` does not grant rights to change anything. It makes the resource visible to the agent, including in search, and what can be done with it is determined by the [agent capabilities for visible entities](/development-pepeunit/mechanics/visibility#agent-capabilities-for-visible-entities).
+1. Open a Unit you created or its IO and choose `Access`.
+2. Tap `Add`.
+3. Choose the agent type and find the user or Unit.
 
-Only the creator of a `Unit` or `UnitIO` can grant a `Permission` for it. The `Admin` or `Owner` role does not give this right.
+The `POST /permission` API takes `agent_uuid`, `agent_type`, `resource_uuid`, and `resource_type`. The resource creator reads grants through `GET /permission/get_resource_agents`.
 
-## Creating access
+## Revoking access
 
-1. Open `Units` → `Unit` or its `UnitIO`
-1. Tap `Access`: a list of agents that see this entity opens
-1. Tap `Add`
-1. Choose the access kind: `User` or `Unit`
-1. Find the agent you need and select it
+Tap a grant in the list to revoke it. Users can also remove grants made to them. To use `DELETE /permission/{uuid}`, specify `agent_uuid` and `resource_uuid` in the query string.
 
-## Removing access
+## Permissions that are always present
 
-1. Open `Access` of the `Unit` or `UnitIO`
-1. Tap the agent whose access needs to be removed. Access is revoked immediately, without confirmation
-
-A `Permission` can be deleted by the creator of the resource or by the agent itself, that is, a `User` can give up access to someone else's entity.
-
-## Permissions that always exist
-
-Some `Permission` records are created by Pepeunit itself and cannot be removed:
-
-Agent | Resource | Where it comes from
--- | -- | --
-Creator | Their own `Unit` and their own `UnitIO` | Created together with the resource. The creator cannot revoke their own access
-`Unit` | The `Unit` itself | Created together with the `Unit`
-`Unit` | Its own `UnitIO` | Created together with the `UnitIO`, so that a `Unit` always sees its own inputs and outputs
+The creator has access to their Units and IOs. A device has access to itself and its IOs. The server resolves these rights from ownership, independently of `Permission` records.
 
 ## Permission from Link
 
-When a `User` creates a `Link` between the output of one `Unit` and the input of another, Pepeunit grants a `Permission` automatically, so that the linked `Unit` see each other even on `Private`:
+A `Link` supplies an MQTT route and is considered by linked device queries. It is stored separately from `Permission`. A Unit token can find inputs connected to its output via `GET /unit_ios?output_uuid=...` and query linked Units by IO. Creating a link to a system input requires the input's creator.
 
-1. The `Unit` with the output gets access to the `UnitIO` of the input
-1. The `Unit` with the input gets access to the `UnitIO` of the output
-1. The `Unit` with the output gets access to the `Unit` with the input
-
-When a `Link` is deleted, the access of the `Unit` with the output to the input is removed, and the other records remain. If some access had already been granted manually, the error on creation or deletion is ignored.
+Direct reads of a private resource follow the usual visibility rules. If a device needs direct access to someone else's private resource, grant it separately.
 
 ## Access checks on requests
 
-What is checked | How
--- | --
-A single `Unit` or `UnitIO` | `Public` is let through, `Internal` only for `User` and `Unit`, `Private` only with a found `Permission`
-List | A `Bot` sees only `Public`. For `User` and `Unit`, `Internal` and those `Private` for which they have a `Permission` are added
-Internal `Backend` call | Visibility is not checked
+| Visibility | Access |
+| --- | --- |
+| `Public` | Public reads |
+| `Internal` | A signed-in user or Unit in this instance |
+| `Private` | The creator, the Unit itself, and an agent with a grant |
+
+The rules apply to details and search. An administrator role alone does not grant creator rights.

@@ -1,33 +1,18 @@
-# Структура GIT репозитория
+# Структура Git-репозитория
 
-:::danger
-Pepeunit хранит копию каждого Repo на инстансе, поэтому размер ограничен. По умолчанию это 50 МБ, владелец инстанса меняет предел настройкой pu_instance_repo_max_size, см. [настройки инстанса](/deployment/instance-settings#репозитории). Если Repo больше, синхронизация закончится ошибкой.
+Сервер читает [`unit.yml`](/developer/files/struct-unit-yml) из корня выбранного Git-коммита. GitHub или GitLab служит источником программы и релизов. Локальная копия на инстансе обновляется при синхронизации.
 
-Не храните в репозитории картинки и бинарные файлы.
-:::
+## Файлы
 
-## Набор файлов в репозитории Unit
+Путь | Назначение
+-- | --
+`unit.yml` | Обязательный манифест. Содержит метаданные, окружение и объявления топиков
+`README.md` | Инструкция по установке и работе с аппаратом. [Генерация README](/developer/files/struct-readme)
+Код программы | Файлы, которые войдут в архив интерпретируемого аппарата, или исходники для сборки
+`.pepeignore` | [Исключения из архива](/developer/files/struct-pepeignore)
+`.gitignore` | [Локальные файлы и секреты](/developer/files/struct-gitignore), которые Git не отслеживает
+`LICENSE` | Лицензия вашей программы
 
-```bash
-$> tree -a -L 2
-.
-├── env_example.json
-├── .git
-│   └── ...
-├── .gitignore
-├── LICENSE
-├── .pepeignore
-├── pepeunit.toml
-├── README.md
-└── schema_example.json
-```
+## Файлы на устройстве
 
-Файл | Нужен ли | Зачем
--- | -- | --
-[schema_example.json](/developer/files/struct-schema-example-json) | Обязателен, без него Unit создать нельзя | Топики Unit
-[env_example.json](/developer/files/struct-env-example-json) | Обязателен, без него Unit создать нельзя | Переменные окружения Unit
-[pepeunit.toml](/developer/files/struct-pepeunit-toml) | Желателен | Машиночитаемое описание Unit
-[readme.md](/developer/files/struct-readme) | Желателен | Документация для Пользователей, генерируется из pepeunit.toml
-[.gitignore](/developer/files/struct-gitignore) | Желателен | Не даёт опубликовать env.json и schema.json
-[.pepeignore](/developer/files/struct-pepeignore) | Для интерпретируемых Unit | Что не попадёт на устройство
-LICENSE | Желателен | Лицензия проекта
+Инстанс собирает `.env` для конкретного аппарата и передаёт его в [архиве](/developer/files/struct-archive-update). Адреса подписок и публикаций выдаются отдельно в [`io_topics.yml`](/developer/files/struct-io-topics-yml). Компилируемую программу скачивают из [релиза](/developer/release-assets).

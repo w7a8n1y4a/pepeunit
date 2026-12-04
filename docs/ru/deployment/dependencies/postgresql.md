@@ -1,18 +1,7 @@
 # PostgreSQL
 
-[PostgreSQL](https://www.postgresql.org/docs/) - реляционная база данных. Контейнер `postgres`, данные в томе `postgres_data`. [Переменные окружения](/deployment/env-variables/postgresql)
+Контейнер `postgres` хранит данные в томе `postgres_data`. [Переменные PostgreSQL](/deployment/env-variables/postgresql).
 
-:::info
-[Backend](/deployment/dependencies/backend) хранит в ней:
-1. Все сущности: User, Repo, Unit, UnitIO, Link, Dashboard, Peer, Notification и другие
-1. [Шифрованные](/development-pepeunit/mechanics/cipher) данные
-1. [Доступы](/development-pepeunit/mechanics/permission) и [видимость](/development-pepeunit/mechanics/visibility)
-1. [Настройки инстанса](/deployment/instance-settings)
-1. Конфигурации конвейеров [DataPipe](/deployment/dependencies/datapipe)
-:::
+Здесь лежат аккаунты, репозитории, аппараты, их IO, связи, права, конфигурации DataPipe, последние значения `LastValue`, панели, уведомления и настройки инстанса. Секреты репозиториев и устройств хранятся в [шифрованном виде](/development-pepeunit/mechanics/cipher).
 
-Базу создаёт контейнер `postgres`, а таблицы - [Backend](/deployment/dependencies/backend) при старте.
-
-:::warning
-Начиная с версии `18` образ `postgres` хранит данные в другом каталоге, поэтому том от версии `17` не подходит. Как перейти, описано в [Бэкапах и обновлении](/deployment/docker/backup-update#обновление-с-версий-до-130).
-:::
+Контейнер создаёт базу из параметров образа, а Backend 1.6 применяет SQL-миграции при старте. В проверенном Compose используется PostgreSQL 18 с томом на `/var/lib/postgresql`. Для смены основной версии PostgreSQL нужен перенос совместимым инструментом. [Бэкапы и обновление](/deployment/docker/backup-update).

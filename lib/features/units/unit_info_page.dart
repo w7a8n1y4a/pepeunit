@@ -23,7 +23,7 @@ class UnitInfoPage extends StatefulWidget {
 
 class _UnitInfoPageState extends State<UnitInfoPage> {
   Unit? _unit;
-  UnitTargetVersion? _targetVersion;
+  UnitSelectedVersion? _selectedVersion;
   String? _failure;
   var _open = false;
   var _loading = true;
@@ -71,11 +71,7 @@ class _UnitInfoPageState extends State<UnitInfoPage> {
           'Updates',
           unit == null
               ? const ['—']
-              : updateLines(
-                  unit,
-                  language,
-                  targetCommit: _targetVersion?.commit,
-                ),
+              : updateLines(unit, language, selectedVersion: _selectedVersion),
         );
       case 'network':
         final lines = unit == null ? const ['—'] : networkLines(unit, language);
@@ -155,13 +151,12 @@ class _UnitInfoPageState extends State<UnitInfoPage> {
       setState(() {
         _unit = unit;
       });
-      // The target-version endpoint permits only the creator and the unit.
-      final target = unitOwnedBy(unit.creatorUuid, model.target?.userUuid)
-          ? await model.unitTargetVersion(widget.uuid)
+      final selected = unitOwnedBy(unit.creatorUuid, model.target?.userUuid)
+          ? await model.unitSelectedVersion(widget.uuid)
           : null;
       if (!mounted) return;
       setState(() {
-        _targetVersion = target;
+        _selectedVersion = selected;
         _loading = false;
       });
     } catch (error) {

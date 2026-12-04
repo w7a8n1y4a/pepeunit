@@ -1,17 +1,5 @@
-# ClickHouse
+# ClickHouse environment
 
-:::info
-These variables are not written to the settings file: `make_env.py` takes them from `PU_CLICKHOUSE_DATABASE_URL` and passes them to the `clickhouse` container.
-:::
+`make_env.py` extracts `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`, and `CLICKHOUSE_DB` from `PU_CLICKHOUSE_DATABASE_URL`. Set the user, password, and database in the [settings file](/deployment/docker/deploy#settings-file).
 
-Full list of variables: [ClickHouse documentation](https://clickhouse.com/docs).
-
-Variable | Where it comes from | What is it for?
--- | -- | --
-CLICKHOUSE_USER | User name from the address | Database user name
-CLICKHOUSE_PASSWORD | Password from the address | Database user password
-CLICKHOUSE_DB | Database name from the address, defaults to default | Database name
-
-:::warning
-The values are applied only when the `clickhouse_data` volume is created. Changing them later does not change the password in the database, see [Settings file](/deployment/docker/deploy#settings-file).
-:::
+In Compose, the server uses the native protocol at `clickhouse:9000`. The HTTP port at 8123 serves the health check. When changing credentials for an existing database, update them in ClickHouse and in the DSN. [Official ClickHouse image](https://hub.docker.com/_/clickhouse)

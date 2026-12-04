@@ -94,11 +94,11 @@ void main() {
     expect(ioValueGlance('x' * 60), '${'x' * 48}…');
   });
 
-  test('the units menu is Back in the center, add, search and groups', () {
+  test('the units menu is Back in the center with add and search', () {
     final board = unitsMenuBoard();
     expect(
       [for (final slot in board.slots) slot.id],
-      ['back', 'add', 'search', 'groups'],
+      ['back', 'add', 'search'],
     );
     expect((board.slots.first.q, board.slots.first.r), (0, 0));
     expect(board.canZoomIn, isFalse);
@@ -271,6 +271,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
     expect(find.textContaining('DELAY_PUB_MSG'), findsOneWidget);
+    expect(find.text('Максимум 2048 симв. в окружении'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -540,6 +541,9 @@ class _UnitsApi extends PepeunitApi {
 
   String? creator;
   Map<String, Object?>? env;
+
+  @override
+  Future<num> unitEnvMaxChars(String token, String uuid) async => 2048;
 
   @override
   Future<Map<String, Object?>> unitEnv(String token, String uuid) async {

@@ -36,10 +36,10 @@ String byteText(num? value, String language) {
   if (value == null) return '—';
   var n = value.toDouble();
   if (n < 0) n = 0;
-  const ru = ['Б', 'КБ', 'МБ', 'ГБ'];
-  const en = ['B', 'KB', 'MB', 'GB'];
+  const ru = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ', 'ПБ', 'ЭБ'];
+  const en = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
   var step = 0;
-  while (n >= 1024 && step < 3) {
+  while (n >= 1024 && step < en.length - 1) {
     n /= 1024;
     step++;
   }
@@ -139,12 +139,18 @@ String _deviceCommit(Unit unit) {
   return unit.currentCommit?.trim() ?? '';
 }
 
-List<String> updateLines(Unit unit, String language, {String? targetCommit}) {
+List<String> updateLines(
+  Unit unit,
+  String language, {
+  UnitSelectedVersion? selectedVersion,
+}) {
   final device = _deviceCommit(unit);
-  final target = (targetCommit ?? unit.commit)?.trim() ?? '';
+  final selected = shortCommit(selectedVersion?.commit ?? unit.commit);
+  final tag = selectedVersion?.tag;
+  final version = [if (selected.isNotEmpty) selected, ?tag].join(' · ');
   return [
     '${localized(language, 'Устройство', 'Device')} ${device.isEmpty ? '—' : shortCommit(device)}',
-    '${localized(language, 'Цель', 'Target')} ${target.isEmpty ? '—' : shortCommit(target)}',
+    '${localized(language, 'Выбрано', 'Selected')} ${version.isEmpty ? '—' : version}',
     firmwareStatusLabel(language, unit.firmwareStatus),
     if ((unit.firmwareError ?? '').trim().isNotEmpty)
       unit.firmwareError!.trim(),

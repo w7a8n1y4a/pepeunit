@@ -5,6 +5,7 @@ import '../instances/network_view.dart';
 /// Wire names of `NotificationType`, in the settings menu order.
 const noticeTypes = <String>[
   'InstanceDailyState',
+  'InstanceResourceLimit',
   'UnitDailySummary',
   'DataPipeAlert',
   'IntegrationTests',
@@ -27,14 +28,13 @@ const _staffTypes = <String>{
   'UpdateAllUnitsFirmware',
 };
 
-/// Reboot is owner-only. The alert is written for the user who started it.
-const _ownerTypes = <String>{'RebootInstance'};
+const _ownerTypes = <String>{'InstanceResourceLimit', 'RebootInstance'};
 
 /// Types this role can receive.
 ///
 /// A plain user gets summaries, data-pipe alerts, and the repo or firmware
 /// tasks they themselves start. Admin adds the instance commands. Owner adds
-/// reboot. The backend does not send a type to a role that cannot receive it.
+/// reboot and resource limits. The backend only sends types the role can receive.
 List<String> noticeTypesForRole(String? role) {
   final staff = role == 'Admin' || role == 'Owner';
   final owner = role == 'Owner';

@@ -262,18 +262,52 @@ class _KindWords extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final font = cellFont(constraints.maxWidth) * 1.55;
-        return SlantedChoices(
-          fontSize: font,
-          maxWidth: searchLineWidth(constraints.maxWidth),
-          choices: [
-            for (final kind in repoKinds)
-              SlantedChoice(
-                label: repoKindLabel(language, kind),
-                selected: query.kinds.contains(kind),
-                onTap: () {
-                  if (model.toggleRepoKind(kind)) onKind();
-                },
+        final width = searchLineWidth(constraints.maxWidth);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: SlantedChoices(
+                fontSize: font,
+                maxWidth: width,
+                choices: [
+                  for (final kind in repoKinds)
+                    SlantedChoice(
+                      label: repoKindLabel(language, kind),
+                      selected: query.kinds.contains(kind),
+                      onTap: () {
+                        if (model.toggleRepoKind(kind)) onKind();
+                      },
+                    ),
+                ],
               ),
+            ),
+            Flexible(
+              child: SlantedChoices(
+                fontSize: font,
+                maxWidth: width,
+                choices: [
+                  for (final has in const [true, false])
+                    SlantedChoice(
+                      label: has
+                          ? localized(language, 'С манифестом', 'With manifest')
+                          : localized(
+                              language,
+                              'Без манифеста',
+                              'Without manifest',
+                            ),
+                      selected: query.hasManifest == has,
+                      hint: 'manifest-filter',
+                      onTap: () {
+                        model.setRepoManifest(
+                          query.hasManifest == has ? null : has,
+                        );
+                        onKind();
+                      },
+                    ),
+                ],
+              ),
+            ),
           ],
         );
       },

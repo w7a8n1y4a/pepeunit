@@ -1,20 +1,26 @@
-# env.json
+# Unit environment
 
-:::warning What is env.json for?
-It is a contract between four parties: the Unit, Pepeunit, the [User](/development-pepeunit/mechanics/roles#user) and the instance owner:
-1. For the values from env_example.json, the Unit takes data from env.json
-1. Pepeunit fills in the standard variables when env.json is created for the first time
-1. Pepeunit provides the Unit with authorization in [EMQX](/deployment/dependencies/emqx) and [Backend](/deployment/dependencies/backend) by the PU_AUTH_TOKEN token
-1. Pepeunit allows env.json to be changed
-1. Pepeunit stores env.json in [encrypted form](/development-pepeunit/mechanics/cipher)
-1. Pepeunit gives env.json only to the creator of the Unit and to the Unit itself
-1. The instance owner does not pass env.json to anyone except the parties of this contract
-:::
+The creator edits the environment as a JSON object in the client. The device reads the same values from `.env`, available in the archive or through the API. [`unit.yml`](/developer/files/struct-unit-yml) declares the fields and their allowed values.
 
-Environment files, such as env.json or the [Backend variables](/deployment/env-variables/backend), adapt shared code to a specific device or application instance. With env.json you can configure a Unit and change its state without a full program update, and it also tells the Unit which instance it belongs to.
+## Standard Pepeunit variables
 
-:::danger
-env.json is secret, it must not be given to anyone. Use only trusted Pepeunit instances: the instance owner can technically decrypt env.json.
-:::
+Variables | Purpose
+-- | --
+`PU_DOMAIN`, `PU_HTTP_TYPE`, `PU_APP_PREFIX`, `PU_API_ACTUAL_PREFIX` | Build the base API URL, for example `https://unit.example.com/pepeunit/api/v1`
+`PU_MQTT_HOST`, `PU_MQTT_PORT`, `PU_MQTT_KEEPALIVE`, `PU_MQTT_PING_INTERVAL` | Broker address and MQTT client settings
+`PU_AUTH_TOKEN` | Unit token for HTTP and MQTT
+`PU_SECRET_KEY`, `PU_ENCRYPT_KEY` | Unit keys in Base64
+`PU_COMMIT_VERSION` | Program commit reported by the device in its state
+`PU_STATE_SEND_INTERVAL` | State reporting interval in seconds
+`PU_MIN_LOG_LEVEL`, `PU_MAX_LOG_LENGTH` | Local device log settings
 
-Where to edit env.json in the client: `Units` → Unit → `Environment variables`.
+## Reading and editing
+
+The paths below are relative to `/pepeunit/api/v1`.
+
+- `GET /units/env/{uuid}` returns JSON to the creator and `.env` text to the Unit.
+- `PATCH /units/env/{uuid}` accepts an `env_json_string` field containing a JSON object as a string. The server validates and stores the environment.
+- `DELETE /units/env/{uuid}` resets the saved values.
+- `GET /units/env/{uuid}/max_size` returns `max_chars`, the calculated maximum length of the serialized `.env` in Unicode code points.
+
+The `.env` file uses UTF-8. Each line is `NAME=value` followed by LF. Numbers, booleans, and `null` are written as literals. Strings with spaces or special characters, or strings that look like JSON literals, use double quotes and JSON escaping. Arrays and objects use compact JSON inside dotenv single quotes. Use a [Unit library](/developer/libraries/framework) parser to retain the original types. [Environment assembly and validation](/development-pepeunit/mechanics/alg-env).

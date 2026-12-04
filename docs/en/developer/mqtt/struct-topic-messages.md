@@ -1,17 +1,25 @@
-# Structure of messages in MQTT topics
+# MQTT messages and compatibility
 
-:::info
-Messages in MQTT topics are transmitted as text.
-:::
+[`unit.yml`](/developer/files/struct-unit-yml) declares each topic's contract. To publish, use the address and QoS from [`io_topics.yml`](/developer/files/struct-io-topics-yml) and send the payload with the declared codec.
 
-:::danger
-A [Unit Developer](/development-pepeunit/mechanics/roles#unit-developer) may additionally encrypt the text however they see fit. For example, the aes-gcm-256 algorithm based on PU_ENCRYPT_KEY is built into the [client libraries](/developer/libraries/framework).
-:::
+## Codecs
 
-:::warning
-The size of a message that a Unit sends through [EMQX](/deployment/dependencies/emqx) is limited by the pu_mqtt_max_payload_size instance setting, 256 KB by default, see [instance settings](/deployment/instance-settings#mqtt).
-:::
+Codec | In MQTT | In the value editor and HTTP
+-- | -- | --
+`json` | UTF-8 bytes containing JSON | A string containing JSON text
+`utf8` | UTF-8 text | The same text
+`raw` | Binary bytes | A Base64 string
 
-## DataPipe
+An invalid format or out-of-contract value becomes a UnitIO processing error. To validate before publishing, use `POST /pepeunit/api/v1/unit_ios/check_input_state/{uuid}` with the JSON field `state`. Success returns 204. `PATCH /pepeunit/api/v1/unit_ios/set_state_input/{uuid}` publishes the value.
 
-Simple messages with text and numbers can be processed through [DataPipe](/deployment/dependencies/datapipe): filtered, transformed, stored, and used to trigger notifications. More details in the [user guide](/user/datapipe/datapipe).
+## Link compatibility
+
+The server compares Output to Input using the selected commits. `POST /pepeunit/api/v1/unit_ios/check_link_compatibility` takes `output_uuid` and `input_uuid` and returns `compatible`, `depends_on_value`, `issue`, and `path`. Link creation runs the same checks.
+
+- Numeric and boolean values can be converted. Float-to-int conversion chooses the nearest integer and rounds halves away from zero. Zero maps to false and nonzero values map to true.
+- With compatible UCUM units on both sides, the server converts scale and offset. The result must fit the input range.
+- Object fields, variants, array element types, and lengths are checked recursively. The output must provide the required input fields. Field presence and support for `null` are checked separately.
+- Compatibility from `any` to a concrete JSON schema can depend on each message. Binary data passes between compatible `bytes` declarations.
+- With `selected-link`, the server selects the input from `input_uuid` and compares its contract with `data`.
+
+Created links appear on the [input card](/user/unit/io#links). [DataPipe](/user/datapipe/datapipe) applies its filters and storage policy to processed values.

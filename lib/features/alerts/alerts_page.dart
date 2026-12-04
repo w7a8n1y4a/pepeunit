@@ -173,7 +173,7 @@ class _AlertsPageState extends State<AlertsPage> {
         }
         return HexSlot(
           id: 'notice:${notice.uuid}',
-          title: notice.type,
+          title: noticeTypeLabel(language, notice.type),
           footerLeft: noticeStatusLabel(language, read: notice.isRead),
           footer: noticeWhen(notice.created, model.vault.timeZone),
           center: notice.smallText,

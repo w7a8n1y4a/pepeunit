@@ -72,9 +72,6 @@ const _ru = <String, String>{
   'DATAPIPE_BULK_CREATE_LAST_VALUE_UNAVAILABLE':
       'Для типа «последнее значение» нельзя загрузить много записей сразу.',
   'DATAPIPE_NO_DATA': 'Данных за этот период нет.',
-  'DATAPIPE_TOPIC_SUFFIX':
-      'DataPipe включается только для топика, который оканчивается на '
-      '/pepeunit.',
   'DATAPIPE_NOT_ACTIVE': 'DataPipe выключен. Сначала включите его.',
   'DATAPIPE_NOT_FILLED': 'Конфиг DataPipe пуст. Сначала заполните его.',
   'DATAPIPE_LAST_VALUE_UNSUPPORTED':
@@ -82,6 +79,10 @@ const _ru = <String, String>{
   'DATAPIPE_IS_NONE': 'У этого узла нет DataPipe.',
   'DATAPIPE_CONFIG_INVALID': 'Конфиг DataPipe не прошёл проверку.',
   'DATAPIPE_CONFIG_JSON_INVALID': 'Конфиг DataPipe не читается как YAML.',
+  'DATAPIPE_IO_TYPE_MISMATCH':
+      'Режим DataPipe несовместим с типом данных топика.',
+  'DATAPIPE_IO_RANGE_MISMATCH':
+      'Порог или значение фильтра выходит за объявленный диапазон топика.',
   'DATAPIPE_ACTIVE_FROM_DATE_START':
       'Для периода «с даты» нужно указать начало.',
   'DATAPIPE_ACTIVE_TO_DATE_END': 'Для периода «до даты» нужно указать конец.',
@@ -168,15 +169,6 @@ const _ru = <String, String>{
   'GIT_REPO_COMMIT_WITHOUT_TAG':
       'У этого коммита нет тега. Выберите коммит с тегом.',
   'GIT_REPO_COMMIT_NOT_FOUND': 'Такого коммита в репозитории нет.',
-  'GIT_REPO_SCHEMA_UNRESOLVED_KEYS':
-      'В schema.json остались ключи, для которых нет описания входов или '
-      'выходов.',
-  'GIT_REPO_SCHEMA_VALUE_TYPE':
-      'В schema.json значения топиков должны быть только списками.',
-  'GIT_REPO_TOPIC_CHARS':
-      'В schema.json в топике есть недопустимые символы. Разрешены латинские '
-      'буквы, цифры и / _ -',
-  'GIT_REPO_TOPIC_TOO_LONG': 'В schema.json название топика слишком длинное.',
   'GIT_REPO_ENV_UNRESOLVED':
       'В env.json остались переменные без значения. Заполните их.',
   'GIT_REPO_BRANCH_NOT_FOUND': 'Такой ветки в репозитории нет.',
@@ -191,9 +183,6 @@ const _ru = <String, String>{
       'Адрес репозитория или токен неверны, либо у токена нет доступа.',
   'GIT_REPO_FILE_NOT_FOUND': 'В этом коммите нет нужного файла.',
   'GIT_REPO_TOO_LARGE': 'Репозиторий больше разрешённого размера.',
-  'GIT_REPO_SCHEMA_JSON_INVALID': 'schema.json в репозитории не читается.',
-  'GIT_REPO_ENV_EXAMPLE_JSON_INVALID':
-      'env_example.json в репозитории не читается.',
   'GIT_REPO_ENV_JSON_INVALID': 'env.json не читается как JSON.',
   'GIT_REPO_COMMIT_MISSING': 'Коммит не найден в репозитории.',
   'GIT_REPO_UNIT_MANIFEST_INVALID': 'Манифест unit.yml не прошёл проверку.',
@@ -234,6 +223,8 @@ const _ru = <String, String>{
       'Инстанс ещё запускается. Подождите немного и повторите.',
   'INSTANCE_INTEGRATION_TESTS_FAILED':
       'Проверка инстанса не прошла. Подробности в логах сервера.',
+  'INSTANCE_RESOURCE_PERIOD_INVALID':
+      'Начало периода замеров должно быть раньше окончания.',
   'INSTANCE_SETTINGS_NOT_FOUND': 'Настройка не найдена.',
   'INSTANCE_SETTINGS_INVALID': 'Значение настройки не прошло проверку.',
   'INSTANCE_SETTINGS_EMAIL_INVALID':
@@ -255,25 +246,17 @@ const _ru = <String, String>{
   // Link
   'LINK_NOT_FOUND': 'Связь не найдена.',
   'LINK_EXISTS': 'Эти узлы уже связаны.',
+  'LINK_INCOMPATIBLE': 'Выход и вход несовместимы по типу или ограничениям.',
 
   // MQTT
-  'MQTT_RATE_LIMIT': 'Значения шлют слишком часто. Увеличьте интервал.',
   'MQTT_PAYLOAD_TOO_LARGE': 'Сообщение больше допустимого размера.',
   'MQTT_TOPIC_DOMAIN': 'Топик относится к другому домену, не к этому инстансу.',
-  'MQTT_STATE_NO_COMMIT': 'В состоянии юнита нет версии прошивки.',
   'MQTT_PUBLISH_LOOP_NOT_INITIALIZED':
       'MQTT на сервере ещё не запущен. Повторите позже.',
   'MQTT_PUBLISH_DISCONNECTED':
       'Сервер потерял связь с MQTT-брокером. Повторите позже.',
-  'MQTT_PUBLISH_TIMEOUT':
-      'MQTT-брокер не ответил вовремя: он занят или остановлен.',
   'MQTT_PUBLISH_FAILED': 'Сообщение в MQTT отправить не удалось.',
-  'MQTT_SESSION_INVALID':
-      'MQTT-сессия сервера повреждена. Сообщите владельцу инстанса.',
-  'MQTT_UNIT_TOPIC_ONLY': 'Обмен по топикам доступен только юнитам.',
   'MQTT_TOPIC_STRUCT': 'Топик составлен неверно: ожидается 2 или 3 части.',
-  'MQTT_HARDWARE_STATE_INVALID': 'Состояние устройства не читается как JSON.',
-  'MQTT_UNIT_LOG_INVALID': 'Лог устройства не читается как JSON.',
 
   // Notification
   'NOTIFICATION_NOT_FOUND': 'Уведомление не найдено.',
@@ -358,6 +341,8 @@ const _ru = <String, String>{
       'Скомпилированный юнит автоматически обновляется только до тегов.',
   'UNIT_MANUAL_UPDATE_BRANCH_COMMIT':
       'Для ручного обновления нужно выбрать ветку и коммит.',
+  'UNIT_UPDATE_PREVIEW_MANUAL_ONLY':
+      'Предпросмотр доступен при ручном обновлении прошивки.',
   'UNIT_WBITS_INVALID': 'Такого значения сжатия (wbits) нет.',
   'UNIT_LEVEL_INVALID': 'Такого уровня сжатия нет.',
   'UNIT_VISIBILITY_PARENT_BELOW_CHILD':
@@ -365,16 +350,6 @@ const _ru = <String, String>{
       'вложенные или закройте родителя меньше.',
   'UNIT_NAME_NOT_UNIQUE': 'Юнит с таким именем уже есть.',
   'UNIT_UUID_INVALID': 'Идентификатор юнита записан неверно.',
-
-  // Unit group
-  'UNIT_GROUP_NOT_FOUND': 'Группа не найдена.',
-  'UNIT_GROUP_NAME_INVALID':
-      'Имя должно быть от 4 до 20 символов: латинские буквы, цифры и _ - .',
-  'UNIT_GROUP_UNIT_ALREADY_IN_GROUP': 'Юнит уже есть в этой группе.',
-  'UNIT_GROUP_COUNT_LIMIT': 'Достигнут предел числа групп на инстансе.',
-  'UNIT_GROUP_LINK_NOT_FOUND': 'Юнита нет в этой группе.',
-  'UNIT_GROUP_NAME_NOT_UNIQUE': 'Группа с таким именем уже есть.',
-  'UNIT_GROUP_UUID_INVALID': 'Идентификатор группы записан неверно.',
 
   // Unit IO
   'UNIT_IO_NOT_FOUND': 'Узел не найден.',
@@ -386,6 +361,7 @@ const _ru = <String, String>{
   'UNIT_IO_NOT_INPUT': 'Этот узел не вход.',
   'UNIT_IO_NOT_OUTPUT': 'Этот узел не выход.',
   'UNIT_IO_STATE_JSON_INVALID': 'Значение узла не читается как JSON.',
+  'UNIT_IO_STATE_INVALID': 'Значение не соответствует контракту топика.',
   'UNIT_IO_UUID_INVALID': 'Идентификатор узла записан неверно.',
   'UNIT_IO_INPUT_UUID_INVALID': 'Идентификатор входа записан неверно.',
   'UNIT_IO_OUTPUT_UUID_INVALID': 'Идентификатор выхода записан неверно.',
@@ -479,8 +455,6 @@ const _en = <String, String>{
   'DATAPIPE_BULK_CREATE_LAST_VALUE_UNAVAILABLE':
       'Many records cannot be uploaded at once for the "last value" type.',
   'DATAPIPE_NO_DATA': 'There is no data for this period.',
-  'DATAPIPE_TOPIC_SUFFIX':
-      'DataPipe can be enabled only for a topic that ends with /pepeunit.',
   'DATAPIPE_NOT_ACTIVE': 'DataPipe is off. Turn it on first.',
   'DATAPIPE_NOT_FILLED': 'The DataPipe config is empty. Fill it in first.',
   'DATAPIPE_LAST_VALUE_UNSUPPORTED':
@@ -488,6 +462,10 @@ const _en = <String, String>{
   'DATAPIPE_IS_NONE': 'This node has no DataPipe.',
   'DATAPIPE_CONFIG_INVALID': 'The DataPipe config did not pass validation.',
   'DATAPIPE_CONFIG_JSON_INVALID': 'The DataPipe config cannot be read as YAML.',
+  'DATAPIPE_IO_TYPE_MISMATCH':
+      'The DataPipe mode is incompatible with the topic data type.',
+  'DATAPIPE_IO_RANGE_MISMATCH':
+      'A filter threshold or value is outside the declared topic range.',
   'DATAPIPE_ACTIVE_FROM_DATE_START': 'The "from date" period needs a start.',
   'DATAPIPE_ACTIVE_TO_DATE_END': 'The "to date" period needs an end.',
   'DATAPIPE_ACTIVE_RANGE_BOUNDS':
@@ -584,14 +562,6 @@ const _en = <String, String>{
   'GIT_REPO_COMMIT_WITHOUT_TAG':
       'This commit has no tag. Choose a commit with a tag.',
   'GIT_REPO_COMMIT_NOT_FOUND': 'There is no such commit in the repository.',
-  'GIT_REPO_SCHEMA_UNRESOLVED_KEYS':
-      'schema.json still has keys with no description of inputs or outputs.',
-  'GIT_REPO_SCHEMA_VALUE_TYPE':
-      'In schema.json the topic values must be lists only.',
-  'GIT_REPO_TOPIC_CHARS':
-      'In schema.json a topic has forbidden characters. Latin letters, '
-      'digits and / _ - are allowed.',
-  'GIT_REPO_TOPIC_TOO_LONG': 'In schema.json a topic name is too long.',
   'GIT_REPO_ENV_UNRESOLVED':
       'env.json still has variables without a value. Fill them in.',
   'GIT_REPO_BRANCH_NOT_FOUND': 'There is no such branch in the repository.',
@@ -607,10 +577,6 @@ const _en = <String, String>{
       'access.',
   'GIT_REPO_FILE_NOT_FOUND': 'This commit does not have the needed file.',
   'GIT_REPO_TOO_LARGE': 'The repository is larger than the allowed size.',
-  'GIT_REPO_SCHEMA_JSON_INVALID':
-      'schema.json in the repository cannot be read.',
-  'GIT_REPO_ENV_EXAMPLE_JSON_INVALID':
-      'env_example.json in the repository cannot be read.',
   'GIT_REPO_ENV_JSON_INVALID': 'env.json cannot be read as JSON.',
   'GIT_REPO_COMMIT_MISSING': 'The commit is not found in the repository.',
   'GIT_REPO_UNIT_MANIFEST_INVALID': 'The unit.yml manifest failed validation.',
@@ -651,6 +617,8 @@ const _en = <String, String>{
       'The instance is still starting. Wait a little and try again.',
   'INSTANCE_INTEGRATION_TESTS_FAILED':
       'The instance check failed. See the server logs for details.',
+  'INSTANCE_RESOURCE_PERIOD_INVALID':
+      'The measurement period must start before it ends.',
   'INSTANCE_SETTINGS_NOT_FOUND': 'Setting not found.',
   'INSTANCE_SETTINGS_INVALID': 'The setting value did not pass validation.',
   'INSTANCE_SETTINGS_EMAIL_INVALID':
@@ -673,26 +641,19 @@ const _en = <String, String>{
   // Link
   'LINK_NOT_FOUND': 'Link not found.',
   'LINK_EXISTS': 'These nodes are already linked.',
+  'LINK_INCOMPATIBLE':
+      'The output and input have incompatible types or constraints.',
 
   // MQTT
-  'MQTT_RATE_LIMIT': 'Values are sent too often. Increase the interval.',
   'MQTT_PAYLOAD_TOO_LARGE': 'The message is larger than allowed.',
   'MQTT_TOPIC_DOMAIN':
       'The topic belongs to another domain, not to this instance.',
-  'MQTT_STATE_NO_COMMIT': 'The unit state has no firmware version.',
   'MQTT_PUBLISH_LOOP_NOT_INITIALIZED':
       'MQTT on the server is not running yet. Try again later.',
   'MQTT_PUBLISH_DISCONNECTED':
       'The server lost the connection to the MQTT broker. Try again later.',
-  'MQTT_PUBLISH_TIMEOUT':
-      'The MQTT broker did not answer in time: it is busy or stopped.',
   'MQTT_PUBLISH_FAILED': 'The message could not be sent to MQTT.',
-  'MQTT_SESSION_INVALID':
-      'The MQTT session of the server is corrupted. Tell the instance owner.',
-  'MQTT_UNIT_TOPIC_ONLY': 'Topic exchange is available to units only.',
   'MQTT_TOPIC_STRUCT': 'The topic is built incorrectly: 2 or 3 parts expected.',
-  'MQTT_HARDWARE_STATE_INVALID': 'The device state cannot be read as JSON.',
-  'MQTT_UNIT_LOG_INVALID': 'The device log cannot be read as JSON.',
 
   // Notification
   'NOTIFICATION_NOT_FOUND': 'Notification not found.',
@@ -780,6 +741,8 @@ const _en = <String, String>{
       'A compiled unit updates automatically only to tags.',
   'UNIT_MANUAL_UPDATE_BRANCH_COMMIT':
       'A manual update needs a branch and a commit.',
+  'UNIT_UPDATE_PREVIEW_MANUAL_ONLY':
+      'Preview is available for manual firmware updates.',
   'UNIT_WBITS_INVALID': 'There is no such compression value (wbits).',
   'UNIT_LEVEL_INVALID': 'There is no such compression level.',
   'UNIT_VISIBILITY_PARENT_BELOW_CHILD':
@@ -787,16 +750,6 @@ const _en = <String, String>{
       'nested ones first or make the parent less closed.',
   'UNIT_NAME_NOT_UNIQUE': 'A unit with this name already exists.',
   'UNIT_UUID_INVALID': 'The unit identifier is written incorrectly.',
-
-  // Unit group
-  'UNIT_GROUP_NOT_FOUND': 'Group not found.',
-  'UNIT_GROUP_NAME_INVALID':
-      'The name must be 4 to 20 characters: Latin letters, digits and _ - .',
-  'UNIT_GROUP_UNIT_ALREADY_IN_GROUP': 'The unit is already in this group.',
-  'UNIT_GROUP_COUNT_LIMIT': 'The limit of groups on the instance is reached.',
-  'UNIT_GROUP_LINK_NOT_FOUND': 'The unit is not in this group.',
-  'UNIT_GROUP_NAME_NOT_UNIQUE': 'A group with this name already exists.',
-  'UNIT_GROUP_UUID_INVALID': 'The group identifier is written incorrectly.',
 
   // Unit IO
   'UNIT_IO_NOT_FOUND': 'Node not found.',
@@ -810,6 +763,7 @@ const _en = <String, String>{
   'UNIT_IO_NOT_INPUT': 'This node is not an input.',
   'UNIT_IO_NOT_OUTPUT': 'This node is not an output.',
   'UNIT_IO_STATE_JSON_INVALID': 'The node value cannot be read as JSON.',
+  'UNIT_IO_STATE_INVALID': 'The value does not match the topic contract.',
   'UNIT_IO_UUID_INVALID': 'The node identifier is written incorrectly.',
   'UNIT_IO_INPUT_UUID_INVALID': 'The input identifier is written incorrectly.',
   'UNIT_IO_OUTPUT_UUID_INVALID':

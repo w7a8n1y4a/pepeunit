@@ -1,30 +1,26 @@
 # Creating a Unit
 
-A `Unit` is a device or a program created from a [Repo](/user/repo). It has its own version, environment, and token. Creating one requires signing in and at least one `Repo`.
+A Unit is the instance record for a device or program. It links a [repository](/user/repo), a selected version, its environment, and its token. Sign in and choose a repository with [`unit.yml`](/developer/files/struct-unit-yml) in the selected version.
 
-`Units` → `Create unit`. Or `Repositories` → `Repo` → `Create unit`: then the `Repo` is already chosen.
+Open `Units` → `Create unit` or tap `Create unit` on a repository card.
 
 Cell | What to set
 -- | --
-`Select repository` | The `Repo` the `Unit` is created from. The list is searched by address
-`Name` | 4 to 20 characters: Latin letters, digits, `_`, `.`, `-`
-`Visibility` | `Public`, `Internal`, or `Private`, `Internal` by default. See [Visibility](/development-pepeunit/mechanics/visibility)
-`Branch` | The branch of the `Repo` the program is taken from
-`Updates` | Program type, update mode, commit, and platform
-`Create` | Creates the `Unit`
+`Select repository` | The Git repository. The search offers a `With manifest` filter
+`Name` | 4 to 20 ASCII letters, digits, or the characters `_`, `.`, and `-`
+`Visibility` | `Public`, `Internal`, or `Private`. Internal is the default. See [Visibility](/development-pepeunit/mechanics/visibility)
+`Branch` | The branch to select a version from
+`Updates` | The update mode, tag or commit, and platform
+`Create` | Creates the Unit and its inputs and outputs
 
 ## Updates
 
-In `Updates` you choose:
+- `Auto update` follows the branch tip or the latest eligible tag when the tags-only option is enabled.
+- `Manual` pins a commit. Select a commit again after changing the branch.
+- Select a platform for compiled Units. Automatic updates for compiled Units use tagged releases with a build for that platform. The selected manifest specifies the execution type in `search.execution_type`.
 
-- Program type: `Compilable` or `Interpreted`. A compilable one needs a `Platform`
-- Mode: `Auto-update` or `Manual`. With `Manual` you must choose a `Commit`
-- For auto-update: take the latest commit of the branch or only tagged commits. A compilable `Unit` takes only tags
-
-Defaults: interpreted, auto-update, tags only. How the version is chosen and when a `Unit` is updated: [Update system](/development-pepeunit/mechanics/update-system). All of this can be changed later in the `Settings` of the `Unit`.
+You can change the selection later in the Unit's `Settings`. See how the server selects a commit and when the device receives a command in the [update system](/development-pepeunit/mechanics/update-system).
 
 ## After creation
 
-The `Unit` is created but does not work yet: it needs environment variables and a run on a device, see [Running a Unit on a device](/user/unit/create-physic-unit).
-
-Pepeunit creates the `UnitIO` itself - inputs and outputs from `schema_example.json` of the version, see [Inputs and outputs](/user/unit/io).
+The server creates [inputs and outputs](/user/unit/io) from the manifest and the contract dictionary. Fill in the environment, download the files, and [run the Unit on the device](/user/unit/create-physic-unit).

@@ -1,36 +1,29 @@
 # Account
 
-The `Account` section. How passwordless sign-in works: [Key sign-in](/development-pepeunit/mechanics/authentication).
+`Account` stores one key. You can use that key on different Pepeunit instances. The client opens a session on the [favorite instance](/user/network#favorite-instance) and registers the account there if the key is new to that instance. [How sign-in works](/development-pepeunit/mechanics/authentication).
 
-Cell | What it does
--- | --
-`Registration` | Creates an `ML-DSA-87` key pair and registers the account: `Generate key`. The next registration can be started no sooner than 2 minutes later
-`Login` | `Load key`: pick the key file or drop it on the cell
-`Download key` | Saves the private key to a file
-`Settings` | Profile, language, notifications
-`Sign out` | Removes the key from this app
+| Cell | Action |
+| --- | --- |
+| `Registration` → `Generate key` | Creates an `ML-DSA-87` key pair on the device. Further generation is available two minutes after starting |
+| `Login` → `Load key` | Loads a saved key from a selected or dropped file |
+| `Download key` | Saves the key to a file |
+| `Settings` | Opens the profile, application settings, and notifications |
+| `Sign out` | Clears the local key and ends the session in the app |
 
 :::danger
-A lost private key cannot be recovered. Keep the file apart from the device you work on. Whoever gets the file will sign in to your account.
+Keep a private key backup apart from the device. You need the key to sign in. Access to the key file gives access to the account.
 :::
 
 ## Profile
 
-The login and avatar (PNG) are stored in the app. They go to the server only when you tap `Send to favorite`, no more than once a minute. The login is needed for searching users, [Unit](/user/unit/create-unit) and access do not depend on it.
+In `Settings`, select a PNG through `Upload avatar` and edit the login. The login appears in user search.
 
-Cell | What it does
--- | --
-`Upload avatar` | Pick a PNG or drop a file
-`Change login` | A new login
-`Send to favorite` | Sends the login and avatar to the favorite instance
-`Pull from favorite` | Replaces the local login and avatar with those on the instance
-
-A [favorite instance](/user/network) is required.
+`Send to favorite` sends the login, avatar, and notification preferences to the favorite instance. You can send the profile again after a minute. `Pull from favorite` loads profile and notification preferences from that instance.
 
 ## Application
 
-`Settings` → `Application`: the interface language and the time zone. Stored only in the app.
+`Settings` → `Application` sets the client language and time zone. The bundled docs have their own `RU` / `EN` switch.
 
 ## Notifications
 
-`Settings` → `Notifications`: what to send, see [Alerts](/user/alerts#settings).
+Open `Settings` → `Notifications`. See [notification settings](/user/alerts#settings) for daily summaries, timing, and Telegram.

@@ -1,93 +1,132 @@
-# Deployment
+# Deploy Pepeunit 1.6.0
 
-The `Pepeunit Deploy` repository contains everything needed to run an instance with `docker compose`. The set of containers is described in [Dependencies](/deployment/dependencies/backend).
+This procedure uses the Compose stack and configuration templates from `pepeunit_deploy` and builds the 1.6.0 server and web client from source. The base `docker-compose.yml` in the checked revision `7d37cd9` references the 1.5.0 images. The additional Compose file selects the 1.6.0 builds. Install [Docker and Compose](/deployment/docker/install-docker).
 
-Install `Docker`, `Docker Compose`, `Python 3` and `git` beforehand: [Installing Docker and Docker Compose](/deployment/docker/install-docker).
+Place the three checkouts next to one another. Use a server revision with version 1.6.0 in `Cargo.toml`, such as `4d24abb3`, and the client that ships this documentation. If you have existing checkouts, check the `build.context` paths.
 
 ```bash
 git clone https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy.git
+git clone https://git.pepemoss.com/pepe/pepeunit/pepeunit_server.git
+git clone https://git.pepemoss.com/pepe/pepeunit/pepeunit.git
 cd pepeunit_deploy
 ```
 
 ## Settings file
 
-This is the only file you edit: everything else is built from it. Take the sample for your case:
-
-- `.env.local.example` - local network, access by `ip` and `http`
-- `.env.global.example` - public instance, access by domain and `https`
+Copy `.env.local.example` to `.env.local` for a local instance. For a public instance use `.env.global.example` and `.env.global`. The generator selects `.env.local` when both files exist.
 
 ```bash
 cp .env.local.example .env.local
 ```
 
-Fill in the following:
+| Variable | Value |
+| --- | --- |
+| `PU_DOMAIN`, `PU_SECURE` | The domain or IP without a scheme, reachable from the client and the containers. Use `False` for LAN HTTP and `True` for HTTPS |
+| `PU_MQTT_HOST`, `PU_MQTT_PORT` | Broker address and port for devices. Use the host's LAN IP and port 1883 for a local deployment |
+| `PU_MQTT_SECURE`, `PU_MQTT_API_PORT` | Use `False` and 18083 locally. For the HTTPS EMQX management API, use `True` and an [external proxy](/deployment/nginx#emqx-api-over-https) |
+| `PU_SQLALCHEMY_DATABASE_URL` | Keep this name for the Compose generator. Set `postgresql://user:password@postgres:5432/pepeunit` with your own credentials |
+| `PU_CLICKHOUSE_DATABASE_URL` | Native DSN, for example `clickhouse://admin:password@clickhouse:9000/default`. Set your own password |
+| `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD`, `PU_GRAFANA_ADMIN_USER`, `PU_GRAFANA_ADMIN_PASSWORD` | Replace the example credentials with your instance's credentials |
+| `PU_SECRET_KEY`, `PU_ENCRYPT_KEY` | Leave `<32-bit-key>` when installing for the first time. The generator creates the keys and saves them in this file |
 
-Variable | What to set
--- | --
-PU_DOMAIN | Domain or `ip` of the instance, for example `192.168.0.22` or `unit.pepeunit.com`
-PU_SECURE | `True` if access is over `https`, otherwise `False`
-PU_MQTT_HOST | Domain or `ip` of [EMQX](/deployment/dependencies/emqx), usually the same as in `PU_DOMAIN`. `127.0.0.1` will not do: the address must be reachable from the containers
-PU_MQTT_SECURE | `True` if [EMQX](/deployment/dependencies/emqx) works behind `https`, otherwise `False`
+Keep `PU_APP_PREFIX=/pepeunit` and `PU_API_V1_PREFIX=/api/v1` for the standard client. See the [environment reference](/deployment/env-variables/backend) for further settings.
 
-:::danger
-The passwords in the sample are public. Replace all logins and passwords with your own: `PU_SQLALCHEMY_DATABASE_URL`, `PU_CLICKHOUSE_DATABASE_URL`, `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD`, `PU_GRAFANA_ADMIN_USER`, `PU_GRAFANA_ADMIN_PASSWORD`.
+## Compose file for 1.6
 
-Do not touch the secret keys `PU_SECRET_KEY` and `PU_ENCRYPT_KEY`: they are created automatically.
-:::
+Save `compose.1.6.yml` next to `docker-compose.yml`. It passes the current PostgreSQL DSN variable to the server, configures the internal MQTT address for DataPipe, and initializes the Git cache volume using Alpine tools. Grafana gets its address from the generated `grafana.ini`.
 
-Leave the rest as in the sample, more in [Backend environment variables](/deployment/env-variables/backend). Database logins and passwords are applied only when the data is first created, so set them right away. Telegram Bot, flags and limits are not needed in the file: the `Owner` configures them from the client, see [Instance settings](/deployment/instance-settings).
+```yaml
+services:
+  backend-cache-init:
+    image: pepeunit-server:1.6.0-local
+    pull_policy: never
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        cache="$${PU_SAVE_REPO_PATH:-repo_cache}"
+        test ! -L "$$cache"
+        mkdir -p "$$cache"
+        find "$$cache" -exec chown -h 10001:10001 {} +
+  backend:
+    image: pepeunit-server:1.6.0-local
+    pull_policy: never
+    build:
+      context: ../pepeunit_server
+    environment:
+      PU_POSTGRES_DATABASE_URL: ${PU_SQLALCHEMY_DATABASE_URL:?run make_env.py}
+      PU_MQTT_INTERNAL_HOST: ${PU_MQTT_INTERNAL_HOST:-emqx}
+      PU_MQTT_INTERNAL_PORT: ${PU_MQTT_INTERNAL_PORT:-1883}
+      PU_LOGPORTER_URL: ${PU_LOGPORTER_URL:-http://logporter:9333}
+    ports: !override
+      - "127.0.0.1:5291:5000"
+  frontend:
+    image: pepeunit-client:1.6.0-local
+    pull_policy: never
+    build:
+      context: ../pepeunit
+      args:
+        CLIENT_VERSION: "1.6.0"
+    ports: !reset []
+  grafana:
+    environment:
+      GF_SERVER_ROOT_URL: !reset null
+    ports: !reset []
+  postgres:
+    ports: !reset []
+  clickhouse:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  prometheus:
+    ports: !reset []
+  logporter:
+    ports: !reset []
+  loki:
+    ports: !reset []
+```
+
+[Compose file merge rules](https://docs.docker.com/reference/compose-file/merge/)
 
 ## Generating configs
 
-```bash
-python3 make_env.py
-```
-
-The script creates `.env` and the configs in `data/`. If something is missing, it stops and shows a list of errors.
-
-:::danger
-The files are created anew on every run: edits to `.env` and `data/` will be lost. Edit only the settings file. The settings file itself is included in the [backup](/deployment/docker/backup-update#working-with-backups).
-:::
+`make_env.py` generates `.env` for Compose and the Nginx, Prometheus, and Grafana configuration from templates. Rerun it after editing settings. Keep the owner settings file with the [backup](/deployment/docker/backup-update).
 
 ## Ports
 
-Open `80` on the server for `http` and `443` for `https` if an [external Nginx](/deployment/nginx) stands in front of the instance. Also open `1883` (MQTT).
-
-:::danger
-`docker-compose.yml` publishes the ports of all services. On a public server, close everything except `80`, `443` and `1883` with a firewall.
-:::
+The base configuration publishes HTTP on 80, MQTT on 1883, and the broker management API on 18083. With the additional file, port 5291 binds to loopback, and the remaining internal HTTP services and databases are reachable on the Compose network. For a local deployment, keep broker access and its management API on the instance network. For a public deployment, configure a [TLS proxy](/deployment/nginx#nginx-reverse-proxy) and restrict access to the broker management port.
 
 ## Starting
 
+Run these commands from `pepeunit_deploy`. The Dockerfiles in the server and client repositories build their images and download dependencies on the first build.
+
 ```bash
+python3 make_env.py
+export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
+docker compose config --quiet
+docker compose build backend frontend
 docker compose up -d
-docker logs -f backend
+docker compose logs -f backend
 ```
 
-The first start downloads the images and takes several minutes. It is finished when the line `Application startup complete` appears in the [Backend](/deployment/dependencies/backend) log.
+Check the version and the instance profile. The response should show version `1.6.0`. If a request fails, check the Backend logs, PostgreSQL, ClickHouse, and EMQX connectivity, then the external API route.
 
-:::warning
-If the log contains the line `[SUBACK] 1 (135,)` instead of `(0,)`, `Backend` did not subscribe to MQTT. Check that port `1883` is open and `PU_MQTT_HOST` is reachable from the containers.
-:::
+```bash
+curl -fsS http://127.0.0.1:5291/pepeunit
+curl -fsS http://127.0.0.1:5291/pepeunit/api/v1/instances/current
+```
 
 ## Registration and Owner
 
-Open `PU_DOMAIN` in a browser. Pepeunit has no passwords: an account is a pair of keys. Open `Account` → `Registration`, and the client will create the keys and register the account. Save the private key: without it, access is lost.
-
-The first user does not become the owner; the `Owner` role is assigned by the server administrator. Find the `uuid` of your account (see `POSTGRES_USER` and `POSTGRES_DB` in `.env`):
+Open the web client at `PU_DOMAIN`, register an [account](/user/account), and save the private key. Look up the account's UUID.
 
 ```bash
-docker exec -it postgres psql -U <POSTGRES_USER> -d <POSTGRES_DB> -c "SELECT uuid, LEFT(hash_public_key, 6) || '-' || RIGHT(hash_public_key, 6) AS hash_public_key, role, create_datetime FROM users;"
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT uuid, login, role, create_datetime FROM users ORDER BY create_datetime DESC;"'
 ```
 
-The query shows `uuid`, the first and last 6 characters of `hash_public_key` separated by `-`, the account role `role`, and the account creation date `create_datetime`.
-
-Assign the owner by running the script as a module from `/app` so Python can import the `app` package:
+Substitute the UUID for `USER_UUID` and assign the instance owner.
 
 ```bash
-docker exec -it -w /app backend python -m scripts.set_owner <uuid>
+docker compose exec backend /app/bin/pepeunit set-owner USER_UUID
 ```
 
-There is only one `Owner` in an instance: if you run it again with a different `uuid`, the previous owner becomes an ordinary [User](/development-pepeunit/mechanics/roles#user).
-
-Further instance configuration is done in the client: [Instance settings](/deployment/instance-settings).
+Each instance has one `Owner`. When the owner changes, the previous owner receives the `User` role. Open the [instance settings](/deployment/instance-settings) with the assigned account.

@@ -1,33 +1,18 @@
-# GIT repository structure
+# Git repository structure
 
-:::danger
-Pepeunit stores a copy of every Repo on the instance, so the size is limited. By default it is 50 MB, the instance owner changes the limit with the pu_instance_repo_max_size setting, see [instance settings](/deployment/instance-settings#repositories). If a Repo is larger, synchronization ends with an error.
+The server reads [`unit.yml`](/developer/files/struct-unit-yml) from the root of the selected Git commit. GitHub or GitLab supplies the program and releases. Synchronization updates the local copy on the instance.
 
-Do not store images or binary files in the repository.
-:::
+## Files
 
-## Set of files in a Unit repository
+Path | Purpose
+-- | --
+`unit.yml` | Required manifest with metadata, environment declarations, and topics
+`README.md` | Installation and usage instructions. [README generation](/developer/files/struct-readme)
+Program code | Files for an interpreted Unit archive or source files for a build
+`.pepeignore` | [Archive exclusions](/developer/files/struct-pepeignore)
+`.gitignore` | [Local files and secrets](/developer/files/struct-gitignore) that Git skips
+`LICENSE` | The program license
 
-```bash
-$> tree -a -L 2
-.
-├── env_example.json
-├── .git
-│   └── ...
-├── .gitignore
-├── LICENSE
-├── .pepeignore
-├── pepeunit.toml
-├── README.md
-└── schema_example.json
-```
+## Files on the device
 
-File | Required | Purpose
--- | -- | --
-[schema_example.json](/developer/files/struct-schema-example-json) | Required, a Unit cannot be created without it | Unit topics
-[env_example.json](/developer/files/struct-env-example-json) | Required, a Unit cannot be created without it | Unit environment variables
-[pepeunit.toml](/developer/files/struct-pepeunit-toml) | Recommended | Machine-readable description of the Unit
-[readme.md](/developer/files/struct-readme) | Recommended | Documentation for Users, generated from pepeunit.toml
-[.gitignore](/developer/files/struct-gitignore) | Recommended | Prevents env.json and schema.json from being published
-[.pepeignore](/developer/files/struct-pepeignore) | For interpreted Units | What will not end up on the device
-LICENSE | Recommended | Project license
+The instance generates `.env` for the individual Unit and delivers it in the [archive](/developer/files/struct-archive-update). Subscription and publication addresses come separately in [`io_topics.yml`](/developer/files/struct-io-topics-yml). Download compiled programs from the [release](/developer/release-assets).

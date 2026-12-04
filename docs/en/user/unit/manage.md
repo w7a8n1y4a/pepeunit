@@ -1,48 +1,37 @@
 # Managing a Unit
 
-`Units` → `Search`: a search field by name and a filter for whose `Unit` to show and with what visibility. A tap on a `Unit` opens its menu.
+Open `Units` → `Search` and select a Unit. Search by name and filter your Units or all accessible Units by visibility and update mode.
 
-Cell | What it does | Who
+Cell | What it does | Who can use it
 -- | -- | --
-`Unit card` | Name, visibility, version. A tap rereads the data | Everyone who sees the `Unit`
-`Information` | Device state | Everyone who sees the `Unit`
-`Repo card` | Opens the parent repository | Everyone who sees the `Unit`; access to the `Repo` is checked separately
-`Inputs and outputs` | [UnitIO](/user/unit/io) | Everyone who sees the `Unit`
+`Unit card` | Name, visibility, and commit. Tap to refresh | Anyone who can see the Unit
+`Information` | Version, device state, and update result | Anyone who can see the Unit
+`Repo card` | Opens the Unit's repository | Subject to repository access
+`Inputs and outputs` | Opens [UnitIO](/user/unit/io) | Anyone who can see the Unit
 `Settings` | Avatar, name, visibility, branch, updates | Creator
-`Manage unit` | Commands, logs, archives, storage, deletion | Creator
-`Environment variables` | The `env.json` editor, see [Running a Unit on a device](/user/unit/create-physic-unit#environment-variables) | Creator
-`Access` | Who is allowed to use a private `Unit`, see [Permissions](/development-pepeunit/mechanics/permission) | Creator, only for `Private`
-
-Someone else's `Unit` allows only viewing: [what is available to agents](/development-pepeunit/mechanics/visibility#agent-capabilities-for-visible-entities).
+`Control unit` | Commands, logs, files, storage, and deletion | Creator
+`Environment variables` | [JSON editor for the device environment](/user/unit/create-physic-unit#environment-variables) | Creator
+`Access` | [Grants access](/development-pepeunit/mechanics/permission) to a private Unit | Creator
 
 ## Information
 
-Data from the last [state](/developer/mqtt/state-mqtt-send) the `Unit` sent. A tap on the cell opens the details:
-
-- `Updates`: the device commit, target commit, and the status of the last update command. For the creator, the server resolves the target commit using the update mode, branch, and tags
-- `Network`: addresses and network parameters
-- Memory: `RAM` and `Flash`
-- `Time` and `Frequency` of the processor
-
-Device data is empty if the `Unit` has not been in touch yet.
+`Updates` shows the device commit, the last update status, and its error. The creator also sees the commit and tag selected by the server from the Unit settings. Network, memory, flash, time, and CPU frequency come from the latest [state message](/developer/mqtt/state-mqtt-send).
 
 ## Settings
 
-`Settings` → change the name, avatar (PNG), visibility, branch, and update parameters, then `Save`. Pepeunit recalculates the version and sends the `Unit` an update command, see the [Update system](/development-pepeunit/mechanics/update-system#when-a-unit-is-updated).
+Change the settings and tap `Save`. Before changing a manually selected version, the server compares the contracts. If fields change, the client displays the selected commit, the proposed commit, and the warnings. Close the dialog to cancel saving. Confirm to send the settings to the server, which validates the manifest and applies the [update rules](/development-pepeunit/mechanics/update-system#when-a-unit-updates).
 
-When the visibility of a `Unit` is tightened, its `UnitIO` are tightened by themselves, but they are not softened back: [Visibility](/development-pepeunit/mechanics/visibility#relation-between-unit-and-unitio).
+Making a Unit more private can also change the visibility of its UnitIO. [Visibility of a Unit and its UnitIO](/development-pepeunit/mechanics/visibility#unit-and-unitio).
 
-## Manage unit
+## Control unit
 
 Cell | What it does
 -- | --
-`Commands` | Send the `Unit` an [MQTT command](/developer/mqtt/default-mqtt-command): `Update firmware`, `Update environment`, `Update schema`, `Sync logs`, `Restart unit`
-`Logs` | The journal of the `Unit`. A filter by level, scrolling up loads older records, downloading is available
-`Program archives` | `ZIP`, `TAR`, `TGZ` with the version for the device, see [Archive structure](/developer/files/struct-archive-update)
-`Storage` | The contents of the [state storage](/developer/state-storage-unit), downloading is available
-`Platforms` | Links to [builds](/developer/release-assets) for a compilable `Unit`
-`Delete unit` | Confirmation, then irreversible deletion of the `Unit` with its `UnitIO`, `Link`, and permissions
+`Commands` | Sends a [command](/developer/mqtt/default-mqtt-command) for firmware, environment, topics, log synchronization, or restart
+`Logs` | Filters messages by level. Scroll up to load older messages. The log can be downloaded
+`Program files` | Downloads [archives and the topic configuration](/developer/files/struct-archive-update)
+`Storage` | Reads and downloads [stored state](/developer/state-storage-unit)
+`Platforms` | Shows [builds](/developer/release-assets) for compiled Units
+`Delete unit` | Removes the Unit, its UnitIO, links, and access grants after confirmation
 
-:::info
-A command arrives only if its topic is declared in `input_base_topic` of the [schema_example.json](/developer/files/struct-schema-example-json) file and the `Unit` is online. If nothing happens, check `Logs` and `Information`.
-:::
+The device receives commands over MQTT. If a command goes out without completing, check the device's last contact and its firmware's support for the command.

@@ -1,17 +1,5 @@
-# ClickHouse
+# Переменные ClickHouse
 
-:::info
-В файл настроек эти переменные не пишутся: `make_env.py` берёт их из `PU_CLICKHOUSE_DATABASE_URL` и передаёт контейнеру `clickhouse`.
-:::
+`make_env.py` извлекает `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` и `CLICKHOUSE_DB` из `PU_CLICKHOUSE_DATABASE_URL`. Укажите пользователя, пароль и базу в [файле настроек](/deployment/docker/deploy#файл-настроек).
 
-Полный список переменных: [документация ClickHouse](https://clickhouse.com/docs).
-
-Переменная | Откуда берётся | Зачем нужна?
--- | -- | --
-CLICKHOUSE_USER | Имя пользователя из адреса | Имя пользователя базы данных
-CLICKHOUSE_PASSWORD | Пароль из адреса | Пароль пользователя базы данных
-CLICKHOUSE_DB | Имя базы из адреса, по умолчанию default | Название базы данных
-
-:::warning
-Значения применяются только при создании тома `clickhouse_data`. Позже их смена пароль в базе не меняет, см. [Файл настроек](/deployment/docker/deploy#файл-настроек).
-:::
+В Compose сервер подключается по нативному протоколу к `clickhouse:9000`. У HTTP-порта 8123 отдельное назначение, проверка готовности. При смене реквизитов действующей базы обновите их в ClickHouse и в DSN. [Официальный образ ClickHouse](https://hub.docker.com/_/clickhouse)

@@ -126,7 +126,7 @@ class _UnitCommandsPageState extends State<UnitCommandsPage> {
   }
 }
 
-/// Zip, tar and tgz of the program. Every cell uses the archive mark.
+/// Firmware archives and the current MQTT topic file.
 class UnitArchivesPage extends StatefulWidget {
   const UnitArchivesPage({required this.uuid, super.key});
 
@@ -152,7 +152,7 @@ class _UnitArchivesPageState extends State<UnitArchivesPage> {
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     final wide = hexWide(MediaQuery.sizeOf(context));
-    const ids = ['zip', 'tar', 'tgz'];
+    const ids = ['zip', 'tar', 'tgz', 'topics'];
     final placed = cardBoard(ids, wide: wide);
     final slots = <HexSlot>[
       for (final slot in placed)
@@ -160,12 +160,17 @@ class _UnitArchivesPageState extends State<UnitArchivesPage> {
             ? backSlot(language, q: slot.q, r: slot.r)
             : HexSlot(
                 id: slot.id,
-                title: slot.id,
+                title: slot.id == 'topics'
+                    ? localized(language, 'Топики MQTT', 'MQTT topics')
+                    : slot.id,
                 color: unitsColor,
                 busy: _pending == slot.id,
                 q: slot.q,
                 r: slot.r,
-                icon: 'assets/icons/objects/archive.svg',
+                icon: slot.id == 'topics'
+                    ? 'assets/icons/objects/file.svg'
+                    : 'assets/icons/objects/archive.svg',
+                center: slot.id == 'topics' ? '.yml' : null,
               ),
     ];
     appendError(
@@ -198,21 +203,24 @@ class _UnitArchivesPageState extends State<UnitArchivesPage> {
       setState(() => _open = true);
       return;
     }
-    if (id != 'zip' && id != 'tar' && id != 'tgz') return;
+    if (_pending != null) return;
+    final topics = id == 'topics';
     final model = AppScope.of(context);
     setState(() {
       _pending = id;
       _failure = null;
     });
     try {
-      final bytes = await model.unitFirmware(widget.uuid, id);
-      final saved = await model.saveBytes(
-        '${_unit?.name ?? widget.uuid}.$id',
-        bytes,
-      );
+      final bytes = topics
+          ? await model.unitIoTopics(widget.uuid)
+          : await model.unitFirmware(widget.uuid, id);
+      if (!mounted) return;
+      final filename = topics
+          ? 'io_topics.yml'
+          : '${_unit?.name ?? widget.uuid}.$id';
+      await model.saveBytes(filename, bytes);
       if (!mounted) return;
       setState(() => _pending = null);
-      if (!saved) return;
     } catch (error) {
       if (!mounted) return;
       setState(() {

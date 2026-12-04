@@ -2,94 +2,46 @@
 
 ## Working with backups
 
-A backup is a single `tar` archive in the `backups/` directory named `<date>_v<version>_pepeunit_backup.tar`. It contains everything needed for recovery: the [PostgreSQL](/deployment/dependencies/postgresql) and [ClickHouse](/deployment/dependencies/clickhouse) databases, the repository cache, [Grafana](/deployment/dependencies/grafana) data, and the settings file. Logs ([Loki](/deployment/dependencies/loki)) are not included in the backup.
-
-:::danger
-The archive contains keys and passwords. Store it as carefully as the server itself.
-:::
+The deployment repository's `backup.sh` saves a PostgreSQL dump, a ClickHouse archive, Git cache and Grafana volumes, and the settings file with its keys. Redis, EMQX, and Loki data are outside the archive. Keep the archive with the Compose, server, and client revisions. Its filename identifies the running version only when the API is reachable.
 
 ### Creating a backup
 
-The instance must be running; there is no need to stop it:
+Run the command from `pepeunit_deploy` with the databases running. The user needs Docker access. The archive appears under `backups/`.
 
 ```bash
-docker compose up -d
-sudo ./backup.sh backup
+export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
+bash backup.sh backup
 ```
 
 ### Restoring from a backup
 
+Build the local images for the same version as the backup and prepare its Compose files. Substitute the archive name for `ARCHIVE.tar`. For an installation without an extra Compose file, use its own `COMPOSE_FILE` setting.
+
 :::danger
-Restoring **deletes all project volumes** and replaces the settings file with the one from the archive.
+`restore` stops the stack, replaces the settings files, removes the selected Compose project's volumes, and restores the databases. Back up the current installation first. Test restores in a separate Docker environment so fixed container names cannot overlap the live installation.
 :::
 
-The script stops the instance by itself, recreates the volumes and starts Pepeunit:
-
 ```bash
-sudo ./backup.sh restore backups/<file name>.tar
-docker logs -f backend
+export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
+bash backup.sh restore backups/ARCHIVE.tar
 ```
+
+After restoration, check the version and profile, account login, repository access, Unit state, and DataPipe records.
 
 ## Update
 
+For updates within 1.6, create a backup first. Select compatible source revisions and review Compose and configuration changes. Update the local build tag and `CLIENT_VERSION` when changing the version number. The server applies SQL migrations on startup.
+
 ```bash
-sudo ./backup.sh backup
-git pull
+export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
 python3 make_env.py
-docker compose up -d --remove-orphans
-docker logs -f backend
+docker compose build backend frontend
+docker compose up -d --force-recreate backend-cache-init backend frontend nginx prometheus grafana
+docker compose ps
 ```
 
-[Backend](/deployment/dependencies/backend) updates the databases itself; wait for `Application startup complete`. If `make_env.py` asked for new required variables, add them from the current `.env.*.example`.
+## Moving from 1.5 to 1.6
 
-After the update, check the server version:
+Start a [separate 1.6 instance](/deployment/docker/deploy) and keep the 1.5 backup for recovery of the previous version. The 1.6 server SQL migrations include schema initialization and changes for the Rust server branch. Rehearse any database transfer from 1.5 on a copy before switching the instance. Full `restore` expects a compatible schema.
 
-```bash
-curl http://127.0.0.1:5291/pepeunit/api/v1/instances/current
-```
-
-If something went wrong, look at the [container logs](/deployment/docker/commands) or file an `issue`.
-
-:::info
-The client and the server are compatible within `1.5.x`. Update [Frontend](/deployment/dependencies/frontend) and `Backend` together: image versions are pinned in `docker-compose.yml`.
-:::
-
-## Updating from 1.4.0 to 1.5.0
-
-In `1.5.0` all variables are collected in a single settings file, and Telegram Bot, limits and flags moved to the database and are configured from the client. Old values are not carried over, see [Instance settings](/deployment/instance-settings). The images were replaced with `pepeunit-server` and `pepeunit`, and the `datapipe` container no longer exists.
-
-```bash
-sudo ./backup.sh backup
-git pull
-mv .env.local .env.local.old
-cp .env.local.example .env.local
-```
-
-Carry over the values from the old file to the new one: the domain, `PU_MQTT_*`, `PU_GRAFANA_ADMIN_*`, as well as the login, password and database in `PU_SQLALCHEMY_DATABASE_URL` and `PU_CLICKHOUSE_DATABASE_URL`. They **must match** the old ones, otherwise the databases will not let [Backend](/deployment/dependencies/backend) reach the data.
-
-Leave the keys `PU_SECRET_KEY` and `PU_ENCRYPT_KEY` as `<32-bit-key>`: `make_env.py` will take the current ones from `env/.env.backend`. If there is no `env/` directory, carry the keys over manually.
-
-```bash
-python3 make_env.py
-docker compose up -d --remove-orphans
-```
-
-Then assign the `Owner` and configure the instance: [Registration and Owner](/deployment/docker/deploy#registration-and-owner).
-
-## Updating from versions before 1.3.0
-
-When moving from `17` to `18`, [PostgreSQL](/deployment/dependencies/postgresql) changed its directory structure, so the old volume does not work. Data is carried over through a backup.
-
-:::danger
-New versions of `ClickHouse` require a processor with `x86-64-v3` or higher. If your processor is older, pin an older version in `docker-compose.yml`, for example `clickhouse:25.8.32`.
-:::
-
-```bash
-sudo ./backup.sh backup
-docker compose down
-git pull
-docker compose pull
-sudo ./backup.sh restore backups/<file name>.tar
-```
-
-Then follow the [update](#update) instructions up to the version you need.
+Prepare Unit repositories using the [migration guide](/developer/migration-1-6), then check device startup, links, history, and charts on the new instance. Use [CSV](/user/datapipe/import) to transfer individual IO histories with a compatible policy.

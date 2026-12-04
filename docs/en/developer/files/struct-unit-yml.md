@@ -1,0 +1,79 @@
+# unit.yml
+
+Place `unit.yml` at the root of the Git repository. It defines the Unit environment and MQTT topic contract. Pepeunit 1.6 supports `contract_version: v1` and validates the selected commit's manifest when a Unit is created or its version changes. The maximum file size is 1 MiB.
+
+## Minimal example
+
+```yaml
+contract_version: v1
+search:
+  type: sensor
+  execution_type: interpreted
+  name: temperature-probe
+  platforms: [linux]
+  description: Publishes room temperature in degrees Celsius.
+docs:
+  installation: |
+    Save the device .env beside the program and start it.
+env:
+  SAMPLE_INTERVAL:
+    type: int
+    min: 1
+    max: 3600
+    unit: s
+    default: 10
+    description: Seconds between samples.
+input:
+  set_sampling:
+    type: bool
+    qos: 1
+output:
+  temperature:
+    type: float
+    unit: Cel
+    min: -40
+    max: 125
+```
+
+## Sections
+
+Section | What it defines
+-- | --
+`contract_version` | The platform dictionary version. Use `v1` for 1.6
+`search` | Required fields `type`, `execution_type`, `name`, `platforms`, and `description`. Used for repository search and README generation
+`docs` | Optional `installation`, `algorithm`, `video`, `schema`, `images`, and `models`. See [README generation](/developer/files/struct-readme)
+`env` | Custom environment variable declarations
+`input`, `output` | MQTT input and output names and declarations
+
+Use `sensor`, `actor`, `controller`, `observer`, or `gateway` for `search.type`. `execution_type` accepts `interpreted` or `compiled`. For `platforms`, the `v1` dictionary accepts `esp8266`, `esp32`, `esp32s3`, `esp32c6`, `esp32c3`, `linux`, `windows`, and `macos`. The `name` field must be nonempty. Write the description, installation, and algorithm in English for search and README generation.
+
+Keep IO names unique across both directions. Use ASCII letters, digits, `_`, `-`, and `.`. Environment names start with an ASCII letter or underscore and can also contain digits after that. The dictionary adds runtime variables and [standard topics](/developer/mqtt/default-mqtt-command) to the manifest. Omit standard declarations or reference them with an empty object in their original section, such as `state: {}` in `output`.
+
+## Field types
+
+Type | Parameters
+-- | --
+`bool` | Boolean. In the environment it needs an `enum` of boolean values
+`int` | Signed 64-bit integer. The environment requires `min` and `max` or an `enum`
+`float` | Finite double-precision number. The environment requires `min` and `max` or an `enum`
+`string` | Text. The environment requires `max_length` in Unicode code points. IO can use `max_bytes`, `enum`, and `format: uuid`
+`object` | `fields` declares fields. `variants` selects fields by a string `action`. The environment requires explicit `extra: false`
+`array` | `items` declares the element schema. `min_items` and `max_items` bound the length. The environment requires `max_items`
+`any` | Any JSON value for IO
+`bytes` | Binary IO. Use `codec: raw` and `max_bytes`
+
+`optional: true` allows an absent field. `nullable: true` allows `null`. Environment bounds apply recursively inside elements, fields, and variants. `example` illustrates a valid value. `default` provides an initial value. Use `secret: true` for secret fields and keep actual keys and passwords in the Unit environment.
+
+## Transport and routing
+
+A top-level IO declaration can set `codec` and `qos`. The dictionary defaults to `json`, with `utf8` for plain strings and `raw` for bytes. Supported QoS values are `0` and `1`. With QoS 1, handlers must account for repeated delivery.
+
+Numeric fields can declare a `unit` in UCUM 2.2 syntax. The server checks ranges and conversion availability when linking. `routing: broadcast` forwards a value to linked inputs. For `routing: selected-link`, declare the output as a JSON object with `input_uuid` (a UUID string) and typed `data`. The server forwards the message to that linked input. [Formats and compatibility](/developer/mqtt/struct-topic-messages).
+
+[Manifest example with variants and addressed delivery](/roadmap/type-for-schemas).
+
+## Validation and release
+
+Open `Library` → `Tools` → `Validate manifest`, or send YAML as the multipart `file` field to `POST /pepeunit/api/v1/unit_manifests/validate`. An empty array indicates successful validation. Each issue includes `path`, `message`, and `error_code`.
+
+Commit the validated file and synchronize the repository on the instance. The device receives values in [`.env`](/developer/files/struct-env-json) and MQTT addresses in [`io_topics.yml`](/developer/files/struct-io-topics-yml). [Dev instance OpenAPI 1.6.0](https://devunit.pepeunit.com/pepeunit/docs).

@@ -1,51 +1,29 @@
-# Установка Docker и Docker Compose
+# Установка Docker и Compose
 
 ## Что нужно на сервере
 
-- `Docker` с плагином `Docker Compose`: нужна команда `docker compose` (через пробел), а не старая `docker-compose`. Все команды в документации написаны для плагина
-- `Python 3` и `git`
-- `bash`
+Для [развёртывания Pepeunit](/deployment/docker/deploy) нужны Docker Engine, плагин Docker Compose с поддержкой `!override` и `!reset`, Python 3 и Git. Docker должен запускать образы для архитектуры сервера, в том числе [ClickHouse](/deployment/dependencies/clickhouse).
 
 ## Установка Docker
 
-Инструкция для `debian 12`, на других `unix`-системах команды похожи. Установите `Docker` от имени `root`:
-```bash
-sudo su
-curl -fsSL https://get.docker.com -o get-docker.sh
-sh ./get-docker.sh
-```
-
-Проверьте установку:
-```bash
-docker --version
-docker run hello-world
-```
-
-Чтобы разрешить `docker` другому пользователю:
-```bash
-sudo usermod -aG docker <user-name>
-```
-
-Включите автозапуск:
-```bash
-sudo systemctl start docker
-sudo systemctl enable docker
-```
+На Linux установите Docker Engine по инструкции для своего дистрибутива и запустите службу Docker. На macOS и Windows для локальной разработки можно использовать Docker Desktop. [Документация Docker Engine](https://docs.docker.com/engine/install/)
 
 ## Установка Docker Compose
 
-Скрипт установки ставит `Docker Compose` вместе с `Docker`. Проверьте:
+В Linux используйте плагин Compose. Docker Desktop включает его. Проверьте версии движка и плагина.
+
 ```bash
+docker version
 docker compose version
 ```
 
-Если плагина нет, установите его из пакетов дистрибутива, например для `debian`:
-```bash
-sudo apt-get install docker-compose-plugin
-```
+[Установка Compose](https://docs.docker.com/compose/install/)
 
 ## Установка Python и Git
 
+Установите пакеты `python3` и `git` из репозитория дистрибутива. Python нужен для `make_env.py` из репозитория развёртывания.
+
 ```bash
-sudo apt-get install python3 git
+python3 --version
+git --version
 ```

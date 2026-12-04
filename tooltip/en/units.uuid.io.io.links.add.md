@@ -1,1 +1,1 @@
-Opens the choice of an output whose values will flow into this input.
+Opens the output picker. The instance checks compatibility with this input before linking.

@@ -1,65 +1,24 @@
-# Pepeunit Framework
+# Библиотеки для Unit
 
-[Ссылки на репозитории библиотек](/development-pepeunit/maps#библиотеки)
+Для протокола Pepeunit 1.6 подходят SDK [Python](/developer/libraries/python) и [Rust](/developer/libraries/rust). Номер версии пакета ведётся отдельно от версии сервера. В инструкциях установки закреплены ревизии, которые читают новый формат.
 
-Каждая из библиотек является клиентским Framework для работы с Pepeunit. Он облегчает разработку новых Unit: берёт на себя базовую интеграцию с Pepeunit и управление циклом выполнения.
+## Подключение устройства
 
-## Набор возможностей
+1. Скопируйте [`.env`](/developer/files/struct-env-json) из архива Unit на устройство.
+2. При подключении SDK запрашивает [`io_topics.yml`](/developer/files/struct-io-topics-yml) по REST, открывает MQTT и подписывается на входы. Приложение обращается к входам и выходам по именам из `unit.yml`.
+3. Зарегистрируйте обработчики входящих сообщений и, при необходимости, периодический обработчик для отправки данных. Библиотека применяет QoS из карты и восстанавливает подписки после переподключения.
+4. Для установки скомпилированной прошивки задайте обработчик `Update`, подходящий вашей платформе. SDK поддерживают распаковку архива с программой и обработку [системных команд](/developer/mqtt/default-mqtt-command).
 
-1. Встроенный MQTT клиент:
-    - массовая подписка на топики на основе schema.json
-    - отправка данных в топики массово на основе schema.json
-1. Встроенный REST клиент:
-    - загрузка архива обновлений
-    - загрузка env.json
-    - загрузка schema.json
-    - установка состояния [storage](/developer/state-storage-unit)
-    - получение состояния [storage](/developer/state-storage-unit)
-    - получение списка Unit при помощи списка UnitIO.uuid
-    - получение `Input` UnitIO при помощи `Output` UnitIO
-1. Приём и корректная обработка [стандартных MQTT команд Pepeunit](/developer/mqtt/default-mqtt-command)
-1. Отправки и генерации [состояния Unit](/developer/mqtt/state-mqtt-send)
-1. Функционал для работы с schema.json:
-    - Динамическое обновление
-    - Поиск по всем `4` типам топиков
-    - Поиск топиков по UnitIO.uuid или по полному названию конкретных топиков
-1. Функционал для работы с env.json:
-    - Динамическое обновление
-    - Получение Unit.uuid из токена
-    - Получение любой переменной, как атрибута класса
-1. Функционал для работы с логами:
-    - Поддержка `5` типов логов: `debug`, `info`, `warning`, `error`, `critical`
-    - Поддержка отправки логов по MQTT
-    - Поддержка сохранения логов в файл [log.json](#logjson)
-    - Возможность обнуления логов
-1. Установка кастомного `handler` для обновления Unit
-1. Установка `handler` для `Input` сообщений MQTT
-1. Установка `handler` для `Output` сообщений MQTT
-1. Возможность выбрать несколько типов обновлений
-1. Шифрование `aes-gcm-256` поддерживающее `16/24/32` байтовый ключ, работает только при ручном использовании
-1. Функционал для работы с главным циклом приложения:
-    - Запуск
-    - Остановка
-    - Динамическое изменение `handler`
+SDK также предоставляют [хранилище Unit](/developer/state-storage-unit), чтение связей по REST, публикацию [состояния и логов](/developer/mqtt/state-mqtt-send) и утилиты AES-GCM для прикладных данных.
 
-## log.json
+## Локальные логи
 
-'Чёрный ящик' Unit хранит последние `N` логов независимо от состояния сети. Логи хранятся в формате `ndjson`: каждая строка, отделённая `\n`, это новый словарь:
+`log.ndjson` состоит из JSON-объектов, по одному в каждой строке. Аргумент при создании клиента задаёт путь. `PU_MAX_LOG_LENGTH` задаёт лимит локальных записей в поддерживаемых SDK. По команде [`log_sync`](/developer/mqtt/default-mqtt-command#log-sync) устройство отправляет сохранённые записи на сервер.
 
-```ndjson
-{"create_datetime":"2025-11-12T19:43:53Z","level":"Info","text":"MQTT connected successfully"}
-{"create_datetime":"2025-11-12T19:44:37Z","level":"Info","text":"MQTT client connected successfully"}
-{"create_datetime":"2025-11-12T22:00:10Z","level":"Info","text":"Get base MQTT command: update/pepeunit"}
-{"create_datetime":"2025-11-12T22:00:10Z","level":"Warning","text":"COMPILED_FIRMWARE_LINK is missing in update payload"}
-{"create_datetime":"2025-11-12T23:00:10Z","level":"Info","text":"Get base MQTT command: update/pepeunit"}
-{"create_datetime":"2025-11-12T23:00:10Z","level":"Warning","text":"COMPILED_FIRMWARE_LINK is missing in update payload"}
-{"create_datetime":"2025-11-12T23:08:50Z","level":"Info","text":"Get base MQTT command: update/pepeunit"}
-{"create_datetime":"2025-11-12T23:08:50Z","level":"Warning","text":"COMPILED_FIRMWARE_LINK is missing in update payload"}
-{"create_datetime":"2025-11-12T23:25:41Z","level":"Info","text":"MQTT client connected successfully"}
-{"create_datetime":"2025-11-12T23:25:41Z","level":"Info","text":"Connected to MQTT Broker"}
-{"create_datetime":"2025-11-12T23:25:42Z","level":"Info","text":"Success subscribed to 4 topics"}
+```json
+{"create_datetime":"2026-12-04T10:00:00Z","level":"Info","text":"MQTT connected"}
 ```
 
-Ёмкость буфера задаёт переменная окружения `PU_MAX_LOG_LENGTH`: новые записи попадают в конец файла, а записи, чей порядковый номер от конца больше `PU_MAX_LOG_LENGTH`, удаляются.
+## Прежние SDK
 
-Доступ к файлу возможен физически через порты устройств или через команду [log_sync](/developer/mqtt/default-mqtt-command#log-sync-log-sync-pepeunit)
+Проверенные ревизии [Go](/developer/libraries/golang), [MicroPython](/developer/libraries/micropython) и [ESP-IDF](/developer/libraries/esp-idf) используют контракт 1.5. Для переноса на 1.6 см. [порядок миграции](/developer/migration-1-6).

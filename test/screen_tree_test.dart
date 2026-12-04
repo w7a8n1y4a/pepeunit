@@ -204,6 +204,7 @@ void main() {
         screenMap.needOf('/peers/tune/:category#reboot'),
         ScreenNeed.owner,
       );
+      expect(screenMap.needOf('/peers/tune/resources'), ScreenNeed.owner);
     });
 
     test('the color of a row is the color of its tone or its section', () {
@@ -212,7 +213,7 @@ void main() {
       expect(of('/units/:uuid/io/:io/pipe#clear'), errorColor);
       expect(of('/units/:uuid/io'), unitIoColor);
       expect(of('/units/:uuid/access'), accessColor);
-      expect(of('/units/groups'), unitGroupsColor);
+      expect(screenMap.node('/units/groups'), isNull);
       expect(of('/units/:uuid'), unitsColor);
       expect(of('/library/about'), sectionById('library')!.color);
       expect(of('/'), sectionById('library')!.color);

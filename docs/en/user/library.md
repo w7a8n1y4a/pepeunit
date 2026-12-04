@@ -6,7 +6,7 @@ Cell | What it opens
 -- | --
 `Presentation` | A full-page interactive introduction to Pepeunit, about 5 minutes long
 `Documentation` | This documentation
-`Tools` | `README generator`
+`Tools` | Manifest validation and the README generator
 `About` | Version, updates, apps, links, project support
 `Tree of 6 paths` | All screens and cells of the client on one map
 
@@ -37,15 +37,15 @@ The tip of a cell leads to the right article: [how to open it](/user/start#how-t
 
 ## Tools
 
-`README generator` turns [pepeunit.toml](/developer/files/struct-pepeunit-toml) into [readme.md](/developer/files/struct-readme) for a `Unit` repository. Pick a file or drop it on the cell. Signing in is required.
+Pick [`unit.yml`](/developer/files/struct-unit-yml) or drop it on the relevant cell. `Validate manifest` shows the fields with errors and works on the favorite instance for guests. `README generator` saves [`README.md`](/developer/files/struct-readme) for the Unit repository and requires sign-in.
 
 ## About
 
 Cell | What it does
 -- | --
 `Client version` | The current version
-`Check updates` | Looks for a new version and shows what changed in it. In the desktop and phone apps it can be downloaded right away
-`Native apps` | Client files: `Android` - `.apk`, `iOS` - `.ipa`, `Linux` - `.AppImage`, `macOS` - `.dmg`, `Windows` - `.exe`
+`Check updates` | Compares versions and shows release notes. The native app offers to download its platform package when published
+`Native apps` | Release links for Android (`.apk`), iOS (`.ipa`), Linux (`.tar.gz`), macOS (`.dmg`), and Windows (`.zip`)
 `Social` | Pepeunit communities and repositories
 `Support` | Addresses for supporting the project, spending rules, and `CSV` reports
 

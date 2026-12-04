@@ -23,12 +23,14 @@ import 'instances/instance.dart';
 import 'instances/link.dart';
 import 'instances/network_view.dart';
 import 'instances/portrait.dart';
+import 'instances/resources.dart';
 import 'instances/session.dart';
 import 'library/updates.dart';
 import 'locale/failure.dart';
 import 'locale/languages.dart';
 import 'registry/registry_view.dart';
 import 'registry/repo.dart';
+import 'units/manifest.dart';
 import 'units/unit.dart';
 import 'units/unit_view.dart';
 
@@ -440,6 +442,11 @@ class AppModel extends ChangeNotifier {
     return changed;
   }
 
+  void setRepoManifest(bool? value) {
+    repoQuery.hasManifest = value;
+    notifyListeners();
+  }
+
   void setUnitSearch(String text) {
     if (unitQuery.text == text) return;
     unitQuery.text = text;
@@ -507,6 +514,7 @@ class AppModel extends ChangeNotifier {
       search: repoQuery.text,
       order: repoQuery.order,
       public: repoQuery.publicOnly,
+      hasManifest: repoQuery.hasManifest,
     );
     if (ticket != _registryTicket) return false;
     registry = page;
@@ -905,8 +913,13 @@ class AppModel extends ChangeNotifier {
   Future<Unit> createUnit(Map<String, Object?> body) =>
       _api.createUnit(_token, body);
 
-  Future<UnitTargetVersion> unitTargetVersion(String uuid) =>
-      _api.unitTargetVersion(_token, uuid);
+  Future<UnitSelectedVersion> unitSelectedVersion(String uuid) =>
+      _api.unitSelectedVersion(_token, uuid);
+
+  Future<UnitUpdatePreview> checkManualUpdate(
+    String uuid,
+    Map<String, Object?> patch,
+  ) => _api.checkManualUpdate(_token, uuid, patch);
 
   Future<Unit> updateUnit(String uuid, Map<String, Object?> patch) =>
       _api.updateUnit(_token, uuid, patch);
@@ -915,6 +928,9 @@ class AppModel extends ChangeNotifier {
 
   Future<Map<String, Object?>> unitEnv(String uuid) =>
       _api.unitEnv(_token, uuid);
+
+  Future<num> unitEnvMaxChars(String uuid) =>
+      _api.unitEnvMaxChars(_token, uuid);
 
   Future<void> setUnitEnv(String uuid, Map<String, Object?> env) =>
       _api.setUnitEnv(_token, uuid, env);
@@ -944,7 +960,8 @@ class AppModel extends ChangeNotifier {
     String? commit,
   }) => _api.firmwarePlatforms(_token, uuid, branch: branch, commit: commit);
 
-  Future<String> unitSchema(String uuid) => _api.unitSchema(_token, uuid);
+  Future<Uint8List> unitIoTopics(String uuid) =>
+      _api.unitIoTopics(_token, uuid);
 
   Future<String> unitStateStorage(String uuid) =>
       _api.unitStateStorage(_token, uuid);
@@ -991,54 +1008,22 @@ class AppModel extends ChangeNotifier {
   Future<Uint8List> unitFirmware(String uuid, String kind) =>
       _api.unitFirmware(_token, uuid, kind);
 
-  Future<String> readmeFromToml(Uint8List toml) =>
-      _api.convertTomlToMd(_token, toml);
+  Future<String> manifestReadme(Uint8List yaml) =>
+      _api.manifestReadme(_token, yaml);
+
+  Future<List<ManifestIssue>> validateManifest(Uint8List yaml) {
+    final current = target;
+    if (current == null) {
+      throw const LocalFailure(
+        'Выберите инстанс для проверки манифеста',
+        'Choose an instance to validate the manifest',
+      );
+    }
+    return _clientFor(current.url).validateManifest(current.token, yaml);
+  }
 
   Future<Uint8List> downloadUnitLogs(String uuid) =>
       _api.downloadUnitLogs(_token, uuid);
-
-  Future<({int count, List<UnitGroup> groups})> listGroups({
-    required int offset,
-    required int limit,
-    String search = '',
-    String order = 'asc',
-  }) => _api.groups(
-    token: _token,
-    offset: offset,
-    limit: cappedLimit(limit),
-    search: search,
-    order: order,
-  );
-
-  Future<UnitGroup> readGroup(String uuid) async {
-    final group = await _api.readGroup(_token, uuid);
-    unawaited(ensureIcon(group.iconUuid));
-    return group;
-  }
-
-  Future<UnitGroup> createGroup(String name) => _api.createGroup(_token, name);
-
-  Future<UnitGroup> renameGroup(String uuid, String name) =>
-      _api.renameGroup(_token, uuid, name);
-
-  Future<void> deleteGroup(String uuid) => _api.deleteGroup(_token, uuid);
-
-  Future<({int count, List<Unit> units})> groupUnits({
-    required String uuid,
-    required int offset,
-    required int limit,
-  }) => _api.groupUnits(
-    token: _token,
-    uuid: uuid,
-    offset: offset,
-    limit: cappedLimit(limit),
-  );
-
-  Future<void> linkGroupUnit(String uuid, String unitUuid) =>
-      _api.linkGroupUnit(_token, uuid, unitUuid);
-
-  Future<void> unlinkGroupUnit(String uuid, String unitUuid) =>
-      _api.unlinkGroupUnit(_token, uuid, unitUuid);
 
   Future<({int count, List<Dashboard> dashboards})> listDashboards({
     required int offset,
@@ -1162,14 +1147,22 @@ class AppModel extends ChangeNotifier {
     return io;
   }
 
+  Future<List<UnitIoResourceWindow>> unitIoResources(String uuid) =>
+      _api.unitIoResources(_token, uuid);
+
   Future<UnitIo> updateUnitIo(String uuid, Map<String, Object?> patch) async {
     final io = await _api.updateUnitIo(_token, uuid, patch);
     _noteIo(io);
     return io;
   }
 
-  Future<UnitIo> setInputState(String uuid, String state) =>
-      _api.setInputState(_token, uuid, state);
+  Future<UnitIo> setInputState(String uuid, String state) async {
+    final current = _signedTarget();
+    final api = _clientFor(current.url);
+    final token = current.token!;
+    await api.checkInputState(token, uuid, state);
+    return api.setInputState(token, uuid, state);
+  }
 
   Completer<Object?>? _pick;
 
@@ -1206,13 +1199,25 @@ class AppModel extends ChangeNotifier {
     required String inputUuid,
   }) => _api.createIoLink(_token, outputUuid: outputUuid, inputUuid: inputUuid);
 
+  Future<IoLinkCompatibility> checkLinkCompatibility({
+    required String outputUuid,
+    required String inputUuid,
+  }) => _api.checkLinkCompatibility(
+    _token,
+    outputUuid: outputUuid,
+    inputUuid: inputUuid,
+  );
+
   Future<void> deleteIoLink({
     required String outputUuid,
     required String inputUuid,
   }) => _api.deleteIoLink(_token, outputUuid: outputUuid, inputUuid: inputUuid);
 
-  Future<List<PipeIssue>> checkPipe(Uint8List yml) =>
-      _api.checkPipe(_token, yml);
+  Future<Map<String, Object?>> pipeOptions(String uuid) =>
+      _api.pipeOptions(_token, uuid);
+
+  Future<List<PipeIssue>> checkPipe(String uuid, Uint8List yml) =>
+      _api.checkPipe(_token, yml, uuid: uuid);
 
   Future<void> setPipe(String uuid, Uint8List yml) =>
       _api.setPipe(_token, uuid, yml);
@@ -1401,9 +1406,9 @@ class AppModel extends ChangeNotifier {
     notifyListeners();
     try {
       final client = _clientFor(current.url);
-      unawaited(_learnErrorCodes(client));
       final portrait = await client.portrait();
       if (ticket != _ticket) return;
+      unawaited(_learnErrorCodes(client));
       final effective = targetSettings == null
           ? portrait
           : portrait.applySettings(targetSettings!);
@@ -1690,6 +1695,20 @@ class AppModel extends ChangeNotifier {
   Future<void> reboot() async {
     final current = _ownerTarget();
     await _clientFor(current.url).reboot(current.token!);
+  }
+
+  Future<List<InstanceResourceSample>> instanceResources({
+    required DateTime start,
+    required DateTime end,
+  }) {
+    final current = _ownerTarget();
+    return _clientFor(current.url)
+        .instanceResources(current.token!, start: start, end: end);
+  }
+
+  Future<InstanceNetworkTraffic> instanceNetworkTraffic() {
+    final current = _ownerTarget();
+    return _clientFor(current.url).instanceNetworkTraffic(current.token!);
   }
 
   /// Backend allows Admin and Owner (`[UserRole.ADMIN]`) to start integration tests.

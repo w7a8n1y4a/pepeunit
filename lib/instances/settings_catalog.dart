@@ -14,7 +14,7 @@ class SettingField {
 
   final String key;
 
-  /// `bool`, `int`, `number`, `text`, or `enum`.
+  /// `bool`, `int`, `int64`, `number`, `text`, or `enum`.
   final String kind;
   final Map<String, String> titles;
   final num? min;
@@ -65,8 +65,11 @@ class SettingCategory {
 
 const _bool = 'bool';
 const _int = 'int';
+const _int64 = 'int64';
 const _num = 'number';
 const _text = 'text';
+const _int64MaxText = '9223372036854775807';
+final _int64Max = BigInt.parse(_int64MaxText);
 
 SettingField _flag(String key, String ru, String en) =>
     SettingField(key, kind: _bool, titles: {'ru': ru, 'en': en});
@@ -99,6 +102,13 @@ SettingField _real(
   max: max,
   nullable: nullable,
   titles: {'ru': ru, 'en': en},
+);
+
+SettingField _resourceLimit(String key, String ru, String en) => SettingField(
+  key,
+  kind: _int64,
+  titles: {'ru': ru, 'en': en},
+  hint: '1..$_int64MaxText',
 );
 
 SettingField _line(
@@ -172,6 +182,40 @@ final settingCategories = <SettingCategory>[
     ],
   ),
   SettingCategory(
+    id: 'resource-limits',
+    titles: {'ru': 'Лимиты ресурсов', 'en': 'Resource limits'},
+    icon: 'assets/icons/status/flag.svg',
+    fields: [
+      _resourceLimit(
+        'pu_instance_pg_size_limit',
+        'PostgreSQL (Б)',
+        'PostgreSQL (B)',
+      ),
+      _resourceLimit(
+        'pu_instance_cc_size_limit',
+        'ClickHouse (Б)',
+        'ClickHouse (B)',
+      ),
+      _resourceLimit(
+        'pu_instance_network_speed_limit',
+        'Лимит скорости (Б/с)',
+        'Bandwidth limit (B/s)',
+      ),
+      _resourceLimit(
+        'pu_instance_network_monthly_traffic_limit',
+        'Месячный трафик (Б)',
+        'Monthly traffic (B)',
+      ),
+      _whole(
+        'pu_instance_network_traffic_reset_day',
+        1,
+        31,
+        ru: 'День сброса трафика',
+        en: 'Traffic reset day',
+      ),
+    ],
+  ),
+  SettingCategory(
     id: 'users',
     titles: {'ru': 'Пользователи', 'en': 'Users'},
     icon: 'assets/icons/sections/account.svg',
@@ -182,13 +226,6 @@ final settingCategories = <SettingCategory>[
         1000000,
         ru: 'Макс. юзеров',
         en: 'Max users',
-      ),
-      _whole(
-        'pu_instance_user_max_group',
-        8,
-        32,
-        ru: 'Макс. групп',
-        en: 'Max groups',
       ),
       _whole(
         'pu_instance_user_auth_token_expiration',
@@ -706,6 +743,10 @@ Object? parseSetting(SettingField field, String raw) {
       if (value == null) return null;
       if (field.min != null && value < field.min!) return null;
       if (field.max != null && value > field.max!) return null;
+      return value;
+    case _int64:
+      final value = BigInt.tryParse(text, radix: 10);
+      if (value == null || value < BigInt.one || value > _int64Max) return null;
       return value;
     case 'number':
       final value = num.tryParse(text);

@@ -1,1 +1,1 @@
-Opens downloading the Unit's program in ZIP, TAR and TGZ formats.
+Opens downloads for the unit's program archives and MQTT topic file.

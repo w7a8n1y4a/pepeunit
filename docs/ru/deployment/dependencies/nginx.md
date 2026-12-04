@@ -1,7 +1,5 @@
 # Nginx
 
-`Nginx` - веб-сервер и обратный прокси. Контейнер `nginx`, порт `80`.
+Контейнер `nginx` даёт единый HTTP-вход в Compose. Он направляет `/` к [веб-клиенту](/deployment/dependencies/frontend), `/pepeunit` к [Backend](/deployment/dependencies/backend) и `/grafana/` к [Grafana](/deployment/dependencies/grafana).
 
-Он даёт единый вход для [Frontend](/deployment/dependencies/frontend) (`/`), [Backend](/deployment/dependencies/backend) (`/pepeunit`, префикс задаёт `PU_APP_PREFIX`) и [Grafana](/deployment/dependencies/grafana) (`/grafana/`). Через него идут все запросы клиента и Unit к API.
-
-`https` в нём не настроен: для него нужен внешний `Nginx`, см. [Конфигурации Nginx](/deployment/nginx). Там же описан конфиг по умолчанию: `data/nginx/nginx.conf` руками не правится, его собирает `make_env.py` из `data/nginx/nginx.conf.template`.
+`make_env.py` генерирует конфигурацию из `data/nginx/nginx.conf.template`. Сервис слушает порт 80 внутри Compose. Для публичного HTTPS и API управления EMQX см. [настройку внешнего прокси](/deployment/nginx).

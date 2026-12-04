@@ -1,1 +1,1 @@
-Opens the auxiliary Pepeunit tools: the README generator.
+Opens validation for `unit.yml` and the README generator.

@@ -164,7 +164,7 @@ void main() {
     expect(slotLabel(slot), 'github.com/pepe/unit');
   });
 
-  test('repo list sends only the url sort and skips creator', () async {
+  test('repo list sends url sort and both filters', () async {
     final capture = _Capture();
     final api = PepeunitApi('https://devunit.pepeunit.com', client: capture);
     await api.repos(
@@ -174,11 +174,13 @@ void main() {
       search: ' pepe ',
       order: 'asc',
       public: false,
+      hasManifest: true,
     );
     final query = capture.uri!.queryParameters;
     expect(query['order_by_repository_url'], 'asc');
     expect(query['search_string'], 'pepe');
     expect(query['is_public_repository'], 'false');
+    expect(query['is_have_front_unit_yml'], 'true');
     expect(query['offset'], '16');
     expect(query.containsKey('creator_uuid'), isFalse);
     expect(query.containsKey('order_by_create_date'), isFalse);
@@ -540,6 +542,7 @@ class _RepoApi extends PepeunitApi {
     required String search,
     required String order,
     bool? public,
+    bool? hasManifest,
   }) async {
     return (count: 1, repos: [_sample]);
   }

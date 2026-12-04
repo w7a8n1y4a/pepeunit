@@ -9,6 +9,7 @@ import '../../instances/network_view.dart';
 import '../../navigation/back.dart';
 import '../../navigation/pick.dart';
 import '../../units/unit.dart';
+import '../code/code_modal.dart';
 import '../file_drop.dart';
 import '../hex_page.dart';
 import 'unit_form_parts.dart';
@@ -36,7 +37,7 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
   var _busy = false;
   var _hot = false;
 
-  bool get _ready => _unit != null && !_loading;
+  bool get _ready => _unit != null && !_loading && !_busy;
 
   @override
   void initState() {
@@ -201,8 +202,11 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
   }
 
   Future<void> _save() async {
-    if (_busy || !_ready) return;
-    final language = AppScope.of(context).vault.language;
+    if (!_ready) return;
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    final targetUrl = model.target?.url;
+    final token = model.target?.token;
     final name = _name.text.trim();
     final problem = _form.problem(language, name);
     if (problem != null) {
@@ -212,6 +216,8 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
       });
       return;
     }
+    final patch = _form.body(name, clearUnused: true);
+    final previewNeeded = _form.needsManualPreview(_unit!);
     setState(() {
       _busy = true;
       _issue = null;
@@ -219,22 +225,63 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
       _open = false;
     });
     try {
-      final unit = await AppScope.of(context).updateUnit(
-        widget.uuid,
-        _form.body(name, clearUnused: true),
-      );
+      if (previewNeeded) {
+        final preview = await model.checkManualUpdate(widget.uuid, patch);
+        if (!mounted) return;
+        if (preview.warnings.isNotEmpty) {
+          setState(() => _busy = false);
+          final confirmed = await _confirmUpdate(preview, language);
+          if (!confirmed || !mounted) return;
+          setState(() => _busy = true);
+        }
+        if (model.target?.url != targetUrl || model.target?.token != token) {
+          return;
+        }
+      }
+      final unit = await model.updateUnit(widget.uuid, patch);
       if (!mounted) return;
+      if (_name.text != unit.name) _name.text = unit.name;
       setState(() {
         _unit = unit;
-        _busy = false;
+        _form.takeUnit(unit);
       });
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _failure = '$error';
-      });
+      if (mounted) setState(() => _failure = '$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<bool> _confirmUpdate(UnitUpdatePreview preview, String language) {
+    final selected = localized(language, 'Выбрано', 'Selected');
+    final target = localized(language, 'Будет выбрано', 'Will be selected');
+    final text = [
+      '$selected ${preview.selectedCommit}',
+      '$target ${preview.targetCommit}',
+      '',
+      for (final warning in preview.warnings) _warningText(language, warning),
+    ].join('\n');
+    return showCodeText(
+      context,
+      title: localized(language, 'Изменения контракта', 'Contract changes'),
+      color: unitsColor,
+      text: text,
+      confirmLabel: localized(language, 'Сохранить', 'Save'),
+    );
+  }
+
+  String _warningText(String language, UnitSchemaWarning warning) {
+    final action = switch (warning.kind) {
+      'added' => localized(language, 'Добавлено', 'Added'),
+      'removed' => localized(language, 'Удалено', 'Removed'),
+      'type_changed' => localized(language, 'Изменён тип', 'Type changed'),
+      _ => localized(language, 'Изменено', 'Changed'),
+    };
+    final path = warning.path.isEmpty ? r'$' : warning.path.join('.');
+    final before = warning.beforeType;
+    final after = warning.afterType;
+    final types = before != null && after != null ? ' ($before → $after)' : '';
+    return '$action $path$types';
   }
 
   Future<void> _pickIcon() async {

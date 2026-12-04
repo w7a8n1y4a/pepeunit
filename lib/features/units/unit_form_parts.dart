@@ -88,6 +88,14 @@ class UnitFormFields {
     platform = draft.platform;
   }
 
+  bool needsManualPreview(Unit unit) =>
+      !auto &&
+      (unit.auto ||
+          branch != unit.branch ||
+          commit != unit.commit ||
+          tags != unit.tagsOnly ||
+          (compilable ? platform : null) != unit.platform);
+
   /// Opens the updates menu with these flags; `null` when it closes unsaved.
   Future<UnitUpdateDraft?> pickUpdates(BuildContext context, String repo) {
     return context.push<UnitUpdateDraft>(

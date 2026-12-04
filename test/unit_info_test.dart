@@ -14,33 +14,37 @@ import 'package:pepeunit_client/instances/instance.dart';
 
 void main() {
   for (final auto in [true, false]) {
-    testWidgets('info loads the resolved target with auto=$auto', (
+    testWidgets('info loads the selected version with auto=$auto', (
       tester,
     ) async {
       final requests = await openInfo(tester, auto: auto);
 
       expect(requests, [
         '/pepeunit/api/v1/units/u1',
-        '/pepeunit/api/v1/units/get_target_version/u1',
+        '/pepeunit/api/v1/units/get_selected_version/u1',
       ]);
-      expect(find.text('Цель abcdef1'), findsOneWidget);
+      expect(
+        find.text(auto ? 'Выбрано abcdef1 · v2' : 'Выбрано abcdef1'),
+        findsOneWidget,
+      );
       expect(find.text('Устройство 1234567'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
 
-  testWidgets('target failure preserves the other unit information', (
-    tester,
-  ) async {
-    await openInfo(tester, targetFails: true);
+  testWidgets(
+    'a selected version failure preserves the other unit information',
+    (tester) async {
+      await openInfo(tester, targetFails: true);
 
-    expect(find.text('Устройство 1234567'), findsOneWidget);
-    expect(find.text('80 МГц'), findsOneWidget);
-    expect(find.text('Цель —'), findsOneWidget);
-    final scene = tester.widget<HexScene>(find.byType(HexScene));
-    expect(scene.slots.any((slot) => slot.id == 'error'), isTrue);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text('Устройство 1234567'), findsOneWidget);
+      expect(find.text('80 МГц'), findsOneWidget);
+      expect(find.text('Выбрано —'), findsOneWidget);
+      final scene = tester.widget<HexScene>(find.byType(HexScene));
+      expect(scene.slots.any((slot) => slot.id == 'error'), isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('viewing another unit does not call the restricted endpoint', (
     tester,
@@ -48,7 +52,7 @@ void main() {
     final requests = await openInfo(tester, owned: false, auto: false);
 
     expect(requests, ['/pepeunit/api/v1/units/u1']);
-    expect(find.text('Цель 7654321'), findsOneWidget);
+    expect(find.text('Выбрано 7654321'), findsOneWidget);
     expect(find.text('Устройство 1234567'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -82,7 +86,7 @@ Future<List<String>> openInfo(
           }),
           200,
         );
-      case '/pepeunit/api/v1/units/get_target_version/u1':
+      case '/pepeunit/api/v1/units/get_selected_version/u1':
         return targetFails
             ? http.Response('Version is missing', 400)
             : http.Response(

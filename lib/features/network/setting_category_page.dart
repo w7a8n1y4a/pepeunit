@@ -379,6 +379,7 @@ class _SettingCategoryPageState extends State<SettingCategoryPage> {
     }
     return HexSlot(
       id: 'field:${field.key}',
+      hint: category.id == 'resource-limits' ? field.key : null,
       title: title,
       footer: field.rangeHint(),
       color: color,

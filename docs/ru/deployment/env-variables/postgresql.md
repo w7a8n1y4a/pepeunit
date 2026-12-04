@@ -1,18 +1,12 @@
-# PostgreSQL
+# Переменные PostgreSQL
 
-:::info
-В файл настроек эти переменные не пишутся: `make_env.py` берёт их из `PU_SQLALCHEMY_DATABASE_URL` и передаёт контейнеру `postgres`.
-:::
+`make_env.py` извлекает параметры из DSN в [файле настроек](/deployment/docker/deploy#файл-настроек). В базовом Compose DSN называется `PU_SQLALCHEMY_DATABASE_URL`, а серверу 1.6 передаётся как `PU_POSTGRES_DATABASE_URL`.
 
-Полный список переменных: [документация PostgreSQL](https://www.postgresql.org/docs).
+| Переменная контейнера | Назначение |
+| --- | --- |
+| `POSTGRES_USER` | Пользователь при инициализации PostgreSQL |
+| `POSTGRES_PASSWORD` | Пароль пользователя из DSN |
+| `POSTGRES_DB` | Имя базы из DSN |
+| `POSTGRES_HOST_AUTH_METHOD` | Метод аутентификации хостов при инициализации. В проверенном Compose задан `md5` |
 
-Переменная | Откуда берётся | Зачем нужна?
--- | -- | --
-POSTGRES_USER | Имя пользователя из адреса | Имя пользователя базы данных
-POSTGRES_PASSWORD | Пароль из адреса | Пароль пользователя базы данных
-POSTGRES_DB | Имя базы из адреса | Название базы данных
-POSTGRES_HOST_AUTH_METHOD | Задан в `docker-compose.yml`: md5 | Метод авторизации
-
-:::warning
-Значения применяются только при создании тома `postgres_data`. Позже их смена пароль в базе не меняет, см. [Файл настроек](/deployment/docker/deploy#файл-настроек).
-:::
+При смене реквизитов существующей базы обновите их в PostgreSQL и в DSN. Параметры образа инициализируют новый том. [Переменные официального образа](https://hub.docker.com/_/postgres)

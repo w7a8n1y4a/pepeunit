@@ -1,19 +1,13 @@
 # Frontend
 
-## Frontend in the broad sense
+## Frontend stack
 
-Two services: `Frontend` and [Grafana](/deployment/dependencies/grafana). Together they give [Users](/development-pepeunit/mechanics/roles#user) access to [Backend](/deployment/dependencies/backend).
+The Pepeunit client uses the [Backend REST API](/deployment/dependencies/backend). [Grafana](/deployment/dependencies/grafana) displays IO dashboards and charts at the separate `/grafana/` path.
 
 ## Frontend service
 
-The web version of the Pepeunit client. Image `w7a8n1y4a/pepeunit`, container `frontend`, sources in [`pepeunit`](/development-pepeunit/maps). The client is written in `Flutter` and served as a set of static files. The port in the container is 80, on the host 5292. It stores nothing itself and talks to `Backend` over REST. [Environment variables](/deployment/env-variables/frontend)
+The `frontend` container serves the Flutter web build on port 80 inside Docker. The [1.6 deployment guide](/deployment/docker/deploy) builds it from source and publishes it through the shared Nginx proxy. The client supports server 1.6.x. Native builds for Linux, macOS, Windows, Android, and iOS use the same screens. App links are in `Library` → `About`.
 
-The same sources are built into native apps for `Android`, `iOS`, `Linux`, `macOS` and `Windows`. They are not part of `docker compose`; in them the instance is chosen in the `Network` section. Links to the builds are in the client: `Library` → `About`.
+### How the client locates its instance
 
-The client and `Backend` must be compatible: this client version works with `Backend` `1.5.x`.
-
-After the image is updated, the user gets the new version without clearing the cache.
-
-### How the client finds its instance
-
-`make_env.py` builds the instance address from the settings file, and the web client connects to it on load. If the address is empty, the client has no favorite instance and the person picks one in the instance search.
+On the web, the container generates `instance-config.json` from [`INSTANCE_URL`](/deployment/env-variables/frontend). The address can be changed through `Network`. For native builds, `INSTANCE_URL` can be set at build time.

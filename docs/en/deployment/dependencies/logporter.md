@@ -1,7 +1,3 @@
 # Logporter
 
-`Logporter` is a lightweight replacement for `cAdvisor`: it collects container metrics through the `Docker API`. Container `logporter`, port `9333`.
-
-:::info
-It watches all containers: CPU, memory, network, disk, uptime. [Prometheus](/deployment/dependencies/prometheus) picks up this data for the `Docker Resource Metrics` dashboard in [Grafana](/deployment/dependencies/grafana).
-:::
+The `logporter` container collects container metrics through the Docker API. Two consumers use `http://logporter:9333/metrics`. Prometheus collects metrics for Docker charts in Grafana, and the 1.6 server reads CPU, RAM, and network counters for the [instance resource history](/deployment/instance-settings#resources). Set the server's source address with `PU_LOGPORTER_URL`.

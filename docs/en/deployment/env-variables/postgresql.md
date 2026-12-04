@@ -1,18 +1,12 @@
-# PostgreSQL
+# PostgreSQL environment
 
-:::info
-These variables are not written to the settings file: `make_env.py` takes them from `PU_SQLALCHEMY_DATABASE_URL` and passes them to the `postgres` container.
-:::
+`make_env.py` extracts the settings from the DSN in the [settings file](/deployment/docker/deploy#settings-file). The base Compose setup calls it `PU_SQLALCHEMY_DATABASE_URL` and passes it to server 1.6 as `PU_POSTGRES_DATABASE_URL`.
 
-Full list of variables: [PostgreSQL documentation](https://www.postgresql.org/docs).
+| Container variable | Purpose |
+| --- | --- |
+| `POSTGRES_USER` | User created at PostgreSQL initialization |
+| `POSTGRES_PASSWORD` | User password from the DSN |
+| `POSTGRES_DB` | Database name from the DSN |
+| `POSTGRES_HOST_AUTH_METHOD` | Host authentication method at initialization. The checked Compose file sets `md5` |
 
-Variable | Where it comes from | What is it for?
--- | -- | --
-POSTGRES_USER | User name from the address | Database user name
-POSTGRES_PASSWORD | Password from the address | Database user password
-POSTGRES_DB | Database name from the address | Database name
-POSTGRES_HOST_AUTH_METHOD | Set in `docker-compose.yml`: md5 | Authentication method
-
-:::warning
-The values are applied only when the `postgres_data` volume is created. Changing them later does not change the password in the database, see [Settings file](/deployment/docker/deploy#settings-file).
-:::
+When changing credentials for an existing database, update them in PostgreSQL and in the DSN. The image settings initialize a fresh volume. [Official image environment](https://hub.docker.com/_/postgres)

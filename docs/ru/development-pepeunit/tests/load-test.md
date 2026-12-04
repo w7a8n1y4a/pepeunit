@@ -1,60 +1,29 @@
-# Нагрузочные тесты - Backend
+# Нагрузочные тесты Backend
 
-Нагрузочные тесты - часть репозитория [Backend](/deployment/dependencies/backend): они проверяют, выдерживает ли он заданное число запросов в секунду. Тесты работают с уже запущенным инстансом по адресу `PU_DOMAIN`, поэтому запускайте их на тестовом инстансе.
+Используйте отдельный тестовый инстанс. В каталоге `pepeunit_server` скрипт запускает изолированный Compose-проект, выполняет оба прогона и удаляет тестовую инфраструктуру.
+
+```bash
+bash tests/run-isolated.sh load
+```
 
 ## Тестирование MQTT
 
-Команда для запуска:
-```bash
-make test-load-mqtt
-```
-или
-```bash
-uv run python -m tests.load.load_test_mqtt
-```
+`make test-load-mqtt` запускает MQTT-профиль на инстансе, заданном в окружении сервера. Тестовые Unit отправляют сообщения через брокер, прогон измеряет доставку и работу DataPipe. Скрипт изолированного прогона передаёт переменные MQTT из окружения оболочки.
 
-Позволяет создать синтетическую нагрузку в виде `Unit`, отправляющих MQTT сообщения. Дополнительные [ENV переменные Backend](/deployment/env-variables/backend) позволяют настроить нагрузку:
-
-Переменная | По умолчанию | Значения | Что делает
--- | -- | -- | --
-`PU_TEST_LOAD_MQTT_DURATION` | `120` | `1`–`3600` | Время выполнения теста в секундах
-`PU_TEST_LOAD_MQTT_UNIT_COUNT` | `100` | `1`–`1024` | Число `Unit`, которые будут выполнять запросы
-`PU_TEST_LOAD_MQTT_RPS` | `200` | `1`–`1024` | Нагрузка, которую будет создавать каждый `Unit`
-`PU_TEST_LOAD_MQTT_VALUE_TYPE` | `Text` | `Text` / `Number` | Тип отправляемых значений
-`PU_TEST_LOAD_MQTT_DUPLICATE_COUNT` | `10` | `1`–`32` | Число повторяющихся сообщений подряд
-`PU_TEST_LOAD_MQTT_MESSAGE_SIZE` | `15` | `1`–`512` | Размер MQTT сообщений в символах
-`PU_TEST_LOAD_MQTT_POLICY_TYPE` | `TimeWindow` | `LastValue` / `NRecords` / `TimeWindow` / `Aggregation` | Тип политики [DataPipe](/deployment/dependencies/datapipe) для обработки всех сообщений в тесте
-`PU_TEST_LOAD_MQTT_WORKERS` | `10` | `1`–`128` | Число процессов `multiprocessing`, создающих нагрузку
-
-Тест публикует сообщения в топики [DataPipe](/deployment/dependencies/datapipe) с паттерном `domain.com/<uuid>/pepeunit`, поэтому нагрузку принимает `Golang` процесс DataPipe, а не Python. Системные топики `domain.com/+/+/+/pepeunit` (состояние и логи `Unit`) обрабатывает сам Backend, и их пропускная способность заметно ниже. Пока идёт тест, он раз в секунду проверяет, что Backend остался подписан на MQTT, а при потере подписки пишет `Backend crash` и останавливается. В конце тест печатает `Backend sustained N rps`: сравнивайте это число с заданным `PU_TEST_LOAD_MQTT_RPS * PU_TEST_LOAD_MQTT_UNIT_COUNT`.
+| Переменная | По умолчанию |
+| --- | --- |
+| `PU_TEST_LOAD_MQTT_UNIT_COUNT` | 5000 |
+| `PU_TEST_LOAD_MQTT_RPS` | 20000 сообщений в секунду |
+| `PU_TEST_LOAD_MQTT_DURATION` | 120 секунд |
 
 ## Тестирование REST
 
-Команда для запуска:
-```bash
-make test-load-rest
-```
-или
-```bash
-uv run locust -f tests/load/locustfile.py
-```
+`make test-load-rest` запускает измерения публичных GET API. Клиенты добавляются постепенно, отправляют запросы к портрету и спискам, а тест разделяет показатели разгона и рабочей фазы.
 
-Позволяет создать синтетическую нагрузку на публичные ручки Instance. Дополнительные [ENV переменные Backend](/deployment/env-variables/backend):
+| Переменная | По умолчанию |
+| --- | --- |
+| `PU_TEST_LOAD_REST_USERS` | 400 |
+| `PU_TEST_LOAD_REST_SPAWN_RATE` | 10 клиентов в секунду |
+| `PU_TEST_LOAD_REST_DURATION` | 120 секунд |
 
-Переменная | По умолчанию | Значения | Что делает
--- | -- | -- | --
-`LOCUST_HEADLESS` | `True` | `True` / `False` | `CLI` формат работы `locust`
-`LOCUST_USERS` | `400` | `1`–`8192` | Число виртуальных [Пользователей](/development-pepeunit/mechanics/roles#user), которые будут создавать нагрузку
-`LOCUST_SPAWN_RATE` | `10` | `1`–`8192` | Нарастание числа виртуальных `User` в секунду. При значениях по умолчанию `400` пользователей появятся за `40` секунд
-`LOCUST_RUN_TIME` | `120` | `1`–`3600` | Время выполнения теста в секундах
-
-По умолчанию проверяются публичные ручки текущего инстанса:
-
-- `GET /pepeunit/api/v1/instances/current`
-- `GET /pepeunit/api/v1/peers`
-- `GET /pepeunit/api/v1/peers/urls`
-- `GET /pepeunit/api/v1/peers/repos`
-- `GET /pepeunit/api/v1/error_codes`
-
-Ручки списков вызываются со случайными параметрами `offset`, `limit` и `trust_status`. Каждый виртуальный пользователь случайно выбирает одну из ручек. Время ожидания клиентом до отправки следующего запроса составляет `1` секунду, соответственно `rps ~= числу пользователей`.
-
+В изолированном скрипте REST-профиль задан как 40 клиентов, 10 новых клиентов в секунду и 15 секунд. Для отдельно настроенного стенда параметры можно передать как `LOAD_REST_ARGS='--users 40 --spawn-rate 10 --duration 15'`.

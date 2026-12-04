@@ -1,34 +1,21 @@
 # Backend
 
-## Backend in the broad sense
+## Backend stack
 
-This is five containers: `backend`, [PostgreSQL](/deployment/dependencies/postgresql), [ClickHouse](/deployment/dependencies/clickhouse), [Redis](/deployment/dependencies/redis) and [EMQX](/deployment/dependencies/emqx). [DataPipe](/deployment/dependencies/datapipe) also runs inside `backend`. Together they implement the Pepeunit logic and talk to the outside world:
-
-- [Users](/development-pepeunit/mechanics/roles#user) and [Frontend](/deployment/dependencies/frontend)
-- Unit
-- GitLab and GitHub
-- Telegram
-- other Pepeunit instances (Peer)
+An instance uses the Rust server, [PostgreSQL](/deployment/dependencies/postgresql), [ClickHouse](/deployment/dependencies/clickhouse), [Redis](/deployment/dependencies/redis), and the [EMQX](/deployment/dependencies/emqx) broker. [DataPipe](/deployment/dependencies/datapipe) runs in the server process. Clients, devices, peers, and external services use REST and MQTT.
 
 ## Backend service
 
-The main one of these containers. Image `w7a8n1y4a/pepeunit-server`, container `backend`, sources in [`pepeunit_server`](/development-pepeunit/maps). It serves the REST API (`swagger` documentation at `/pepeunit/docs`), MQTT and the Telegram Bot.
+The `backend` container runs `/app/bin/pepeunit serve` from the `pepeunit_server` sources. The server implements the [REST API](/development-pepeunit/mechanics/api), MQTT, Git operations, telemetry processing, and the Telegram bot. Swagger is at `/pepeunit/docs`, the version at `/pepeunit`, and the instance profile at `/pepeunit/api/v1/instances/current`.
 
-The `/pepeunit` prefix is set by `PU_APP_PREFIX`. The server version and the public state of the instance can be requested without authorization: `GET /pepeunit/api/v1/instances/current`.
+### Container startup
 
-### Starting the container
+The server waits for PostgreSQL, applies PostgreSQL and ClickHouse SQL migrations, configures the broker, and starts HTTP, DataPipe, and background jobs. In the [1.6 deployment](/deployment/docker/deploy), the container runs with UID 10001 and `backend-cache-init` prepares the Git cache volume.
 
-On start, `backend` waits for PostgreSQL by itself, applies database migrations, configures EMQX and Grafana, and starts DataPipe and the server. Nothing needs to be done by hand.
+### Configuration
 
-The server can be restarted without stopping the container: `Owner` does this in the client, see [Instance settings](/deployment/instance-settings#applying-changes).
-
-### What is configured where
-
-Source | What it stores
--- | --
-[Environment variables](/deployment/env-variables/backend) | Address, keys, connections to databases, EMQX and Grafana. Changed only in the [settings file](/deployment/docker/deploy#settings-file)
-[Instance settings](/deployment/instance-settings) | Flags, limits, Telegram Bot, DataPipe and everything that `Owner` changes from the client. Stored in PostgreSQL
+[Environment variables](/deployment/env-variables/backend) specify addresses, keys, and connections before startup. [Instance settings](/deployment/instance-settings) are stored in PostgreSQL and edited by the owner. Restarting the server from the client recreates its runtime tasks inside the container.
 
 ### Volumes and ports
 
-The port in the container is 5000, on the host 5291. The `backend_repo_cache` volume stores downloaded Git repositories.
+The `backend` listens on port 5000. The Compose example publishes `127.0.0.1:5291` for local diagnosis, and [Nginx](/deployment/nginx) serves clients. The `backend_repo_cache` volume holds the cached Git repositories.

@@ -1,62 +1,37 @@
 # Key-based sign-in
 
-Pepeunit has no passwords. A `User` account is an `ML-DSA-87` key pair (the FIPS 204 standard). The public key is stored on the instance, the private key stays only with the person and never reaches the Backend. A database leak does not expose sign-ins: it contains only public keys. The signature is bound to the instance domain and is valid for one attempt, so it cannot be reused on another instance.
+Users sign in with an `ML-DSA-87` key pair (FIPS 204). The client stores the private key, and the server stores the public key and its hash.
 
 ## Registration
 
-1. The client creates a key pair on the device: `Account` → `Registration` → `Generate key`
-1. The public key goes to the Backend in a request from a [Bot](/development-pepeunit/mechanics/roles#bot)
-1. The Backend checks that it is a valid `ML-DSA-87` key of 2592 bytes, computes its `sha256` and saves both values
-1. A `User` is created with the `User` role, the `Active` status, a generated icon and default notification settings
-1. The client offers to save the private key: `Account` → `Download key`
-
-:::danger
-A lost private key cannot be recovered. Pepeunit has no other way to sign in to an account.
-:::
-
-There can be no more users on the instance than `pu_instance_user_max_count`. The login is optional and is needed only for convenient search, it can be set later: `Account` → `Settings` → `Change login`.
+`Account` → `Registration` → `Generate key` creates the key pair locally. `POST /users` accepts a Base64 `public_key`. The decoded `ML-DSA-87` key is 2592 bytes. The server computes SHA-256 and creates an account with `Active` status and the `User` role. Keep a backup of the private key saved through `Download key`.
 
 ## Sign-in
 
-Sign-in in the client: `Account` → `Sign in` → `Load key`. It consists of two requests. Both are made by a [Bot](/development-pepeunit/mechanics/roles#bot): the person is not authorized yet.
+Load the key through `Account` → `Login` → `Load key`. At API level, sign-in uses two requests without a token.
 
-1. The client sends the `sha256` of the public key (`hash_public_key`)
-1. The Backend finds the `User` and returns a `challenge`: a short-lived JWT (HS256, signed with `PU_SECRET_KEY`) with the fields `uuid`, `hash_public_key`, `domain`, `jti` and `exp`. The `jti` is written to [Redis](/deployment/dependencies/redis) for 120 seconds
-1. The client signs the bytes of the `challenge` with the `ML-DSA-87` private key with an empty context and sends the `challenge` and the `signature`
-1. The Backend checks the `challenge` (signature, expiry, `type`, `domain` equals `PU_DOMAIN`), verifies the signature against the public key of the `User` and deletes the `jti` from Redis. A `challenge` cannot be reused
-1. The Backend issues the `User` token
+1. Send `POST /users/auth/challenge` with the hexadecimal SHA-256 of the public key in `hash_public_key`. The server issues an HS256-signed `challenge` with the domain, user UUID, hash, and `jti`, valid for 120 seconds. Redis stores the one-time `jti`.
+2. The client signs the received `challenge` bytes with the `ML-DSA-87` key and an empty context. `POST /users/auth` accepts the `challenge` and Base64 `signature`. The server verifies the signature and domain, atomically consumes the `jti`, and returns a token.
 
-The `User` token is a JWT (HS256, signed with `PU_SECRET_KEY`) with `uuid`, `type` and `exp`. The client passes the token in the `x-auth-token` header.
+Send the token in `x-auth-token`. `pu_instance_user_auth_token_expiration` sets the user JWT lifetime. Session validation checks the current role and account status.
 
 ## Tokens of other agents
 
-Token | Who gets it | Lifetime
--- | -- | --
-`User` | A person after sign-in | `pu_instance_user_auth_token_expiration` from the [instance settings](/deployment/instance-settings)
-`Unit` | A device, the value is in `PU_AUTH_TOKEN` | Permanent
-`Backend` | The [Backend](/deployment/dependencies/backend) itself | Permanent
-`Grafana` | The `User` who opens Grafana | 120 seconds
-`GrafanaUnitIO` | Requests of a `Dashboard` panel | No expiry, bound to the panel
-
-Every request goes through one check: the token is decoded, the `User` or `Unit` is found, and if the agent's status is `Blocked`, the request is rejected. That is why a block takes effect immediately, without waiting for the token to expire.
+| Agent | Scope and lifetime |
+| --- | --- |
+| `Unit` | Unit UUID, non-expiring `PU_AUTH_TOKEN` from the environment |
+| `Backend` | Internal token tied to the instance domain |
+| `Grafana` | User sign-in token, 120 seconds |
+| `GrafanaUnitIO` | Non-expiring datasource token for a specific panel |
 
 ## Signing in to Grafana
 
-A `User` opens `Grafana` from the client. The Backend issues a `Grafana` token for them, hides it in Redis under a one-time ticket and gives the ticket to the client. The ticket lives for 60 seconds and is deleted on first use, so the token never ends up in the address bar. The feature works only when the `pu_ff_grafana_integration_enable` flag is on.
+The client calls `POST /grafana/login_ticket` and opens the returned entrance route. The single-use ticket lives for 60 seconds in Redis. The Backend exchanges it for OAuth sign-in and checks `pu_ff_grafana_integration_enable`. [Grafana configuration](/deployment/dependencies/grafana).
 
 ## Telegram
 
-A `User` can link Telegram if the `pu_ff_telegram_bot_enable` flag is on:
-
-1. The client asks the Backend for a link to the bot. The Backend creates an 8-character code with a lifetime of 60 seconds and adds it to the link
-1. The bot receives the code and writes `telegram_chat_id` to the `User`. One Telegram account can be linked to only one `User`
-1. From then on the bot recognizes the `User` by `chat_id`, not by token, and does not let a blocked `User` in
+`GET /users/generate_verification_link/` returns a bot link with a one-time code valid for 60 seconds. The bot associates `chat_id` with the account and checks it on subsequent commands. Enable `pu_ff_telegram_bot_enable` for account linking.
 
 ## Where to look at the code
 
-What | Where in the Backend
--- | --
-Key check, `challenge`, signature | `app/services/auth/challenge.py`
-Parsing the agent token | `app/services/auth/auth_service.py`
-Token issuing | `app/dto/agent/abc.py`
-Assigning the `Owner` | `scripts/set_owner.py`
+In `pepeunit_server`, enrollment and sign-in live in `src/use_cases/identity`. Tokens are in `src/interface_adapters/outbound/security/jwt.rs`. The [server CLI](/deployment/docker/deploy#registration-and-owner) assigns the instance owner.

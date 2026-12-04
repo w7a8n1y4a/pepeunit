@@ -34,7 +34,9 @@ void main() {
       'UpdateAllUnitsFirmware',
     ]);
     expect(noticeTypesForRole('Owner'), [
-      ...noticeTypesForRole('Admin'),
+      'InstanceDailyState',
+      'InstanceResourceLimit',
+      ...noticeTypesForRole('Admin').skip(1),
       'RebootInstance',
     ]);
     expect(noticeTypesForRole(null), noticeTypesForRole('User'));

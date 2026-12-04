@@ -1,168 +1,42 @@
 # Python
 
-[Links to the repositories](/development-pepeunit/maps#libraries)
+The client requires Python 3.12 or later and uses Paho MQTT and HTTPX. Install the revision that supports the 1.6 protocol from Git.
 
-Interpreted, with the full functionality of the [Pepeunit Framework](/developer/libraries/framework).
+## Installation
+
+```bash
+python -m pip install 'pepeunit-client @ git+https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_python_client.git@661d2e75e1454d6d4c8ac2d4d97debc51a0c4712'
+```
+
+The built-in MQTT transport in this revision uses a plain TCP connection. If the broker requires TLS, supply a custom `mqtt_client` configured for TLS.
 
 ## Example
 
+Create a Unit with the `set_sampling` input from the [manifest example](/developer/files/struct-unit-yml#minimal-example) or substitute your own input name. Save the firmware archive's `.env` next to the program and run it from that directory. On connect, the library fetches topic addresses and QoS from `io_topics.yml`.
+
 ```python
-"""
-Basic PepeUnit Client Example
-
-To use this example, simply create a Pepeunit Unit based on the repository https://git.pepemoss.com/pepe/pepeunit/units/universal_test_unit on any instance.
-
-The resulting schema.json and env.json files should be added to the example directory.
-
-This example demonstrates basic usage of the PepeUnit client with both MQTT and REST functionality.
-It shows how to:
-- Initialize the client with configuration files
-- Set up message handlers
-- Subscribe to topics
-- Run the main application cycle
-- Storage api
-- Units Nodes api
-- Cipher api
-"""
-
-import time
-from pepeunit_client import PepeunitClient, RestartMode, AesGcmCipher
-from pepeunit_client.enums import SearchTopicType, SearchScope
-
-# Global variable to track last message send time
-last_output_send_time = 0
-inc = 0
-
-def handle_input_messages(client: PepeunitClient, msg):
-    try:
-        topic_parts = msg.topic.split("/")
-
-        # topic with format domain.com/+/pepeunit
-        if len(topic_parts) == 3:
-            # find topic name in schema, by topic with struct domain.com/+/pepeunit or domain.com/+
-            topic_name = client.schema.find_topic_by_unit_node(
-                msg.topic, SearchTopicType.FULL_NAME, SearchScope.INPUT
-            )
-
-            if topic_name == "input/pepeunit":
-                value = msg.payload
-                try:
-                    value = int(value)
-                    client.logger.debug(f"Get from input/pepeunit: {value}", file_only=True)
-
-                except ValueError:
-                    client.logger.error(f"Value is not a number: {value}")
-
-    except Exception as e:
-        client.logger.error(f"Input handler error: {e}")
+from paho.mqtt.client import MQTTMessage
+from pepeunit_client import PepeunitClient
 
 
-def handle_output_messages(client: PepeunitClient):
-    global last_output_send_time
-    global inc
-
-    current_time = time.time()
-    
-    # Send data every MESSAGE_SEND_INTERVAL seconds, similar to _base_mqtt_output_handler
-    if current_time - last_output_send_time >= client.settings.DELAY_PUB_MSG:
-        # message example
-        message = inc
-        
-        client.logger.debug(f"Send to output/pepeunit: {message}", file_only=True)
-
-        # Try to publish to sensor output topics
-        client.publish_to_topics("output/pepeunit", message)
-        
-        # Update the last message send time
-        last_output_send_time = current_time
-        inc += 1
+def receive(unit: PepeunitClient, message: MQTTMessage) -> None:
+    name = unit.io_topics.input_name(message.topic)
+    if name == "set_sampling":
+        unit.logger.info(f"{name}: {message.payload!r}")
 
 
-def test_set_get_storage(client: PepeunitClient):
-    try:
-        client.rest_client.set_state_storage('This line is saved in Pepeunit Instance')
-        client.logger.info(f"Success set state")
-        
-        state = client.rest_client.get_state_storage()
-        client.logger.info(f"Success get state: {state}")
-    except Exception as e:
-        client.logger.error(f"Test set get storage failed: {e}")
-
-
-def test_get_units(client: PepeunitClient):
-    try:
-        output_topic_urls = client.schema.output_topic.get('output/pepeunit', [])
-        if output_topic_urls:
-            topic_url = output_topic_urls[0]
-            client.logger.info(f"Querying input unit nodes for topic: {topic_url}")
-            
-            unit_nodes_response = client.rest_client.get_input_by_output(topic_url)
-            client.logger.info(f"Found {unit_nodes_response.get('count', 0)} unit nodes")
-            
-            # Extract UUIDs from response
-            unit_node_uuids = [node['uuid'] for node in unit_nodes_response.get('unit_nodes', [])]
-            
-            if unit_node_uuids:
-                # Query units by node UUIDs
-                units_response = client.rest_client.get_units_by_nodes(unit_node_uuids)
-                client.logger.info(f"Found {units_response.get('count', 0)} units")
-                
-                for unit in units_response.get('units', []):
-                    client.logger.info(f"Unit: {unit.get('name')} (UUID: {unit.get('uuid')})")
-    except Exception as e:
-        client.logger.warning(f"REST query example failed: {e}")
-
-
-def test_cipher(client: PepeunitClient):
-    try:
-        aes_cipher = AesGcmCipher()
-        text = "pepeunit cipher test"
-        enc = aes_cipher.aes_gcm_encode(text, client.settings.PU_ENCRYPT_KEY)
-        client.logger.info(f"Cipher data {enc}")
-        dec = aes_cipher.aes_gcm_decode(enc, client.settings.PU_ENCRYPT_KEY)
-        client.logger.info(f"Decoded data: {dec}")
-    except Exception as e:
-        client.logger.error("Cipher test error: {}".format(e))
-
-
-def main():
-    # Initialize the PepeUnit client
-    client = PepeunitClient(
-        env_file_path="env.json",
-        schema_file_path="schema.json",
-        log_file_path="log.json",
-        enable_mqtt=True,
-        enable_rest=True,
-        cycle_speed=1.0,  # 1 second cycle
-        restart_mode=RestartMode.RESTART_EXEC
-    )
-    
-    # Test work pepeunit storage
-    test_set_get_storage(client)
-
-    # Test get edged units by output topic
-    test_get_units(client)
-    
-    # Test AES-GCM cipher
-    test_cipher(client)
-    
-    # Set up message handlers
-    client.set_mqtt_input_handler(handle_input_messages)
-
-    # Connect to mqtt broker, 
-    client.mqtt_client.connect()
-
-    # Subscribe to all input topics from schema, be sure to after connecting with the broker
-    client.subscribe_all_schema_topics()
-
-    # Set output handler
-    client.set_output_handler(handle_output_messages)
-
-    # Run the main cycle with set output handler
-    client.run_main_cycle()
-
-
-if __name__ == "__main__":
-    main()
-
+unit = PepeunitClient(
+    env_file_path=".env",
+    log_file_path="log.ndjson",
+    enable_mqtt=True,
+)
+unit.set_mqtt_input_handler(receive)
+unit.connect()
+try:
+    unit.run_main_cycle()
+finally:
+    if unit.mqtt_client is not None:
+        unit.mqtt_client.disconnect()
 ```
+
+To send a value, call `unit.publish_to_topics("temperature", 22.5)` with an output name from the manifest. The repository has a complete example with handlers, [Unit Storage](/developer/state-storage-unit), and encryption. [Python SDK source](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_python_client)

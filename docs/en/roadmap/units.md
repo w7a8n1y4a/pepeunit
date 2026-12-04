@@ -1,5 +1,7 @@
 # Unit ideas
 
+Ideas for new devices. When developing for 1.6, use the [Unit contract](/developer/files/struct-unit-yml) and an SDK that supports it.
+
 Type | Name | Description
 -- | -- | --
 Adapter | Meshtastic <-> MQTT | Figure out the protocol. To avoid publishing the whole airwaves, an authorization based on the keys already built in must be devised, possibly based on aes256 encryption

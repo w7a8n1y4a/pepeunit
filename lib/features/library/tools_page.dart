@@ -1,20 +1,24 @@
 import 'dart:convert';
 
-import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_motion.dart';
 import '../../hive/hex_scene.dart';
 import '../../instances/network_view.dart';
+import '../../locale/error_texts.dart';
+import '../../locale/failure.dart';
+import '../../locale/languages.dart';
 import '../../navigation/back.dart';
+import '../../units/manifest.dart';
+import '../code/code_modal.dart';
 import '../file_drop.dart';
 import '../hex_page.dart';
 import 'library_menu_page.dart';
-import '../../locale/languages.dart';
 
-/// The tools of the Library: the README.md generator.
+/// Validates a unit manifest and generates its README.md.
 class ToolsPage extends StatefulWidget {
   const ToolsPage({super.key});
 
@@ -25,15 +29,15 @@ class ToolsPage extends StatefulWidget {
 class _ToolsPageState extends State<ToolsPage> {
   String? _failure;
   var _failureOpen = false;
-  var _busy = false;
-  var _dragHot = false;
+  String? _busy;
+  String? _dragHot;
   HexEcho? _echo;
 
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     final wide = hexWide(MediaQuery.sizeOf(context));
-    final board = cardBoard(const ['readme'], wide: wide);
+    final board = cardBoard(const ['readme', 'validate'], wide: wide);
     final slots = [for (final slot in board) _slot(slot, language)];
     appendError(
       slots,
@@ -47,12 +51,18 @@ class _ToolsPageState extends State<ToolsPage> {
       echo: _echo,
       onTap: (id) => _tap(id, language),
       wrap: (slot, child) {
-        if (slot.id != 'readme') return child;
+        if (slot.id != 'readme' && slot.id != 'validate') return child;
         return FileDrop(
-          enable: !_busy,
-          hot: _dragHot,
-          onHot: (hot) => setState(() => _dragHot = hot),
-          onDrop: _dropped,
+          enable: _busy == null,
+          hot: _dragHot == slot.id,
+          onHot: (hot) => setState(() {
+            if (hot || _dragHot == slot.id) _dragHot = hot ? slot.id : null;
+          }),
+          onDrop: (detail) {
+            if (detail.files.isNotEmpty) {
+              _process(slot.id, detail.files.first.readAsBytes);
+            }
+          },
           child: child,
         );
       },
@@ -60,21 +70,21 @@ class _ToolsPageState extends State<ToolsPage> {
   }
 
   HexSlot _slot(BoardSlot slot, String language) {
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      default:
-        return HexSlot(
-          id: 'readme',
-          title: localized(language, 'Генератор README', 'README generator'),
-          color: dropColor(_dragHot, libraryColor),
-          busy: _busy,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/objects/file.svg',
-          center: '.md',
-        );
-    }
+    if (slot.id == 'back') return backSlot(language, q: slot.q, r: slot.r);
+    final readme = slot.id == 'readme';
+    return HexSlot(
+      id: slot.id,
+      title: readme
+          ? localized(language, 'Генератор README', 'README generator')
+          : localized(language, 'Проверить манифест', 'Validate manifest'),
+      color: dropColor(_dragHot == slot.id, libraryColor),
+      busy: _busy == slot.id,
+      enabled: _busy == null,
+      q: slot.q,
+      r: slot.r,
+      icon: 'assets/icons/objects/file.svg',
+      center: readme ? '.md' : '.yml',
+    );
   }
 
   Future<void> _tap(String id, String language) async {
@@ -83,92 +93,102 @@ class _ToolsPageState extends State<ToolsPage> {
         popOrHome(context);
       case 'error':
         setState(() => _failureOpen = true);
-      case 'readme':
-        await _pick(language);
+      case 'readme' || 'validate':
+        final model = AppScope.of(context);
+        await _process(
+          id,
+          () => model.files.pick(
+            dialogTitle: localized(
+              language,
+              'Выбрать $unitManifestFilename',
+              'Choose $unitManifestFilename',
+            ),
+          ),
+        );
     }
   }
 
-  Future<void> _pick(String language) async {
-    if (_busy) return;
+  Future<void> _process(String id, Future<Uint8List?> Function() read) async {
+    if (_busy != null) return;
     final model = AppScope.of(context);
-    if (!model.signedIn) {
+    if (id == 'readme' && !model.signedIn) {
       _fail(model.notSignedIn);
       return;
     }
-    setState(() => _busy = true);
-    try {
-      final bytes = await model.files.pick(
-        dialogTitle: localized(language, 'Выбрать pepeunit.toml', 'Choose pepeunit.toml'),
-      );
-      if (!mounted) return;
-      if (bytes == null) {
-        setState(() => _busy = false);
-        return;
-      }
-      await _generate(bytes, language);
-    } catch (_) {
-      if (!mounted) return;
-      _fail(localized(
-          language,
-          'Не удалось прочитать файл',
-          'The file could not be read',
-        ));
-    }
-  }
-
-  Future<void> _dropped(DropDoneDetails detail) async {
-    if (_dragHot) setState(() => _dragHot = false);
-    if (_busy || detail.files.isEmpty) return;
-    final model = AppScope.of(context);
     final language = model.vault.language;
-    if (!model.signedIn) {
-      _fail(model.notSignedIn);
-      return;
-    }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = id;
+      _dragHot = null;
+      _failure = null;
+      _failureOpen = false;
+    });
     try {
-      final bytes = await detail.files.first.readAsBytes();
-      if (!mounted) return;
-      await _generate(bytes, language);
-    } catch (_) {
-      if (!mounted) return;
-      _fail(localized(
-          language,
+      final Uint8List? bytes;
+      try {
+        bytes = await read();
+      } catch (_) {
+        throw const LocalFailure(
           'Не удалось прочитать файл',
           'The file could not be read',
-        ));
+        );
+      }
+      if (!mounted || bytes == null) return;
+      if (bytes.isEmpty) {
+        throw const LocalFailure('Файл пустой', 'The file is empty');
+      }
+      if (id == 'readme') {
+        await _generate(model, bytes);
+      } else {
+        await _validate(model, bytes, language);
+      }
+    } catch (error) {
+      if (mounted) _fail('$error');
+    } finally {
+      if (mounted) setState(() => _busy = null);
     }
   }
 
-  Future<void> _generate(Uint8List bytes, String language) async {
-    final model = AppScope.of(context);
-    if (bytes.isEmpty) {
-      _fail(localized(language, 'Файл пустой', 'The file is empty'));
-      return;
-    }
-    try {
-      final text = await model.readmeFromToml(bytes);
-      final saved = await model.saveBytes(
-        'README.md',
-        Uint8List.fromList(utf8.encode(text)),
-      );
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _failure = null;
-        _failureOpen = false;
-        // A dismissed save dialog is not a failure and plays no echo.
-        if (saved) _echo = HexEcho(ok: true);
-      });
-    } catch (error) {
-      if (!mounted) return;
-      _fail('$error');
-    }
+  Future<void> _generate(AppModel model, Uint8List bytes) async {
+    final text = await model.manifestReadme(bytes);
+    if (!mounted) return;
+    final saved = await model.saveBytes(
+      'README.md',
+      Uint8List.fromList(utf8.encode(text)),
+    );
+    if (mounted && saved) setState(() => _echo = HexEcho(ok: true));
+  }
+
+  Future<void> _validate(
+    AppModel model,
+    Uint8List bytes,
+    String language,
+  ) async {
+    final issues = await model.validateManifest(bytes);
+    if (!mounted) return;
+    setState(() {
+      _busy = null;
+      _echo = HexEcho(ok: issues.isEmpty);
+    });
+    await showCodeText(
+      context,
+      title: localized(language, 'Проверка манифеста', 'Manifest validation'),
+      color: issues.isEmpty ? libraryColor : errorColor,
+      text: issues.isEmpty
+          ? localized(language, 'Манифест корректен', 'The manifest is valid')
+          : issues.map((issue) => _issueText(issue, language)).join('\n\n'),
+    );
+  }
+
+  String _issueText(ManifestIssue issue, String language) {
+    final path = issue.path.isEmpty ? r'$' : issue.path.join('.');
+    final name = ErrorCatalog.nameOf(issue.code);
+    final message = errorTexts[language]?[name];
+    return ['$path [${issue.code}]', ?message, issue.message].join('\n');
   }
 
   void _fail(String message) {
     setState(() {
-      _busy = false;
+      _dragHot = null;
       _failure = message;
       _failureOpen = false;
       _echo = HexEcho(ok: false);

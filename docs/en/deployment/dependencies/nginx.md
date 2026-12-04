@@ -1,7 +1,5 @@
 # Nginx
 
-`Nginx` is a web server and reverse proxy. Container `nginx`, port `80`.
+The `nginx` container provides a single HTTP entry point to Compose. It routes `/` to the [web client](/deployment/dependencies/frontend), `/pepeunit` to the [Backend](/deployment/dependencies/backend), and `/grafana/` to [Grafana](/deployment/dependencies/grafana).
 
-It provides a single entry point for [Frontend](/deployment/dependencies/frontend) (`/`), [Backend](/deployment/dependencies/backend) (`/pepeunit`, the prefix is set by `PU_APP_PREFIX`) and [Grafana](/deployment/dependencies/grafana) (`/grafana/`). All client and Unit requests to the API go through it.
-
-`https` is not configured in it: that needs an external `Nginx`, see [Nginx configurations](/deployment/nginx). The default config is described there too: `data/nginx/nginx.conf` is not edited by hand, it is built by `make_env.py` from `data/nginx/nginx.conf.template`.
+`make_env.py` generates its configuration from `data/nginx/nginx.conf.template`. The service listens on port 80 inside Compose. See [external proxy configuration](/deployment/nginx) for public HTTPS and the EMQX management API.

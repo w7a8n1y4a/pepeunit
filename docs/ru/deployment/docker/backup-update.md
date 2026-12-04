@@ -2,94 +2,46 @@
 
 ## Работа с бэкапами
 
-Резервная копия - один `tar` архив в каталоге `backups/` с именем `<дата>_v<версия>_pepeunit_backup.tar`. В нём всё, что нужно для восстановления: базы [PostgreSQL](/deployment/dependencies/postgresql) и [ClickHouse](/deployment/dependencies/clickhouse), кэш репозиториев, данные [Grafana](/deployment/dependencies/grafana) и файл настроек. Логи ([Loki](/deployment/dependencies/loki)) в копию не попадают.
-
-:::danger
-В архиве лежат ключи и пароли. Храните его так же бережно, как сам сервер.
-:::
+`backup.sh` из репозитория развёртывания сохраняет дамп PostgreSQL, архив ClickHouse, тома Git-кэша и Grafana, а также файл настроек с ключами. Данные Redis, EMQX и Loki в архив не входят. Храните архив вместе с ревизиями Compose, сервера и клиента, поскольку имя архива отражает версию только при доступном API.
 
 ### Создание бэкапа
 
-Инстанс должен работать, останавливать его не нужно:
+Запустите из каталога `pepeunit_deploy` при работающих базах. Пользователю нужен доступ к Docker. Архив появится в `backups/`.
 
 ```bash
-docker compose up -d
-sudo ./backup.sh backup
+export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
+bash backup.sh backup
 ```
 
 ### Восстановление из бэкапа
 
+Соберите локальные образы той версии, на которой сделан бэкап, и подготовьте её файлы Compose. Подставьте имя архива вместо `ARCHIVE.tar`. Для установки без дополнительного Compose-файла используйте её собственное значение `COMPOSE_FILE`.
+
 :::danger
-Восстановление **удаляет все тома проекта** и заменяет файл настроек файлом из архива.
+`restore` останавливает стек, заменяет файлы настроек, удаляет тома выбранного Compose-проекта и восстанавливает базы. Сначала сохраните данные текущей установки. Для проверки используйте отдельную среду с Docker, чтобы фиксированные имена контейнеров не пересекались с рабочей установкой.
 :::
 
-Скрипт сам остановит инстанс, пересоздаст тома и запустит Pepeunit:
-
 ```bash
-sudo ./backup.sh restore backups/<имя файла>.tar
-docker logs -f backend
+export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
+bash backup.sh restore backups/ARCHIVE.tar
 ```
+
+После восстановления проверьте версию и портрет, вход аккаунта, доступ к репозиториям, состояние Unit и данные DataPipe.
 
 ## Обновление
 
+Для обновления внутри 1.6 сначала создайте бэкап. Выберите совместимые ревизии исходников, сверив параметры Compose и конфигурации. Обновите тег локальной сборки и `CLIENT_VERSION` при смене номера версии. Сервер применит SQL-миграции при старте.
+
 ```bash
-sudo ./backup.sh backup
-git pull
+export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
 python3 make_env.py
-docker compose up -d --remove-orphans
-docker logs -f backend
+docker compose build backend frontend
+docker compose up -d --force-recreate backend-cache-init backend frontend nginx prometheus grafana
+docker compose ps
 ```
 
-[Backend](/deployment/dependencies/backend) сам обновит базы, дождитесь `Application startup complete`. Если `make_env.py` попросил новые обязательные переменные, добавьте их из актуального `.env.*.example`.
+## Переход с 1.5 на 1.6
 
-После обновления проверьте версию сервера:
+Поднимите [отдельный инстанс 1.6](/deployment/docker/deploy) и сохраните бэкап 1.5 для восстановления прежней версии. В серверном наборе SQL-миграций 1.6 есть инициализация схемы и изменения для серверной ветки Rust. Для базы 1.5 порядок переноса данных следует проверить на её копии до переключения инстанса. Полный `restore` рассчитан на совместимую схему.
 
-```bash
-curl http://127.0.0.1:5291/pepeunit/api/v1/instances/current
-```
-
-Если что-то пошло не так, посмотрите [логи контейнеров](/deployment/docker/commands) или напишите `issue`.
-
-:::info
-Клиент и сервер совместимы в пределах `1.5.x`. Обновляйте [Frontend](/deployment/dependencies/frontend) и `Backend` вместе: версии образов закреплены в `docker-compose.yml`.
-:::
-
-## Обновление с 1.4.0 на 1.5.0
-
-В `1.5.0` все переменные собраны в одном файле настроек, а Telegram Bot, лимиты и флаги переехали в базу и настраиваются из клиента. Старые значения не переносятся, см. [Настройки инстанса](/deployment/instance-settings). Образы заменены на `pepeunit-server` и `pepeunit`, контейнера `datapipe` больше нет.
-
-```bash
-sudo ./backup.sh backup
-git pull
-mv .env.local .env.local.old
-cp .env.local.example .env.local
-```
-
-Перенесите в новый файл значения из старого: домен, `PU_MQTT_*`, `PU_GRAFANA_ADMIN_*`, а также логин, пароль и базу в `PU_SQLALCHEMY_DATABASE_URL` и `PU_CLICKHOUSE_DATABASE_URL`. Они **должны совпасть** со старыми, иначе базы не пустят [Backend](/deployment/dependencies/backend) к данным.
-
-Ключи `PU_SECRET_KEY` и `PU_ENCRYPT_KEY` оставьте как `<32-bit-key>`: `make_env.py` возьмёт действующие из `env/.env.backend`. Если каталога `env/` нет, перенесите ключи вручную.
-
-```bash
-python3 make_env.py
-docker compose up -d --remove-orphans
-```
-
-Затем назначьте `Owner` и настройте инстанс: [Регистрация и Owner](/deployment/docker/deploy#регистрация-и-owner).
-
-## Обновление с версий до 1.3.0
-
-[PostgreSQL](/deployment/dependencies/postgresql) при переходе с `17` на `18` изменил структуру каталогов, поэтому старый том не подходит. Данные переносятся через бэкап.
-
-:::danger
-Новые версии `ClickHouse` требуют процессор с `x86-64-v3` и выше. Если ваш процессор старее, закрепите в `docker-compose.yml` старую версию, например `clickhouse:25.8.32`.
-:::
-
-```bash
-sudo ./backup.sh backup
-docker compose down
-git pull
-docker compose pull
-sudo ./backup.sh restore backups/<имя файла>.tar
-```
-
-Дальше следуйте инструкции [обновления](#обновление) до нужной версии.
+Подготовьте репозитории Unit по [руководству по миграции](/developer/migration-1-6), затем проверьте запуск аппаратов, связи, сбор истории и графики на новом инстансе. Для переноса истории отдельных IO используйте [CSV](/user/datapipe/import) с совместимой политикой.

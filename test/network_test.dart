@@ -227,7 +227,12 @@ void main() {
         ]).length,
         lessThanOrEqualTo(7),
       );
-      expect(tuneActions(owner: true), ['settings', 'ops', 'track']);
+      expect(tuneActions(owner: true), [
+        'settings',
+        'resources',
+        'ops',
+        'track',
+      ]);
       expect(ownerSettingSections, [
         'instance',
         'mqtt',
@@ -480,7 +485,7 @@ void main() {
         for (final field in category.fields) field.key,
     ];
     expect(keys.toSet().length, keys.length);
-    expect(keys.length, 58);
+    expect(keys.length, 62);
     for (final category in settingCategories) {
       expect(category.fields.length, lessThanOrEqualTo(6));
       if (category.id != 'instance') {
@@ -497,7 +502,7 @@ void main() {
       }
     }
 
-    for (final id in ownerSettingSections) {
+    for (final id in [...ownerSettingSections, 'resource-limits']) {
       walk(id);
     }
     expect(reachable, settingCategories.map((c) => c.id).toSet());
@@ -1081,7 +1086,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Пользователи'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Макс. юзеров'), findsOneWidget);
-    expect(find.bySemanticsLabel('Макс. групп'), findsOneWidget);
+    expect(find.bySemanticsLabel('Макс. групп'), findsNothing);
     expect(find.bySemanticsLabel('Срок токена (с)'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Назад'));

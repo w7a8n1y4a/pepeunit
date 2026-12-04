@@ -1,18 +1,12 @@
 # Prometheus
 
-`Prometheus` - система сбора метрик. Контейнер `prometheus`, порт `9090`.
+`prometheus` собирает данные для [мониторинга](/deployment/monitoring) и отдаёт их Grafana. `make_env.py` создаёт `data/prometheus/prometheus.yml` из шаблона.
 
-:::info
-Он собирает данные для [Мониторинга](/deployment/monitoring) и отдаёт их в [Grafana](/deployment/dependencies/grafana):
+| Цель | Путь | Интервал |
+| --- | --- | --- |
+| `backend:5000` | `/pepeunit/metrics` | 5 с |
+| `emqx:18083` | `/api/v5/prometheus/stats` | 10 с |
+| `logporter:9333` | `/metrics` | 15 с |
+| `prometheus:9090` | `/metrics` | 15 с |
 
-Что собирает | Период
--- | --
-[Backend](/deployment/dependencies/backend) | 5 с
-[EMQX](/deployment/dependencies/emqx) | 10 с
-[Logporter](/deployment/dependencies/logporter) | 15 с
-Сам `Prometheus` | 15 с
-:::
-
-Метрики `Backend` публикуются, пока включён флаг `pu_ff_prometheus_enable` в [настройках инстанса](/deployment/instance-settings).
-
-Конфиг `data/prometheus/prometheus.yml` собирает `make_env.py` из шаблона `prometheus.yml.template`. Правьте шаблон, а не готовый файл.
+Доступ к метрикам Backend управляется флагом `pu_ff_prometheus_enable`. [Настройки](/deployment/instance-settings#флаги).

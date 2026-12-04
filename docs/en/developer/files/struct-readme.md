@@ -1,9 +1,15 @@
-# readme.md
+# README.md
 
-readme.md is the Unit documentation and the most important file of the repository: how easy it is for other people to use the Unit depends on how complete it is. So that the documentation of all Units looks the same, the client has a generator: it turns [pepeunit.toml](/developer/files/struct-pepeunit-toml) into readme.md.
+Describe what the Unit does, how to install it, and how to verify the first run. The [`unit.yml`](/developer/files/struct-unit-yml) manifest stores that information in `search` and `docs` and declares environment fields and topics.
 
-## Generating readme.md
+## Generation
 
-In the client open `Library` → `Tools` → `README generator` and choose pepeunit.toml, or drag the file onto the cell. After that README.md is saved automatically. The generator is available after signing in to an account.
+Sign in to the instance. Open `Library` → `Tools` → `README generator` and choose or drop `unit.yml`. The client downloads `README.md`. The API equivalent is `POST /pepeunit/api/v1/unit_manifests/readme` with a user token and a multipart `file` field. A successful response contains Markdown.
 
-If pepeunit.toml has an error (a [limit](/developer/files/struct-pepeunit-toml#filling-in-general) is exceeded or the syntax is wrong), the generator will show it.
+## What to fill in
+
+- `search` contains the name, description, kind, execution mode, and platforms.
+- `docs.installation` and `docs.algorithm` explain setup and behavior. `docs.video` can set `link` and `preview`, `docs.schema` can set `link`, and `docs.images` and `docs.models` map captions to URLs.
+- User field `description` and `example` values show what to enter and what messages to expect.
+
+If generation returns an error, run `Validate manifest` and fix the reported fields. Add the generated README at the repository root.

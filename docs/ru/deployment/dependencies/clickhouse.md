@@ -1,9 +1,5 @@
 # ClickHouse
 
-:::danger
-Новые версии `ClickHouse` не запускаются на старых процессорах: нужна поддержка `x86-64-v3` для `amd64` или `ARMv8.2-A` для `arm`. Поэтому Pepeunit не заработает на `Raspberry Pi 4` и старше. Если процессор не подходит, закрепите в `docker-compose.yml` старую версию образа, например `clickhouse:25.8.32`.
-:::
+Контейнер `clickhouse` хранит логи аппаратов, исторические данные [DataPipe](/user/datapipe/datapipe) и измерения ресурсов. Том `clickhouse_data` подключён к `/var/lib/clickhouse`. Сервер использует нативный протокол на 9000 и применяет SQL-миграции при старте. HTTP-порт 8123 нужен проверке готовности в Compose. [Переменные ClickHouse](/deployment/env-variables/clickhouse).
 
-[ClickHouse](https://clickhouse.com/) - колоночная СУБД для аналитики. Контейнер `clickhouse`, данные в томе `clickhouse_data`. [Переменные окружения](/deployment/env-variables/clickhouse)
-
-[Backend](/deployment/dependencies/backend) хранит в ней логи Unit и данные [DataPipe](/deployment/dependencies/datapipe). Базу и таблицы он создаёт сам при старте. Системные таблицы `ClickHouse` хранятся один день, чтобы не занимать диск.
+Проверьте поддержку архитектуры и инструкций процессора для выбранного тега ClickHouse. Конфигурация Compose задаёт суточный срок хранения для перечисленных в `disable_system_logs.xml` системных журналов. Срок хранения логов Unit и телеметрии зависит от их политики и [настроек инстанса](/deployment/instance-settings). [Документация ClickHouse](https://clickhouse.com/docs/install)

@@ -1,51 +1,29 @@
-# Installing Docker and Docker Compose
+# Install Docker and Compose
 
-## What the server needs
+## Server requirements
 
-- `Docker` with the `Docker Compose` plugin: the `docker compose` command (with a space) is required, not the old `docker-compose`. All commands in the documentation are written for the plugin
-- `Python 3` and `git`
-- `bash`
+[Deploying Pepeunit](/deployment/docker/deploy) requires Docker Engine, a Docker Compose plugin that supports `!override` and `!reset`, Python 3, and Git. Docker must be able to run the images for the host architecture, including [ClickHouse](/deployment/dependencies/clickhouse).
 
-## Installing Docker
+## Install Docker
 
-The instructions are for `debian 12`; on other `unix` systems the commands are similar. Install `Docker` as `root`:
+On Linux, follow the Docker Engine instructions for your distribution and start the Docker service. On macOS and Windows, Docker Desktop can be used for local development. [Docker Engine documentation](https://docs.docker.com/engine/install/)
+
+## Install Docker Compose
+
+On Linux, use the Compose plugin. Docker Desktop includes it. Check the Engine and plugin versions.
+
 ```bash
-sudo su
-curl -fsSL https://get.docker.com -o get-docker.sh
-sh ./get-docker.sh
-```
-
-Check the installation:
-```bash
-docker --version
-docker run hello-world
-```
-
-To allow another user to use `docker`:
-```bash
-sudo usermod -aG docker <user-name>
-```
-
-Enable autostart:
-```bash
-sudo systemctl start docker
-sudo systemctl enable docker
-```
-
-## Installing Docker Compose
-
-The installation script installs `Docker Compose` together with `Docker`. Check:
-```bash
+docker version
 docker compose version
 ```
 
-If the plugin is missing, install it from your distribution's packages, for example for `debian`:
-```bash
-sudo apt-get install docker-compose-plugin
-```
+[Install Compose](https://docs.docker.com/compose/install/)
 
-## Installing Python and Git
+## Install Python and Git
+
+Install `python3` and `git` from your distribution's repositories. The deployment repository uses Python to run `make_env.py`.
 
 ```bash
-sudo apt-get install python3 git
+python3 --version
+git --version
 ```

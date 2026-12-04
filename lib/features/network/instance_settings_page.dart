@@ -97,6 +97,15 @@ class _InstanceTunePageState extends State<InstanceTunePage> {
           r: slot.r,
           icon: 'assets/icons/objects/terminal.svg',
         );
+      case 'resources':
+        return HexSlot(
+          id: 'resources',
+          title: localized(language, 'Ресурсы', 'Resources'),
+          color: color,
+          q: slot.q,
+          r: slot.r,
+          icon: 'assets/icons/status/info.svg',
+        );
       case 'track':
         return HexSlot(
           id: 'track',
@@ -127,6 +136,8 @@ class _InstanceTunePageState extends State<InstanceTunePage> {
         context.push('/peers/tune/settings');
       case 'ops':
         context.push('/peers/tune/ops');
+      case 'resources':
+        context.push('/peers/tune/resources');
       case 'track':
         context.push('/peers/track');
     }

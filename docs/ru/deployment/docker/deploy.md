@@ -1,93 +1,132 @@
-# Развёртывание
+# Развёртывание Pepeunit 1.6.0
 
-Репозиторий `Pepeunit Deploy` содержит всё для запуска инстанса через `docker compose`. Состав контейнеров описан в [Зависимостях](/deployment/dependencies/backend).
+В этой инструкции Compose и шаблоны конфигурации берутся из `pepeunit_deploy`, а сервер и веб-клиент 1.6.0 собираются из исходников. Базовый `docker-compose.yml` в проверенной ревизии `7d37cd9` ссылается на образы 1.5.0. Дополнительный файл Compose задаёт сборки 1.6.0. Установите [Docker и Compose](/deployment/docker/install-docker).
 
-Заранее установите `Docker`, `Docker Compose`, `Python 3` и `git`: [Установка Docker и Docker Compose](/deployment/docker/install-docker).
+Разместите три репозитория рядом. Используйте ревизию сервера с версией 1.6.0 в `Cargo.toml`, например `4d24abb3`, и клиент из этого выпуска документации. Если репозитории уже склонированы, проверьте пути `build.context`.
 
 ```bash
 git clone https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy.git
+git clone https://git.pepemoss.com/pepe/pepeunit/pepeunit_server.git
+git clone https://git.pepemoss.com/pepe/pepeunit/pepeunit.git
 cd pepeunit_deploy
 ```
 
 ## Файл настроек
 
-Это единственный файл, который вы правите: остальное собирается из него. Возьмите образец под свой случай:
-
-- `.env.local.example` - локальная сеть, доступ по `ip` и `http`
-- `.env.global.example` - публичный инстанс, доступ по домену и `https`
+Скопируйте `.env.local.example` в `.env.local` для локального инстанса. Для публичного инстанса используйте `.env.global.example` и `.env.global`. При наличии обоих файлов генератор выбирает `.env.local`.
 
 ```bash
 cp .env.local.example .env.local
 ```
 
-Заполните в нём:
+| Переменная | Значение |
+| --- | --- |
+| `PU_DOMAIN`, `PU_SECURE` | Доступный клиенту и контейнерам домен или IP без схемы. `False` для HTTP в локальной сети, `True` для HTTPS |
+| `PU_MQTT_HOST`, `PU_MQTT_PORT` | Адрес и порт брокера для устройств. Для локальной установки используйте IP сервера и порт 1883 |
+| `PU_MQTT_SECURE`, `PU_MQTT_API_PORT` | Для локальной установки `False` и 18083. Для HTTPS API EMQX используйте `True` и [внешний прокси](/deployment/nginx#emqx-api-за-https) |
+| `PU_SQLALCHEMY_DATABASE_URL` | Оставьте это имя для генератора Compose. Укажите `postgresql://user:password@postgres:5432/pepeunit` со своими реквизитами |
+| `PU_CLICKHOUSE_DATABASE_URL` | Нативный DSN, например `clickhouse://admin:password@clickhouse:9000/default`. Задайте свой пароль |
+| `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD`, `PU_GRAFANA_ADMIN_USER`, `PU_GRAFANA_ADMIN_PASSWORD` | Замените примеры на реквизиты вашего инстанса |
+| `PU_SECRET_KEY`, `PU_ENCRYPT_KEY` | При первой установке оставьте `<32-bit-key>`. Генератор создаст ключи и сохранит их в этом файле |
 
-Переменная | Что указать
--- | --
-PU_DOMAIN | Домен или `ip` инстанса, например `192.168.0.22` или `unit.pepeunit.com`
-PU_SECURE | `True`, если доступ по `https`, иначе `False`
-PU_MQTT_HOST | Домен или `ip` [EMQX](/deployment/dependencies/emqx), обычно тот же, что в `PU_DOMAIN`. `127.0.0.1` не подойдёт: адрес должен открываться из контейнеров
-PU_MQTT_SECURE | `True`, если [EMQX](/deployment/dependencies/emqx) работает за `https`, иначе `False`
+Оставьте `PU_APP_PREFIX=/pepeunit` и `PU_API_V1_PREFIX=/api/v1` для штатного клиента. Используйте [справочник переменных](/deployment/env-variables/backend) для дополнительных настроек.
 
-:::danger
-Пароли в образце публичные. Замените на свои все логины и пароли: `PU_SQLALCHEMY_DATABASE_URL`, `PU_CLICKHOUSE_DATABASE_URL`, `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD`, `PU_GRAFANA_ADMIN_USER`, `PU_GRAFANA_ADMIN_PASSWORD`.
+## Файл Compose для 1.6
 
-Секретные ключи `PU_SECRET_KEY` и `PU_ENCRYPT_KEY` не трогайте: они создаются сами.
-:::
+Сохраните рядом с `docker-compose.yml` файл `compose.1.6.yml`. Он передаёт серверу актуальное имя DSN PostgreSQL, использует внутренний адрес MQTT для DataPipe и готовит том Git-кэша средствами Alpine. Значение адреса Grafana берётся из сгенерированного `grafana.ini`.
 
-Остальное оставьте как в образце, подробнее в [переменных окружения Backend](/deployment/env-variables/backend). Логины и пароли баз применяются только при первом создании данных, поэтому задайте их сразу. Telegram Bot, флаги и лимиты в файле не нужны: их настраивает `Owner` из клиента, см. [Настройки инстанса](/deployment/instance-settings).
+```yaml
+services:
+  backend-cache-init:
+    image: pepeunit-server:1.6.0-local
+    pull_policy: never
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        cache="$${PU_SAVE_REPO_PATH:-repo_cache}"
+        test ! -L "$$cache"
+        mkdir -p "$$cache"
+        find "$$cache" -exec chown -h 10001:10001 {} +
+  backend:
+    image: pepeunit-server:1.6.0-local
+    pull_policy: never
+    build:
+      context: ../pepeunit_server
+    environment:
+      PU_POSTGRES_DATABASE_URL: ${PU_SQLALCHEMY_DATABASE_URL:?run make_env.py}
+      PU_MQTT_INTERNAL_HOST: ${PU_MQTT_INTERNAL_HOST:-emqx}
+      PU_MQTT_INTERNAL_PORT: ${PU_MQTT_INTERNAL_PORT:-1883}
+      PU_LOGPORTER_URL: ${PU_LOGPORTER_URL:-http://logporter:9333}
+    ports: !override
+      - "127.0.0.1:5291:5000"
+  frontend:
+    image: pepeunit-client:1.6.0-local
+    pull_policy: never
+    build:
+      context: ../pepeunit
+      args:
+        CLIENT_VERSION: "1.6.0"
+    ports: !reset []
+  grafana:
+    environment:
+      GF_SERVER_ROOT_URL: !reset null
+    ports: !reset []
+  postgres:
+    ports: !reset []
+  clickhouse:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  prometheus:
+    ports: !reset []
+  logporter:
+    ports: !reset []
+  loki:
+    ports: !reset []
+```
+
+[Правила объединения файлов Compose](https://docs.docker.com/reference/compose-file/merge/)
 
 ## Генерация конфигов
 
-```bash
-python3 make_env.py
-```
-
-Скрипт создаёт `.env` и конфиги в `data/`. Если чего-то не хватает, он остановится и покажет список ошибок.
-
-:::danger
-Файлы создаются заново при каждом запуске: правки в `.env` и `data/` пропадут. Правьте только файл настроек. Сам файл настроек входит в [резервную копию](/deployment/docker/backup-update#работа-с-бэкапами).
-:::
+`make_env.py` создаёт `.env` для Compose и конфигурации Nginx, Prometheus и Grafana из шаблонов. После изменения параметров повторно запускайте генератор. Сохраните исходный файл настроек вместе с [бэкапом](/deployment/docker/backup-update).
 
 ## Порты
 
-Откройте на сервере `80` для `http` и `443` для `https`, если перед инстансом стоит [внешний Nginx](/deployment/nginx). А также `1883` (MQTT).
-
-:::danger
-`docker-compose.yml` публикует порты всех сервисов. На публичном сервере закройте файрволом всё, кроме `80`, `443` и `1883`.
-:::
+Базовая конфигурация публикует HTTP на 80, MQTT на 1883 и API брокера на 18083. С дополнительным файлом порт 5291 привязан к loopback, остальные внутренние HTTP-сервисы и базы работают в сети Compose. Для локального запуска оставьте доступ к брокеру и его API в сети инстанса. Для публичного запуска настройте [TLS-прокси](/deployment/nginx#nginx-reverse-proxy) и ограничьте доступ к порту управления брокером.
 
 ## Запуск
 
+Выполните из каталога `pepeunit_deploy`. Сборка сервера и веб-клиента использует Dockerfile из их репозиториев и при первом запуске скачивает зависимости.
+
 ```bash
+python3 make_env.py
+export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
+docker compose config --quiet
+docker compose build backend frontend
 docker compose up -d
-docker logs -f backend
+docker compose logs -f backend
 ```
 
-Первый запуск скачивает образы и занимает несколько минут. Он завершён, когда в логе [Backend](/deployment/dependencies/backend) появилась строка `Application startup complete`.
+Проверьте версию и портрет инстанса. В ответе должна быть версия `1.6.0`. Если запрос не проходит, проверьте логи Backend, доступность PostgreSQL, ClickHouse и EMQX, затем внешний маршрут к API.
 
-:::warning
-Если в логе есть строка `[SUBACK] 1 (135,)` вместо `(0,)`, `Backend` не подписался на MQTT. Проверьте, что порт `1883` открыт и `PU_MQTT_HOST` доступен из контейнеров.
-:::
+```bash
+curl -fsS http://127.0.0.1:5291/pepeunit
+curl -fsS http://127.0.0.1:5291/pepeunit/api/v1/instances/current
+```
 
 ## Регистрация и Owner
 
-Откройте `PU_DOMAIN` в браузере. Паролей в Pepeunit нет: аккаунт - это пара ключей. Откройте `Аккаунт` → `Регистрация`, клиент создаст ключи и зарегистрирует аккаунт. Сохраните приватный ключ: без него доступ потеряется.
-
-Первый пользователь владельцем не становится, роль `Owner` назначает администратор сервера. Найдите `uuid` своего аккаунта (`POSTGRES_USER` и `POSTGRES_DB` смотрите в `.env`):
+Откройте веб-клиент по адресу `PU_DOMAIN`, зарегистрируйте [аккаунт](/user/account) и сохраните приватный ключ. Узнайте UUID аккаунта.
 
 ```bash
-docker exec -it postgres psql -U <POSTGRES_USER> -d <POSTGRES_DB> -c "SELECT uuid, LEFT(hash_public_key, 6) || '-' || RIGHT(hash_public_key, 6) AS hash_public_key, role, create_datetime FROM users;"
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT uuid, login, role, create_datetime FROM users ORDER BY create_datetime DESC;"'
 ```
 
-Запрос показывает `uuid`, первые и последние 6 символов `hash_public_key` через `-`, роль `role` и дату создания аккаунта `create_datetime`.
-
-Назначьте владельца, запустив скрипт как модуль из `/app`, чтобы Python мог импортировать пакет `app`:
+Подставьте UUID вместо `USER_UUID` и назначьте владельца.
 
 ```bash
-docker exec -it -w /app backend python -m scripts.set_owner <uuid>
+docker compose exec backend /app/bin/pepeunit set-owner USER_UUID
 ```
 
-`Owner` в инстансе один: при повторном запуске с другим `uuid` прежний владелец станет обычным [Пользователем](/development-pepeunit/mechanics/roles#user).
-
-Дальнейшие настройки инстанса выполняются в клиенте: [Настройки инстанса](/deployment/instance-settings).
+Роль `Owner` одна на инстанс. При смене владельца прежний получает роль `User`. Откройте [настройки инстанса](/deployment/instance-settings) под назначенным аккаунтом.

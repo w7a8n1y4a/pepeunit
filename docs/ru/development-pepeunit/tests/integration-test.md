@@ -1,76 +1,48 @@
-# Интеграционные тесты - Backend
+# Интеграционные тесты и API E2E
 
-Интеграционные тесты проверяют основные сценарии приложения, чтобы разработчики [Backend](/deployment/dependencies/backend) могли уверенно менять кодовую базу. Сценарии проверяют исключительно `бизнес-логику`, а не работу слоёв API.
-
-Тесты работают с настоящими [PostgreSQL](/deployment/dependencies/postgresql), [ClickHouse](/deployment/dependencies/clickhouse), [Redis](/deployment/dependencies/redis) и [EMQX](/deployment/dependencies/emqx): сервисы Backend вызываются напрямую, а сценарии обновления `Unit`, MQTT и [DataPipe](/deployment/dependencies/datapipe) обращаются ещё и к запущенному Backend по HTTP.
-
-:::danger
-Тесты создают и удаляют данные инстанса. Тестовые пользователи и сущности получают имена с хэшем от `PU_DOMAIN`, чтобы несколько инстансов не пересекались, и перед прогоном такие остатки прошлого запуска удаляются. Роль `Owner` тесты на время подменяют, а в конце возвращают прежнему владельцу.
-:::
+В сервере 1.6 интеграционные тесты Rust проверяют взаимодействие с хранилищами и провайдерами. API E2E проверяет инстанс через реальные REST и MQTT. Обе группы используют код из `src/tests` репозитория `pepeunit_server`.
 
 ## Запуск из консоли
 
-1. Настроить [ENV переменные Backend](/deployment/env-variables/backend), включая переменные ниже
-1. Запустить Backend вместе с DataPipe:
-   ```
-   make start
-   ```
-   Команда собирает DataPipe, запускает его и Backend на порту `5291` с двумя воркерами. В Docker Backend слушает порт `5000` и запускается через `gunicorn`, см. [Backend](/deployment/dependencies/backend)
-1. Запустить интеграционное тестирование:
-   ```
-   make test-integration
-   ```
-   или напрямую:
-   ```
-   uv run pytest tests -v
-   ```
+Запустите из каталога сервера. Для каждой команды скрипт создаёт свой проект Compose и удаляет временные контейнеры и тома после завершения.
 
-Тот же прогон [Admin](/development-pepeunit/mechanics/roles#admin) может запустить из клиента или Telegram Bot, см. [операции](/development-pepeunit/mechanics/operations). Backend выполняет `uv run pytest tests -v` в фоне, а полный лог приходит уведомлением типа `IntegrationTests`. Публичное состояние инстанса обновляет поля `state.integration_tests_*` в `GET /pepeunit/api/v1/instances/current`, так что другие инстансы видят результат.
+```bash
+make test-integration
+bash tests/run-isolated.sh api-e2e
+```
+
+Для запуска API E2E на отдельном уже настроенном тестовом инстансе используйте `make test-api-e2e` из исходников той же версии. Прогон удаляет данные своих предыдущих запусков. В серверном CLI по умолчанию используется активный `Owner` настроенной базы. Иначе передайте оба тестовых токена и URL API через переменные из таблицы.
+
+Команда `Тесты` в меню управления инстансом запускает API E2E в фоне. Итог приходит в уведомлении `IntegrationTests`. Краткий статус виден в `GET /instances/current` в полях `state.integration_tests_*`.
 
 ## Что проверяется
 
-Файлы лежат в `tests/integration/services/` и выполняются по номерам. Pytest останавливается на первой ошибке.
-
-Файл | Область
--- | --
-`01_user_test.py` | Регистрация, вход по [ключу](/development-pepeunit/mechanics/authentication), роли `Admin` и `Owner`, блокировка, вход в Grafana, привязка Telegram
-`02_repo_test.py` | [Repo](/development-pepeunit/mechanics/entities#repo): создание, коммиты, синхронизация, приватные
-`03_unit_test.py` | `Unit`: создание, имена, правила [обновления](/development-pepeunit/mechanics/update-system), [env.json](/development-pepeunit/mechanics/alg-env), прошивка, MQTT команды и проверка MQTT прав
-`04_unit_io_test.py` | `UnitIO`, `Link`, настройки DataPipe и данные
-`05_permission_test.py` | [Permission](/development-pepeunit/mechanics/permission) и [видимость](/development-pepeunit/mechanics/visibility)
-`06_metrics_test.py` | Метрики инстанса для `Bot`, `User` и `Backend`
-`07_grafana_test.py` | `Dashboard` и панели
-`08_icon_test.py` | Иконки `User`, `Unit` и `UnitGroup`
-`09_unit_group_test.py` | `UnitGroup`
-`10_instance_settings_test.py` | Настройки инстанса, доступные только [Owner](/development-pepeunit/mechanics/roles#owner), лимиты, перезапуск
-`11_peer_test.py` | [Peer](/development-pepeunit/mechanics/federation): добавление, доверие, опрос
-`12_operation_task_test.py` | [Операции](/development-pepeunit/mechanics/operations)
-`13_notification_test.py` | Уведомления и их настройки
-`99_end_test.py` | Завершающая проверка и очистка
+| Набор | Область |
+| --- | --- |
+| `src/tests/integration` | Хранилища PostgreSQL, Redis и ClickHouse, Git-ревизии, окружение, запись DataPipe, метрики, Telegram и запуск тестов |
+| `src/tests/api_e2e` | Регистрация и вход, Repo и Unit, архивы и версии, MQTT и контракты IO, DataPipe, права, Grafana, опрос соседнего инстанса и операции |
 
 ## Переменные интеграционного тестирования
 
-Переменная | По умолчанию | Значения | Что делает
--- | -- | -- | --
-`PU_TEST_INTEGRATION_CLEAR_DATA` | `True` | `True` / `False` | В начале прогона тестовые данные всегда удаляются. Если `True`, такая же очистка выполняется в конце. Если `False`, данные остаются, свой `Peer` восстанавливается, а при включённой [Grafana](/deployment/dependencies/grafana) сохраняется демонстрационный `Dashboard` `test0_*` для ручной отладки
-`PU_TEST_INTEGRATION_GITHUB_PUBLIC_REPO_URL` | `https://github.com/w7a8n1y4a/github_unit_pub_test.git` | `http` / `https`, не пусто, `≤ 512` симв. | Публичный тестовый репозиторий GitHub
-`PU_TEST_INTEGRATION_GITLAB_PUBLIC_REPO_URL` | `https://git.pepemoss.com/pepe/pepeunit/units/gitlab_unit_pub_test.git` | `http` / `https`, не пусто, `≤ 512` симв. | Публичный тестовый репозиторий GitLab
-`PU_TEST_INTEGRATION_UNIVERSAL_REPO_URL` | `https://git.pepemoss.com/pepe/pepeunit/units/universal_test_unit.git` | `http` / `https`, не пусто, `≤ 512` симв. | Универсальный тестовый Unit
-`PU_TEST_INTEGRATION_PRIVATE_REPO_ENABLE` | `False` | `True` / `False` | Включает сценарии приватных репозиториев. При `True` нужен непустой `PU_TEST_INTEGRATION_PRIVATE_REPO_JSON`
-`PU_TEST_INTEGRATION_PRIVATE_REPO_JSON` | пусто | JSON, `≤ 8192` симв. | Объект с полем `data`: список репозиториев. У каждого `link`, `username`, `pat_token`, `is_public` и `platform` (`Github` или `Gitlab`). Обязателен и должен быть валидным JSON при `PU_TEST_INTEGRATION_PRIVATE_REPO_ENABLE=True`
-`PU_TEST_INTEGRATION_TELEGRAM_CHAT_ID` | пусто | пусто или chat id, `≤ 32` симв. | Chat id тестового [Пользователя](/development-pepeunit/mechanics/roles#user) в Telegram. Пустое значение подставляет случайный id. Id не должен принадлежать никакому другому `User` инстанса, иначе тест сломается на ранних этапах
+| Переменная | Назначение |
+| --- | --- |
+| `PU_TEST_API_E2E_BASE_URL` | URL тестового API до `/pepeunit/api/v1` включительно |
+| `PU_TEST_API_E2E_OWNER_TOKEN`, `PU_TEST_API_E2E_BACKEND_TOKEN` | Пара токенов тестового инстанса при явном подключении из CLI |
+| `PU_TEST_API_E2E_CLEAR_DATA_AFTER_RUN` | Очистка после прогона. По умолчанию включена |
+| `PU_TEST_API_E2E_UNIVERSAL_REPO_URL` | Адрес репозитория тестового Unit |
+| `PU_TEST_API_E2E_GITHUB_PUBLIC_REPO_URL`, `PU_TEST_API_E2E_GITLAB_PUBLIC_REPO_URL` | Публичные тестовые репозитории хостингов |
+| `PU_TEST_API_E2E_PRIVATE_REPO_JSON` | JSON с массивом `data`, записи с `link`, `platform`, `username`, `pat_token`. Платформа `Github` или `Gitlab` |
+| `PU_TEST_API_E2E_COMPILED_REPO_JSON` | Настройки тестового скомпилированного релиза, включая `url`, `git_platform`, `branch`, `tag`, `tagged_commit`, `untagged_commit`, `firmware_platform` и `asset_url` |
+
+`tests/compose.yaml` задаёт инфраструктуру контейнеров. Параметры внешних репозиториев для скрипта передавайте через окружение оболочки.
 
 ## Флаги и покрытие
 
-Сценарии выключенных возможностей снимаются с прогона по маркерам `pytest`. Прогон смотрит на флаги `pu_ff_*` в [настройках инстанса](/deployment/instance-settings) и на переменные теста, поэтому результат нужно читать вместе со списком пропущенных сценариев:
+Часть сценариев пропускается, если нет нужных флагов или тестовых репозиториев. `--case` отбирает сценарии по вхождению в имя, `--require-case` требует прохождения конкретного сценария, `--require-all` запрещает пропуски выбранных. Пример для отдельного проекта Compose.
 
-Маркер | Нужно для запуска
--- | --
-`grafana` | `pu_ff_grafana_integration_enable`
-`datapipe` | `pu_ff_datapipe_enable`
-`last_value` | `pu_ff_datapipe_enable` и `pu_datapipe_default_last_value_enable`
-`telegram` | `pu_ff_telegram_bot_enable`
-`prometheus` | `pu_ff_prometheus_enable`
-`federation` | `pu_ff_federation_enable`
-`notification` | `pu_ff_notification_enable`
-`private_repo` | `PU_TEST_INTEGRATION_PRIVATE_REPO_ENABLE` и непустой список репозиториев
+```bash
+bash tests/run-isolated.sh api-e2e --case mqtt_to_data_pipe_storage
+make test-coverage
+```
+
+`make test-coverage` объединяет данные модульных, интеграционных и API E2E сценариев. Отчёты сохраняются в `target/coverage/`.

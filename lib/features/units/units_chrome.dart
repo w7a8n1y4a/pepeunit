@@ -15,9 +15,6 @@ Color get unitsColor => sectionById('units')!.color;
 /// Create-unit cells. Green reads as «add».
 const unitAddColor = addColor;
 
-/// Unit groups. No home section uses this hue.
-const unitGroupsColor = Color(0xFF00E5FF);
-
 /// Inputs and outputs. The child screens of a node use this teal.
 const unitIoColor = Color(0xFF2BD9C3);
 
