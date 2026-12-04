@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -12,6 +13,7 @@ import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/alerts/alerts_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
+import 'package:pepeunit_client/main.dart';
 
 void main() {
   test('role hides notification types the backend will not send', () {
@@ -88,6 +90,97 @@ void main() {
     expect(found.single.smallText, 'boom');
     expect(found.single.isRead, isFalse);
     expect(found.single.bigText, '');
+  });
+
+  testWidgets('the visible list refreshes its current page and filter', (
+    tester,
+  ) async {
+    final api = _NoticeApi();
+    api.rows = [
+      for (var i = 0; i < 20; i++)
+        Notice(
+          uuid: 'read-$i',
+          created: '',
+          type: 'DataPipeAlert',
+          smallText: 'row $i',
+          tableText: '',
+          isRead: true,
+        ),
+    ];
+    final model = await _signedIn(api);
+    model.setNoticeRead('read');
+    model.toggleNoticeType('UnitDailySummary');
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Уведомления'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Следующие'));
+    await tester.pumpAndSettle();
+    final request = api.requests.last;
+    expect(request.offset, 10);
+    expect(request.isRead, isTrue);
+    expect(request.types, isNot(contains('UnitDailySummary')));
+    expect(find.text('row 9'), findsNothing);
+
+    api.rows.insert(0, api.notice.copyWith(isRead: true));
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+    expect(api.requests.last.offset, request.offset);
+    expect(api.requests.last.limit, request.limit);
+    expect(api.requests.last.isRead, request.isRead);
+    expect(api.requests.last.types, request.types);
+    expect(find.text('row 9'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Видимые типы'));
+    await tester.pumpAndSettle();
+    final paused = api.requests.length;
+    await tester.pump(const Duration(seconds: 14));
+    expect(api.requests, hasLength(paused));
+
+    api.rows = api.rows.take(3).toList();
+    await tester.tap(find.bySemanticsLabel('Назад'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+    expect(api.requests.last.offset, 0);
+    expect(find.text('1-3 из 3'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Назад'));
+    await tester.pumpAndSettle();
+    final closed = api.requests.length;
+    await tester.pump(const Duration(seconds: 7));
+    expect(api.requests, hasLength(closed));
+  });
+
+  testWidgets('a slow refresh cannot restore a notice marked read', (
+    tester,
+  ) async {
+    final api = _NoticeApi();
+    final model = await _signedIn(api);
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: AlertsPage(scope: searchScaleTick)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final pending = Completer<({int count, List<Notice> items})>();
+    api.nextPage = pending.future;
+    await tester.pump(const Duration(seconds: 7));
+    expect(api.requests, hasLength(2));
+    await tester.pump(const Duration(seconds: 7));
+    expect(api.requests, hasLength(2));
+
+    await tester.tap(find.bySemanticsLabel('DataPipeAlert'));
+    await tester.pumpAndSettle();
+    expect(api.marked, ['n-1']);
+    pending.complete((count: 1, items: [api.notice]));
+    await tester.pumpAndSettle();
+    expect(model.notices!.items, isEmpty);
+    expect(model.unreadCount, 0);
+    expect(find.text('unit | 1'), findsOneWidget);
   });
 
   testWidgets('a card opens its table and is marked read', (tester) async {
@@ -273,7 +366,9 @@ Future<AppModel> _signedIn(_NoticeApi api) async {
 }
 
 class _NoticeApi extends PepeunitApi {
-  _NoticeApi({this.notice = _pipe}) : super('https://devunit.pepeunit.com');
+  _NoticeApi({this.notice = _pipe})
+    : rows = [notice],
+      super('https://devunit.pepeunit.com');
 
   static const _pipe = Notice(
     uuid: 'n-1',
@@ -285,6 +380,10 @@ class _NoticeApi extends PepeunitApi {
   );
 
   final Notice notice;
+  List<Notice> rows;
+  Future<({int count, List<Notice> items})>? nextPage;
+  final requests =
+      <({int offset, int limit, bool? isRead, List<String>? types})>[];
   final marked = <String>[];
 
   @override
@@ -295,7 +394,11 @@ class _NoticeApi extends PepeunitApi {
     bool? isRead,
     List<String>? types,
   }) async {
-    return (count: 1, items: [notice]);
+    requests.add((offset: offset, limit: limit, isRead: isRead, types: types));
+    final pending = nextPage;
+    nextPage = null;
+    if (pending != null) return pending;
+    return (count: rows.length, items: rows.skip(offset).take(limit).toList());
   }
 
   @override

@@ -30,16 +30,34 @@ endif
 .PHONY: docker-build-web docker-build-linux docker-build-android docker-build-aab docker-build-all docker-binfmt
 
 define PREVIEW_PY
-import http.server, os
+import http.server, os, re
+from urllib.parse import parse_qs, urlsplit
 root = os.path.join("build", "web")
 class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        ".md": "text/plain; charset=utf-8",
+    }
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=root, **kwargs)
-    def do_GET(self):
-        path = self.translate_path(self.path.split("?", 1)[0])
-        if not os.path.exists(path):
+
+    def send_head(self):
+        url = urlsplit(self.path)
+        query = parse_qs(url.query)
+        source_format = query.get("raw", query.get("download", [""]))[0]
+        if url.path == "/library/docs" and source_format == "md":
+            doc = query.get("doc", [""])[0]
+            if not re.fullmatch(r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*", doc):
+                self.send_error(404)
+                return None
+            lang = "en" if query.get("lang", [""])[0].lower() == "en" else "ru"
+            self.path = f"/assets/docs/{lang}/{doc}.md"
+            if lang == "en" and not os.path.isfile(self.translate_path(self.path)):
+                self.path = f"/assets/docs/ru/{doc}.md"
+        elif not os.path.exists(self.translate_path(url.path)):
             self.path = "/index.html"
-        return super().do_GET()
+        return super().send_head()
 http.server.ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), Handler).serve_forever()
 endef
 export PREVIEW_PY

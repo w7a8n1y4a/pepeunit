@@ -569,30 +569,42 @@ class AppModel extends ChangeNotifier {
     ];
   }
 
-  Future<bool> loadNotices({required int offset, required int limit}) async {
+  Future<bool> loadNotices({
+    required int offset,
+    required int limit,
+    bool background = false,
+  }) async {
     final current = _signedTarget();
+    final token = current.token!;
     alignNoticeTypes(current.role);
     final types = _selectedNoticeTypes(current.role);
     final ticket = ++_noticeLoad;
+    final revision = noticeRevision;
+    final before = notices;
+    final page = types.isEmpty
+        ? (count: 0, items: const <Notice>[])
+        : await _clientFor(current.url).notices(
+            token: token,
+            offset: offset,
+            limit: cappedLimit(limit),
+            isRead: switch (noticeQuery.read) {
+              'read' => true,
+              'unread' => false,
+              _ => null,
+            },
+            types: types,
+          );
+    // Keep an update from the stream or a read action that overtook a poll.
+    if (_disposed ||
+        ticket != _noticeLoad ||
+        revision != noticeRevision ||
+        target?.url != current.url ||
+        target?.token != token ||
+        (background && before != notices)) {
+      return false;
+    }
     noticeOffset = offset;
     noticeLimit = limit;
-    if (types.isEmpty) {
-      notices = (count: 0, items: const <Notice>[]);
-      notifyListeners();
-      return ticket == _noticeLoad;
-    }
-    final page = await _clientFor(current.url).notices(
-      token: current.token!,
-      offset: offset,
-      limit: cappedLimit(limit),
-      isRead: switch (noticeQuery.read) {
-        'read' => true,
-        'unread' => false,
-        _ => null,
-      },
-      types: types,
-    );
-    if (ticket != _noticeLoad) return false;
     notices = page;
     if (offset == 0 &&
         noticeQuery.read == 'unread' &&

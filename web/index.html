@@ -64,6 +64,15 @@
       color-scheme: dark;
     }
 
+    #doc-source {
+      margin: 8px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      -webkit-touch-callout: default;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+
     #boot {
       position: fixed;
       inset: 0;
@@ -241,6 +250,7 @@
   </script>
   <script>
     document.addEventListener('contextmenu', function (event) {
+      if (document.getElementById('doc-source')) return;
       if (event.pointerType === 'touch' || event.sourceCapabilities && event.sourceCapabilities.firesTouchEvents) {
         event.preventDefault();
       }
@@ -393,6 +403,39 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    (async function () {
+      const url = new URL(location.href);
+      const docs = new URL('library/docs', document.baseURI);
+      const format = url.searchParams.get('raw') || url.searchParams.get('download');
+      if (url.pathname !== docs.pathname || format !== 'md') {
+        const bootstrap = document.createElement('script');
+        bootstrap.src = 'flutter_bootstrap.js';
+        document.body.append(bootstrap);
+        return;
+      }
+
+      // Static hosts and Flutter's dev server serve index.html for this URL.
+      const doc = url.searchParams.get('doc') || '';
+      const english = url.searchParams.get('lang')?.toLowerCase() === 'en';
+      const source = document.createElement('pre');
+      source.id = 'doc-source';
+      document.body.replaceChildren(source);
+      if (/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(doc)) {
+        for (const language of english ? ['en', 'ru'] : ['ru']) {
+          try {
+            const response = await fetch(`assets/docs/${language}/${doc}.md`);
+            if (!response.ok || response.headers.get('Content-Type')?.startsWith('text/html')) continue;
+            source.textContent = await response.text();
+            document.title = doc.split('/').pop() + '.md';
+            return;
+          } catch (error) {
+            // The next language may still be available.
+          }
+        }
+      }
+      source.textContent = english ? 'The article could not be opened.' : 'Не удалось открыть статью.';
+    })();
+  </script>
 </body>
 </html>

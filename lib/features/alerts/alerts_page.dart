@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -29,9 +31,12 @@ class AlertsPage extends StatefulWidget {
 class _AlertsPageState extends State<AlertsPage> {
   var _offset = 0;
   var _loading = true;
+  var _refreshing = false;
+  Timer? _poll;
   var _ticket = 0;
   var _failureOpen = false;
   String? _failure;
+  String? _listFailure;
   var _revision = -1;
   String? _pending;
   Notice? _open;
@@ -39,7 +44,15 @@ class _AlertsPageState extends State<AlertsPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final revision = AppScope.of(context).noticeRevision;
+    final model = AppScope.of(context);
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (current && model.signedIn && model.target?.notifications != false) {
+      _poll ??= Timer.periodic(const Duration(seconds: 7), _refresh);
+    } else {
+      _poll?.cancel();
+      _poll = null;
+    }
+    final revision = model.noticeRevision;
     if (revision == _revision) return;
     _revision = revision;
     _offset = 0;
@@ -54,10 +67,21 @@ class _AlertsPageState extends State<AlertsPage> {
     _scheduleLoad();
   }
 
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
   void _scheduleLoad() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _load();
     });
+  }
+
+  void _refresh(Timer _) {
+    if (_loading || _refreshing || _pending != null) return;
+    _load(background: true);
   }
 
   @override
@@ -80,7 +104,7 @@ class _AlertsPageState extends State<AlertsPage> {
     ];
     appendError(
       slots,
-      message: _failure,
+      message: _failure ?? _listFailure,
       open: _failureOpen,
       language: language,
       wide: wide,
@@ -275,7 +299,7 @@ class _AlertsPageState extends State<AlertsPage> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool background = false}) async {
     final ticket = ++_ticket;
     final model = AppScope.of(context);
     if (!model.signedIn) {
@@ -285,24 +309,51 @@ class _AlertsPageState extends State<AlertsPage> {
       });
       return;
     }
-    setState(() {
-      _loading = true;
-      _failure = null;
-      _failureOpen = false;
-    });
+    if (background) {
+      _refreshing = true;
+    } else {
+      setState(() {
+        _loading = true;
+        _listFailure = null;
+        _failure = null;
+        _failureOpen = false;
+      });
+    }
     try {
+      final limit = _limit(model);
       final fresh = await model.loadNotices(
         offset: _offset,
-        limit: _limit(model),
+        limit: limit,
+        background: background,
       );
-      if (!mounted || ticket != _ticket || !fresh) return;
-      setState(() => _loading = false);
+      if (!mounted || ticket != _ticket) return;
+      if (background && (_poll == null || _loading || _pending != null)) return;
+      if (fresh && _offset > 0) {
+        final count = model.notices?.count ?? 0;
+        final capacity = model.pageCapacity(headPageLimit(scaleTickMax));
+        final last = count <= capacity ? 0 : (count - 1) ~/ limit * limit;
+        if (_offset > last) {
+          setState(() => _offset = last);
+          await _load(background: background);
+          return;
+        }
+      }
+      if (background && (!fresh || _listFailure == null)) return;
+      setState(() {
+        if (!background) _loading = false;
+        if (fresh) {
+          _listFailure = null;
+          if (_failure == null) _failureOpen = false;
+        }
+      });
     } catch (error) {
       if (!mounted || ticket != _ticket) return;
       setState(() {
-        _loading = false;
-        _failure = '$error';
+        if (!background) _loading = false;
+        _listFailure = '$error';
       });
+    } finally {
+      if (background) _refreshing = false;
     }
   }
 }
@@ -366,14 +417,16 @@ class _FilterCell extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(padX, side * 0.26, padX, side * 0.15),
           child: Column(
             children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: side * 0.26),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.topCenter,
-                  child: SizedBox(
-                    width: rule,
-                    child: _ReadWords(onRead: onRead, side: side),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: side * 0.26),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.topCenter,
+                    child: SizedBox(
+                      width: rule,
+                      child: _ReadWords(onRead: onRead, side: side),
+                    ),
                   ),
                 ),
               ),
@@ -441,7 +494,6 @@ class _FilterCell extends StatelessWidget {
                   ),
                 ),
               ),
-              const Spacer(),
             ],
           ),
         );

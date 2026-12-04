@@ -385,6 +385,7 @@ void main() {
       Map<String, String>? withTips,
       KeyFilePort? files,
       http.Client? client,
+      Future<void> Function(Uri)? openLink,
     }) async {
       if (withTips != null) {
         final real = Library.instance;
@@ -400,6 +401,7 @@ void main() {
         store: MemoryVaultStore(),
         files: files,
         client: client,
+        openLink: openLink,
       );
       await model.load();
       await tester.pumpWidget(
@@ -644,8 +646,9 @@ void main() {
         tester,
       ) async {
         await openDocs(tester, Size(width, 800));
-        void check(String label) {
+        void check(String label, String sourceLabel) {
           final language = tester.getRect(find.bySemanticsLabel(label));
+          final source = tester.getRect(find.bySemanticsLabel(sourceLabel));
           final close = tester.getRect(find.byType(CodeCloseMark));
           expect(language.width, greaterThanOrEqualTo(64));
           expect(language.width, greaterThan(language.height));
@@ -654,10 +657,11 @@ void main() {
           expect(close.height, greaterThanOrEqualTo(48));
           expect(width - close.right, greaterThanOrEqualTo(15.99));
           expect(close.left - language.right, greaterThanOrEqualTo(11.99));
+          expect(language.left - source.right, greaterThanOrEqualTo(24));
           expect(tester.takeException(), isNull);
         }
 
-        check('Язык документации');
+        check('Язык документации', 'Открыть исходник Markdown');
         // Navigating to another article adds Back beside the same controls.
         await tester.tap(find.bySemanticsLabel('Поиск'));
         await tester.pumpAndSettle();
@@ -673,10 +677,10 @@ void main() {
         );
         await settle(tester);
         expect(find.bySemanticsLabel('Назад'), findsOneWidget);
-        check('Язык документации');
+        check('Язык документации', 'Открыть исходник Markdown');
         await tester.tap(find.bySemanticsLabel('Язык документации'));
         await settle(tester);
-        check('Documentation language');
+        check('Documentation language', 'Open Markdown source');
         // Switching language starts a fresh article history; create Back again.
         await tester.tap(find.bySemanticsLabel('Search'));
         await tester.pumpAndSettle();
@@ -692,7 +696,7 @@ void main() {
         );
         await settle(tester);
         expect(find.bySemanticsLabel('Back'), findsOneWidget);
-        check('Documentation language');
+        check('Documentation language', 'Open Markdown source');
         // Close must win over the article's Back, regardless of focus.
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await settle(tester);
@@ -739,6 +743,51 @@ void main() {
       expect(find.byType(DocsPage), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'Library: the file mark opens the article source in a browser',
+      (tester) async {
+        final opened = <Uri>[];
+        final files = MemoryKeyFilePort();
+        await start(
+          tester,
+          withTips: {
+            'docs/ru/guide/article.md': '# Статья\n',
+            'docs/en/guide/article.md': '# Article\n',
+          },
+          files: files,
+          openLink: (uri) async => opened.add(uri),
+        );
+        GoRouter.of(tester.element(find.bySemanticsLabel('Библиотека')))
+            .go('/library/docs?doc=guide%2Farticle');
+        await tester.pumpAndSettle();
+        expect(find.text('.md'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('Открыть исходник Markdown'));
+        await tester.pumpAndSettle();
+        final link = opened.single;
+        expect(link.scheme, 'https');
+        expect(link.host, isNotEmpty);
+        expect(link.path, '/library/docs');
+        expect(link.queryParameters, {
+          'doc': 'guide/article',
+          'raw': 'md',
+          'lang': 'ru',
+        });
+
+        await tester.tap(find.bySemanticsLabel('Язык документации'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.bySemanticsLabel('Open Markdown source'));
+        await tester.pumpAndSettle();
+        expect(opened, [
+          link,
+          link.replace(
+            queryParameters: {...link.queryParameters, 'lang': 'en'},
+          ),
+        ]);
+        expect(files.saved, isNull);
+        expect(find.byType(DocsPage), findsOneWidget);
+      },
+    );
 
     testWidgets('Library: the title and the headings copy their address', (
       tester,

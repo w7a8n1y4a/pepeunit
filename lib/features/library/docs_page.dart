@@ -12,6 +12,7 @@ import '../../hive/grain.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../account/vault.dart';
+import '../../instances/instance.dart';
 import '../../locale/languages.dart';
 import '../../library/doc_search.dart';
 import '../../library/library.dart';
@@ -58,6 +59,15 @@ String docsLink({required String doc, String? anchor, String? instance}) {
   ).resolve(path).toString();
 }
 
+Uri _docsSourceLink(String doc, String language, String? instance) {
+  final link = Uri.parse(
+    docsLink(doc: doc, instance: instance ?? mainInstanceUrl),
+  );
+  return link.replace(
+    queryParameters: {...link.queryParameters, 'raw': 'md', 'lang': language},
+  );
+}
+
 /// The three stages of the screen, the way VitePress lays out a page. The
 /// widths are logical pixels.
 ///
@@ -75,6 +85,7 @@ String docsLink({required String doc, String? anchor, String? instance}) {
 ///   room.
 const _wideDocs = 960.0;
 const _centeredDocs = 1440.0;
+const _compactDocs = 480.0;
 const _blockFonts = 74.2;
 const _outlineFonts = 13.5;
 
@@ -396,8 +407,9 @@ class _DocsPageState extends State<DocsPage> {
     final language = docsLanguageOf(model.vault);
     final reader = _reader;
     final tree = _tree;
+    final path = reader?.page.path;
     String linkTo(String? anchor) => docsLink(
-      doc: reader?.page.path ?? '',
+      doc: path ?? '',
       anchor: anchor,
       instance: model.vault.target?.url,
     );
@@ -409,6 +421,7 @@ class _DocsPageState extends State<DocsPage> {
           final font = max(12.0, size.shortestSide * 0.018);
           final codeFont = max(11.0, font * 0.72);
           final wide = size.width >= _wideDocs;
+          final compact = size.width < _compactDocs;
           // A narrow screen is a touch screen: the bar, its marks and the
           // rows of the sidebar are drawn for a finger, not a pointer.
           final menuFont = wide ? font : max(font * 1.35, 17.0);
@@ -525,11 +538,49 @@ class _DocsPageState extends State<DocsPage> {
           final back = reader != null && reader.canBack
               ? _IconMark(
                   asset: 'assets/icons/actions/back.svg',
+                  hint: 'doc-back',
                   label: localized(language, 'Назад', 'Back'),
                   extent: mark * 0.9,
                   onTap: reader.back,
                 )
               : null;
+
+          final title = Row(
+            children: [
+              if (path != null) ...[
+                CopyLinkMark(
+                  link: () => linkTo(null),
+                  label: localized(language, 'Скопировать ссылку', 'Copy link'),
+                  width: mark,
+                  height: mark,
+                ),
+                _IconMark(
+                  asset: 'assets/icons/objects/file.svg',
+                  caption: '.md',
+                  hint: 'doc-source',
+                  label: localized(
+                    language,
+                    'Открыть исходник Markdown',
+                    'Open Markdown source',
+                  ),
+                  extent: max(36.0, mark),
+                  onTap: () => model.openExternal(
+                    _docsSourceLink(path, language, model.vault.target?.url),
+                  ),
+                ),
+                SizedBox(width: font * 0.3),
+              ],
+              Expanded(
+                child: Text(
+                  reader?.page.title ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _style(font * 1.55, const Color(0xFFFFFFFF)),
+                ),
+              ),
+              if (wide) SizedBox(width: font * 0.3),
+            ],
+          );
 
           // The bar: the name of the section above the sidebar, the title of
           // the article and the tools above the text. One line under it.
@@ -581,34 +632,15 @@ class _DocsPageState extends State<DocsPage> {
                           if (!wide && tree != null)
                             _IconMark(
                               asset: 'assets/icons/actions/search.svg',
+                              hint: 'doc-search',
                               label: localized(language, 'Поиск', 'Search'),
                               extent: mark,
                               onTap: _openSearch,
                             ),
-                          if (reader?.page.path != null)
-                            CopyLinkMark(
-                              link: () => linkTo(null),
-                              label: localized(
-                                language,
-                                'Скопировать ссылку',
-                                'Copy link',
-                              ),
-                              width: mark,
-                              height: mark,
-                            ),
-                          if (wide) SizedBox(width: font * 0.3),
-                          Expanded(
-                            child: Text(
-                              reader?.page.title ?? '',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: _style(
-                                font * 1.55,
-                                const Color(0xFFFFFFFF),
-                              ),
-                            ),
-                          ),
-                          if (wide) SizedBox(width: font * 0.3),
+                          if (compact)
+                            const Spacer()
+                          else
+                            Expanded(child: title),
                           _LanguageMark(
                             code: language.toUpperCase(),
                             label: localized(
@@ -712,6 +744,11 @@ class _DocsPageState extends State<DocsPage> {
             child: Column(
               children: [
                 header,
+                if (compact && path != null)
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: edge),
+                    child: SelectionArea(child: title),
+                  ),
                 Container(height: 1, color: line),
                 // The find has a strip of its own: the text stands under it,
                 // not behind it.
@@ -1195,34 +1232,64 @@ class _LanguageMark extends StatelessWidget {
   }
 }
 
-/// A mark of the bar drawn from an icon: Back, search.
+/// A mark of the bar drawn from an icon.
 class _IconMark extends StatelessWidget {
   const _IconMark({
     required this.asset,
+    required this.hint,
     required this.label,
     required this.extent,
     required this.onTap,
+    this.caption,
   });
 
   final String asset;
+  final String hint;
   final String label;
   final double extent;
   final VoidCallback onTap;
+  final String? caption;
 
   @override
   Widget build(BuildContext context) {
+    final picture = SvgPicture.asset(asset, width: extent, height: extent);
+    final caption = this.caption;
     return HintTarget(
-      id: asset.endsWith('/search.svg') ? 'doc-search' : 'doc-back',
+      id: hint,
       title: label,
       color: libraryColor,
-      child: Semantics(
-        button: true,
-        label: label,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: HoverPop(
-            child: SvgPicture.asset(asset, width: extent, height: extent),
+      child: SelectionContainer.disabled(
+        child: Semantics(
+          button: true,
+          label: label,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: HoverPop(
+              child: caption == null
+                  ? picture
+                  : Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        picture,
+                        Transform.translate(
+                          offset: Offset(0, extent * 0.22),
+                          child: ExcludeSemantics(
+                            child: Text(
+                              caption,
+                              style: TextStyle(
+                                color: const Color(0xFFFFFFFF),
+                                fontFamily: 'JetBrains Mono',
+                                fontSize: max(8, extent * 0.18),
+                                height: 1,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),
