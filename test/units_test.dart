@@ -16,6 +16,7 @@ import 'package:pepeunit_client/features/units/unit_panels.dart';
 import 'package:pepeunit_client/features/units/units_menu_page.dart';
 import 'package:pepeunit_client/features/units/units_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/units/unit.dart';
 import 'package:pepeunit_client/units/unit_read.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
@@ -130,6 +131,70 @@ void main() {
     expect(api.creator, 'me');
     expect(find.bySemanticsLabel('pump'), findsOneWidget);
   });
+
+  for (final page in [
+    (path: '/units/search?scope=1', count: 5, limit: 3),
+    (path: '/units/search', count: 12, limit: 9),
+  ]) {
+    testWidgets('unit search pages the results at ${page.path}', (
+      tester,
+    ) async {
+      final platform = tester.binding.platformDispatcher;
+      platform.defaultRouteNameTestValue = page.path;
+      addTearDown(platform.clearDefaultRouteNameTestValue);
+      final api = _UnitsApi(unitCount: page.count);
+      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+      await model.load();
+      model.vault.instances.add(
+        InstanceRecord(
+          url: devInstanceUrl,
+          token: 't',
+          role: 'User',
+          userUuid: 'me',
+          active: true,
+        ),
+      );
+      await tester.pumpWidget(
+        AppScope(model: model, child: const PepeunitApp(background: false)),
+      );
+      await tester.pumpAndSettle();
+      final next = find.bySemanticsLabel('Следующие');
+      final previous = find.bySemanticsLabel('Предыдущие');
+      final firstRange = find.text('1-${page.limit} из ${page.count}');
+      expect(firstRange, findsOneWidget);
+      expect(
+        tester.getSemantics(next).flagsCollection.isEnabled,
+        Tristate.isTrue,
+      );
+      expect(
+        tester.getSemantics(previous).flagsCollection.isEnabled,
+        Tristate.isFalse,
+      );
+
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('${page.limit + 1}-${page.count} из ${page.count}'),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('pump ${page.limit + 1}'), findsOneWidget);
+      expect(
+        tester.getSemantics(next).flagsCollection.isEnabled,
+        Tristate.isFalse,
+      );
+
+      await tester.tap(previous);
+      await tester.pumpAndSettle();
+      expect(firstRange, findsOneWidget);
+      expect(find.bySemanticsLabel('pump'), findsOneWidget);
+      expect(api.requests, [
+        (offset: 0, limit: page.limit),
+        (offset: page.limit, limit: page.limit),
+        (offset: 0, limit: page.limit),
+      ]);
+      expect(api.creator, 'me');
+    });
+  }
 
   test('storage, env syntax and the info glance', () {
     expect(presentStorage('{"a":1}'), '{\n    "a": 1\n}');
@@ -537,8 +602,10 @@ void main() {
 }
 
 class _UnitsApi extends PepeunitApi {
-  _UnitsApi() : super('https://devunit.pepeunit.com');
+  _UnitsApi({this.unitCount = 1}) : super('https://devunit.pepeunit.com');
 
+  final int unitCount;
+  final requests = <({int offset, int limit})>[];
   String? creator;
   Map<String, Object?>? env;
 
@@ -566,23 +633,25 @@ class _UnitsApi extends PepeunitApi {
     List<String>? ioTypes,
   }) async {
     creator = creatorUuid;
+    requests.add((offset: offset, limit: limit));
     return (
-      count: 1,
+      count: unitCount,
       units: [
-        const Unit(
-          uuid: 'u1',
-          iconUuid: '',
-          visibility: 'Private',
-          name: 'pump',
-          created: '',
-          auto: true,
-          compilable: false,
-          tagsOnly: false,
-          branch: 'main',
-          updated: '',
-          creatorUuid: 'me',
-          repoUuid: 'r1',
-        ),
+        for (var i = offset; i < unitCount && i < offset + limit; i++)
+          Unit(
+            uuid: 'u${i + 1}',
+            iconUuid: '',
+            visibility: 'Private',
+            name: i == 0 ? 'pump' : 'pump ${i + 1}',
+            created: '',
+            auto: true,
+            compilable: false,
+            tagsOnly: false,
+            branch: 'main',
+            updated: '',
+            creatorUuid: 'me',
+            repoUuid: 'r1',
+          ),
       ],
     );
   }

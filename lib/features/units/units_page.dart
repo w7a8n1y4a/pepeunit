@@ -63,9 +63,6 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
       AppScope.of(context)
           .cappedLimit(headPageLimit(widget.scope, head: unitsHead));
 
-  int _capacity() => AppScope.of(context)
-      .pageCapacity(headPageLimit(scaleTickMax, head: unitsHead));
-
   @override
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
@@ -138,6 +135,9 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
           ),
         );
       case 'window':
+        final capacity = widget.pick
+            ? model.pageCapacity(headPageLimit(scaleTickMax, head: unitsHead))
+            : limit;
         return HexSlot(
           id: 'window',
           title: localized(language, 'Страница', 'Page'),
@@ -150,10 +150,15 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
             offset: offset,
             limit: limit,
             count: _count,
-            capacity: _capacity(),
+            capacity: capacity,
             order: _query(context).order,
             onOrder: _order,
-            onStep: _step,
+            onStep: (direction) => step(
+              direction,
+              limit: limit,
+              count: _count,
+              capacity: capacity,
+            ),
           ),
         );
       default:
@@ -211,13 +216,6 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
     if (!changed) return;
     retune();
   }
-
-  void _step(int direction) => step(
-    direction,
-    limit: _rowLimit(),
-    count: _count,
-    capacity: _capacity(),
-  );
 
   @override
   Future<VoidCallback?> fetch(AppModel model) async {
