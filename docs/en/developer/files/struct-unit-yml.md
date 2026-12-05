@@ -47,7 +47,7 @@ Section | What it defines
 
 Use `sensor`, `actor`, `controller`, `observer`, or `gateway` for `search.type`. `execution_type` accepts `interpreted` or `compiled`. For `platforms`, the `v1` dictionary accepts `esp8266`, `esp32`, `esp32s3`, `esp32c6`, `esp32c3`, `linux`, `windows`, and `macos`. The `name` field must be nonempty. Write the description, installation, and algorithm in English for search and README generation.
 
-Keep IO names unique across both directions. Use ASCII letters, digits, `_`, `-`, and `.`. Environment names start with an ASCII letter or underscore and can also contain digits after that. The dictionary adds runtime variables and [standard topics](/developer/mqtt/default-mqtt-command) to the manifest. Omit standard declarations or reference them with an empty object in their original section, such as `state: {}` in `output`.
+Keep IO names unique across both directions. Use ASCII letters, digits, `_`, `-`, and `.`. Environment names start with an ASCII letter or underscore and can also contain digits after that. The dictionary adds runtime variables and [standard topics](/developer/mqtt/default-mqtt-command) to the manifest. Omit standard declarations or reference them with an empty object in their original section, such as `state: {}` in `output`. [v1 dictionary](https://git.pepemoss.com/pepe/pepeunit/pepeunit_server/-/blob/4d24abb3/src/interface_adapters/outbound/documents/unit_manifest/v1/dictionary.yml)
 
 ## Field types
 
@@ -68,9 +68,61 @@ Type | Parameters
 
 A top-level IO declaration can set `codec` and `qos`. The dictionary defaults to `json`, with `utf8` for plain strings and `raw` for bytes. Supported QoS values are `0` and `1`. With QoS 1, handlers must account for repeated delivery.
 
-Numeric fields can declare a `unit` in UCUM 2.2 syntax. The server checks ranges and conversion availability when linking. `routing: broadcast` forwards a value to linked inputs. For `routing: selected-link`, declare the output as a JSON object with `input_uuid` (a UUID string) and typed `data`. The server forwards the message to that linked input. [Formats and compatibility](/developer/mqtt/struct-topic-messages).
+Numeric fields can declare a `unit` in UCUM 2.2 syntax. The server checks ranges and conversion availability when linking. `routing: broadcast` forwards a value to linked inputs. For `routing: selected-link`, declare the output as a JSON object with `input_uuid` (a UUID string) and typed `data`. The server forwards the message to that linked input. [Type compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
 
-[Manifest example with variants and addressed delivery](/roadmap/type-for-schemas).
+### Manifest example with variants and addressed delivery
+
+```yaml
+contract_version: v1
+search:
+  type: controller
+  execution_type: interpreted
+  name: room-controller
+  platforms: [linux]
+  description: Processes room readings and sends commands to linked devices.
+env:
+  TRIGGER_LABEL:
+    type: string
+    nullable: true
+    max_length: 64
+    default: null
+input:
+  relay:
+    type: object
+    qos: 1
+    variants:
+      set:
+        enabled: {type: bool}
+      pulse:
+        duration: {type: int, min: 1, max: 60000, unit: ms}
+output:
+  readings:
+    type: array
+    max_items: 16
+    items: {type: float, min: -55, max: 125, unit: Cel}
+  caption:
+    type: string
+    max_bytes: 32
+  packet:
+    type: bytes
+    codec: raw
+    max_bytes: 220
+  send_command:
+    type: object
+    qos: 1
+    routing: selected-link
+    fields:
+      input_uuid: {type: string, format: uuid, max_bytes: 36}
+      data: {type: any, max_bytes: 2048}
+```
+
+The `relay` input accepts `{"action":"set","enabled":true}` and `{"action":"pulse","duration":500}`. The `action` field determines which fields are required.
+
+To send a command, get the `send_command` output UUID from `io_topics.yml`, query linked inputs with `GET /pepeunit/api/v1/unit_ios?output_uuid=...`, and put the `relay` input UUID in `input_uuid`.
+
+```json
+{"input_uuid":"2d98b4ba-c935-4379-8e1a-520e76018c17","data":{"action":"pulse","duration":500}}
+```
 
 ## Validation and release
 

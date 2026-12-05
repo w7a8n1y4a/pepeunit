@@ -92,7 +92,6 @@
         "items": [
           { "text": "Структура GIT репозитория", "link": "/developer/files/struct-git-repo" },
           { "text": "unit.yml", "link": "/developer/files/struct-unit-yml" },
-          { "text": "Типизация IO", "link": "/roadmap/type-for-schemas" },
           { "text": "io_topics.yml", "link": "/developer/files/struct-io-topics-yml" },
           { "text": ".env", "link": "/developer/files/struct-env-json" },
           { "text": "README.md", "link": "/developer/files/struct-readme" },
@@ -157,8 +156,7 @@
           { "text": "Шифрование", "link": "/development-pepeunit/mechanics/cipher" },
           { "text": "Генерация окружения Unit", "link": "/development-pepeunit/mechanics/alg-env" },
           { "text": "Федерация инстансов", "link": "/development-pepeunit/mechanics/federation" },
-          { "text": "Операции и уведомления", "link": "/development-pepeunit/mechanics/operations" },
-          { "text": "Обработка сообщений", "link": "/roadmap/message-processor" }
+          { "text": "Операции и уведомления", "link": "/development-pepeunit/mechanics/operations" }
         ]
       },
       {

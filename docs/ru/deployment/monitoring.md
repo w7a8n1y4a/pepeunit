@@ -4,7 +4,7 @@
 
 [Prometheus](/deployment/dependencies/prometheus) собирает метрики REST, брокера и Docker. [Logporter](/deployment/dependencies/logporter) отдаёт метрики контейнеров. [Loki](/deployment/dependencies/loki) хранит журналы от [сборщика](/deployment/dependencies/promtail).
 
-В 1.6 сервер сам читает метрики Logporter и размеры баз. [История ресурсов](/deployment/instance-settings#ресурсы) доступна владельцу в Pepeunit. Ежедневная сводка об ошибках получает журналы Backend из Loki.
+Сервер раз в минуту читает метрики Logporter и замеряет размеры PostgreSQL и ClickHouse. [История ресурсов](/deployment/instance-settings#ресурсы) доступна владельцу в Pepeunit. Ежедневная сводка об ошибках получает журналы Backend из Loki.
 
 ## Grafana Dashboards
 

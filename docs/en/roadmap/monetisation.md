@@ -22,7 +22,7 @@ The more popular an instance is, the harder it is to maintain, and the more fund
 
 The monetization module aims to prevent an instance from going down by responding to new Unit being created or existing Unit consuming more resources. The goal is to keep instance utilization below 90% of capacity, always reserving 10% for spikes from existing Unit. Users will always have an incentive to look for an instance with a lower rate.
 
-The proposal uses [message processor metrics](/roadmap/message-processor) to estimate the following values.
+The proposal uses IO traffic and instance resource measurements. [IO traffic](/user/unit/io#resources), [instance resources](/deployment/instance-settings#resources).
 
 1. How many resources each Unit consumes
 2. How many resources the instance has in total

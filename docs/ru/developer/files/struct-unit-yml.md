@@ -47,7 +47,7 @@ output:
 
 Для `search.type` доступны `sensor`, `actor`, `controller`, `observer`, `gateway`. `execution_type` принимает `interpreted` или `compiled`. Словарь `v1` допускает `esp8266`, `esp32`, `esp32s3`, `esp32c6`, `esp32c3`, `linux`, `windows`, `macos` в `platforms`. Поле `name` должно быть непустым. Пишите описание, установку и алгоритм на английском, чтобы их было проще использовать в поиске и README.
 
-Держите имена IO уникальными в обоих направлениях. Допустимы латинские буквы, цифры, `_`, `-`, `.`. У имён переменных окружения первый символ — латинская буква или подчёркивание, следующие могут быть и цифрами. Словарь дополняет манифест служебными переменными и [топиками](/developer/mqtt/default-mqtt-command). Опускайте служебные объявления или ссылайтесь на них пустым объектом в исходном разделе, например `state: {}` в `output`.
+Держите имена IO уникальными в обоих направлениях. Допустимы латинские буквы, цифры, `_`, `-`, `.`. У имён переменных окружения первый символ — латинская буква или подчёркивание, следующие могут быть и цифрами. Словарь дополняет манифест служебными переменными и [топиками](/developer/mqtt/default-mqtt-command). Опускайте служебные объявления или ссылайтесь на них пустым объектом в исходном разделе, например `state: {}` в `output`. [Словарь v1](https://git.pepemoss.com/pepe/pepeunit/pepeunit_server/-/blob/4d24abb3/src/interface_adapters/outbound/documents/unit_manifest/v1/dictionary.yml)
 
 ## Типы полей
 
@@ -68,9 +68,61 @@ output:
 
 На верхнем уровне объявления IO можно указать `codec` и `qos`. По умолчанию словарь выбирает `json`, для обычной строки — `utf8`, для байтов — `raw`. QoS поддерживает `0` и `1`. При QoS 1 обработчик должен учитывать повторную доставку.
 
-На числах `unit` задаёт единицу в синтаксисе UCUM 2.2. Сервер проверяет диапазоны и возможность пересчёта при связывании. `routing: broadcast` пересылает значение связанным входам. Для `routing: selected-link` объявите выход как JSON-объект с `input_uuid` (строка UUID) и `data` нужного типа. Сообщение пойдёт только к этому связанному входу. [Форматы и совместимость](/developer/mqtt/struct-topic-messages).
+На числах `unit` задаёт единицу в синтаксисе UCUM 2.2. Сервер проверяет диапазоны и возможность пересчёта при связывании. `routing: broadcast` пересылает значение связанным входам. Для `routing: selected-link` объявите выход как JSON-объект с `input_uuid` (строка UUID) и `data` нужного типа. Сообщение пойдёт только к этому связанному входу. [Совместимость типов](/developer/mqtt/struct-topic-messages#совместимость-связей).
 
-[Пример манифеста с вариантами и адресной отправкой](/roadmap/type-for-schemas).
+### Пример манифеста с вариантами и адресной отправкой
+
+```yaml
+contract_version: v1
+search:
+  type: controller
+  execution_type: interpreted
+  name: room-controller
+  platforms: [linux]
+  description: Processes room readings and sends commands to linked devices.
+env:
+  TRIGGER_LABEL:
+    type: string
+    nullable: true
+    max_length: 64
+    default: null
+input:
+  relay:
+    type: object
+    qos: 1
+    variants:
+      set:
+        enabled: {type: bool}
+      pulse:
+        duration: {type: int, min: 1, max: 60000, unit: ms}
+output:
+  readings:
+    type: array
+    max_items: 16
+    items: {type: float, min: -55, max: 125, unit: Cel}
+  caption:
+    type: string
+    max_bytes: 32
+  packet:
+    type: bytes
+    codec: raw
+    max_bytes: 220
+  send_command:
+    type: object
+    qos: 1
+    routing: selected-link
+    fields:
+      input_uuid: {type: string, format: uuid, max_bytes: 36}
+      data: {type: any, max_bytes: 2048}
+```
+
+Вход `relay` принимает `{"action":"set","enabled":true}` и `{"action":"pulse","duration":500}`. Поле `action` определяет, какие поля обязательны.
+
+Чтобы отправить команду, возьмите UUID выхода `send_command` из `io_topics.yml`, запросите связанные входы через `GET /pepeunit/api/v1/unit_ios?output_uuid=...` и подставьте UUID входа `relay` в `input_uuid`.
+
+```json
+{"input_uuid":"2d98b4ba-c935-4379-8e1a-520e76018c17","data":{"action":"pulse","duration":500}}
+```
 
 ## Проверка и публикация
 

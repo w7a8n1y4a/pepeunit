@@ -17,7 +17,11 @@ Cell | What it shows or does
 
 The input creator can enter a value and tap `Send`. The server validates the value against the topic contract before publishing. Enter JSON text for `json`, plain text for `utf8`, or Base64 for `raw`. [Message formats](/developer/mqtt/struct-topic-messages).
 
-When MQTT message processing fails, the card marks the failure and the value window shows the details. `Resources` opens hourly measurements of requests and bytes per second and DataPipe storage growth.
+When MQTT message processing fails, the card marks the failure and the value window shows the details.
+
+### Resources
+
+Open `Value` → `Resources` to see average requests and bytes per second and DataPipe storage growth for each hour. `GET /pepeunit/api/v1/unit_ios/{uuid}/resources` returns hourly windows from ClickHouse for up to 90 days. For the current window, the server calculates averages over the elapsed part of the hour.
 
 ## Settings
 

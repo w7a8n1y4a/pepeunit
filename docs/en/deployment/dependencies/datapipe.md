@@ -1,14 +1,17 @@
 # DataPipe
 
-DataPipe runs in the Rust `backend` process. It receives MQTT messages on the internal [EMQX](/deployment/dependencies/emqx) connection, checks IO types and permissions, delivers values through links, and collects telemetry. Use the [DataPipe editor](/user/datapipe/datapipe) to configure data collection on individual IOs.
+The MQTT processor and DataPipe run in the Rust `backend` process. The processor subscribes to `PU_DOMAIN/+` over the internal [EMQX](/deployment/dependencies/emqx) connection. Use the [DataPipe editor](/user/datapipe/datapipe) to configure data collection on individual IOs.
 
 ## How it works
 
-1. The server reads IO configuration and links from PostgreSQL and refreshes it after changes.
-2. MQTT messages are checked against the `unit.yml` contract. An enabled pipeline applies filters, transformations, storage policy, and alert conditions.
-3. `LastValue` is stored in PostgreSQL. Historical policies and Unit logs are batched into ClickHouse. ClickHouse also stores IO request and byte statistics.
+1. The server uses the topic UUID to find the IO declaration from `unit.yml`, counts the request and its bytes, then decodes and validates the message. [The `unit.yml` manifest](/developer/files/struct-unit-yml).
+2. The standard `state` and `log` outputs update the Unit's state and logs. With `broadcast`, the server selects every linked input. With `selected-link`, it extracts the selected input and `data`. For each destination, the server converts types and units, validates the value against the input schema, and publishes at the input's QoS. [Link compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
+3. An active DataPipe pipeline applies its filters, transformations, and storage policy. When the alert conditions are met, it creates an alert.
+4. PostgreSQL stores `LastValue`. The server batches historical values and Unit logs into ClickHouse, which also holds IO traffic statistics. [IO resources](/user/unit/io#resources).
 
 ## Configuration
+
+The server reads Unit version settings, IO records, and links from PostgreSQL. It loads manifests for the selected commits from the Git cache and reuses them while those commits stay the same. Changes to Units, links, or pipelines trigger a reload. `pu_datapipe_config_sync_interval` sets the periodic refresh interval.
 
 The processor uses `PU_MQTT_INTERNAL_HOST` and `PU_MQTT_INTERNAL_PORT` from the [Backend environment](/deployment/env-variables/backend). The `Owner` changes the [intervals and limits](/deployment/instance-settings#datapipe) in the client. `pu_ff_datapipe_enable` controls sample collection and configuration, and `pu_ff_notification_enable` controls notifications.
 
