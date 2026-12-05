@@ -6,7 +6,7 @@ import '../../hive/hex_order.dart';
 import '../../hive/hex_scene.dart';
 import '../../navigation/back.dart';
 import '../hex_page.dart';
-import 'line_cell.dart';
+import '../line_input.dart';
 import '../../locale/languages.dart';
 
 class NetworkAddPage extends StatefulWidget {
@@ -20,9 +20,16 @@ class NetworkAddPage extends StatefulWidget {
 }
 
 class _NetworkAddPageState extends State<NetworkAddPage> {
+  final _address = TextEditingController();
   String? _failure;
   var _open = false;
   var _busy = false;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,22 +37,36 @@ class _NetworkAddPageState extends State<NetworkAddPage> {
     final language = model.vault.language;
     final color = addColor;
     final wide = hexWide(MediaQuery.sizeOf(context));
-    final frame = hexFrame(count: 1, back: HexBack.center, wide: wide);
+    final frame = hexFrame(count: 2, back: HexBack.center, wide: wide);
     final url = frame.cells.first;
+    final confirm = frame.cells[1];
     final backAt = frame.back!;
     final slots = <HexSlot>[
       HexSlot(
         id: 'url',
         title: localized(language, 'Ссылка current', 'Current link'),
         color: color,
-        busy: _busy,
         q: url.$1,
         r: url.$2,
-        body: LineCell(
+        body: LineInput(
+          controller: _address,
           hint: '/instances/current',
           color: color,
-          onSubmit: _submit,
+          issue: '',
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _submit(),
         ),
+      ),
+      HexSlot(
+        id: 'confirm',
+        title: localized(language, 'Подтвердить', 'Confirm'),
+        color: color,
+        q: confirm.$1,
+        r: confirm.$2,
+        icon: 'assets/icons/actions/check.svg',
+        enabled: _busy || _address.text.trim().isNotEmpty,
+        tappable: !_busy,
+        busy: _busy,
       ),
       backSlot(language, q: backAt.$1, r: backAt.$2),
     ];
@@ -56,17 +77,22 @@ class _NetworkAddPageState extends State<NetworkAddPage> {
       language: language,
       wide: wide,
     );
-    return HexPage(
-      slots: slots,
-      onTap: (id) {
-        if (id == 'back') popOrHome(context);
-        if (id == 'error') setState(() => _open = true);
-      },
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: HexPage(
+        slots: slots,
+        onTap: (id) {
+          if (id == 'back') popOrHome(context);
+          if (id == 'confirm') _submit();
+          if (id == 'error') setState(() => _open = true);
+        },
+      ),
     );
   }
 
-  Future<void> _submit(String value) async {
-    if (_busy) return;
+  Future<void> _submit() async {
+    final value = _address.text.trim();
+    if (_busy || value.isEmpty) return;
     setState(() {
       _busy = true;
       _failure = null;
@@ -74,6 +100,7 @@ class _NetworkAddPageState extends State<NetworkAddPage> {
     });
     try {
       final model = AppScope.of(context);
+      FocusScope.of(context).unfocus();
       if (widget.track) {
         await model.trackInstance(value);
       } else {

@@ -629,6 +629,13 @@ const screenTree = <ScreenNode>[
   ),
   ScreenNode('/peers/add#url', ScreenKind.cell, 'Ссылка', 'Link'),
   ScreenNode(
+    '/peers/add#confirm',
+    ScreenKind.cell,
+    'Подтвердить',
+    'Confirm',
+    tone: 'add',
+  ),
+  ScreenNode(
     '/peers/track',
     ScreenKind.form,
     'Отслеживать',
@@ -637,6 +644,13 @@ const screenTree = <ScreenNode>[
     need: ScreenNeed.owner,
   ),
   ScreenNode('/peers/track#url', ScreenKind.cell, 'Ссылка', 'Link'),
+  ScreenNode(
+    '/peers/track#confirm',
+    ScreenKind.cell,
+    'Подтвердить',
+    'Confirm',
+    tone: 'add',
+  ),
   ScreenNode('/peers/instance', ScreenKind.card, 'Экземпляр', 'Instance'),
   ScreenNode(
     '/peers/instance#identity',

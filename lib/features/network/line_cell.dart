@@ -9,54 +9,6 @@ import 'package:url_launcher/link.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../hive/marks.dart';
-import '../line_input.dart';
-
-/// One line inside a cell. [onSubmit] receives the trimmed text.
-class LineCell extends StatefulWidget {
-  const LineCell({
-    required this.hint,
-    required this.color,
-    required this.onSubmit,
-    this.error,
-    super.key,
-  });
-
-  final String hint;
-  final Color color;
-  final ValueChanged<String> onSubmit;
-  final String? error;
-
-  @override
-  State<LineCell> createState() => _LineCellState();
-}
-
-class _LineCellState extends State<LineCell> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit(String raw) {
-    final text = raw.trim();
-    if (text.isEmpty) return;
-    widget.onSubmit(text);
-    _controller.clear();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return LineInput(
-      color: widget.color,
-      controller: _controller,
-      hint: widget.hint,
-      issue: widget.error ?? '',
-      onSubmitted: _submit,
-    );
-  }
-}
 
 class SummaryPage {
   const SummaryPage({

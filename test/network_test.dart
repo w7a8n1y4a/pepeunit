@@ -775,6 +775,70 @@ void main() {
     expect(api.created, [_unit]);
   });
 
+  for (final track in [false, true]) {
+    final path = track ? '/peers/track' : '/peers/add';
+    testWidgets('a phone can confirm the address at $path', (tester) async {
+      final platform = tester.binding.platformDispatcher;
+      platform.defaultRouteNameTestValue = path;
+      addTearDown(platform.clearDefaultRouteNameTestValue);
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+
+      final api = _QuietApi();
+      final store = MemoryVaultStore();
+      if (track) {
+        store.vault.instances.add(
+          InstanceRecord(
+            url: devInstanceUrl,
+            token: 'token',
+            userUuid: 'user-1',
+            role: 'Owner',
+            active: true,
+          ),
+        );
+      }
+      final model = AppModel(
+        store: store,
+        api: (_) => api,
+        hostedUrl: () async => null,
+      );
+      await model.load();
+      await tester.pumpWidget(
+        AppScope(model: model, child: const PepeunitApp(background: false)),
+      );
+      await tester.pumpAndSettle();
+
+      final confirm = find.bySemanticsLabel('Подтвердить');
+      expect(
+        tester.getSemantics(confirm).flagsCollection.isEnabled,
+        Tristate.isFalse,
+      );
+      expect(api.created, isEmpty);
+
+      await tester.enterText(
+        find.byType(TextField),
+        '  https://unit.pepeunit.com  ',
+      );
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(confirm).bottom, lessThan(524));
+
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(confirm).bottom, lessThan(170));
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+
+      expect(api.created, track ? [_unit] : isEmpty);
+      expect(model.vault.pinned, track ? isEmpty : [_unit]);
+      expect(confirm, findsNothing);
+    });
+  }
+
   test('a missing user is registered before the challenge is signed', () async {
     final identity = Identity.generate();
     final api = _SessionApi();

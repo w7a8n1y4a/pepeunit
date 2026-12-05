@@ -1,1 +1,1 @@
-Enter the `/instances/current` address of an instance and confirm. The favorite instance will register the neighbor.
+Enter the `/instances/current` address of an instance and tap Confirm. The favorite instance will register the neighbor.
