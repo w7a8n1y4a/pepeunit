@@ -8,4 +8,4 @@
 | `GF_LOG_LEVEL` | `error` |
 | `GF_PLUGINS_PREINSTALL_SYNC` | `yesoreyeram-infinity-datasource,marcusolsson-hourly-heatmap-panel` из Compose |
 
-В [файле Compose для 1.6](/deployment/docker/deploy#файл-compose-для-16) корневой URL задаёт `grafana.ini`, сгенерированный `make_env.py` из `PU_DOMAIN` и `PU_SECURE`. В том же файле находятся адреса OAuth. [Документация Grafana](https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/)
+`make_env.py` генерирует `grafana.ini` с адресами OAuth из `PU_DOMAIN` и `PU_SECURE`. В стеке Compose корневой URL задан через `GF_SERVER_ROOT_URL`. [Документация Grafana](https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/)

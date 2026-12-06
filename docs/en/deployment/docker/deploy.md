@@ -1,13 +1,11 @@
-# Deploy Pepeunit 1.6.0
+# Deploy Pepeunit with Docker
 
-Install Docker and Compose. The deployment uses the Compose stack from `pepeunit_deploy`, builds the server and web client from source, and initializes PostgreSQL and ClickHouse in new volumes. [Docker installation](/deployment/docker/install-docker)
+Install Docker and Compose. The `pepeunit_deploy` stack runs the images specified in `docker-compose.yml` and initializes PostgreSQL and ClickHouse in new volumes. [Docker installation](/deployment/docker/install-docker)
 
-Place the three checkouts next to one another so the build contexts below resolve to the server and client repositories.
+To run Backend 1.6 from source, [start it from the console](/deployment/dependencies/backend#starting-from-the-console).
 
 ```bash
 git clone https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy.git
-git clone https://git.pepemoss.com/pepe/pepeunit/pepeunit_server.git
-git clone https://git.pepemoss.com/pepe/pepeunit/pepeunit.git
 cd pepeunit_deploy
 ```
 
@@ -23,7 +21,6 @@ cp .env.local.example .env.local
 | --- | --- |
 | `PU_DOMAIN`, `PU_SECURE` | The domain or IP without a scheme, reachable from the client and the containers. Use `False` for LAN HTTP and `True` for HTTPS |
 | `PU_MQTT_HOST`, `PU_MQTT_PORT` | Broker address and port for devices. Use the host's LAN IP and port 1883 for a local deployment |
-| `PU_MQTT_SECURE`, `PU_MQTT_API_PORT` | Use `False` and 18083 locally. For the HTTPS EMQX management API, use `True` and an [external proxy](/deployment/nginx#emqx-api-over-https) |
 | `PU_POSTGRES_DATABASE_URL` | Set `postgresql://user:password@postgres:5432/pepeunit` with your own credentials |
 | `PU_CLICKHOUSE_DATABASE_URL` | Native DSN, for example `clickhouse://admin:password@clickhouse:9000/default`. Set your own password |
 | `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD`, `PU_GRAFANA_ADMIN_USER`, `PU_GRAFANA_ADMIN_PASSWORD` | Replace the example credentials with your instance's credentials |
@@ -31,75 +28,32 @@ cp .env.local.example .env.local
 
 Keep `PU_APP_PREFIX=/pepeunit` and `PU_API_V1_PREFIX=/api/v1` for the standard client. See the [environment reference](/deployment/env-variables/backend) for further settings.
 
-## Compose file for 1.6
-
-Save `compose.1.6.yml` next to `docker-compose.yml` to build the server and client from the neighboring checkouts. Grafana gets its address from the generated `grafana.ini`.
-
-```yaml
-services:
-  backend:
-    image: pepeunit-server:1.6.0-local
-    pull_policy: never
-    build:
-      context: ../pepeunit_server
-    ports: !override
-      - "127.0.0.1:5291:5000"
-  frontend:
-    image: pepeunit-client:1.6.0-local
-    pull_policy: never
-    build:
-      context: ../pepeunit
-      args:
-        CLIENT_VERSION: "1.6.0"
-    ports: !reset []
-  grafana:
-    environment:
-      GF_SERVER_ROOT_URL: !reset null
-    ports: !reset []
-  postgres:
-    ports: !reset []
-  clickhouse:
-    ports: !reset []
-  redis:
-    ports: !reset []
-  prometheus:
-    ports: !reset []
-  logporter:
-    ports: !reset []
-  loki:
-    ports: !reset []
-```
-
-[Compose file merge rules](https://docs.docker.com/reference/compose-file/merge/)
-
 ## Generating configs
 
 `make_env.py` generates `.env` for Compose and the Nginx, Prometheus, and Grafana configuration from templates. Rerun it after editing settings. Keep the owner settings file with the [backup](/deployment/docker/backup-update).
 
 ## Ports
 
-The base configuration publishes HTTP on 80, MQTT on 1883, and the broker management API on 18083. With the additional file, port 5291 binds to loopback, and the remaining internal HTTP services and databases are reachable on the Compose network. For a local deployment, keep broker access and its management API on the instance network. For a public deployment, configure a [TLS proxy](/deployment/nginx#nginx-reverse-proxy) and restrict access to the broker management port.
+The configuration publishes HTTP on 80, MQTT on 1883, and the broker management API on `127.0.0.1:18083`. The Backend, databases, and monitoring services are available on the Compose network. For a public deployment, configure a [TLS proxy](/deployment/nginx#nginx-reverse-proxy).
 
-To select a different backend port on the host, change `5291` in the `127.0.0.1:5291:5000` mapping.
+## Container resources
+
+[Instance settings](/deployment/instance-settings#rest) control the mode and rate of REST requests. Compose sets process limits, log rotation, PostgreSQL and Redis connection limits, Redis memory, and Prometheus retention. The ClickHouse configuration caps query duration, memory, bytes read, and bytes returned.
+
+For hard disk caps, provision separate volumes or set filesystem quotas on the host. Reserve space for the PostgreSQL WAL, ClickHouse merges, and temporary exports.
 
 ## Starting
 
-Run these commands from `pepeunit_deploy`. The Dockerfiles in the server and client repositories build their images and download dependencies on the first build.
+Run these commands from `pepeunit_deploy`.
 
 ```bash
 python3 make_env.py
-export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
 docker compose config --quiet
-docker compose build backend frontend
 docker compose up -d
 docker compose logs -f backend
 ```
 
-Check the version and the instance profile. The response should show version `1.6.0`. If a request fails, check the Backend logs, PostgreSQL, ClickHouse, and EMQX connectivity, then the external API route.
-
-```bash
-curl -fsS http://127.0.0.1:5291/pepeunit/api/v1/instances/current
-```
+Check the service status with `docker compose ps` and open the web client at the instance address. If the client fails to connect, check the Backend logs, PostgreSQL, ClickHouse, and EMQX connectivity, then the API route through Nginx.
 
 ## Registration and Owner
 
@@ -109,10 +63,10 @@ Open the web client at `PU_DOMAIN`, register an [account](/user/account), and sa
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT uuid, login, role, create_datetime FROM users ORDER BY create_datetime DESC;"'
 ```
 
-Substitute the UUID for `USER_UUID` and assign the instance owner.
+For Backend 1.6 running from source, assign the instance owner from the `pepeunit_server` directory. Substitute the UUID for `USER_UUID`.
 
 ```bash
-docker compose exec backend /app/bin/pepeunit set-owner USER_UUID
+./bin/pepeunit set-owner USER_UUID
 ```
 
 Each instance has one `Owner`. When the owner changes, the previous owner receives the `User` role. Open the [instance settings](/deployment/instance-settings) with the assigned account.

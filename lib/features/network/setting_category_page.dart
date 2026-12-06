@@ -73,9 +73,7 @@ class _SettingCategoryPageState extends State<SettingCategoryPage> {
       slots = _screenSlots(settingCategory(id)!, model, language, color, wide);
     } else {
       final back = hexBackCell(HexBack.center)!;
-      slots = [
-        backSlot(language, q: back.$1, r: back.$2),
-      ];
+      slots = [backSlot(language, q: back.$1, r: back.$2)];
     }
 
     appendError(
@@ -291,9 +289,7 @@ class _SettingCategoryPageState extends State<SettingCategoryPage> {
     final spots = frame.cells;
     final back = frame.back!;
     final flagLocked = !settingFieldsReady(category, values);
-    final slots = <HexSlot>[
-      backSlot(language, q: back.$1, r: back.$2),
-    ];
+    final slots = <HexSlot>[backSlot(language, q: back.$1, r: back.$2)];
     var index = 0;
     for (final field in category.fields) {
       if (index >= spots.length) break;
@@ -364,6 +360,7 @@ class _SettingCategoryPageState extends State<SettingCategoryPage> {
     if (field.kind == 'enum') {
       return HexSlot(
         id: 'enum:${field.key}',
+        hint: category.id == 'rest' ? field.key : null,
         title: title,
         footer: current == null ? null : '$current',
         color: color,
@@ -379,7 +376,9 @@ class _SettingCategoryPageState extends State<SettingCategoryPage> {
     }
     return HexSlot(
       id: 'field:${field.key}',
-      hint: category.id == 'resource-limits' ? field.key : null,
+      hint: category.id == 'resource-limits' || category.id == 'rest'
+          ? field.key
+          : null,
       title: title,
       footer: field.rangeHint(),
       color: color,

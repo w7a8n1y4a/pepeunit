@@ -230,6 +230,10 @@ const _ru = <String, String>{
   'INSTANCE_RESOURCE_PERIOD_INVALID':
       'Начало периода замеров должно быть раньше окончания.',
   'INSTANCE_SETTINGS_NOT_FOUND': 'Настройка не найдена.',
+  'HTTP_RATE_LIMIT': 'Слишком много запросов. Повторите немного позже.',
+  'HTTP_CAPACITY': 'Инстанс занят. Повторите немного позже.',
+  'HTTP_BODY_TOO_LARGE': 'Размер запроса превышает лимит инстанса.',
+  'HTTP_RESULT_TOO_LARGE': 'Объём данных превышает лимит инстанса.',
   'INSTANCE_SETTINGS_INVALID': 'Значение настройки не прошло проверку.',
   'INSTANCE_SETTINGS_EMAIL_INVALID':
       'Почта владельца записана неверно. Укажите адрес или оставьте пустым.',
@@ -628,6 +632,10 @@ const _en = <String, String>{
   'INSTANCE_RESOURCE_PERIOD_INVALID':
       'The measurement period must start before it ends.',
   'INSTANCE_SETTINGS_NOT_FOUND': 'Setting not found.',
+  'HTTP_RATE_LIMIT': 'Too many requests. Try again shortly.',
+  'HTTP_CAPACITY': 'The instance is busy. Try again shortly.',
+  'HTTP_BODY_TOO_LARGE': 'The request exceeds the instance size limit.',
+  'HTTP_RESULT_TOO_LARGE': 'The data exceeds the instance limit.',
   'INSTANCE_SETTINGS_INVALID': 'The setting value did not pass validation.',
   'INSTANCE_SETTINGS_EMAIL_INVALID':
       'The owner email is written incorrectly. Enter an address or leave it '

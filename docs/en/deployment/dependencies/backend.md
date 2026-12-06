@@ -6,16 +6,23 @@ An instance uses the Rust server, [PostgreSQL](/deployment/dependencies/postgres
 
 ## Backend service
 
-The `backend` container runs `/app/bin/pepeunit serve` from the `pepeunit_server` sources. The server implements REST, MQTT, Git operations, telemetry processing, and the Telegram bot. Swagger is at `/pepeunit/docs`. The instance profile at `/pepeunit/api/v1/instances/current` includes the server version. [REST API](/development-pepeunit/mechanics/api)
+The server from `pepeunit_server` implements REST, MQTT, Git operations, telemetry processing, and the Telegram bot. Swagger is at `/pepeunit/docs`. The instance profile at `/pepeunit/api/v1/instances/current` includes the server version. [REST API](/development-pepeunit/mechanics/api)
 
-### Container startup
+### Starting from the console
 
-The server waits for PostgreSQL, applies PostgreSQL and ClickHouse SQL migrations, configures the broker, and starts HTTP, DataPipe, and background jobs. [Deployment](/deployment/docker/deploy)
+In `pepeunit_server`, fill in `.env` using `.env_example` as a template. Set the PostgreSQL, ClickHouse, Redis, and EMQX addresses reachable from the host running the Backend.
+
+```bash
+make build
+./bin/pepeunit serve
+```
+
+The server waits for PostgreSQL, applies PostgreSQL and ClickHouse SQL migrations, configures the broker, and starts HTTP, DataPipe, and background jobs.
 
 ### Configuration
 
-[Environment variables](/deployment/env-variables/backend) specify addresses, keys, and connections before startup. [Instance settings](/deployment/instance-settings) are stored in PostgreSQL and edited by the owner. Restarting the server from the client recreates its runtime tasks inside the container.
+[Environment variables](/deployment/env-variables/backend) specify addresses, keys, and connections before startup. [Instance settings](/deployment/instance-settings) are stored in PostgreSQL and edited by the owner. Restarting the server from the client recreates its runtime tasks in the Backend process.
 
 ### Ports
 
-The `backend` listens on `0.0.0.0:5000` by default. The Compose example publishes `127.0.0.1:5291` for local diagnosis. Nginx serves clients. [Nginx](/deployment/nginx)
+The Backend listens on `0.0.0.0:5000` by default. Use `--port` to select another port. If Nginx serves requests, pass its IP in `--trusted-proxy` and configure it to send `X-Real-IP`. [Nginx](/deployment/nginx)

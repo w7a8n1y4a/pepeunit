@@ -485,14 +485,23 @@ void main() {
         for (final field in category.fields) field.key,
     ];
     expect(keys.toSet().length, keys.length);
-    expect(keys.length, 61);
+    expect(keys.length, 65);
     for (final category in settingCategories) {
       expect(category.fields.length, lessThanOrEqualTo(6));
       if (category.id != 'instance') {
         expect(category.links.length, lessThanOrEqualTo(6));
       }
     }
-    expect(settingCategory('instance')!.links.length, 8);
+    expect(settingCategory('instance')!.links.length, 9);
+    final rest = settingCategory('rest')!;
+    expect(rest.links, isEmpty);
+    expect(rest.fields.map((field) => field.key), [
+      'pu_http_limit_mode',
+      'pu_http_global_rps',
+      'pu_http_anonymous_rps',
+      'pu_http_agent_rps',
+    ]);
+    expect(parseSetting(rest.fields.first, 'enforce'), 'enforce');
     final reachable = <String>{};
     void walk(String id) {
       final category = settingCategory(id);

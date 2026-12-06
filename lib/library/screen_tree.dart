@@ -831,6 +831,12 @@ const screenTree = <ScreenNode>[
   ),
   ScreenNode('/peers/tune/:category#mqtt', ScreenKind.cell, 'MQTT', 'MQTT'),
   ScreenNode(
+    '/peers/tune/:category#rest',
+    ScreenKind.cell,
+    'Лимиты REST',
+    'REST limits',
+  ),
+  ScreenNode(
     '/peers/tune/:category#datapipe',
     ScreenKind.cell,
     'DataPipe',

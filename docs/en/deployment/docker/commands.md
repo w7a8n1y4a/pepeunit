@@ -1,13 +1,11 @@
 # Useful commands
 
-Run these commands from `pepeunit_deploy` with the [Compose files for 1.6](/deployment/docker/deploy#compose-file-for-16).
+Run these commands from `pepeunit_deploy` to manage the [Compose stack](/deployment/docker/deploy).
 
 ```bash
-export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
 docker compose ps
 docker compose logs --tail=100 -f backend
-docker compose exec backend /app/bin/pepeunit --version
-curl -fsS http://127.0.0.1:5291/pepeunit/api/v1/instances/current
+docker compose images backend frontend
 ```
 
 Use `docker compose down` to stop the stack and `docker compose up -d` to start it. After changing the settings file, rerun `python3 make_env.py` and recreate the affected services [as during an update](/deployment/docker/backup-update#update).

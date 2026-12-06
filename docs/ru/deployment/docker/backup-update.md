@@ -9,20 +9,18 @@
 Запустите из каталога `pepeunit_deploy` при работающих базах. Пользователю нужен доступ к Docker. Архив появится в `backups/`.
 
 ```bash
-export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
 bash backup.sh backup
 ```
 
 ### Восстановление из бэкапа
 
-Используйте файлы Compose вашей установки и соберите локальные образы из ревизий, сохранённых вместе с бэкапом. Подставьте имя архива вместо `ARCHIVE.tar`.
+Используйте файлы Compose и версии образов, сохранённые вместе с бэкапом. Подставьте имя архива вместо `ARCHIVE.tar`.
 
 :::danger
 `restore` останавливает стек, заменяет файлы настроек, пересоздаёт тома активной конфигурации Compose и восстанавливает базы. Сначала сохраните данные текущей установки. Для проверки используйте отдельную среду с Docker, чтобы фиксированные имена контейнеров не пересекались с рабочей установкой.
 :::
 
 ```bash
-export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
 bash backup.sh restore backups/ARCHIVE.tar
 ```
 
@@ -30,12 +28,11 @@ bash backup.sh restore backups/ARCHIVE.tar
 
 ## Обновление
 
-Сначала создайте бэкап. Обновите исходники сервера, клиента и развёртывания вместе и проверьте шаблоны конфигурации. Обновите тег локальной сборки и `CLIENT_VERSION` при смене номера версии. Сервер применит SQL-миграции при старте.
+Сначала создайте бэкап. Обновите файлы развёртывания и проверьте теги образов и шаблоны конфигурации. Сервер применит SQL-миграции при старте.
 
 ```bash
-export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
 python3 make_env.py
-docker compose build backend frontend
+docker compose pull
 docker compose up -d --force-recreate backend frontend nginx prometheus grafana
 docker compose ps
 ```

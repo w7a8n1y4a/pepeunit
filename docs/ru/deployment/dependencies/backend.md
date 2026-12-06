@@ -6,16 +6,23 @@
 
 ## Backend-сервис
 
-Контейнер `backend` запускает `/app/bin/pepeunit serve` из исходников `pepeunit_server`. Сервер реализует REST, MQTT, операции с Git, обработку телеметрии и Telegram Bot. Swagger доступен по `/pepeunit/docs`. Портрет инстанса по `/pepeunit/api/v1/instances/current` содержит версию сервера. [REST API](/development-pepeunit/mechanics/api)
+Сервер из `pepeunit_server` реализует REST, MQTT, операции с Git, обработку телеметрии и Telegram Bot. Swagger доступен по `/pepeunit/docs`. Портрет инстанса по `/pepeunit/api/v1/instances/current` содержит версию сервера. [REST API](/development-pepeunit/mechanics/api)
 
-### Запуск контейнера
+### Запуск из консоли
 
-Сервер ждёт PostgreSQL, применяет SQL-миграции PostgreSQL и ClickHouse, настраивает брокер и запускает HTTP, DataPipe и фоновые задачи. [Развёртывание](/deployment/docker/deploy)
+В каталоге `pepeunit_server` заполните `.env` на основе `.env_example`. Укажите адреса PostgreSQL, ClickHouse, Redis и EMQX, доступные с машины, на которой запускаете Backend.
+
+```bash
+make build
+./bin/pepeunit serve
+```
+
+Сервер ждёт PostgreSQL, применяет SQL-миграции PostgreSQL и ClickHouse, настраивает брокер и запускает HTTP, DataPipe и фоновые задачи.
 
 ### Что где настраивается
 
-[Переменные окружения](/deployment/env-variables/backend) задают адреса, ключи и параметры подключений до старта. [Настройки инстанса](/deployment/instance-settings) хранятся в PostgreSQL и редактируются владельцем. Серверный перезапуск из клиента пересоздаёт рабочие задачи внутри контейнера.
+[Переменные окружения](/deployment/env-variables/backend) задают адреса, ключи и параметры подключений до старта. [Настройки инстанса](/deployment/instance-settings) хранятся в PostgreSQL и редактируются владельцем. Серверный перезапуск из клиента пересоздаёт рабочие задачи в процессе Backend.
 
 ### Порты
 
-`backend` по умолчанию слушает на `0.0.0.0:5000`. Пример Compose публикует его на `127.0.0.1:5291` для локальной диагностики. Запросы клиентов принимает Nginx. [Настройка Nginx](/deployment/nginx)
+Backend по умолчанию слушает на `0.0.0.0:5000`. Другой порт можно задать флагом `--port`. Если запросы принимает Nginx, укажите его IP во флаге `--trusted-proxy` и настройте передачу `X-Real-IP`. [Настройка Nginx](/deployment/nginx)

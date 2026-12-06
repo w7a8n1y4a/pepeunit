@@ -9,20 +9,18 @@ The deployment repository's `backup.sh` saves the PostgreSQL dump, the ClickHous
 Run the command from `pepeunit_deploy` with the databases running. The user needs Docker access. The archive appears under `backups/`.
 
 ```bash
-export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
 bash backup.sh backup
 ```
 
 ### Restoring from a backup
 
-Use the Compose files from your deployment and build the local images from the revisions recorded with the backup. Substitute the archive name for `ARCHIVE.tar`.
+Use the Compose files and image versions recorded with the backup. Substitute the archive name for `ARCHIVE.tar`.
 
 :::danger
 `restore` stops the stack, replaces the settings files, recreates volumes in the active Compose configuration, and restores the databases. Back up the current installation first. Test restores in a separate Docker environment so fixed container names cannot overlap the live installation.
 :::
 
 ```bash
-export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
 bash backup.sh restore backups/ARCHIVE.tar
 ```
 
@@ -30,12 +28,11 @@ After restoration, check the version and profile, account login, repository acce
 
 ## Update
 
-Create a backup first. Update the server, client, and deployment sources together, then review the configuration templates. Update the local build tag and `CLIENT_VERSION` when changing the version number. The server applies SQL migrations on startup.
+Create a backup first. Update the deployment files, then review the image tags and configuration templates. The server applies SQL migrations on startup.
 
 ```bash
-export COMPOSE_FILE=docker-compose.yml:compose.1.6.yml
 python3 make_env.py
-docker compose build backend frontend
+docker compose pull
 docker compose up -d --force-recreate backend frontend nginx prometheus grafana
 docker compose ps
 ```

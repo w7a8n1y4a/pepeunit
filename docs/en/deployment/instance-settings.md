@@ -90,6 +90,25 @@ In `Manage instance` → `Resources`, the owner can view CPU, RAM, network speed
 
 The first four values are positive integers up to `9223372036854775807`. The server uses them to calculate usage and generate [notifications](/user/alerts). The monthly period starts at midnight UTC on the selected day or on the last day of a shorter month. The monthly volume is estimated from sampled minutes. See [monitoring](/deployment/monitoring) for metric sources.
 
+## REST
+
+The instance Owner edits these settings under **Instance → REST limits**. The server applies them on restart.
+
+In `observe` mode, requests beyond the HTTP rate and concurrency limits proceed. In `enforce` mode, exceeding the request rate returns `429` with `Retry-After`, and running out of slots returns `503`. Body, download, history, background operation, and outbound request limits apply in both modes. The `pepeunit_http_limits_total` counter reports each decision by group, reason, and outcome.
+
+The backend reads the IP from the TCP connection. It accepts `X-Real-IP` from the proxy specified by the `--trusted-proxy` startup flag. User and Unit limits use the identity in the verified JWT. The burst allowance is the request rate over two seconds, with a minimum of four requests for authentication.
+
+Measure capacity on a disposable instance in `observe` mode and point `test-load-rest` at the backend listener. `--rps` sets the total offered load, and `--duration` sets the steady measurement window after ramp-up. The report counts HTTP 429 and 503 separately and calculates latency percentiles from successful requests.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `pu_http_limit_mode` | `enforce` | HTTP limiter mode |
+| `pu_http_global_rps` | 2000 | Instance requests per second |
+| `pu_http_anonymous_rps` | 30 | Requests per IP per second |
+| `pu_http_agent_rps` | 60 | Requests per User or Unit per second |
+
+Built-in safeguards bound concurrency, authentication and expensive requests, data size, background work, and outbound requests.
+
 ## MQTT
 
 Limits that [Backend](/deployment/dependencies/backend) sets in [EMQX](/deployment/dependencies/emqx) at startup, more in [How Backend configures EMQX](/deployment/dependencies/emqx#how-backend-configures-emqx).

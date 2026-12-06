@@ -134,6 +134,7 @@ final settingCategories = <SettingCategory>[
       'github',
       'logs',
       'contacts',
+      'rest',
     ],
   ),
   SettingCategory(
@@ -317,6 +318,39 @@ final settingCategories = <SettingCategory>[
         600,
         ru: 'Отправка стейта (с)',
         en: 'State interval (s)',
+      ),
+    ],
+  ),
+  SettingCategory(
+    id: 'rest',
+    titles: {'ru': 'Лимиты REST', 'en': 'REST limits'},
+    fields: [
+      SettingField(
+        'pu_http_limit_mode',
+        kind: 'enum',
+        titles: {'ru': 'Режим', 'en': 'Mode'},
+        options: ['observe', 'enforce'],
+      ),
+      _whole(
+        'pu_http_global_rps',
+        1,
+        100000,
+        ru: 'Общий лимит (RPS)',
+        en: 'Total RPS',
+      ),
+      _whole(
+        'pu_http_anonymous_rps',
+        1,
+        100000,
+        ru: 'На IP (RPS)',
+        en: 'RPS per IP',
+      ),
+      _whole(
+        'pu_http_agent_rps',
+        1,
+        100000,
+        ru: 'На User или Unit (RPS)',
+        en: 'RPS per User or Unit',
       ),
     ],
   ),
