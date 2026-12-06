@@ -9,7 +9,7 @@ contract_version: v1
 search:
   type: sensor
   name: temperature-probe
-  platforms: [linux]
+  platforms: [linux-amd64]
   description: Publishes room temperature in degrees Celsius.
 docs:
   installation: |
@@ -38,15 +38,21 @@ output:
 
 Раздел | Что задаёт
 -- | --
-`contract_version` | Версию словаря платформы. Для 1.6 используйте `v1`
+`contract_version` | Версию формата манифеста и его словаря. Для 1.6 используйте `v1`
 `search` | Обязательные поля `type`, `name`, `platforms`, `description`. Они участвуют в поиске репозиториев и генерации README
 `docs` | Необязательные `installation`, `algorithm`, `video`, `schema`, `images`, `models`. См. [генерацию README](/developer/files/struct-readme)
 `env` | Объявления пользовательских переменных окружения
 `input`, `output` | Имена и объявления MQTT-входов и выходов
 
-Для `search.type` доступны `sensor`, `actor`, `controller`, `observer`, `gateway`. Словарь `v1` допускает `esp8266`, `esp32`, `esp32s3`, `esp32c6`, `esp32c3`, `linux`, `windows`, `macos` в `platforms`. Поле `name` должно быть непустым. Пишите описание, установку и алгоритм на английском, чтобы их было проще использовать в поиске и README.
+Для `search.type` доступны `sensor`, `actor`, `controller`, `observer`, `gateway`. Поле `name` должно быть непустым. Пишите описание, установку и алгоритм на английском, чтобы их было проще использовать в поиске и README.
 
-Держите имена IO уникальными в обоих направлениях. Допустимы латинские буквы, цифры, `_`, `-`, `.`. У имён переменных окружения первый символ — латинская буква или подчёркивание, следующие могут быть и цифрами. Словарь дополняет манифест служебными переменными и [топиками](/developer/mqtt/default-mqtt-command). Опускайте служебные объявления или ссылайтесь на них пустым объектом в исходном разделе, например `state: {}` в `output`. [Словарь v1](https://git.pepemoss.com/pepe/pepeunit/pepeunit_server/-/blob/master/src/interface_adapters/outbound/documents/unit_manifest/v1/dictionary.yml)
+Держите имена IO уникальными в обоих направлениях. Допустимы латинские буквы, цифры, `_`, `-`, `.`. У имён переменных окружения первый символ — латинская буква или подчёркивание, следующие могут быть и цифрами. Словарь дополняет манифест служебными переменными и [топиками](/developer/mqtt/default-mqtt-command). Опускайте служебные объявления или ссылайтесь на них пустым объектом в исходном разделе, например `state: {}` в `output`.
+
+## Платформы
+
+В `search.platforms` перечислите цели сборки в виде плоского списка строк. Для микроконтроллера указывайте серию, например `esp32s3` или `stm32f4`. Для нативной сборки указывайте ОС и архитектуру, например `linux-amd64` или `windows-arm64`. Общие значения `linux`, `windows` и `macos` тоже допустимы.
+
+Каждый идентификатор состоит из строчных латинских букв и цифр. Группы символов можно разделять одиночными дефисами. Можно указать свою платформу по тому же правилу, например `my-platform-v2`. В `platform_examples` примеры собраны по семействам. [Словарь v1](https://git.pepemoss.com/pepe/pepeunit/pepeunit_server/-/blob/master/src/interface_adapters/outbound/documents/unit_manifest/v1/dictionary.yml)
 
 ## Типы полей
 

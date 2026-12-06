@@ -9,7 +9,7 @@ contract_version: v1
 search:
   type: sensor
   name: temperature-probe
-  platforms: [linux]
+  platforms: [linux-amd64]
   description: Publishes room temperature in degrees Celsius.
 docs:
   installation: |
@@ -38,15 +38,21 @@ output:
 
 Section | What it defines
 -- | --
-`contract_version` | The platform dictionary version. Use `v1` for 1.6
+`contract_version` | The manifest format and dictionary version. Use `v1` for 1.6
 `search` | Required fields `type`, `name`, `platforms`, and `description`. Used for repository search and README generation
 `docs` | Optional `installation`, `algorithm`, `video`, `schema`, `images`, and `models`. See [README generation](/developer/files/struct-readme)
 `env` | Custom environment variable declarations
 `input`, `output` | MQTT input and output names and declarations
 
-Use `sensor`, `actor`, `controller`, `observer`, or `gateway` for `search.type`. For `platforms`, the `v1` dictionary accepts `esp8266`, `esp32`, `esp32s3`, `esp32c6`, `esp32c3`, `linux`, `windows`, and `macos`. The `name` field must be nonempty. Write the description, installation, and algorithm in English for search and README generation.
+Use `sensor`, `actor`, `controller`, `observer`, or `gateway` for `search.type`. The `name` field must be nonempty. Write the description, installation, and algorithm in English for search and README generation.
 
-Keep IO names unique across both directions. Use ASCII letters, digits, `_`, `-`, and `.`. Environment names start with an ASCII letter or underscore and can also contain digits after that. The dictionary adds runtime variables and [standard topics](/developer/mqtt/default-mqtt-command) to the manifest. Omit standard declarations or reference them with an empty object in their original section, such as `state: {}` in `output`. [v1 dictionary](https://git.pepemoss.com/pepe/pepeunit/pepeunit_server/-/blob/master/src/interface_adapters/outbound/documents/unit_manifest/v1/dictionary.yml)
+Keep IO names unique across both directions. Use ASCII letters, digits, `_`, `-`, and `.`. Environment names start with an ASCII letter or underscore and can also contain digits after that. The dictionary adds runtime variables and [standard topics](/developer/mqtt/default-mqtt-command) to the manifest. Omit standard declarations or reference them with an empty object in their original section, such as `state: {}` in `output`.
+
+## Platforms
+
+Put a flat list of build target identifiers in `search.platforms`. For a microcontroller, use the series, such as `esp32s3` or `stm32f4`. For a native build, use the OS and architecture, such as `linux-amd64` or `windows-arm64`. Broad values such as `linux`, `windows`, and `macos` are also valid.
+
+Identifiers use lowercase ASCII letters and digits, with single hyphens between groups of characters. You can specify your own platform using the same rule, such as `my-platform-v2`. The dictionary groups examples by family under `platform_examples`. [v1 dictionary](https://git.pepemoss.com/pepe/pepeunit/pepeunit_server/-/blob/master/src/interface_adapters/outbound/documents/unit_manifest/v1/dictionary.yml)
 
 ## Field types
 

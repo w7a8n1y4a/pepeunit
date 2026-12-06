@@ -4,7 +4,7 @@
 
 1. Deliver program updates through release assets containing binaries or archives.
 2. Store GitHub and GitLab tags, release assets, and their `unit.yml` files in PostgreSQL.
-3. Define board names and registration rules in `dictionary.yml` and expand the board catalog.
+3. Group platform examples by family in `dictionary.yml` and accept custom identifiers in `search.platforms` using a shared format.
 4. Add an `upload` section to `unit.yml` for future loaders to choose an asset for a board.
 5. Add shared rate limiting for REST, MQTT, and other traffic.
 6. Export MQTT metrics to Prometheus for a dashboard of load and latency.
