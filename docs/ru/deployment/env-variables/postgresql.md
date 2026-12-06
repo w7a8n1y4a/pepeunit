@@ -1,6 +1,6 @@
 # Переменные PostgreSQL
 
-`make_env.py` извлекает параметры из DSN в [файле настроек](/deployment/docker/deploy#файл-настроек). В базовом Compose DSN называется `PU_SQLALCHEMY_DATABASE_URL`, а серверу 1.6 передаётся как `PU_POSTGRES_DATABASE_URL`.
+`make_env.py` извлекает параметры из `PU_POSTGRES_DATABASE_URL` в [файле настроек](/deployment/docker/deploy#файл-настроек).
 
 | Переменная контейнера | Назначение |
 | --- | --- |

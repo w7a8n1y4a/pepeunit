@@ -19,32 +19,25 @@ void main() {
     ) async {
       final requests = await openInfo(tester, auto: auto);
 
-      expect(requests, [
-        '/pepeunit/api/v1/units/u1',
-        '/pepeunit/api/v1/units/get_selected_version/u1',
-      ]);
-      expect(
-        find.text(auto ? 'Выбрано abcdef1 · v2' : 'Выбрано abcdef1'),
-        findsOneWidget,
-      );
-      expect(find.text('Устройство 1234567'), findsOneWidget);
+      expect(requests, ['/pepeunit/api/v1/units/u1']);
+      expect(find.text(auto ? 'Выбрано v2' : 'Выбрано v1'), findsOneWidget);
+      expect(find.text('Устройство v0'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
 
-  testWidgets(
-    'a selected version failure preserves the other unit information',
-    (tester) async {
-      await openInfo(tester, targetFails: true);
+  testWidgets('an unresolved tag preserves the other unit information', (
+    tester,
+  ) async {
+    await openInfo(tester, unresolvedTag: true);
 
-      expect(find.text('Устройство 1234567'), findsOneWidget);
-      expect(find.text('80 МГц'), findsOneWidget);
-      expect(find.text('Выбрано —'), findsOneWidget);
-      final scene = tester.widget<HexScene>(find.byType(HexScene));
-      expect(scene.slots.any((slot) => slot.id == 'error'), isTrue);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    expect(find.text('Устройство v0'), findsOneWidget);
+    expect(find.text('80 МГц'), findsOneWidget);
+    expect(find.text('Выбрано —'), findsOneWidget);
+    final scene = tester.widget<HexScene>(find.byType(HexScene));
+    expect(scene.slots.any((slot) => slot.id == 'error'), isFalse);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('viewing another unit does not call the restricted endpoint', (
     tester,
@@ -52,8 +45,8 @@ void main() {
     final requests = await openInfo(tester, owned: false, auto: false);
 
     expect(requests, ['/pepeunit/api/v1/units/u1']);
-    expect(find.text('Выбрано 7654321'), findsOneWidget);
-    expect(find.text('Устройство 1234567'), findsOneWidget);
+    expect(find.text('Выбрано v1'), findsOneWidget);
+    expect(find.text('Устройство v0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
@@ -62,7 +55,7 @@ Future<List<String>> openInfo(
   WidgetTester tester, {
   bool auto = true,
   bool owned = true,
-  bool targetFails = false,
+  bool unresolvedTag = false,
 }) async {
   final requests = <String>[];
   final client = MockClient((request) async {
@@ -79,23 +72,17 @@ Future<List<String>> openInfo(
             'uuid': 'u1',
             'creator_uuid': owned ? 'me' : 'someone-else',
             'is_auto_update_unit': auto,
-            'target_commit': auto ? null : '7654321fedcba',
+            'selected_tag_name': unresolvedTag
+                ? null
+                : auto
+                ? 'v2'
+                : 'v1',
             'target_branch': 'main',
-            'current_commit_version': '1234567abcdef',
+            'current_tag_name': 'v0',
             'unit_state': {'freq': 80000000},
           }),
           200,
         );
-      case '/pepeunit/api/v1/units/get_selected_version/u1':
-        return targetFails
-            ? http.Response('Version is missing', 400)
-            : http.Response(
-                jsonEncode({
-                  'commit': 'abcdef1234567',
-                  'tag': auto ? 'v2' : null,
-                }),
-                200,
-              );
       default:
         throw StateError('Unexpected request: ${request.url}');
     }

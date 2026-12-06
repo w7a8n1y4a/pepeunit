@@ -128,7 +128,7 @@ List<String> unitMenuIds({required bool owned, bool private = false}) {
   ];
 }
 
-const unitOperateIds = ['commands', 'logs', 'archives', 'state', 'delete'];
+const unitOperateIds = ['commands', 'logs', 'files', 'state', 'delete'];
 
 List<String> ioMenuIds({
   required bool owned,

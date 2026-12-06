@@ -20,7 +20,7 @@ The `Tests` command in instance management starts API E2E in the background. The
 | Suite | Coverage |
 | --- | --- |
 | `src/tests/integration` | PostgreSQL, Redis, ClickHouse, Git revisions, environment generation, DataPipe writes, metrics, Telegram, and test launcher |
-| `src/tests/api_e2e` | Registration and sign-in, Repos and Units, archives and versions, MQTT and IO contracts, DataPipe, permissions, Grafana, peer polling, and operations |
+| `src/tests/api_e2e` | Registration and sign-in, Repos and Units, release assets and versions, MQTT and IO contracts, DataPipe, permissions, Grafana, peer polling, and operations |
 
 ## Integration test variables
 
@@ -32,7 +32,7 @@ The `Tests` command in instance management starts API E2E in the background. The
 | `PU_TEST_API_E2E_UNIVERSAL_REPO_URL` | Test Unit repository URL |
 | `PU_TEST_API_E2E_GITHUB_PUBLIC_REPO_URL`, `PU_TEST_API_E2E_GITLAB_PUBLIC_REPO_URL` | Public test repositories on the two hosting platforms |
 | `PU_TEST_API_E2E_PRIVATE_REPO_JSON` | JSON with a `data` array of `link`, `platform`, `username`, and `pat_token` entries. The platform is `Github` or `Gitlab` |
-| `PU_TEST_API_E2E_COMPILED_REPO_JSON` | Compiled release fixture including `url`, `git_platform`, `branch`, `tag`, `tagged_commit`, `untagged_commit`, `firmware_platform`, and `asset_url` |
+| `PU_TEST_API_E2E_ASSET_REPO_JSON` | Release fixture with `url`, `git_platform`, `branch`, `tag`, `asset`, and `required_env` |
 
 `tests/compose.yaml` defines the infrastructure. Pass external repository settings in the shell environment for the script.
 

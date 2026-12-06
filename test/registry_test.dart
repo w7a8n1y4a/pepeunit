@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
@@ -16,6 +17,7 @@ import 'package:pepeunit_client/features/registry/registry_creds_page.dart';
 import 'package:pepeunit_client/features/registry/registry_menu_page.dart';
 import 'package:pepeunit_client/features/registry/registry_page.dart';
 import 'package:pepeunit_client/features/registry/repo_page.dart';
+import 'package:pepeunit_client/features/units/unit_create_page.dart';
 import 'package:pepeunit_client/hive/hex_scene.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
@@ -40,18 +42,6 @@ void main() {
       'nits/universal_test_unit',
     );
     expect(repoCaption('https://x.git').length, lessThanOrEqualTo(24));
-  });
-
-  test('size is a bare number of bytes, kilobytes or larger', () {
-    expect(repoSizeLabel(0, 'ru'), '0 Б');
-    expect(repoSizeLabel(512, 'en'), '512 B');
-    expect(repoSizeLabel(1024, 'ru'), '1 КБ');
-    expect(repoSizeLabel(1024, 'en'), '1 KB');
-    expect(repoSizeLabel(1536, 'ru'), '1.5 КБ');
-    expect(repoSizeLabel(10 * 1024 * 1024, 'ru'), '10 МБ');
-    expect(repoSizeLabel(1536 * 1024 * 1024, 'en'), '1.5 GB');
-    expect(repoPlatformLabel('ru', 'Github'), 'Гитхаб');
-    expect(repoPlatformLabel('en', 'Gitlab'), 'GitLab');
   });
 
   test('registry search uses url order and a public or private flag', () {
@@ -92,7 +82,8 @@ void main() {
       repoMenuIds(private: true, owned: true),
       containsAll(['credentials', 'delete']),
     );
-    expect(cardBoard(repoMenuIds(private: false, owned: false)).length, 6);
+    expect(repoMenuIds(private: false, owned: false), contains('versions'));
+    expect(cardBoard(repoMenuIds(private: false, owned: false)).length, 7);
   });
 
   test('branches stay on one ring until the list outgrows it', () {
@@ -117,14 +108,13 @@ void main() {
     expect(paged.canZoomIn, isFalse);
   });
 
-  test('a repo card reads the link, the size and who can see it', () {
+  test('a repo card reads the link, branches and who can see it', () {
     final repo = RegistryRepo.fromJson({
       'uuid': 'repo-1',
       'icon_uuid': '',
       'platform': 'Github',
       'repository_url': 'https://github.com/pepe/unit.git',
       'is_public_repository': false,
-      'local_repository_size': 2048,
       'child_unit_count': 3,
       'sync_status': 'Updated',
       'sync_last_datetime': '2026-03-04T05:06:07Z',
@@ -132,12 +122,14 @@ void main() {
       'last_update_datetime': '2026-02-03T04:05:06Z',
       'creator_uuid': 'user-should-stay-out',
       'branches': ['main', 'dev'],
-      'releases_data': '{"1.0.0": []}',
+      'latest_release': {'tag_name': 'v2', 'asset_count': 3},
     });
     expect(repo.platform, 'Github');
     expect(repo.public, isFalse);
     expect(repo.childUnitCount, 3);
     expect(repo.branches, ['main', 'dev']);
+    expect(repo.latestRelease?.tag, 'v2');
+    expect(repo.latestRelease?.assetCount, 3);
     final lines = [for (final page in repoSummaries(repo, 'ru')) ...page.lines]
         .join('\n');
     expect(repo.creatorUuid, 'user-should-stay-out');
@@ -146,7 +138,7 @@ void main() {
     expect(lines.contains('user-should-stay-out'), isFalse);
     expect(lines.contains('Приватный · Гитхаб'), isTrue);
     expect(lines.contains('Обновлён · 2026.03.04 05:06'), isTrue);
-    expect(lines.contains('2 КБ · Ветки 2'), isTrue);
+    expect(lines.contains('Ветки 2'), isTrue);
     expect(lines.contains('Создан 2026.01.02 03:04'), isTrue);
     expect(lines.contains('Изменён 2026.02.03 04:05'), isTrue);
     expect(lines.contains('Github'), isFalse);
@@ -154,7 +146,7 @@ void main() {
       for (final page in repoSummaries(repo, 'en')) ...page.lines,
     ].join('\n');
     expect(english.contains('Private · GitHub'), isTrue);
-    expect(english.contains('2 KB · Branches 2'), isTrue);
+    expect(english.contains('Branches 2'), isTrue);
     expect(shortStamp(repo.created), '2026.01.02 03:04');
     final slot = repoMark(id: 'card', repo: repo, language: 'ru', q: 0, r: 0);
     expect(slot.footerLeft, '3 шт.');
@@ -444,6 +436,12 @@ void main() {
     expect(find.bySemanticsLabel('Удалить'), findsNothing);
     expect(find.bySemanticsLabel('Ветки'), findsOneWidget);
     expect(tester.getSemantics(find.bySemanticsLabel('Ветки')).value, '1 шт.');
+    expect(tester.getSemantics(find.bySemanticsLabel('Версии')).value, 'v1.2');
+    final versions = tester
+        .widget<HexScene>(find.byType(HexScene))
+        .slots
+        .singleWhere((slot) => slot.id == 'versions');
+    expect(versions.footerLeft, '2');
     expect(find.bySemanticsLabel('Синхронизировать репо'), findsOneWidget);
     final unit = tester.getSemantics(find.bySemanticsLabel('Создать аппарат'));
     expect(unit.flagsCollection.isEnabled, Tristate.isTrue);
@@ -488,6 +486,51 @@ void main() {
     expect(done.value, 'Обновлён');
     expect(done.flagsCollection.isEnabled, Tristate.isTrue);
   });
+
+  testWidgets('unit creation reuses the repository chosen in the registry', (
+    tester,
+  ) async {
+    final api = _RepoApi();
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    await model.load();
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 't',
+        role: 'User',
+        active: true,
+      ),
+    );
+    final router = GoRouter(
+      initialLocation: '/units/new',
+      routes: [
+        GoRoute(
+          path: '/units/new',
+          builder: (_, _) => const UnitCreatePage(),
+          routes: [
+            GoRoute(
+              path: 'repo',
+              builder: (_, _) => const RegistryPage(scope: 1, forUnit: true),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Выбрать репозиторий'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('gitlab.com/pepe/unit'));
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(find.bySemanticsLabel('Ветка')).value, 'main');
+    expect(api.repoReads, 0);
+  });
 }
 
 RenderEditable? _editable(Element element) {
@@ -523,6 +566,7 @@ final _searchMark = find.byWidgetPredicate((widget) {
 
 class _RepoApi extends PepeunitApi {
   _RepoApi() : super('https://devunit.pepeunit.com');
+  var repoReads = 0;
 
   RegistryRepo get _sample => const RegistryRepo(
     uuid: 'r1',
@@ -530,8 +574,8 @@ class _RepoApi extends PepeunitApi {
     platform: 'Gitlab',
     repositoryUrl: 'https://gitlab.com/pepe/unit.git',
     public: true,
-    localSize: 1024,
     branches: ['main'],
+    latestRelease: RepoReleaseSummary(tag: 'v1.2', assetCount: 2),
   );
 
   @override
@@ -548,7 +592,10 @@ class _RepoApi extends PepeunitApi {
   }
 
   @override
-  Future<RegistryRepo> readRepo(String token, String uuid) async => _sample;
+  Future<RegistryRepo> readRepo(String token, String uuid) async {
+    repoReads++;
+    return _sample;
+  }
 }
 
 class _WatchApi extends _RepoApi {
@@ -561,7 +608,6 @@ class _WatchApi extends _RepoApi {
     platform: 'Gitlab',
     repositoryUrl: 'https://gitlab.com/pepe/unit.git',
     public: true,
-    localSize: 1024,
     branches: const ['main'],
     syncStatus: status,
   );

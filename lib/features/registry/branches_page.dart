@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
@@ -15,10 +16,16 @@ import '../../locale/languages.dart';
 /// Tick 1 holds a short list. A higher tick shows more. A pager appears
 /// only when the last tick is still too small.
 class BranchesPage extends StatefulWidget {
-  const BranchesPage({required this.uuid, required this.scope, super.key});
+  const BranchesPage({
+    required this.uuid,
+    required this.scope,
+    this.repo,
+    super.key,
+  });
 
   final String uuid;
   final int scope;
+  final RegistryRepo? repo;
 
   @override
   State<BranchesPage> createState() => _BranchesPageState();
@@ -34,7 +41,9 @@ class _BranchesPageState extends State<BranchesPage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _repo = widget.repo;
+    _loading = _repo == null;
+    if (_loading) WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   @override
@@ -63,9 +72,7 @@ class _BranchesPageState extends State<BranchesPage> {
     if (board == null) {
       final frame = hexFrame(count: 1, back: HexBack.center, wide: wide);
       final back = frame.back!;
-      slots.add(
-        backSlot(language, q: back.$1, r: back.$2),
-      );
+      slots.add(backSlot(language, q: back.$1, r: back.$2));
       if (!_loading && _failure == null) {
         slots.add(
           HexSlot(
@@ -111,6 +118,16 @@ class _BranchesPageState extends State<BranchesPage> {
             popOrHome(context);
           case 'error':
             setState(() => _open = true);
+          default:
+            if (!id.startsWith('branch:')) return;
+            final branch = board?.slots.firstWhere((slot) => slot.id == id).url;
+            if (branch == null) return;
+            context.push(
+              Uri(
+                path: '/registry/repo/${widget.uuid}/versions',
+                queryParameters: {'branch': branch},
+              ).toString(),
+            );
         }
       },
       frame: board == null
@@ -169,7 +186,6 @@ class _BranchesPageState extends State<BranchesPage> {
           q: slot.q,
           r: slot.r,
           icon: 'assets/icons/objects/repo.svg',
-          tappable: false,
         );
     }
   }

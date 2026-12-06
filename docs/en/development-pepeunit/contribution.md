@@ -12,7 +12,9 @@ See the [repository map](/development-pepeunit/maps) for sources and mirrors. Th
 | Client | `flutter analyze` and `flutter test`. For bundled documentation run `flutter test test/library_test.dart` |
 | Deploy | `python3 make_env.py` with a copy of the example settings file and `docker compose config --quiet` |
 
-Use the server Rust version from `rust-toolchain.toml`. For local development, `make install` fetches dependencies, `make build` creates `bin/pepeunit`, and `make start` runs on 5291 by default. Configure test infrastructure and the [environment](/deployment/env-variables/backend) first.
+Use the server Rust version from `rust-toolchain.toml`. For local development, `make install` fetches dependencies, `make build` creates `bin/pepeunit`, and `make start` runs the server on port 5000. Configure test infrastructure and the [environment](/deployment/env-variables/backend) first.
+
+To select a different port when running the executable directly, use `bin/pepeunit serve --port 5291`.
 
 ## Changes that go together
 

@@ -23,4 +23,4 @@ output:
 2. При [`IOTopicsUpdate`](/developer/mqtt/default-mqtt-command#iotopicsupdate) перечитайте карту и замените подписки. При переподключении используйте актуальную карту.
 3. Соединения между аппаратами обслуживает сервер. Устройство принимает значения на собственном Input и отправляет их на собственный Output.
 
-Карту загружают отдельно от [архива программы](/developer/files/struct-archive-update). [Клиентские библиотеки](/developer/libraries/framework).
+Карту скачивают в разделе [Файлы аппарата](/developer/files/struct-archive-update). [Клиентские библиотеки](/developer/libraries/framework).

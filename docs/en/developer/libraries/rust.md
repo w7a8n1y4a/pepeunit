@@ -14,7 +14,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 ## Example
 
-Save the created Unit's `.env` from its firmware archive in the working directory. The library fetches the MQTT topic map on connect. `EnvTopicsOnly` reloads the environment and topics after installing an archive while keeping the process running. Choose the appropriate `RestartMode` or set an update handler for other behavior.
+Save the created Unit's `.env` from **Control → Unit files** in the working directory. The library fetches the MQTT topic map on connect. `EnvTopicsOnly` reloads the environment and topics after installing an archive while keeping the process running. Choose the appropriate `RestartMode` or set an update handler for other behavior.
 
 ```rust
 use pepeunit_client::{MqttOptions, PepeunitClient, RestartMode};

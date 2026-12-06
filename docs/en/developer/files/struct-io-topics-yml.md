@@ -23,4 +23,4 @@ This excerpt shows two declarations. The full map includes custom and standard t
 2. On [`IOTopicsUpdate`](/developer/mqtt/default-mqtt-command#iotopicsupdate), fetch the map again and replace the subscriptions. Use the current map on reconnect.
 3. The server handles links between Units. The device receives on its own Input and publishes to its own Output.
 
-Fetch the map separately from the [program archive](/developer/files/struct-archive-update). [Client libraries](/developer/libraries/framework).
+Fetch the map from [Unit files](/developer/files/struct-archive-update). [Client libraries](/developer/libraries/framework).

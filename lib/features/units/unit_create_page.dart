@@ -16,9 +16,10 @@ import '../../locale/languages.dart';
 
 /// Creates a unit. A repository may already be chosen via `repo`.
 class UnitCreatePage extends StatefulWidget {
-  const UnitCreatePage({this.repoUuid = '', super.key});
+  const UnitCreatePage({this.repoUuid = '', this.repo, super.key});
 
   final String repoUuid;
+  final RegistryRepo? repo;
 
   @override
   State<UnitCreatePage> createState() => _UnitCreatePageState();
@@ -40,7 +41,10 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
   @override
   void initState() {
     super.initState();
-    if (widget.repoUuid.isNotEmpty) {
+    final repo = widget.repo;
+    if (repo != null && repo.uuid == widget.repoUuid) {
+      _takeRepo(repo);
+    } else if (widget.repoUuid.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _loadRepo(widget.repoUuid),
       );
@@ -87,7 +91,11 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
             : repoCaption(_repo!.repositoryUrl);
         return HexSlot(
           id: 'repo',
-          title: localized(language, 'Выбрать репозиторий', 'Select repository'),
+          title: localized(
+            language,
+            'Выбрать репозиторий',
+            'Select repository',
+          ),
           footer: caption,
           color: color,
           busy: _loading,
@@ -114,7 +122,12 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
           onPick: (id) => setState(() => _form.visibility = id),
         );
       case 'branch':
-        return unitFormBranchSlot(slot, language, fields: _form, enabled: ready);
+        return unitFormBranchSlot(
+          slot,
+          language,
+          fields: _form,
+          enabled: ready,
+        );
       case 'updates':
         return unitFormUpdatesSlot(
           slot,
@@ -146,10 +159,9 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
         setState(() => _open = true);
       case 'repo':
         if (_loading) return;
-        final picked = await openPick<String>(context, '/units/new/repo');
-        if (picked == null || picked.isEmpty || !mounted) return;
-        if (picked == _repo?.uuid) return;
-        await _loadRepo(picked);
+        final picked = await openPick<RegistryRepo>(context, '/units/new/repo');
+        if (picked == null || !mounted) return;
+        setState(() => _takeRepo(picked));
       case 'branch':
         final repo = _repo;
         if (!_ready || repo == null) return;
@@ -162,7 +174,7 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
         setState(() => _form.takeBranch(picked));
       case 'updates':
         final repo = _repo;
-        if (!_ready || repo == null) return;
+        if (!_ready || repo == null || _form.branch.isEmpty) return;
         final picked = await _form.pickUpdates(context, repo.uuid);
         if (picked == null || !mounted) return;
         setState(() => _form.takeUpdates(picked));
@@ -188,11 +200,7 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
     try {
       final repo = await model.readRepo(uuid);
       if (!mounted) return;
-      setState(() {
-        _repo = repo;
-        _form.takeBranch(repo.branches.isEmpty ? '' : repo.branches.first);
-        _loading = false;
-      });
+      setState(() => _takeRepo(repo));
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -200,6 +208,17 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
         _failure = '$error';
       });
     }
+  }
+
+  void _takeRepo(RegistryRepo repo) {
+    if (_repo?.uuid != repo.uuid || !repo.branches.contains(_form.branch)) {
+      _form.takeBranch('');
+      if (repo.branches.length == 1) _form.takeBranch(repo.branches.single);
+    }
+    _repo = repo;
+    _loading = false;
+    _failure = null;
+    _open = false;
   }
 
   Future<void> _create() async {
@@ -249,191 +268,131 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
   }
 }
 
-/// Compilable, auto-update, tags, commit and platform for a new unit.
 class UnitUpdatesPage extends StatefulWidget {
   const UnitUpdatesPage({
     required this.repoUuid,
     required this.branch,
-    required this.compilable,
     required this.auto,
-    required this.tagsOnly,
-    this.commit,
-    this.platform,
+    this.tag,
+    this.tagUuid,
+    this.asset,
     super.key,
   });
 
   final String repoUuid;
   final String branch;
-  final bool compilable;
   final bool auto;
-  final bool tagsOnly;
-  final String? commit;
-  final String? platform;
+  final String? tag;
+  final String? tagUuid;
+  final String? asset;
 
   @override
   State<UnitUpdatesPage> createState() => _UnitUpdatesPageState();
 }
 
 class _UnitUpdatesPageState extends State<UnitUpdatesPage> {
-  late bool _compilable;
-  late bool _auto;
-  late bool _tags;
-  String? _commit;
-  String? _platform;
-
-  @override
-  void initState() {
-    super.initState();
-    _compilable = widget.compilable;
-    _auto = widget.auto;
-    _tags = widget.compilable || widget.tagsOnly;
-    _commit = widget.commit;
-    _platform = widget.platform;
-  }
+  late bool _auto = widget.auto;
+  late String? _tag = widget.tag;
+  late String? _tagUuid = widget.tagUuid;
+  late String? _asset = widget.asset;
 
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     final wide = hexWide(MediaQuery.sizeOf(context));
-    final ids = [
-      'compilable',
+    final placed = cardBoard([
       'auto',
-      if (_auto) 'tags',
-      if (!_auto) 'commit',
-      if (_compilable) 'platform',
-    ];
-    final placed = cardBoard(ids, wide: wide);
-    final slots = <HexSlot>[for (final slot in placed) _slot(slot, language)];
-    return HexPage(slots: slots, onTap: _tap);
-  }
-
-  String _tagsTitle(String language) {
-    if (_compilable) return localized(language, 'Последний тег', 'Last tag');
-    if (_tags) return localized(language, 'Только теги', 'Tags only');
-    return localized(language, 'Последний коммит', 'Last commit');
+      if (!_auto) 'versions',
+      'asset',
+    ], wide: wide);
+    return HexPage(
+      slots: [for (final slot in placed) _slot(slot, language)],
+      onTap: _tap,
+    );
   }
 
   HexSlot _slot(BoardSlot slot, String language) {
-    final color = unitsColor;
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      case 'compilable':
-        return HexSlot(
-          id: 'compilable',
-          title: _compilable
-              ? localized(language, 'Компилируемый', 'Compilable')
-              : localized(language, 'Интерпретируемый', 'Interpreted'),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/status/flag.svg',
-        );
-      case 'auto':
-        return HexSlot(
-          id: 'auto',
-          title: _auto
-              ? localized(language, 'Автообновление', 'Auto-update')
-              : localized(language, 'Руками', 'Manual'),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/status/flag.svg',
-        );
-      case 'tags':
-        return HexSlot(
-          id: 'tags',
-          title: _tagsTitle(language),
-          color: color,
-          enabled: !_compilable,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/status/flag.svg',
-        );
-      case 'commit':
-        return HexSlot(
-          id: 'commit',
-          title: localized(language, 'Коммит', 'Commit'),
-          footer: shortCommit(_commit).isEmpty ? null : shortCommit(_commit),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/objects/commits.svg',
-        );
-      case 'platform':
-        return HexSlot(
-          id: 'platform',
-          title: localized(language, 'Платформа', 'Platform'),
-          footer: _platform,
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/objects/platform.svg',
-        );
-      default:
-        return HexSlot(
-          id: slot.id,
-          title: slot.id,
-          color: color,
-          q: slot.q,
-          r: slot.r,
-        );
+    if (slot.id == 'back') {
+      return backSlot(language, q: slot.q, r: slot.r);
     }
+    final (title, footer, icon) = switch (slot.id) {
+      'auto' => (
+        _auto
+            ? localized(language, 'Автообновление', 'Auto-update')
+            : unitHandsLabel(language, false),
+        null,
+        'status/flag.svg',
+      ),
+      'versions' => (
+        localized(language, 'Версии', 'Versions'),
+        _tag,
+        'objects/commit.svg',
+      ),
+      _ => (
+        localized(language, 'Файл релиза', 'Release asset'),
+        _asset ??
+            (!_auto && _tagUuid != null
+                ? localized(language, 'Без файла', 'No asset')
+                : null),
+        'objects/file.svg',
+      ),
+    };
+    return HexSlot(
+      id: slot.id,
+      title: title,
+      footer: footer,
+      color: unitsColor,
+      enabled: slot.id != 'asset' || _auto || _tagUuid != null,
+      q: slot.q,
+      r: slot.r,
+      icon: 'assets/icons/$icon',
+    );
   }
 
   Future<void> _tap(String id) async {
+    final query = {'repo': widget.repoUuid, 'branch': widget.branch};
     switch (id) {
       case 'back':
-        _close();
-      case 'compilable':
-        setState(() {
-          _compilable = !_compilable;
-          if (_compilable) _tags = true;
-        });
+        givePick(
+          context,
+          UnitUpdateDraft(
+            auto: _auto,
+            tag: _tag,
+            tagUuid: _tagUuid,
+            asset: _asset,
+          ),
+        );
       case 'auto':
-        setState(() => _auto = !_auto);
-      case 'tags':
-        if (_compilable) return;
-        setState(() => _tags = !_tags);
-      case 'commit':
-        if (widget.branch.isEmpty || widget.repoUuid.isEmpty) return;
+        setState(() {
+          _auto = !_auto;
+          _asset = null;
+        });
+      case 'versions':
+        final route = Uri(path: '/units/new/versions', queryParameters: query);
+        final picked = await openPick<RepoTag>(
+          context,
+          route.toString(),
+          nested: true,
+        );
+        if (picked == null || !mounted || picked.uuid == _tagUuid) return;
+        setState(() {
+          _tag = picked.tag;
+          _tagUuid = picked.uuid;
+          _asset = null;
+        });
+      case 'asset':
+        if (!_auto && _tagUuid == null) return;
+        final route = Uri(
+          path: '/units/new/asset',
+          queryParameters: {...query, if (!_auto) 'tag_uuid': _tagUuid!},
+        );
         final picked = await openPick<String>(
           context,
-          '/units/new/commit?repo=${widget.repoUuid}'
-          '&branch=${Uri.encodeQueryComponent(widget.branch)}'
-          '&compilable=${_compilable ? '1' : '0'}',
+          route.toString(),
+          nested: true,
         );
         if (picked == null || !mounted) return;
-        setState(() => _commit = picked);
-      case 'platform':
-        if (widget.repoUuid.isEmpty) return;
-        final pinned = !_auto && _commit != null && _commit!.isNotEmpty
-            ? '&commit=${Uri.encodeQueryComponent(_commit!)}'
-            : '';
-        final branch = widget.branch.isEmpty
-            ? ''
-            : '&branch=${Uri.encodeQueryComponent(widget.branch)}';
-        final picked = await openPick<String>(
-          context,
-          '/units/new/platform?repo=${widget.repoUuid}$branch$pinned',
-        );
-        if (picked == null || !mounted) return;
-        setState(() => _platform = picked);
-    }
-  }
-
-  void _close() {
-    final draft = UnitUpdateDraft(
-      compilable: _compilable,
-      auto: _auto,
-      tagsOnly: _compilable || _tags,
-      commit: _commit,
-      platform: _compilable ? _platform : null,
-    );
-    if (context.canPop()) {
-      context.pop(draft);
-    } else {
-      popOrHome(context);
+        setState(() => _asset = picked.isEmpty ? null : picked);
     }
   }
 }

@@ -11,7 +11,7 @@ import '../network/line_cell.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
 
-/// Commits, network, memory, clock and the crystal of one unit.
+/// Firmware tags, network, memory and clock of a unit.
 class UnitInfoPage extends StatefulWidget {
   const UnitInfoPage({required this.uuid, super.key});
 
@@ -23,7 +23,6 @@ class UnitInfoPage extends StatefulWidget {
 
 class _UnitInfoPageState extends State<UnitInfoPage> {
   Unit? _unit;
-  UnitSelectedVersion? _selectedVersion;
   String? _failure;
   var _open = false;
   var _loading = true;
@@ -69,9 +68,7 @@ class _UnitInfoPageState extends State<UnitInfoPage> {
           language,
           'Обновления',
           'Updates',
-          unit == null
-              ? const ['—']
-              : updateLines(unit, language, selectedVersion: _selectedVersion),
+          unit == null ? const ['—'] : updateLines(unit, language),
         );
       case 'network':
         final lines = unit == null ? const ['—'] : networkLines(unit, language);
@@ -150,13 +147,6 @@ class _UnitInfoPageState extends State<UnitInfoPage> {
       if (!mounted) return;
       setState(() {
         _unit = unit;
-      });
-      final selected = unitOwnedBy(unit.creatorUuid, model.target?.userUuid)
-          ? await model.unitSelectedVersion(widget.uuid)
-          : null;
-      if (!mounted) return;
-      setState(() {
-        _selectedVersion = selected;
         _loading = false;
       });
     } catch (error) {

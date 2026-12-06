@@ -1,39 +1,33 @@
-# Unit updates
+# Version selection and updates
 
-## Unit update settings
+In manual mode the user selects a tag on a branch. The client sends `repository_tag_uuid` and, when a release asset is selected, `target_firmware_asset`. Automatic updates use a branch and a release file name.
 
 | Field | Purpose |
 | --- | --- |
-| `is_auto_update_unit` | Automatically selects a new version. In manual mode, the server uses the specified commit |
-| `is_only_tag_update` | Considers tagged commits for automatic updates |
-| `target_branch`, `target_commit` | Branch and commit. Both are required when selecting manually |
-| `target_firmware_platform` | Platform for a compiled release asset |
-| `is_compilable_unit` | Whether the Unit is compiled, derived from the manifest's `search.execution_type` |
+| `target_branch` | Branch used to select a release |
+| `target_repository_tag_uuid` | Tag pinned in manual mode |
+| `selected_repository_tag_uuid` | Computed tag used for the Unit environment, MQTT topics, and firmware |
+| `current_repository_tag_uuid` | Tag reported by the device in the latest MQTT state |
+| `target_firmware_asset` | Exact release file name. In manual mode `null` supports using the tag's schema with a local build |
 
-A compiled Unit requires a tag with a release and an [asset for its platform](/developer/release-assets). Enable `Tags` for automatic updates of compiled Units.
+## Repo synchronization
 
-## How the selected version is computed
+Pepeunit reads branches, tags, and releases through the GitHub and GitLab APIs. It stores each tag with a valid `unit.yml` in `repository_tags` under its unique `repo_uuid` and `tag_name`. The row contains the branches, `unit.yml`, release assets, and `release_publish_datetime`. GitHub supplies `published_at` and GitLab supplies `released_at`.
 
-The server selects a commit from the current local Repo cache. In manual mode it checks `target_commit` on the selected branch. In automatic mode it takes the branch head or the latest eligible tagged commit. It reads `unit.yml` from that commit and checks the release asset when required. `GET /units/get_selected_version/{uuid}` returns the selected version. The device reports the installed commit in its [state](/developer/mqtt/state-mqtt-send).
+A successful synchronization uses the Git repository as the source for tag data. When a tag name moves to another commit, the server replaces its `unit.yml` and applies schema changes to Units that select that tag. Tags that disappear or lose their valid `unit.yml` are removed from the catalog. If a Unit was pinned to one of these tags, choose a new version in its settings.
 
-## When a Unit updates
+Start synchronization from the repository card or wait until 30 minutes past the hour. If the hosting service returns an error, the previous snapshot stays available.
 
-### Repo synchronization
+`repo.latest_release` and `repo.front_unit_yml_search` come from the same tag. The server chooses the latest published release with a valid manifest and assets on one of the repository's branches. If no such release exists, it uses an available tag's valid manifest for search.
 
-Sync refreshes local branches, tags, releases, and `unit.yml` search metadata. Start it from the Repo card, through an instance-wide operation, or wait for the scheduled run at `:30` each hour. Size and interval limits are in [instance settings](/deployment/instance-settings).
-
-### Unit update
-
-After changing the selected version, the server reconciles inputs and outputs, rebuilds saved environment values, and sends [`Update`](/developer/mqtt/default-mqtt-command#update). Send the command manually through `Control unit` → `Commands`. The server processes Units with automatic updates at `:00` each hour. An `Admin` can start that operation on demand.
+`GET /repo/tags/{uuid}` returns a page of tags with `has_release` and `asset_count`. Use `search_string` to match tag names and `releases_only` to restrict the list to published releases. `GET /repo/available_assets/{uuid}` returns asset names for a branch and accepts an optional `repository_tag_uuid` filter. `GET /units/get_selected_version/{uuid}` returns the chosen tag UUID and name.
 
 ## Preview a manual update
 
-For a pinned version, `POST /units/check_manual_update/{uuid}` compares the selected and target manifests and returns `selected_commit`, `target_commit`, and `warnings`. Warnings identify contract changes that may affect the environment and links. Review them before saving the version.
+Before a manual update, `POST /units/check_manual_update/{uuid}` compares the manifests and returns `selected_tag_name`, `target_tag_name`, and `warnings`.
 
-## What happens to UnitIOs and the environment
+## When a Unit updates
 
-The server matches IOs by direction and name. Matching IOs retain their UUIDs and settings, new inputs and outputs get new records, and removed IOs disappear with their links. A type change can affect retained links. The environment is rebuilt [against the target manifest](/development-pepeunit/mechanics/alg-env).
+Automatic updates select a tag on the branch that has a valid `unit.yml` and the selected file. The latest published release takes priority by `release_publish_datetime`. Equal dates are ordered by tag name.
 
-## How Pepeunit confirms an update
-
-`RequestSent` means the command was sent. `Success` arrives when the device reports the selected commit's SHA. `Error` indicates a send failure or confirmation timeout. The timeout is two state reporting intervals. [Manage a Unit](/user/unit/manage).
+After applying the schema, the server can send [Update](/developer/mqtt/default-mqtt-command#update) when a published release asset is selected. The device saves the installed tag in `PU_TAG_VERSION` and sends it in the MQTT `state.pu_tag_version` field. The server resolves the tag within the Unit's repository and sets `Success` for a sent update when the reported tag matches the selection.

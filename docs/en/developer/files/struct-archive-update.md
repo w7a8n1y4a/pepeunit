@@ -1,18 +1,11 @@
-# Program archives
+# Unit and program files
 
-In the client, open `Control unit` → `Program files`. The server builds the archive for the Unit's selected commit. Its creator and the Unit itself can download the archive from the API with a token.
+Open **Manage → Unit files**. The server builds the Unit environment and MQTT topics from the selected tag. It serves the firmware file from the selected tag's release.
 
-## Contents
+| Path relative to `/pepeunit/api/v1` | Result |
+| --- | --- |
+| `GET /units/env/{uuid}` with `Accept: text/plain` | Ready-to-use `.env` |
+| `GET /units/io_topics/{uuid}` | The `io_topics.yml` topic map |
+| `GET /units/firmware/asset/{uuid}` with `repository_tag_uuid` and `asset_name` | The selected release asset or an HTTP redirect to the hosting service |
 
-Unit | Files
--- | --
-Interpreted | The Git program subject to [`.pepeignore`](/developer/files/struct-pepeignore) and generated [`.env`](/developer/files/struct-env-json)
-Compiled | Generated `.env`. The binary comes from the [platform release](/developer/release-assets)
-
-Fetch [`io_topics.yml`](/developer/files/struct-io-topics-yml) separately at startup and when applying a topic update command.
-
-## Formats
-
-Relative to `/pepeunit/api/v1`, use `GET /units/firmware/zip/{uuid}`, `GET /units/firmware/tar/{uuid}`, or `GET /units/firmware/tgz/{uuid}`.
-
-For `tgz`, the server compresses TAR through zlib. The defaults are `wbits=9` and `level=9`. The `wbits` parameter controls the wrapper and window size. Values 9 through 15 produce zlib, 25 through 31 produce gzip, and -15 through -9 produce raw DEFLATE. The level accepts -1 and integers from 0 to 9. Select a decompressor that matches the request parameters.
+The device downloads the file using the full `asset_url` from the [Update](/developer/mqtt/default-mqtt-command#update) command. Use `Authorization: Bearer TOKEN` when requesting the instance URL. Install the executable or extract the publisher's archive. The Python client supports ZIP, TAR, TGZ, and TAR.GZ.

@@ -35,11 +35,23 @@ String screenNeedLabel(String language, ScreenNeed need) {
     case ScreenNeed.signedIn:
       return localized(language, 'Нужен вход в аккаунт', 'A sign-in is needed');
     case ScreenNeed.creator:
-      return localized(language, 'Нужен вход, создателю записи', 'A sign-in, for the creator of the record');
+      return localized(
+        language,
+        'Нужен вход, создателю записи',
+        'A sign-in, for the creator of the record',
+      );
     case ScreenNeed.staff:
-      return localized(language, 'Нужна роль Admin или Owner', 'The Admin or Owner role is needed');
+      return localized(
+        language,
+        'Нужна роль Admin или Owner',
+        'The Admin or Owner role is needed',
+      );
     case ScreenNeed.owner:
-      return localized(language, 'Нужна роль Owner', 'The Owner role is needed');
+      return localized(
+        language,
+        'Нужна роль Owner',
+        'The Owner role is needed',
+      );
   }
 }
 
@@ -263,22 +275,32 @@ const screenTree = <ScreenNode>[
     tone: 'registry',
   ),
   ScreenNode('/units/new/branch', ScreenKind.pick, 'Ветка', 'Branch'),
-  ScreenNode('/units/new/commit', ScreenKind.pick, 'Коммит', 'Commit'),
+  ScreenNode('/units/new/versions', ScreenKind.pick, 'Версии', 'Versions'),
   ScreenNode('/units/new/updates', ScreenKind.form, 'Обновления', 'Updates'),
-  ScreenNode(
-    '/units/new/updates#compilable',
-    ScreenKind.cell,
-    'Компилируемые',
-    'Compilable',
-  ),
   ScreenNode(
     '/units/new/updates#auto',
     ScreenKind.cell,
     'Автообновление',
     'Auto update',
   ),
-  ScreenNode('/units/new/updates#tags', ScreenKind.cell, 'Теги', 'Tags'),
-  ScreenNode('/units/new/platform', ScreenKind.pick, 'Платформа', 'Platform'),
+  ScreenNode(
+    '/units/new/updates#versions',
+    ScreenKind.cell,
+    'Версии',
+    'Versions',
+  ),
+  ScreenNode(
+    '/units/new/updates#asset',
+    ScreenKind.cell,
+    'Файл релиза',
+    'Release asset',
+  ),
+  ScreenNode(
+    '/units/new/asset',
+    ScreenKind.pick,
+    'Файл релиза',
+    'Release asset',
+  ),
   ScreenNode('/units/:uuid', ScreenKind.menu, 'Аппарат', 'Unit'),
   ScreenNode(
     '/units/:uuid#card',
@@ -385,25 +407,28 @@ const screenTree = <ScreenNode>[
     'Restart unit',
   ),
   ScreenNode(
-    '/units/:uuid/work/archives',
+    '/units/:uuid/work/files',
     ScreenKind.menu,
-    'Файлы программы',
-    'Program files',
+    'Файлы аппарата',
+    'Unit files',
   ),
-  ScreenNode('/units/:uuid/work/archives#zip', ScreenKind.cell, 'ZIP', 'ZIP'),
-  ScreenNode('/units/:uuid/work/archives#tar', ScreenKind.cell, 'TAR', 'TAR'),
-  ScreenNode('/units/:uuid/work/archives#tgz', ScreenKind.cell, 'TGZ', 'TGZ'),
   ScreenNode(
-    '/units/:uuid/work/archives#topics',
+    '/units/:uuid/work/files#env',
+    ScreenKind.cell,
+    'Окружение',
+    'Environment',
+  ),
+  ScreenNode(
+    '/units/:uuid/work/files#asset',
+    ScreenKind.cell,
+    'Файл релиза',
+    'Release asset',
+  ),
+  ScreenNode(
+    '/units/:uuid/work/files#topics',
     ScreenKind.cell,
     'Топики MQTT',
     'MQTT topics',
-  ),
-  ScreenNode(
-    '/units/:uuid/work/platforms',
-    ScreenKind.list,
-    'Платформы',
-    'Platforms',
   ),
   ScreenNode('/units/:uuid/work/delete', ScreenKind.form, 'Удаление', 'Delete'),
   ScreenNode(
@@ -988,6 +1013,20 @@ const screenTree = <ScreenNode>[
     ScreenKind.cell,
     'Токен',
     'Token',
+  ),
+  ScreenNode(
+    '/registry/repo/:uuid#versions',
+    ScreenKind.cell,
+    'Версии',
+    'Versions',
+    tone: 'registry',
+  ),
+  ScreenNode(
+    '/registry/repo/:uuid/versions',
+    ScreenKind.list,
+    'Версии',
+    'Versions',
+    tone: 'registry',
   ),
   ScreenNode(
     '/registry/repo/:uuid/branches',

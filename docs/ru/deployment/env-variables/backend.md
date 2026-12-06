@@ -10,8 +10,6 @@
 | `PU_SECURE` | `True` | При `True` публичные ссылки используют HTTPS. TLS завершается на прокси |
 | `PU_APP_PREFIX` | `/pepeunit` | Префикс Backend и Swagger |
 | `PU_API_V1_PREFIX` | `/api/v1` | Префикс версии API после `PU_APP_PREFIX` |
-| `PU_LISTEN_ADDR` | `0.0.0.0:5000` | Адрес и порт HTTP-сервера внутри контейнера |
-| `PU_SAVE_REPO_PATH` | `repo_cache` | Каталог Git-кэша. В Compose путь относительно `/app` |
 
 ## Секретные ключи
 
@@ -30,7 +28,6 @@
 | `PU_CLICKHOUSE_DATABASE_URL` | Обязательный нативный DSN ClickHouse, например `clickhouse://admin:password@clickhouse:9000/default` |
 | `PU_REDIS_URL` | Redis для сессий, уведомлений и MQTT. По умолчанию `redis://redis:6379/0` |
 
-В проверенной версии `pepeunit_deploy` генератор читает PostgreSQL DSN из прежней переменной `PU_SQLALCHEMY_DATABASE_URL`. [Файл Compose для 1.6](/deployment/docker/deploy#файл-compose-для-16) передаёт это значение Rust-серверу под именем `PU_POSTGRES_DATABASE_URL`. `PU_WORKER_COUNT` и `PU_PROMETHEUS_MULTIPROC_DIR` относятся к прежней реализации.
 
 ## EMQX
 

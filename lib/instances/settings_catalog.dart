@@ -291,13 +291,6 @@ final settingCategories = <SettingCategory>[
     icon: 'assets/icons/sections/git.svg',
     fields: [
       _whole(
-        'pu_instance_repo_max_size',
-        1,
-        1024,
-        ru: 'Макс. репо (МБ)',
-        en: 'Max repo (MB)',
-      ),
-      _whole(
         'pu_instance_repo_min_interval_sync',
         1,
         1800,

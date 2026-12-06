@@ -12,4 +12,4 @@ io_topics.yml
 tmp/
 ```
 
-Use [`.pepeignore`](/developer/files/struct-pepeignore) to control which server-side files reach the device.
+Select the device's program files in the packaging script and attach the archive to the release. [Release assets](/developer/release-assets)

@@ -96,8 +96,7 @@
           { "text": ".env", "link": "/developer/files/struct-env-json" },
           { "text": "README.md", "link": "/developer/files/struct-readme" },
           { "text": ".gitignore", "link": "/developer/files/struct-gitignore" },
-          { "text": ".pepeignore", "link": "/developer/files/struct-pepeignore" },
-          { "text": "Update archive", "link": "/developer/files/struct-archive-update" }
+          { "text": "Unit files and downloads", "link": "/developer/files/struct-archive-update" }
         ]
       },
       {
@@ -105,9 +104,6 @@
         "collapsed": true,
         "items": [
           { "text": "Unit libraries overview", "link": "/developer/libraries/framework" },
-          { "text": "MicroPython", "link": "/developer/libraries/micropython" },
-          { "text": "ESP-IDF", "link": "/developer/libraries/esp-idf" },
-          { "text": "Go", "link": "/developer/libraries/golang" },
           { "text": "Python", "link": "/developer/libraries/python" },
           { "text": "Rust", "link": "/developer/libraries/rust" }
         ]
@@ -122,19 +118,7 @@
         ]
       },
       { "text": "Unit state storage", "link": "/developer/state-storage-unit" },
-      { "text": "Compiling for different platforms", "link": "/developer/release-assets" },
-      {
-        "text": "Migrating from 1.5 to 1.6",
-        "link": "/developer/migration-1-6",
-        "collapsed": true,
-        "items": [
-          { "text": "schema_example.json", "link": "/developer/files/struct-schema-example-json" },
-          { "text": "schema.json", "link": "/developer/files/struct-schema-json" },
-          { "text": "env_example.json", "link": "/developer/files/struct-env-example-json" },
-          { "text": "pepeunit.toml", "link": "/developer/files/struct-pepeunit-toml" },
-          { "text": "Unit groups", "link": "/user/unit/groups" }
-        ]
-      }
+      { "text": "Compiling for different platforms", "link": "/developer/release-assets" }
     ]
   },
   {
@@ -175,6 +159,7 @@
     "text": "Roadmap",
     "collapsed": true,
     "items": [
+      { "text": "1.6.0 release preparation", "link": "/roadmap/preparation" },
       { "text": "Federation", "link": "/roadmap/federation" },
       { "text": "Monetization for instance holders", "link": "/roadmap/monetisation" },
       { "text": "System design", "link": "/roadmap/system-design" },

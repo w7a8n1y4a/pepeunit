@@ -143,10 +143,13 @@ class _RegistryPageState extends State<RegistryPage>
     if (id.startsWith('repo:')) {
       final uuid = id.substring(5);
       if (widget.forUnit) {
+        final repos = AppScope.of(context).registry?.repos;
+        final repo = repos?.where((repo) => repo.uuid == uuid).firstOrNull;
+        if (repo == null) return;
         if (context.canPop()) {
-          givePick(context, uuid);
+          givePick(context, repo);
         } else {
-          context.push('/units/new?repo=$uuid');
+          context.push('/units/new?repo=$uuid', extra: repo);
         }
         return;
       }
@@ -349,11 +352,7 @@ class _WindowCell extends StatelessWidget {
       selected: order,
       onOrder: onOrder,
       range: range,
-      canBack: listCanBack(
-        offset: offset,
-        count: count,
-        cap: model.pageLimit,
-      ),
+      canBack: listCanBack(offset: offset, count: count, cap: model.pageLimit),
       canForward: listCanForward(
         offset: offset,
         limit: limit,

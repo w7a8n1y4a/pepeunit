@@ -122,7 +122,12 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
           onPick: (id) => setState(() => _form.visibility = id),
         );
       case 'branch':
-        return unitFormBranchSlot(slot, language, fields: _form, enabled: ready);
+        return unitFormBranchSlot(
+          slot,
+          language,
+          fields: _form,
+          enabled: ready,
+        );
       case 'updates':
         return unitFormUpdatesSlot(
           slot,
@@ -165,7 +170,7 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
         if (picked == null || !mounted) return;
         setState(() => _form.takeBranch(picked));
       case 'updates':
-        if (!_ready) return;
+        if (!_ready || _form.branch.isEmpty) return;
         final picked = await _form.pickUpdates(context, _unit?.repoUuid ?? '');
         if (picked == null || !mounted) return;
         setState(() => _form.takeUpdates(picked));
@@ -216,7 +221,11 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
       });
       return;
     }
-    final patch = _form.body(name, clearUnused: true);
+    final patch = _form.body(name);
+    if (_form.tagUuid == _unit!.targetTagUuid &&
+        _unit!.selectedTagUuid != null) {
+      patch.remove('repository_tag_uuid');
+    }
     final previewNeeded = _form.needsManualPreview(_unit!);
     setState(() {
       _busy = true;
@@ -256,8 +265,8 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
     final selected = localized(language, 'Выбрано', 'Selected');
     final target = localized(language, 'Будет выбрано', 'Will be selected');
     final text = [
-      '$selected ${preview.selectedCommit}',
-      '$target ${preview.targetCommit}',
+      '$selected ${preview.selectedTag ?? '—'}',
+      '$target ${preview.targetTag}',
       '',
       for (final warning in preview.warnings) _warningText(language, warning),
     ].join('\n');

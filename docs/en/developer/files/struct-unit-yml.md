@@ -1,6 +1,6 @@
 # unit.yml
 
-Place `unit.yml` at the root of the Git repository. It defines the Unit environment and MQTT topic contract. Pepeunit 1.6 supports `contract_version: v1` and validates the selected commit's manifest when a Unit is created or its version changes. The maximum file size is 1 MiB.
+Place `unit.yml` at the root of the Git repository. It defines the Unit environment and MQTT topic contract. Pepeunit 1.6 supports `contract_version: v1` and validates the selected tag's manifest when a Unit is created or its version changes. The maximum file size is 1 MiB.
 
 ## Minimal example
 
@@ -8,7 +8,6 @@ Place `unit.yml` at the root of the Git repository. It defines the Unit environm
 contract_version: v1
 search:
   type: sensor
-  execution_type: interpreted
   name: temperature-probe
   platforms: [linux]
   description: Publishes room temperature in degrees Celsius.
@@ -40,14 +39,14 @@ output:
 Section | What it defines
 -- | --
 `contract_version` | The platform dictionary version. Use `v1` for 1.6
-`search` | Required fields `type`, `execution_type`, `name`, `platforms`, and `description`. Used for repository search and README generation
+`search` | Required fields `type`, `name`, `platforms`, and `description`. Used for repository search and README generation
 `docs` | Optional `installation`, `algorithm`, `video`, `schema`, `images`, and `models`. See [README generation](/developer/files/struct-readme)
 `env` | Custom environment variable declarations
 `input`, `output` | MQTT input and output names and declarations
 
-Use `sensor`, `actor`, `controller`, `observer`, or `gateway` for `search.type`. `execution_type` accepts `interpreted` or `compiled`. For `platforms`, the `v1` dictionary accepts `esp8266`, `esp32`, `esp32s3`, `esp32c6`, `esp32c3`, `linux`, `windows`, and `macos`. The `name` field must be nonempty. Write the description, installation, and algorithm in English for search and README generation.
+Use `sensor`, `actor`, `controller`, `observer`, or `gateway` for `search.type`. For `platforms`, the `v1` dictionary accepts `esp8266`, `esp32`, `esp32s3`, `esp32c6`, `esp32c3`, `linux`, `windows`, and `macos`. The `name` field must be nonempty. Write the description, installation, and algorithm in English for search and README generation.
 
-Keep IO names unique across both directions. Use ASCII letters, digits, `_`, `-`, and `.`. Environment names start with an ASCII letter or underscore and can also contain digits after that. The dictionary adds runtime variables and [standard topics](/developer/mqtt/default-mqtt-command) to the manifest. Omit standard declarations or reference them with an empty object in their original section, such as `state: {}` in `output`. [v1 dictionary](https://git.pepemoss.com/pepe/pepeunit/pepeunit_server/-/blob/4d24abb3/src/interface_adapters/outbound/documents/unit_manifest/v1/dictionary.yml)
+Keep IO names unique across both directions. Use ASCII letters, digits, `_`, `-`, and `.`. Environment names start with an ASCII letter or underscore and can also contain digits after that. The dictionary adds runtime variables and [standard topics](/developer/mqtt/default-mqtt-command) to the manifest. Omit standard declarations or reference them with an empty object in their original section, such as `state: {}` in `output`. [v1 dictionary](https://git.pepemoss.com/pepe/pepeunit/pepeunit_server/-/blob/master/src/interface_adapters/outbound/documents/unit_manifest/v1/dictionary.yml)
 
 ## Field types
 
@@ -76,7 +75,6 @@ Numeric fields can declare a `unit` in UCUM 2.2 syntax. The server checks ranges
 contract_version: v1
 search:
   type: controller
-  execution_type: interpreted
   name: room-controller
   platforms: [linux]
   description: Processes room readings and sends commands to linked devices.
@@ -128,4 +126,4 @@ To send a command, get the `send_command` output UUID from `io_topics.yml`, quer
 
 Open `Library` → `Tools` → `Validate manifest`, or send YAML as the multipart `file` field to `POST /pepeunit/api/v1/unit_manifests/validate`. An empty array indicates successful validation. Each issue includes `path`, `message`, and `error_code`.
 
-Commit the validated file and synchronize the repository on the instance. The device receives values in [`.env`](/developer/files/struct-env-json) and MQTT addresses in [`io_topics.yml`](/developer/files/struct-io-topics-yml). [Dev instance OpenAPI 1.6.0](https://devunit.pepeunit.com/pepeunit/docs).
+Publish a tag containing the validated manifest and synchronize the repository on the instance. The device receives values in [`.env`](/developer/files/struct-env-json) and MQTT addresses in [`io_topics.yml`](/developer/files/struct-io-topics-yml). [Dev instance OpenAPI 1.6.0](https://devunit.pepeunit.com/pepeunit/docs).

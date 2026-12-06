@@ -419,7 +419,7 @@ class _UnitPageState extends State<UnitPage> {
   }
 }
 
-/// Commands, logs, archives, storage, platforms and delete.
+/// Commands, logs, files, storage and deletion.
 class UnitWorkPage extends StatefulWidget {
   const UnitWorkPage({required this.uuid, super.key});
 
@@ -430,24 +430,16 @@ class UnitWorkPage extends StatefulWidget {
 }
 
 class _UnitWorkPageState extends State<UnitWorkPage> {
-  Unit? _unit;
   String? _failure;
   var _open = false;
   var _logs = false;
   var _storage = false;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
-
-  @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     final wide = hexWide(MediaQuery.sizeOf(context));
-    final ids = [...unitOperateIds, if (_unit?.compilable == true) 'platforms'];
-    final placed = cardBoard(ids, wide: wide);
+    final placed = cardBoard(unitOperateIds, wide: wide);
     final slots = <HexSlot>[
       for (final slot in placed)
         switch (slot.id) {
@@ -460,11 +452,11 @@ class _UnitWorkPageState extends State<UnitWorkPage> {
             'objects/terminal.svg',
           ),
           'logs' => _cell(slot, language, 'Логи', 'Logs', 'objects/timber.svg'),
-          'archives' => _cell(
+          'files' => _cell(
             slot,
             language,
-            'Файлы программы',
-            'Program files',
+            'Файлы аппарата',
+            'Unit files',
             'objects/archive.svg',
           ),
           'state' => _cell(
@@ -473,13 +465,6 @@ class _UnitWorkPageState extends State<UnitWorkPage> {
             'Хранилище',
             'Storage',
             'objects/fridge.svg',
-          ),
-          'platforms' => _cell(
-            slot,
-            language,
-            'Платформы',
-            'Platforms',
-            'objects/brick.svg',
           ),
           'delete' => HexSlot(
             id: 'delete',
@@ -555,25 +540,12 @@ class _UnitWorkPageState extends State<UnitWorkPage> {
         context.push('/units/${widget.uuid}/work/commands');
       case 'logs':
         setState(() => _logs = true);
-      case 'archives':
-        context.push('/units/${widget.uuid}/work/archives');
+      case 'files':
+        context.push('/units/${widget.uuid}/work/files');
       case 'state':
         setState(() => _storage = true);
-      case 'platforms':
-        context.push('/units/${widget.uuid}/work/platforms');
       case 'delete':
         context.push('/units/${widget.uuid}/work/delete');
-    }
-  }
-
-  Future<void> _load() async {
-    try {
-      final unit = await AppScope.of(context).readUnit(widget.uuid);
-      if (!mounted) return;
-      setState(() => _unit = unit);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _failure = '$error');
     }
   }
 }

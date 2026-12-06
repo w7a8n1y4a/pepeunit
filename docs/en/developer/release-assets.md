@@ -1,14 +1,9 @@
-# Builds for different platforms
+# Release assets
 
-For a compiled Unit, set `search.execution_type: compiled` in [`unit.yml`](/developer/files/struct-unit-yml). Attach builds to a GitHub or GitLab release whose tag points to the corresponding commit. Repository synchronization loads the releases and their assets.
+To update the program through the instance, publish a GitHub or GitLab release for a tag with a valid [`unit.yml`](/developer/files/struct-unit-yml) and attach the program file.
 
-## How a build is selected
+Attach an executable or a program archive. The Python SDK extracts ZIP, TAR, TGZ, and TAR.GZ.
 
-1. The creator picks a platform from the release files. `target_firmware_platform` holds the asset name.
-2. A compiled Unit needs a tagged commit. The server checks that the release carries a build for the selected platform.
-3. [`Update`](/developer/mqtt/default-mqtt-command#update) includes `compiled_firmware_link`. The program or bootloader applies the new file and reports the installed commit in its state.
-4. The [environment archive](/developer/files/struct-archive-update) contains `.env`. Download the program separately from the release.
+Use a consistent asset or link name across releases for each platform, such as `linux-x86_64.zip`. Synchronize again and select it in the Unit settings. GitLab uses release links to published files, such as files in the Generic Package Registry. GitHub uses uploaded release assets.
 
-## Names across releases
-
-Keep a stable build name for each platform, such as `linux-amd64`, `macos-arm64`, or `esp32c3.bin`. A release that omits the required name cannot be applied to that Unit. Use the release tag to carry the version.
+The [Update](/developer/mqtt/default-mqtt-command#update) command supplies the tag name, asset name, and download URL.

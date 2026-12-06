@@ -641,11 +641,11 @@ class PepeunitApi {
     await _send('PATCH', '/repo/update_all', token: token);
   }
 
-  Future<({int count, List<RepoCommit> commits})> branchCommits(
+  Future<({int count, List<RepoTag> tags})> repositoryTags(
     String token,
     String uuid, {
-    required String branch,
-    bool onlyTag = false,
+    String? branch,
+    bool releasesOnly = false,
     String search = '',
     int offset = 0,
     int limit = 100,
@@ -653,34 +653,33 @@ class PepeunitApi {
     final needle = search.trim();
     final response = await _send(
       'GET',
-      '/repo/branch_commits/$uuid',
+      '/repo/tags/$uuid',
       token: token,
       query: {
-        'repo_branch': branch,
-        'only_tag': onlyTag,
+        'repo_branch': ?branch,
+        if (releasesOnly) 'releases_only': true,
         'offset': offset,
         'limit': limit,
         if (needle.isNotEmpty) 'search_string': needle,
       },
     );
-    final page = _page(response, 'commits', RepoCommit.fromJson);
-    return (count: page.count, commits: page.rows);
+    final page = _page(response, 'tags', RepoTag.fromJson);
+    return (count: page.count, tags: page.rows);
   }
 
-  Future<List<FirmwarePlatform>> firmwarePlatforms(
+  Future<List<String>> firmwareAssets(
     String token,
     String uuid, {
-    String? branch,
-    String? commit,
-    String? tag,
+    required String branch,
+    String? tagUuid,
   }) async {
     final response = await _send(
       'GET',
-      '/repo/available_platforms/$uuid',
+      '/repo/available_assets/$uuid',
       token: token,
-      query: {'branch': ?branch, 'target_commit': ?commit, 'target_tag': ?tag},
+      query: {'repo_branch': branch, 'repository_tag_uuid': ?tagUuid},
     );
-    return _list(response, FirmwarePlatform.fromJson);
+    return (jsonDecode(response.body) as List).cast<String>();
   }
 
   Future<Unit> createUnit(String token, Map<String, Object?> body) async {
@@ -730,18 +729,6 @@ class PepeunitApi {
   Future<Unit> readUnit(String token, String uuid) async {
     final response = await _send('GET', '/units/$uuid', token: token);
     return Unit.fromJson(_object(response));
-  }
-
-  Future<UnitSelectedVersion> unitSelectedVersion(
-    String token,
-    String uuid,
-  ) async {
-    final response = await _send(
-      'GET',
-      '/units/get_selected_version/$uuid',
-      token: token,
-    );
-    return UnitSelectedVersion.fromJson(_object(response));
   }
 
   Future<UnitUpdatePreview> checkManualUpdate(
@@ -812,15 +799,37 @@ class PepeunitApi {
     return response.bodyBytes;
   }
 
-  Future<Uint8List> unitFirmware(String token, String uuid, String kind) async {
-    final response = await _send(
-      'GET',
-      '/units/firmware/$kind/$uuid',
-      token: token,
-      query: kind == 'tgz' ? {'wbits': 9, 'level': 9} : null,
-      timeout: const Duration(seconds: 60),
-      bytes: true,
-    );
+  Future<Uint8List> unitEnvFile(String token, String uuid) async {
+    final response = await _client
+        .get(
+          _uri('/units/env/$uuid'),
+          headers: {'x-auth-token': token, 'accept': 'text/plain'},
+        )
+        .timeout(_timeout);
+    _ensureBytes(response);
+    return response.bodyBytes;
+  }
+
+  Future<Uint8List> unitFirmware(
+    String token,
+    String uuid,
+    String tagUuid,
+    String asset,
+  ) async {
+    final uri = _uri('/units/firmware/asset/$uuid', {
+      'repository_tag_uuid': tagUuid,
+      'asset_name': asset,
+    });
+    final response = await _client
+        .get(
+          uri,
+          headers: {
+            'authorization': 'Bearer $token',
+            'accept': 'application/octet-stream',
+          },
+        )
+        .timeout(const Duration(seconds: 60));
+    _ensureBytes(response);
     return response.bodyBytes;
   }
 

@@ -1,6 +1,6 @@
 # PostgreSQL environment
 
-`make_env.py` extracts the settings from the DSN in the [settings file](/deployment/docker/deploy#settings-file). The base Compose setup calls it `PU_SQLALCHEMY_DATABASE_URL` and passes it to server 1.6 as `PU_POSTGRES_DATABASE_URL`.
+`make_env.py` extracts the settings from the `PU_POSTGRES_DATABASE_URL` DSN in the [settings file](/deployment/docker/deploy#settings-file).
 
 | Container variable | Purpose |
 | --- | --- |

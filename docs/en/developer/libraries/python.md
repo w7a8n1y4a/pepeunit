@@ -1,18 +1,20 @@
 # Python
 
-The client requires Python 3.12 or later and uses Paho MQTT and HTTPX. Install the revision that supports the 1.6 protocol from Git.
+The client requires Python 3.12 or later and uses Paho MQTT and HTTPX.
 
 ## Installation
 
+Run the installation from the Python SDK source directory containing `pyproject.toml`.
+
 ```bash
-python -m pip install 'pepeunit-client @ git+https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_python_client.git@661d2e75e1454d6d4c8ac2d4d97debc51a0c4712'
+python -m pip install .
 ```
 
-The built-in MQTT transport in this revision uses a plain TCP connection. If the broker requires TLS, supply a custom `mqtt_client` configured for TLS.
+The built-in MQTT transport uses a plain TCP connection. If the broker requires TLS, supply a custom `mqtt_client` configured for TLS.
 
 ## Example
 
-Create a Unit with the `set_sampling` input from the [manifest example](/developer/files/struct-unit-yml#minimal-example) or substitute your own input name. Save the firmware archive's `.env` next to the program and run it from that directory. On connect, the library fetches topic addresses and QoS from `io_topics.yml`.
+Create a Unit with the `set_sampling` input from the [manifest example](/developer/files/struct-unit-yml#minimal-example) or substitute your own input name. Save the Unit's `.env` next to the program and run it from that directory. On connect, the library fetches topic addresses and QoS from `io_topics.yml`.
 
 ```python
 from paho.mqtt.client import MQTTMessage

@@ -14,7 +14,7 @@ An invalid format or out-of-contract value becomes a UnitIO processing error. To
 
 ## Link compatibility
 
-The server compares Output to Input using the selected commits. `POST /pepeunit/api/v1/unit_ios/check_link_compatibility` takes `output_uuid` and `input_uuid` and returns `compatible`, `depends_on_value`, `issue`, and `path`. Link creation runs the same checks.
+The server compares Output to Input using the selected tags. `POST /pepeunit/api/v1/unit_ios/check_link_compatibility` takes `output_uuid` and `input_uuid` and returns `compatible`, `depends_on_value`, `issue`, and `path`. Link creation runs the same checks.
 
 Rows show output types and columns show input types. ✓ means the types allow a link when the schemas satisfy the applicable constraints. ? means delivery depends on the message value. — marks an incompatible pair.
 

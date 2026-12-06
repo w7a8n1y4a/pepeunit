@@ -806,8 +806,7 @@ class AppModel extends ChangeNotifier {
 
   Future<RegistryRepo> readRepo(String uuid) async {
     final current = _signedTarget();
-    final repo = await _clientFor(current.url)
-        .readRepo(current.token!, uuid);
+    final repo = await _clientFor(current.url).readRepo(current.token!, uuid);
     _replaceListedRepo(repo);
     unawaited(ensureIcon(repo.iconUuid));
     return repo;
@@ -864,8 +863,7 @@ class AppModel extends ChangeNotifier {
 
   Future<void> updateLocalRepo(String uuid) async {
     final current = _signedTarget();
-    await _clientFor(current.url)
-        .updateLocalRepository(current.token!, uuid);
+    await _clientFor(current.url).updateLocalRepository(current.token!, uuid);
   }
 
   Future<RepoCredentials?> readRepoCredentials(String uuid) async {
@@ -925,9 +923,6 @@ class AppModel extends ChangeNotifier {
   Future<Unit> createUnit(Map<String, Object?> body) =>
       _api.createUnit(_token, body);
 
-  Future<UnitSelectedVersion> unitSelectedVersion(String uuid) =>
-      _api.unitSelectedVersion(_token, uuid);
-
   Future<UnitUpdatePreview> checkManualUpdate(
     String uuid,
     Map<String, Object?> patch,
@@ -949,28 +944,30 @@ class AppModel extends ChangeNotifier {
 
   Future<void> resetUnitEnv(String uuid) => _api.resetUnitEnv(_token, uuid);
 
-  Future<({int count, List<RepoCommit> commits})> branchCommits(
-    String uuid,
-    String branch, {
-    bool onlyTag = false,
+  Future<({int count, List<RepoTag> tags})> repositoryTags(
+    String uuid, {
+    String? branch,
+    bool releasesOnly = false,
     String search = '',
     int offset = 0,
     int limit = 100,
-  }) => _api.branchCommits(
+  }) => _api.repositoryTags(
     _token,
     uuid,
     branch: branch,
-    onlyTag: onlyTag,
+    releasesOnly: releasesOnly,
     search: search,
     offset: offset,
     limit: limit,
   );
 
-  Future<List<FirmwarePlatform>> firmwarePlatforms(
+  Future<List<String>> firmwareAssets(
     String uuid, {
-    String? branch,
-    String? commit,
-  }) => _api.firmwarePlatforms(_token, uuid, branch: branch, commit: commit);
+    required String branch,
+    String? tagUuid,
+  }) => _api.firmwareAssets(_token, uuid, branch: branch, tagUuid: tagUuid);
+
+  Future<Uint8List> unitEnvFile(String uuid) => _api.unitEnvFile(_token, uuid);
 
   Future<Uint8List> unitIoTopics(String uuid) =>
       _api.unitIoTopics(_token, uuid);
@@ -1017,8 +1014,8 @@ class AppModel extends ChangeNotifier {
     platform: nativePlatform(),
   );
 
-  Future<Uint8List> unitFirmware(String uuid, String kind) =>
-      _api.unitFirmware(_token, uuid, kind);
+  Future<Uint8List> unitFirmware(String uuid, String tagUuid, String asset) =>
+      _api.unitFirmware(_token, uuid, tagUuid, asset);
 
   Future<String> manifestReadme(Uint8List yaml) =>
       _api.manifestReadme(_token, yaml);
@@ -1176,34 +1173,28 @@ class AppModel extends ChangeNotifier {
     return api.setInputState(token, uuid, state);
   }
 
-  Completer<Object?>? _pick;
+  final _picks = <({Completer<Object?> answer, List<PickItem>? items})>[];
 
-  /// True while a screen waits for the person to choose something.
-  bool get pickOpen => _pick != null;
+  bool get pickOpen => _picks.isNotEmpty;
 
-  /// Starts a choice made on screens that the opener cannot await. The answer
-  /// does not travel back through the route result: those screens replace
-  /// their own route when the scale changes, and a replaced route never
-  /// delivers it. A pick left open is closed with null when the next one
-  /// starts. Openers go through `openPick` in `navigation/pick.dart`.
-  Future<T?> beginPick<T extends Object>({List<PickItem>? items}) {
-    _pick?.complete(null);
-    final pick = Completer<Object?>();
-    _pick = pick;
-    pickItems = items;
-    return pick.future.then((value) => value is T ? value : null);
+  List<PickItem>? get pickItems => pickOpen ? _picks.last.items : null;
+
+  Future<T?> beginPick<T extends Object>({
+    List<PickItem>? items,
+    bool nested = false,
+  }) {
+    if (!nested) {
+      while (pickOpen) {
+        finishPick(null);
+      }
+    }
+    final answer = Completer<Object?>();
+    _picks.add((answer: answer, items: items));
+    return answer.future.then((value) => value is T ? value : null);
   }
 
-  /// Rows the opener already holds for the open pick, so a name picker shows
-  /// them without asking the backend again. Null when the picker must ask.
-  List<PickItem>? pickItems;
-
-  /// Hands the choice to the screen that began the pick.
   void finishPick(Object? value) {
-    final pick = _pick;
-    _pick = null;
-    pickItems = null;
-    if (pick != null && !pick.isCompleted) pick.complete(value);
+    if (pickOpen) _picks.removeLast().answer.complete(value);
   }
 
   Future<void> createIoLink({
@@ -1652,8 +1643,7 @@ class AppModel extends ChangeNotifier {
     if (head == null) {
       throw StateError('peer');
     }
-    await _clientFor(current.url)
-        .updatePeer(current.token!, head.uuid, trust);
+    await _clientFor(current.url).updatePeer(current.token!, head.uuid, trust);
     await refreshTarget();
   }
 

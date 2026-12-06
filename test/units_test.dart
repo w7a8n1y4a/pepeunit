@@ -10,7 +10,7 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
-import 'package:pepeunit_client/features/units/commit_pick_page.dart';
+import 'package:pepeunit_client/features/units/repository_tags_page.dart';
 import 'package:pepeunit_client/features/units/unit_create_page.dart';
 import 'package:pepeunit_client/features/units/unit_panels.dart';
 import 'package:pepeunit_client/features/units/units_menu_page.dart';
@@ -223,8 +223,6 @@ void main() {
       name: 'pump',
       created: '',
       auto: true,
-      compilable: false,
-      tagsOnly: false,
       branch: 'main',
       updated: '',
       creatorUuid: 'me',
@@ -414,7 +412,7 @@ void main() {
     );
     expect(
       tester.getSemantics(find.bySemanticsLabel('Обновления')).value,
-      'Интерп',
+      'Руками',
     );
     expect(
       tester
@@ -437,7 +435,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('updates menu follows the compilable and auto flags', (
+  testWidgets('the update menu selects a tag for manual updates', (
     tester,
   ) async {
     final model = AppModel(store: MemoryVaultStore(), api: (_) => _UnitsApi());
@@ -454,58 +452,18 @@ void main() {
     }
 
     await show(
-      const UnitUpdatesPage(
-        repoUuid: 'r1',
-        branch: 'main',
-        compilable: false,
-        auto: true,
-        tagsOnly: true,
-      ),
+      const UnitUpdatesPage(repoUuid: 'r1', branch: 'main', auto: true),
     );
-    expect(find.bySemanticsLabel('Интерпретируемый'), findsOneWidget);
     expect(find.bySemanticsLabel('Автообновление'), findsOneWidget);
-    expect(find.bySemanticsLabel('Только теги'), findsOneWidget);
-    expect(find.bySemanticsLabel('Коммит'), findsNothing);
-    expect(find.bySemanticsLabel('Платформа'), findsNothing);
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Только теги'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isTrue,
-    );
-    await tester.tap(find.bySemanticsLabel('Интерпретируемый'));
-    await tester.pump();
-    expect(find.bySemanticsLabel('Компилируемый'), findsOneWidget);
-    expect(find.bySemanticsLabel('Платформа'), findsOneWidget);
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Последний тег'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
+    expect(find.bySemanticsLabel('Файл релиза'), findsOneWidget);
+    expect(find.bySemanticsLabel('Версии'), findsNothing);
     await tester.tap(find.bySemanticsLabel('Автообновление'));
     await tester.pump();
     expect(find.bySemanticsLabel('Руками'), findsOneWidget);
-    expect(find.bySemanticsLabel('Коммит'), findsOneWidget);
-    expect(find.bySemanticsLabel('Только теги'), findsNothing);
-
-    await show(
-      const UnitUpdatesPage(
-        repoUuid: 'r1',
-        branch: 'main',
-        compilable: true,
-        auto: true,
-        tagsOnly: false,
-      ),
-    );
-    expect(find.bySemanticsLabel('Компилируемый'), findsOneWidget);
-    expect(find.bySemanticsLabel('Платформа'), findsOneWidget);
-    expect(find.bySemanticsLabel('Коммит'), findsNothing);
+    expect(find.bySemanticsLabel('Версии'), findsOneWidget);
     expect(
       tester
-          .getSemantics(find.bySemanticsLabel('Последний тег'))
+          .getSemantics(find.bySemanticsLabel('Файл релиза'))
           .flagsCollection
           .isEnabled,
       Tristate.isFalse,
@@ -515,32 +473,27 @@ void main() {
       const UnitUpdatesPage(
         repoUuid: 'r1',
         branch: 'main',
-        compilable: true,
         auto: false,
-        tagsOnly: true,
-        commit: 'abcdef1234567890',
-        platform: 'esp32',
+        tag: 'test/v1',
+        tagUuid: 'tag-v1',
+        asset: 'linux.zip',
       ),
     );
-    expect(find.bySemanticsLabel('Руками'), findsOneWidget);
-    expect(find.bySemanticsLabel('Только теги'), findsNothing);
-    expect(find.bySemanticsLabel('Коммит'), findsOneWidget);
-    expect(find.bySemanticsLabel('Платформа'), findsOneWidget);
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Коммит')).value,
-      'abcdef1',
+      tester.getSemantics(find.bySemanticsLabel('Версии')).value,
+      'test/v1',
     );
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Платформа')).value,
-      'esp32',
+      tester.getSemantics(find.bySemanticsLabel('Файл релиза')).value,
+      'linux.zip',
     );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('commit search asks by hash or tag and locks tags', (
+  testWidgets('version picker searches a branch and can filter to releases', (
     tester,
   ) async {
-    final api = _CommitApi();
+    final api = _TagsApi();
     final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
     await model.load();
     model.vault.instances.add(
@@ -556,47 +509,28 @@ void main() {
       AppScope(
         model: model,
         child: const MaterialApp(
-          home: CommitPickPage(
+          home: RepositoryTagsPage(
+            pick: true,
+            path: '/units/new/versions?repo=r1&branch=main',
             repoUuid: 'r1',
             branch: 'main',
-            compilable: false,
             scope: searchScaleTick,
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(api.onlyTag, isFalse);
-    expect(find.bySemanticsLabel('Все'), findsOneWidget);
-    expect(find.bySemanticsLabel('Только теги'), findsOneWidget);
+    expect(api.releasesOnly, isFalse);
+    expect(api.branch, 'main');
     expect(find.bySemanticsLabel('v1'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Только теги'));
+    await tester.tap(find.bySemanticsLabel('Все версии'));
     await tester.pumpAndSettle();
-    expect(api.onlyTag, isTrue);
-    await tester.enterText(find.byKey(const ValueKey('commit-search')), 'abc');
+    expect(api.releasesOnly, isTrue);
+    await tester.enterText(find.byKey(const ValueKey('tag-search')), 'abc');
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(api.search, 'abc');
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(
-      AppScope(
-        model: model,
-        child: const MaterialApp(
-          home: CommitPickPage(
-            repoUuid: 'r1',
-            branch: 'main',
-            compilable: true,
-            scope: searchScaleTick,
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(api.onlyTag, isTrue);
-    expect(api.search, '');
-    expect(find.bySemanticsLabel('Все'), findsNothing);
-    expect(find.bySemanticsLabel('v1'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
@@ -645,8 +579,6 @@ class _UnitsApi extends PepeunitApi {
             name: i == 0 ? 'pump' : 'pump ${i + 1}',
             created: '',
             auto: true,
-            compilable: false,
-            tagsOnly: false,
             branch: 'main',
             updated: '',
             creatorUuid: 'me',
@@ -657,28 +589,36 @@ class _UnitsApi extends PepeunitApi {
   }
 }
 
-class _CommitApi extends PepeunitApi {
-  _CommitApi() : super('https://devunit.pepeunit.com');
+class _TagsApi extends PepeunitApi {
+  _TagsApi() : super('https://devunit.pepeunit.com');
 
-  bool? onlyTag;
+  bool releasesOnly = false;
+  String? branch;
   String search = '';
 
   @override
-  Future<({int count, List<RepoCommit> commits})> branchCommits(
+  Future<({int count, List<RepoTag> tags})> repositoryTags(
     String token,
     String uuid, {
-    required String branch,
-    bool onlyTag = false,
+    String? branch,
+    bool releasesOnly = false,
     String search = '',
     int offset = 0,
     int limit = 100,
   }) async {
-    this.onlyTag = onlyTag;
+    this.releasesOnly = releasesOnly;
+    this.branch = branch;
     this.search = search;
     return (
       count: 1,
-      commits: const [
-        RepoCommit(commit: 'abcdef1234567890', summary: 'init', tag: 'v1'),
+      tags: const [
+        RepoTag(
+          uuid: 'tag-v1',
+          tag: 'v1',
+          branches: ['main'],
+          hasRelease: false,
+          assetCount: 0,
+        ),
       ],
     );
   }

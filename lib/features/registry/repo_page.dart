@@ -191,6 +191,18 @@ class _RepoPageState extends State<RepoPage> {
           r: slot.r,
           icon: 'assets/icons/objects/repo.svg',
         );
+      case 'versions':
+        final release = repo?.latestRelease;
+        return HexSlot(
+          id: 'versions',
+          title: localized(language, 'Версии', 'Versions'),
+          footer: release == null ? null : tailText(release.tag, 12),
+          footerLeft: release?.assetCount.toString(),
+          color: color,
+          q: slot.q,
+          r: slot.r,
+          icon: 'assets/icons/objects/commit.svg',
+        );
       case 'delete':
         return HexSlot(
           id: 'delete',
@@ -228,10 +240,12 @@ class _RepoPageState extends State<RepoPage> {
       case 'credentials':
         context.push('/registry/repo/${widget.uuid}/credentials');
       case 'branches':
-        context.push('/registry/repo/${widget.uuid}/branches');
+        context.push('/registry/repo/${widget.uuid}/branches', extra: _repo);
+      case 'versions':
+        context.push('/registry/repo/${widget.uuid}/versions');
       case 'unit':
         if (AppScope.of(context).target?.signedIn != true) return;
-        context.push('/units/new?repo=${widget.uuid}');
+        context.push('/units/new?repo=${widget.uuid}', extra: _repo);
     }
   }
 

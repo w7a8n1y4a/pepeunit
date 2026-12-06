@@ -94,6 +94,7 @@ List<String> repoMenuIds({required bool private, required bool owned}) {
     'sync',
     if (private) 'credentials',
     'branches',
+    'versions',
     if (owned) 'delete',
   ];
 }

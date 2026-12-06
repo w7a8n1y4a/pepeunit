@@ -186,6 +186,10 @@ const _ru = <String, String>{
   'GIT_REPO_ENV_JSON_INVALID': 'env.json не читается как JSON.',
   'GIT_REPO_COMMIT_MISSING': 'Коммит не найден в репозитории.',
   'GIT_REPO_UNIT_MANIFEST_INVALID': 'Манифест unit.yml не прошёл проверку.',
+  'GIT_REPO_TAG_NOT_FOUND':
+      'Тег недоступен. Синхронизируйте репозиторий и выберите тег.',
+  'GIT_REPO_TAG_NOT_IN_BRANCH': 'Тега нет в выбранной ветке.',
+  'GIT_REPO_ASSET_NOT_FOUND': 'Выберите доступный файл релиза.',
   'GIT_REPO_UNIT_MANIFEST_TOO_LARGE':
       'Файл unit.yml превышает допустимый размер.',
 
@@ -580,6 +584,10 @@ const _en = <String, String>{
   'GIT_REPO_ENV_JSON_INVALID': 'env.json cannot be read as JSON.',
   'GIT_REPO_COMMIT_MISSING': 'The commit is not found in the repository.',
   'GIT_REPO_UNIT_MANIFEST_INVALID': 'The unit.yml manifest failed validation.',
+  'GIT_REPO_TAG_NOT_FOUND':
+      'The tag is unavailable. Synchronize the repository and choose a tag.',
+  'GIT_REPO_TAG_NOT_IN_BRANCH': 'The tag is outside the selected branch.',
+  'GIT_REPO_ASSET_NOT_FOUND': 'Choose an available release asset.',
   'GIT_REPO_UNIT_MANIFEST_TOO_LARGE':
       'The unit.yml file exceeds the size limit.',
 

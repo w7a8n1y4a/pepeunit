@@ -1,6 +1,6 @@
 # Repositories
 
-A `Repo` is a local copy of a Git repository from GitLab or GitHub. The selected commit must contain [`unit.yml`](/developer/files/struct-unit-yml) to create a Unit. [Preparing the repository](/developer/alg-create-unit).
+A `Repo` presents branches and tags with a valid [`unit.yml`](/developer/files/struct-unit-yml) from GitLab or GitHub. To create a Unit in manual mode, choose one of those tags on the selected branch.
 
 ## Add
 
@@ -21,15 +21,16 @@ A private `Repo` is visible in the list to everyone signed in, but it can be syn
 
 ## Repo card
 
-In `Repositories` → `Search`, filter repositories by visibility and manifest availability. The search field matches the address and indexed `search` fields from the manifest. The card shows the access kind and the number of linked Units. The server indexes `unit.yml` from the most recent tag by date, or from the default branch HEAD when there are no tags. A manifest validation error appears on the card after synchronization.
+Use **Repositories → Search** to filter by visibility and manifest availability. Search matches the repository URL and the `search` fields from the manifest of the version shown on the **Versions** cell. When only development tags exist, search uses one of their manifests.
 
 Cell | What it does
 -- | --
-`Summary` | Checkout size, branches, releases, and indexed `unit.yml` details when available. You can copy the repository link
+`Summary` | Branches and indexed `unit.yml` details when available. You can copy the repository link
 `Create unit` | Opens [Unit creation](/user/unit/create-unit) from this `Repo`
 `Synchronize repo` | Updates the local copy from Git
 `Credentials` | Your own name and token, only for a private `Repo`
-`Branches` | The list of branches
+`Branches` | Open the versions available on a branch
+`Versions` | Search by tag name, browse pages, and filter to published releases. The cell shows the latest published tag with assets and its asset count
 `Delete` | Only the creator, and only if the `Repo` has no `Unit`
 
-If a new branch or commit is not in the list, tap `Synchronize repo`: the sync status is visible on the cell. The `Repo` itself is updated every hour at `:30`, see the [Update system](/development-pepeunit/mechanics/update-system#repo-synchronization).
+If a new branch or tag is not in the list, tap `Synchronize repo`: the sync status is visible on the cell. The `Repo` itself is updated every hour at `:30`, see the [Update system](/development-pepeunit/mechanics/update-system#repo-synchronization).

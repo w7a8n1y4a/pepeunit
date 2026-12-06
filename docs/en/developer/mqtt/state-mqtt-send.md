@@ -4,11 +4,11 @@ The `v1` dictionary adds `state` and `log` outputs. Read their addresses and QoS
 
 ## state
 
-Publish state after startup and periodically at `PU_STATE_SEND_INTERVAL` from the [environment](/developer/files/struct-env-json). The required `pu_commit_version` field contains the commit actually installed. The server uses it to show the version and confirm installation.
+Publish state after startup and periodically at `PU_STATE_SEND_INTERVAL` from the [environment](/developer/files/struct-env-json). The required `pu_tag_version` field contains the installed tag name. The server uses it to show the version and confirm installation.
 
 ```json
 {
-  "pu_commit_version": "0123456789abcdef0123456789abcdef01234567",
+  "pu_tag_version": "v1.6.1",
   "millis": 15000,
   "mem_free": 24576,
   "mem_alloc": 16384,

@@ -1,18 +1,20 @@
 # Python
 
-Клиент для Python 3.12 и новее использует Paho MQTT и HTTPX. Установите ревизию с поддержкой протокола 1.6 из Git.
+Клиент для Python 3.12 и новее использует Paho MQTT и HTTPX.
 
 ## Установка
 
+Выполните команду в каталоге исходников Python SDK с `pyproject.toml`.
+
 ```bash
-python -m pip install 'pepeunit-client @ git+https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_python_client.git@661d2e75e1454d6d4c8ac2d4d97debc51a0c4712'
+python -m pip install .
 ```
 
-Встроенный MQTT-транспорт этой ревизии использует обычное TCP-подключение. Если брокер требует TLS, передайте свой `mqtt_client` с настроенным TLS.
+Встроенный MQTT-транспорт использует обычное TCP-подключение. Если брокер требует TLS, передайте свой `mqtt_client` с настроенным TLS.
 
 ## Пример
 
-Создайте Unit с входом `set_sampling` из [примера манифеста](/developer/files/struct-unit-yml#минимальный-пример) или подставьте имя своего входа. Сохраните `.env` из архива рядом с программой и запустите её из этой папки. При подключении библиотека получит адреса и QoS из `io_topics.yml`.
+Создайте Unit с входом `set_sampling` из [примера манифеста](/developer/files/struct-unit-yml#минимальный-пример) или подставьте имя своего входа. Скачайте `.env` для Unit, сохраните его рядом с программой и запустите её из этой папки. При подключении библиотека получит адреса и QoS из `io_topics.yml`.
 
 ```python
 from paho.mqtt.client import MQTTMessage

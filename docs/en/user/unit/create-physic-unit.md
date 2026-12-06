@@ -12,22 +12,12 @@ Open `Units` → the Unit card → `Environment variables`. The Unit creator can
 
 The device reads the environment from [`.env`](/developer/files/struct-env-json). The file contains the Unit token and keys. Store it where the program expects to find it.
 
-## Device files
+## Unit files
 
-Open `Control unit` → `Program files`.
-
-### Interpreted Unit
-
-Download `ZIP`, `TAR`, or `TGZ`. Place the program and the `.env` file from the archive as instructed in the repository.
-
-### Compiled Unit
-
-Download the [build for your device](/developer/release-assets) from `Platforms`. Extract `.env` from the `ZIP`, `TAR`, or `TGZ` archive and place it where the program can read it.
-
-The client library fetches [`io_topics.yml`](/developer/files/struct-io-topics-yml) at startup. The `MQTT topics` cell downloads the current map for troubleshooting and manual configuration. [Archive contents](/developer/files/struct-archive-update).
+In **Control → Unit files**, download `.env` and `io_topics.yml`. For a development tag, run your local build with these files. If the tag has a selected [release asset](/developer/release-assets), download it from the same menu and follow the project's installation instructions. The client library fetches the MQTT topic map when it connects.
 
 ## First start
 
 Follow the project README. A script needs its interpreter and dependencies. A microcontroller needs firmware and an upload method for that board.
 
-Open `Information` to see the device state and installed commit. Use `Logs` and the [input and output cards](/user/unit/io) for troubleshooting. If the device remains offline, check the addresses in `.env` and whether the device can reach HTTP and MQTT from its network.
+Open `Information` to see the device state and installed tag. Use `Logs` and the [input and output cards](/user/unit/io) for troubleshooting. If the device remains offline, check the addresses in `.env` and whether the device can reach HTTP and MQTT from its network.

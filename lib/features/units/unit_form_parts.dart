@@ -1,117 +1,80 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../hive/hex_scene.dart';
 import '../../instances/network_view.dart';
 import '../../locale/languages.dart';
+import '../../navigation/pick.dart';
 import '../../units/unit.dart';
 import '../line_input.dart';
 import 'units_chrome.dart';
 
-/// Update flags collected on the updates menu and returned to the form.
 class UnitUpdateDraft {
   const UnitUpdateDraft({
-    required this.compilable,
     required this.auto,
-    required this.tagsOnly,
-    this.commit,
-    this.platform,
+    this.tag,
+    this.tagUuid,
+    this.asset,
   });
 
-  final bool compilable;
   final bool auto;
-  final bool tagsOnly;
-  final String? commit;
-  final String? platform;
+  final String? tag;
+  final String? tagUuid;
+  final String? asset;
 }
 
-/// Route of the updates menu with the flags the form holds now.
-String unitUpdatesPath({
-  required String repo,
-  required String branch,
-  required bool compilable,
-  required bool auto,
-  required bool tags,
-  String? commit,
-  String? platform,
-}) {
-  final query = <String, String>{
-    'repo': repo,
-    'branch': branch,
-    'compilable': compilable ? '1' : '0',
-    'auto': auto ? '1' : '0',
-    'tags': tags ? '1' : '0',
-    if (commit != null && commit.isNotEmpty) 'commit': commit,
-    if (platform != null && platform.isNotEmpty) 'platform': platform,
-  };
-  return Uri(path: '/units/new/updates', queryParameters: query).toString();
-}
-
-/// What one form holds before it complains: the text of a failure, or of the
-/// hint under the name field.
 typedef UnitFormProblem = ({String? issue, String? failure});
 
-/// Fields the create form and the settings form of a unit share.
 class UnitFormFields {
   String visibility = 'Internal';
-  bool compilable = false;
-  bool auto = true;
-  bool tags = true;
+  bool auto = false;
   String branch = '';
-  String? commit;
-  String? platform;
+  String? tag;
+  String? tagUuid;
+  String? asset;
 
-  /// Takes the stored values of [unit].
   void takeUnit(Unit unit) {
     visibility = unit.visibility.isEmpty ? 'Internal' : unit.visibility;
-    compilable = unit.compilable;
     auto = unit.auto;
-    tags = unit.compilable || unit.tagsOnly;
     branch = unit.branch;
-    commit = unit.commit;
-    platform = unit.platform;
+    tag = unit.tag;
+    tagUuid = unit.selectedTagUuid == null ? null : unit.targetTagUuid;
+    asset = unit.asset;
   }
 
-  /// A new branch drops the commit and the platform chosen for the old one.
   void takeBranch(String name) {
+    if (branch == name) return;
     branch = name;
-    commit = null;
-    platform = null;
+    tag = null;
+    tagUuid = null;
+    asset = null;
   }
 
   void takeUpdates(UnitUpdateDraft draft) {
-    compilable = draft.compilable;
     auto = draft.auto;
-    tags = draft.compilable || draft.tagsOnly;
-    commit = draft.commit;
-    platform = draft.platform;
+    tag = draft.tag;
+    tagUuid = draft.tagUuid;
+    asset = draft.asset;
   }
 
   bool needsManualPreview(Unit unit) =>
-      !auto &&
-      (unit.auto ||
-          branch != unit.branch ||
-          commit != unit.commit ||
-          tags != unit.tagsOnly ||
-          (compilable ? platform : null) != unit.platform);
+      !auto && tagUuid != unit.selectedTagUuid;
 
-  /// Opens the updates menu with these flags; `null` when it closes unsaved.
   Future<UnitUpdateDraft?> pickUpdates(BuildContext context, String repo) {
-    return context.push<UnitUpdateDraft>(
-      unitUpdatesPath(
-        repo: repo,
-        branch: branch,
-        compilable: compilable,
-        auto: auto,
-        tags: compilable || tags,
-        commit: commit,
-        platform: platform,
-      ),
+    final path = Uri(
+      path: '/units/new/updates',
+      queryParameters: {
+        'repo': repo,
+        'branch': branch,
+        'auto': auto ? '1' : '0',
+        'tag': ?tag,
+        'tag_uuid': ?tagUuid,
+        'asset': ?asset,
+      },
     );
+    return openPick<UnitUpdateDraft>(context, path.toString());
   }
 
-  /// The first thing wrong with [name] and these fields, or `null`.
   UnitFormProblem? problem(String language, String name) {
     if (!unitNameOk(name)) {
       return (
@@ -126,13 +89,13 @@ class UnitFormFields {
     final String? failure;
     if (branch.isEmpty) {
       failure = localized(language, 'Нужна ветка', 'A branch is required');
-    } else if (!auto && (commit == null || commit!.isEmpty)) {
-      failure = localized(language, 'Нужен коммит', 'A commit is required');
-    } else if (compilable && (platform == null || platform!.isEmpty)) {
+    } else if (!auto && (tagUuid == null || tagUuid!.isEmpty)) {
+      failure = localized(language, 'Выберите версию', 'Choose a version');
+    } else if (auto && (asset == null || asset!.isEmpty)) {
       failure = localized(
         language,
-        'Нужна платформа',
-        'A platform is required',
+        'Выберите файл релиза',
+        'Choose a release asset',
       );
     } else {
       return null;
@@ -140,18 +103,13 @@ class UnitFormFields {
     return (issue: null, failure: failure);
   }
 
-  /// Request body. With [clearUnused] a commit or a platform the flags do not
-  /// need goes out as `null`, so a saved unit forgets it.
-  Map<String, Object?> body(String name, {bool clearUnused = false}) => {
+  Map<String, Object?> body(String name) => {
     'name': name,
     'visibility_level': visibility,
     'target_branch': branch,
     'is_auto_update_unit': auto,
-    'is_compilable_unit': compilable,
-    'is_only_tag_update': compilable || tags,
-    if (!auto || clearUnused) 'target_commit': auto ? null : commit,
-    if (compilable || clearUnused)
-      'target_firmware_platform': compilable ? platform : null,
+    if (!auto) 'repository_tag_uuid': tagUuid,
+    'target_firmware_asset': asset,
   };
 }
 
@@ -241,10 +199,10 @@ HexSlot unitFormUpdatesSlot(
   return HexSlot(
     id: 'updates',
     title: localized(language, 'Обновления', 'Updates'),
-    footer: unitRunLabel(language, fields.compilable),
-    footerLeft: unitHandsLabel(language, fields.auto),
+    footer: unitHandsLabel(language, fields.auto),
+    footerLeft: fields.auto ? fields.asset : fields.tag,
     color: unitsColor,
-    enabled: enabled,
+    enabled: enabled && fields.branch.isNotEmpty,
     q: slot.q,
     r: slot.r,
     icon: 'assets/icons/actions/updates.svg',

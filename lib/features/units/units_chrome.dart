@@ -58,10 +58,6 @@ String unitHandsLabel(String language, bool auto) {
 }
 
 /// Compilable or interpreted, short enough for one edge of that cell.
-String unitRunLabel(String language, bool compilable) {
-  if (compilable) return localized(language, 'Компил', 'Comp');
-  return localized(language, 'Интерп', 'Interp');
-}
 
 /// Search card and the identity cell of one unit.
 HexSlot unitMark({
@@ -76,8 +72,7 @@ HexSlot unitMark({
   Color? color,
   String? hint,
 }) {
-  final commit = shortCommit(unit.currentCommit ?? unit.commit);
-  final corner = commit.isEmpty ? unit.branch : commit;
+  final corner = unit.currentTag ?? unit.tag ?? unit.branch;
   return HexSlot(
     id: id,
     hint: hint,

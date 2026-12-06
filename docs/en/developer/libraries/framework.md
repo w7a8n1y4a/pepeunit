@@ -1,13 +1,13 @@
 # Unit libraries
 
-The [Python](/developer/libraries/python) and [Rust](/developer/libraries/rust) SDKs support the Pepeunit 1.6 protocol. Package versions are maintained independently of the server version. The installation instructions pin revisions that read the current format.
+Use the Python or Rust SDK to connect a device to Pepeunit. The installation guides specify the SDK revisions. [Python](/developer/libraries/python) · [Rust](/developer/libraries/rust)
 
 ## Connect a device
 
-1. Copy the Unit's [`.env`](/developer/files/struct-env-json) from its firmware archive to the device.
+1. Copy the Unit's [`.env`](/developer/files/struct-env-json) from **Control → Unit files** to the device.
 2. On connect, the SDK fetches [`io_topics.yml`](/developer/files/struct-io-topics-yml) over REST, connects over MQTT, and subscribes to inputs. The application addresses inputs and outputs by name from `unit.yml`.
 3. Register an incoming-message handler and an optional periodic output handler. The library uses the advertised QoS and restores subscriptions on reconnect.
-4. To install compiled firmware, set an `Update` handler for your device platform. The SDKs can extract source firmware archives and handle [system commands](/developer/mqtt/default-mqtt-command).
+4. For custom asset installation, set an `Update` handler. Python and Rust SDKs can extract release archives and handle [system commands](/developer/mqtt/default-mqtt-command).
 
 The SDKs also provide [Unit Storage](/developer/state-storage-unit), REST link queries, [state and log reporting](/developer/mqtt/state-mqtt-send), and AES-GCM utilities for application data.
 
@@ -18,7 +18,3 @@ The SDKs also provide [Unit Storage](/developer/state-storage-unit), REST link q
 ```json
 {"create_datetime":"2026-12-04T10:00:00Z","level":"Info","text":"MQTT connected"}
 ```
-
-## Older SDKs
-
-The checked revisions of [Go](/developer/libraries/golang), [MicroPython](/developer/libraries/micropython), and [ESP-IDF](/developer/libraries/esp-idf) use the 1.5 contract. See the [migration guide](/developer/migration-1-6) for porting them to 1.6.

@@ -5,7 +5,7 @@
 | Entity | Purpose |
 | --- | --- |
 | `User` | Account with a public key, [role](/development-pepeunit/mechanics/roles), and status |
-| `Repo` | Git repository with a local cache, branches, releases, and `unit.yml` metadata |
+| `Repo` | Git repository with synchronized tags, release assets, branches, and `unit.yml` metadata |
 | `Unit` | Device or program created from a `Repo`, with a creator, target version, environment, and token |
 | `UnitIO` | Typed input or output from the manifest or standard topic dictionary |
 | `Link` | Message route from an `Output` to an `Input` within an instance |

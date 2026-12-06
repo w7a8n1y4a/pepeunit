@@ -168,7 +168,7 @@ class _AccessPageState extends State<AccessPage> {
       title: isUnit
           ? localized(language, 'Аппарат', 'Unit')
           : localized(language, 'Пользователь', 'User'),
-      footer: grant == null ? null : shortCommit(grant.agentUuid),
+      footer: grant == null ? null : shortId(grant.agentUuid),
       color: isUnit ? unitsColor : peopleColor,
       q: slot.q,
       r: slot.r,

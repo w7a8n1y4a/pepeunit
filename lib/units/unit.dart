@@ -28,15 +28,17 @@ class Unit {
     required this.name,
     required this.created,
     required this.auto,
-    required this.compilable,
-    required this.tagsOnly,
     required this.branch,
     required this.updated,
     required this.creatorUuid,
     required this.repoUuid,
-    this.platform,
-    this.commit,
-    this.currentCommit,
+    this.asset,
+    this.tag,
+    this.currentTag,
+    this.targetTagUuid,
+    this.selectedTagUuid,
+    this.currentTagUuid,
+    this.selectedAssetAvailable = false,
     this.firmwareStatus,
     this.firmwareError,
     this.firmwareAt,
@@ -50,12 +52,14 @@ class Unit {
   final String name;
   final String created;
   final bool auto;
-  final bool compilable;
-  final bool tagsOnly;
-  final String? platform;
+  final String? asset;
   final String branch;
-  final String? commit;
-  final String? currentCommit;
+  final String? tag;
+  final String? currentTag;
+  final String? targetTagUuid;
+  final String? selectedTagUuid;
+  final String? currentTagUuid;
+  final bool selectedAssetAvailable;
   final String updated;
   final String creatorUuid;
   final String repoUuid;
@@ -75,12 +79,14 @@ class Unit {
       name: json['name'] as String? ?? '',
       created: json['create_datetime'] as String? ?? '',
       auto: json['is_auto_update_unit'] == true,
-      compilable: json['is_compilable_unit'] == true,
-      tagsOnly: json['is_only_tag_update'] == true,
-      platform: _text(json['target_firmware_platform']),
+      asset: _text(json['target_firmware_asset']),
       branch: json['target_branch'] as String? ?? '',
-      commit: _text(json['target_commit']),
-      currentCommit: _text(json['current_commit_version']),
+      tag: _text(json['selected_tag_name']),
+      currentTag: _text(json['current_tag_name']),
+      targetTagUuid: _text(json['target_repository_tag_uuid']),
+      selectedTagUuid: _text(json['selected_repository_tag_uuid']),
+      currentTagUuid: _text(json['current_repository_tag_uuid']),
+      selectedAssetAvailable: json['selected_asset_available'] == true,
       updated: json['last_update_datetime'] as String? ?? '',
       creatorUuid: json['creator_uuid'] as String? ?? '',
       repoUuid: json['repo_uuid'] as String? ?? '',
@@ -98,36 +104,21 @@ class Unit {
   }
 }
 
-/// The version resolved by the server from the unit's update settings.
-class UnitSelectedVersion {
-  const UnitSelectedVersion({required this.commit, this.tag});
-
-  final String commit;
-  final String? tag;
-
-  factory UnitSelectedVersion.fromJson(Map<String, Object?> json) {
-    return UnitSelectedVersion(
-      commit: json['commit'] as String,
-      tag: _text(json['tag']),
-    );
-  }
-}
-
 class UnitUpdatePreview {
   const UnitUpdatePreview({
-    required this.selectedCommit,
-    required this.targetCommit,
+    required this.selectedTag,
+    required this.targetTag,
     required this.warnings,
   });
 
-  final String selectedCommit;
-  final String targetCommit;
+  final String? selectedTag;
+  final String targetTag;
   final List<UnitSchemaWarning> warnings;
 
   factory UnitUpdatePreview.fromJson(Map<String, Object?> json) {
     return UnitUpdatePreview(
-      selectedCommit: json['selected_commit'] as String,
-      targetCommit: json['target_commit'] as String,
+      selectedTag: _text(json['selected_tag_name']),
+      targetTag: json['target_tag_name'] as String,
       warnings: [
         for (final row in json['warnings'] as List)
           UnitSchemaWarning.fromJson((row as Map).cast<String, Object?>()),
@@ -165,7 +156,7 @@ class UnitLive {
     this.memFree,
     this.memAlloc,
     this.freq,
-    this.commit,
+    this.tagName,
     this.statvfs = const [],
     this.ifconfig = const [],
   });
@@ -174,7 +165,7 @@ class UnitLive {
   final num? memFree;
   final num? memAlloc;
   final num? freq;
-  final String? commit;
+  final String? tagName;
 
   /// `statvfs` block: sizes, then block counts. See the state topic.
   final List<num> statvfs;
@@ -186,7 +177,7 @@ class UnitLive {
       memFree: _num(json['mem_free']),
       memAlloc: _num(json['mem_alloc']),
       freq: _num(json['freq']),
-      commit: _text(json['pu_commit_version']),
+      tagName: _text(json['pu_tag_version']),
       statvfs: [
         for (final item in json['statvfs'] as List<Object?>? ?? const [])
           if (item is num) item,
@@ -336,34 +327,33 @@ class AccessGrant {
   }
 }
 
-class RepoCommit {
-  const RepoCommit({required this.commit, required this.summary, this.tag});
+class RepoTag {
+  const RepoTag({
+    required this.uuid,
+    required this.tag,
+    this.releasePublishDatetime,
+    required this.branches,
+    required this.hasRelease,
+    required this.assetCount,
+  });
 
-  final String commit;
-  final String summary;
-  final String? tag;
+  final String uuid;
+  final String tag;
+  final DateTime? releasePublishDatetime;
+  final List<String> branches;
+  final bool hasRelease;
+  final int assetCount;
 
-  factory RepoCommit.fromJson(Map<String, Object?> json) {
-    return RepoCommit(
-      commit: json['commit'] as String? ?? '',
-      summary: json['summary'] as String? ?? '',
-      tag: _text(json['tag']),
-    );
-  }
-}
-
-class FirmwarePlatform {
-  const FirmwarePlatform({required this.name, required this.link});
-
-  final String name;
-  final String link;
-
-  factory FirmwarePlatform.fromJson(Map<String, Object?> json) {
-    return FirmwarePlatform(
-      name: json['name'] as String? ?? '',
-      link: json['link'] as String? ?? '',
-    );
-  }
+  factory RepoTag.fromJson(Map<String, Object?> json) => RepoTag(
+    uuid: json['uuid'] as String,
+    tag: json['tag_name'] as String,
+    releasePublishDatetime: DateTime.tryParse(
+      _text(json['release_publish_datetime']) ?? '',
+    ),
+    branches: (json['available_branches'] as List).cast<String>(),
+    hasRelease: json['has_release'] == true,
+    assetCount: json['asset_count'] as int,
+  );
 }
 
 class UnitLog {
@@ -507,10 +497,9 @@ String firmwareStatusLabel(String language, String? status) {
   }
 }
 
-/// First seven characters of a commit.
-String shortCommit(String? commit) {
-  final text = commit?.trim() ?? '';
-  if (text.isEmpty) return '';
+/// First seven characters of an identifier.
+String shortId(String? value) {
+  final text = value?.trim() ?? '';
   return text.length <= 7 ? text : text.substring(0, 7);
 }
 

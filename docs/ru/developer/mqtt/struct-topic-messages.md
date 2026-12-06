@@ -14,7 +14,7 @@
 
 ## Совместимость связей
 
-Сервер сравнивает Output с Input по выбранным коммитам. `POST /pepeunit/api/v1/unit_ios/check_link_compatibility` принимает `output_uuid` и `input_uuid` и возвращает `compatible`, `depends_on_value`, `issue` и `path`. Создание связи применяет те же проверки.
+Сервер сравнивает Output с Input по выбранным тегам. `POST /pepeunit/api/v1/unit_ios/check_link_compatibility` принимает `output_uuid` и `input_uuid` и возвращает `compatible`, `depends_on_value`, `issue` и `path`. Создание связи применяет те же проверки.
 
 В таблице строки обозначают типы выходов, а столбцы — типы входов. ✓ означает, что типы допускают связь при выполнении ограничений схемы. ? означает, что доставка зависит от значения сообщения. — обозначает несовместимую пару.
 

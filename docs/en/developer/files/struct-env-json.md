@@ -1,6 +1,6 @@
 # Unit environment
 
-The creator edits the environment as a JSON object in the client. The device reads the same values from `.env`, available in the archive or through the API. [`unit.yml`](/developer/files/struct-unit-yml) declares the fields and their allowed values.
+The creator edits the environment as a JSON object in the client. The device reads the same values from `.env`, available in the Unit files menu and through the API. [`unit.yml`](/developer/files/struct-unit-yml) declares the fields and their allowed values.
 
 ## Standard Pepeunit variables
 
@@ -10,7 +10,7 @@ Variables | Purpose
 `PU_MQTT_HOST`, `PU_MQTT_PORT`, `PU_MQTT_KEEPALIVE`, `PU_MQTT_PING_INTERVAL` | Broker address and MQTT client settings
 `PU_AUTH_TOKEN` | Unit token for HTTP and MQTT
 `PU_SECRET_KEY`, `PU_ENCRYPT_KEY` | Unit keys in Base64
-`PU_COMMIT_VERSION` | Program commit reported by the device in its state
+`PU_TAG_VERSION` | Installed program tag reported by the device in its state
 `PU_STATE_SEND_INTERVAL` | State reporting interval in seconds
 `PU_MIN_LOG_LEVEL`, `PU_MAX_LOG_LENGTH` | Local device log settings
 

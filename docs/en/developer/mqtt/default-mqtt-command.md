@@ -15,14 +15,19 @@ Command | Input name | Device action
 ## Update
 
 ```json
-{"command":"Update","pu_commit_version":"0123456789abcdef0123456789abcdef01234567"}
+{
+  "command": "Update",
+  "pu_tag_version": "v1.6.1",
+  "asset_url": "https://pepeunit.example/pepeunit/api/v1/units/firmware/asset/12345678-9abc-4def-8123-456789abcdef?repository_tag_uuid=978afbd1-7164-4860-81ab-51f84dd0611e&asset_name=linux-x86_64.zip",
+  "asset_name": "linux-x86_64.zip"
+}
 ```
 
-For compiled Units, the command also includes a `compiled_firmware_link` from the release for the selected platform. An interpreted Unit downloads the [archive](/developer/files/struct-archive-update). After installation, report the actual SHA in the [state](/developer/mqtt/state-mqtt-send). The command status depends on confirmation from the device. [Version selection and updates](/development-pepeunit/mechanics/update-system).
+Download and install the archive or executable from `asset_url`. The `asset_name` field contains the release file name. Report the installed tag in [MQTT state](/developer/mqtt/state-mqtt-send).
 
 ## EnvUpdate
 
-`{"command":"EnvUpdate"}` requests the current [`.env`](/developer/files/struct-env-json). When applying it, retain the installed SHA until the program is updated. Use the current MQTT settings on the next connection.
+`{"command":"EnvUpdate"}` requests the current [`.env`](/developer/files/struct-env-json). When applying it, retain the installed tag until the program is updated. Use the current MQTT settings on the next connection.
 
 ## IOTopicsUpdate
 

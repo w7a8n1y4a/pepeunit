@@ -113,10 +113,7 @@ List<String> deviceTimeLines(num? millis, String language) {
   String mark(String ru, String en) => localized(language, ru, en);
   final clock =
       '$days${mark('д', 'd')} $hours${mark('ч', 'h')} $minutes${mark('м', 'm')} $seconds${mark('с', 's')}';
-  return [
-    clock,
-    localized(language, 'с запуска', 'since start'),
-  ];
+  return [clock, localized(language, 'с запуска', 'since start')];
 }
 
 /// Free RAM, free flash (or used RAM when flash is absent) and the crystal.
@@ -133,24 +130,18 @@ List<String> unitGlance(Unit unit, String language) {
   ];
 }
 
-String _deviceCommit(Unit unit) {
-  final live = unit.state?.commit?.trim() ?? '';
-  if (live.isNotEmpty) return live;
-  return unit.currentCommit?.trim() ?? '';
+String _deviceTag(Unit unit) {
+  final tag = unit.currentTag?.trim() ?? '';
+  if (tag.isNotEmpty) return tag;
+  return unit.state?.tagName?.trim() ?? '';
 }
 
-List<String> updateLines(
-  Unit unit,
-  String language, {
-  UnitSelectedVersion? selectedVersion,
-}) {
-  final device = _deviceCommit(unit);
-  final selected = shortCommit(selectedVersion?.commit ?? unit.commit);
-  final tag = selectedVersion?.tag;
-  final version = [if (selected.isNotEmpty) selected, ?tag].join(' · ');
+List<String> updateLines(Unit unit, String language) {
+  final device = _deviceTag(unit);
   return [
-    '${localized(language, 'Устройство', 'Device')} ${device.isEmpty ? '—' : shortCommit(device)}',
-    '${localized(language, 'Выбрано', 'Selected')} ${version.isEmpty ? '—' : version}',
+    '${localized(language, 'Устройство', 'Device')} ${device.isEmpty ? '—' : device}',
+    '${localized(language, 'Выбрано', 'Selected')} ${unit.tag ?? '—'}',
+    ?unit.asset,
     firmwareStatusLabel(language, unit.firmwareStatus),
     if ((unit.firmwareError ?? '').trim().isNotEmpty)
       unit.firmwareError!.trim(),
@@ -158,8 +149,8 @@ List<String> updateLines(
 }
 
 String updateCopy(Unit unit) {
-  final device = _deviceCommit(unit);
-  final target = unit.commit?.trim() ?? '';
+  final device = _deviceTag(unit);
+  final target = unit.tag?.trim() ?? '';
   return [
     if (device.isNotEmpty) device,
     if (target.isNotEmpty) target,
@@ -236,7 +227,11 @@ EnvNote? envIssue(String language, String raw) {
       final line = _lineAt(raw, raw.indexOf(RegExp(r'\S')));
       return EnvNote(
         line: line,
-        text: localized(language, 'Строка $line: нужен объект', 'Line $line: an object is required'),
+        text: localized(
+          language,
+          'Строка $line: нужен объект',
+          'Line $line: an object is required',
+        ),
       );
     }
     for (final key in value.keys) {
@@ -254,7 +249,11 @@ EnvNote? envIssue(String language, String raw) {
     final hint = _jsonHint(language, error.message);
     final where = key == null
         ? localized(language, 'Строка $line', 'Line $line')
-        : localized(language, 'Строка $line, ключ $key', 'Line $line, key $key');
+        : localized(
+            language,
+            'Строка $line, ключ $key',
+            'Line $line, key $key',
+          );
     return EnvNote(line: line, text: '$where: $hint');
   }
 }

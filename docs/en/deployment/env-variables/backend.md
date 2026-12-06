@@ -10,8 +10,6 @@ The server reads environment variables at startup. For Compose, edit the [settin
 | `PU_SECURE` | `True` | When `True`, public links use HTTPS. The proxy terminates TLS |
 | `PU_APP_PREFIX` | `/pepeunit` | Backend and Swagger prefix |
 | `PU_API_V1_PREFIX` | `/api/v1` | Version prefix following `PU_APP_PREFIX` |
-| `PU_LISTEN_ADDR` | `0.0.0.0:5000` | HTTP bind address and port inside the container |
-| `PU_SAVE_REPO_PATH` | `repo_cache` | Git cache directory. In Compose, a path relative to `/app` |
 
 ## Secret keys
 
@@ -30,7 +28,6 @@ On a fresh installation, `make_env.py` replaces `<32-bit-key>` with 32 random by
 | `PU_CLICKHOUSE_DATABASE_URL` | Required native ClickHouse DSN, for example `clickhouse://admin:password@clickhouse:9000/default` |
 | `PU_REDIS_URL` | Redis for sessions, notifications, and MQTT. Defaults to `redis://redis:6379/0` |
 
-In the checked `pepeunit_deploy` revision, the generator reads the PostgreSQL DSN from the earlier `PU_SQLALCHEMY_DATABASE_URL` variable. The [Compose file for 1.6](/deployment/docker/deploy#compose-file-for-16) passes the value to the Rust server as `PU_POSTGRES_DATABASE_URL`. `PU_WORKER_COUNT` and `PU_PROMETHEUS_MULTIPROC_DIR` belong to the previous implementation.
 
 ## EMQX
 

@@ -12,7 +12,9 @@
 | Client | `flutter analyze` и `flutter test`. Для встроенной документации `flutter test test/library_test.dart` |
 | Deploy | `python3 make_env.py` на копии файла примера и `docker compose config --quiet` |
 
-Сервер использует Rust из `rust-toolchain.toml`. Для локальной работы `make install` загружает зависимости, `make build` создаёт `bin/pepeunit`, а `make start` запускает сервер на 5291 по умолчанию. Сначала настройте тестовую инфраструктуру и [окружение](/deployment/env-variables/backend).
+Сервер использует Rust из `rust-toolchain.toml`. Для локальной работы `make install` загружает зависимости, `make build` создаёт `bin/pepeunit`, а `make start` запускает сервер на порту 5000. Сначала настройте тестовую инфраструктуру и [окружение](/deployment/env-variables/backend).
+
+Чтобы при запуске бинарника выбрать другой порт, используйте `bin/pepeunit serve --port 5291`.
 
 ## Что менять вместе с кодом
 

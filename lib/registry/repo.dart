@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import '../locale/languages.dart';
 import '../units/manifest.dart';
 
@@ -11,13 +9,12 @@ class RegistryRepo {
     required this.platform,
     required this.repositoryUrl,
     required this.public,
-    required this.localSize,
     required this.branches,
     this.childUnitCount = 0,
     this.creatorUuid = '',
-    this.releasesData,
     this.hasManifest = false,
     this.manifest,
+    this.latestRelease,
     this.syncStatus,
     this.syncError,
     this.syncLast,
@@ -34,14 +31,11 @@ class RegistryRepo {
   /// Set only so the creator can delete this repo. Not sent as a filter.
   final String creatorUuid;
 
-  /// Bytes on disk.
-  final int localSize;
-
   /// Units linked to this repository.
   final int childUnitCount;
-  final String? releasesData;
   final bool hasManifest;
   final RepoManifest? manifest;
+  final RepoReleaseSummary? latestRelease;
   final String? syncStatus;
   final String? syncError;
   final String? syncLast;
@@ -50,12 +44,11 @@ class RegistryRepo {
   final List<String> branches;
 
   factory RegistryRepo.fromJson(Map<String, Object?> json) {
-    final size = json['local_repository_size'];
     final units = json['child_unit_count'];
     final icon = json['icon_uuid'];
-    final releases = json['releases_data'];
     final creator = json['creator_uuid'];
     final manifest = json['front_unit_yml_search'];
+    final latestRelease = json['latest_release'];
     return RegistryRepo(
       uuid: json['uuid'] as String? ?? '',
       iconUuid: icon is String ? icon : '',
@@ -63,12 +56,13 @@ class RegistryRepo {
       repositoryUrl: json['repository_url'] as String? ?? '',
       public: json['is_public_repository'] == true,
       creatorUuid: creator is String ? creator : '',
-      localSize: size is num ? size.round() : 0,
       childUnitCount: units is num ? units.round() : 0,
-      releasesData: releases is String && releases.isNotEmpty ? releases : null,
       hasManifest: json['is_have_front_unit_yml'] == true,
       manifest: manifest is Map
           ? RepoManifest.fromJson(manifest.cast<String, Object?>())
+          : null,
+      latestRelease: latestRelease is Map
+          ? RepoReleaseSummary.fromJson(latestRelease.cast<String, Object?>())
           : null,
       syncStatus: json['sync_status'] as String?,
       syncError: json['sync_error'] as String?,
@@ -83,19 +77,30 @@ class RegistryRepo {
   }
 }
 
+class RepoReleaseSummary {
+  const RepoReleaseSummary({required this.tag, required this.assetCount});
+
+  final String tag;
+  final int assetCount;
+
+  factory RepoReleaseSummary.fromJson(Map<String, Object?> json) =>
+      RepoReleaseSummary(
+        tag: json['tag_name'] as String,
+        assetCount: json['asset_count'] as int,
+      );
+}
+
 class RepoManifest {
   const RepoManifest({
     required this.name,
     required this.description,
     required this.type,
-    required this.executionType,
     required this.platforms,
   });
 
   final String name;
   final String description;
   final String type;
-  final String executionType;
   final List<String> platforms;
 
   factory RepoManifest.fromJson(Map<String, Object?> json) {
@@ -103,7 +108,6 @@ class RepoManifest {
       name: json['name'] as String,
       description: json['description'] as String,
       type: json['type'] as String,
-      executionType: json['execution_type'] as String,
       platforms: (json['platforms'] as List).cast<String>(),
     );
   }
@@ -174,23 +178,6 @@ String pieceCount(String language, int count) {
 }
 
 /// Bare size: `512 Б` / `512 B`, `1.5 КБ` / `1.5 KB`. Powers of 1024.
-String repoSizeLabel(int bytes, String language) {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const unitsRu = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
-  final names = language == 'ru' ? unitsRu : units;
-  var value = (bytes < 0 ? 0 : bytes).toDouble();
-  var unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  if (unit == 0) return '${value.round()} ${names[unit]}';
-  final whole = (value - value.roundToDouble()).abs() < 0.05;
-  final shown = whole || value >= 10
-      ? value.round().toString()
-      : value.toStringAsFixed(1);
-  return '$shown ${names[unit]}';
-}
 
 /// `Github` and `Gitlab` stay the wire values. The cell shows the name.
 String repoPlatformLabel(String language, String platform) {
@@ -255,22 +242,10 @@ String shortStamp(String? raw) {
   return head.replaceAll('-', '.');
 }
 
-List<String> releaseTags(String? raw) {
-  if (raw == null || raw.isEmpty) return const [];
-  try {
-    final decoded = jsonDecode(raw);
-    if (decoded is Map) {
-      return [for (final key in decoded.keys) '$key'];
-    }
-  } catch (_) {}
-  return const [];
-}
-
 String _joined(List<String> parts) =>
     parts.where((part) => part.isNotEmpty).join(' · ');
 
 List<RepoSummary> repoSummaries(RegistryRepo repo, String language) {
-  final tags = releaseTags(repo.releasesData);
   final access = repoAccessLabel(language, repo.public);
   final platform = repoPlatformLabel(language, repo.platform);
   final status = repoSyncLabel(language, repo.syncStatus);
@@ -287,11 +262,8 @@ List<RepoSummary> repoSummaries(RegistryRepo repo, String language) {
         _joined([access, platform]),
         _joined([status, stamp]),
         _joined([
-          repoSizeLabel(repo.localSize, language),
           '${localized(language, 'Ветки', 'Branches')} ${repo.branches.length}',
         ]),
-        if (tags.isNotEmpty)
-          '${localized(language, 'Релизы', 'Releases')} ${tags.length}',
       ],
     ),
   ];
@@ -304,7 +276,7 @@ List<RepoSummary> repoSummaries(RegistryRepo repo, String language) {
             ? [localized(language, 'Манифест найден', 'Manifest found')]
             : [
                 manifest.name,
-                _joined([manifest.type, manifest.executionType]),
+                manifest.type,
                 if (manifest.platforms.isNotEmpty)
                   manifest.platforms.join(', '),
                 if (manifest.description.isNotEmpty) manifest.description,
@@ -331,14 +303,6 @@ List<RepoSummary> repoSummaries(RegistryRepo repo, String language) {
   if (when.isNotEmpty) {
     pages.add(
       RepoSummary(title: localized(language, 'Время', 'Time'), lines: when),
-    );
-  }
-  if (tags.isNotEmpty) {
-    pages.add(
-      RepoSummary(
-        title: localized(language, 'Релизы', 'Releases'),
-        lines: [for (final tag in tags.take(5)) tag],
-      ),
     );
   }
   return pages;

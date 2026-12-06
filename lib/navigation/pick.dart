@@ -16,8 +16,10 @@ Future<T?> openPick<T extends Object>(
   BuildContext context,
   String path, {
   List<PickItem>? items,
+  bool nested = false,
 }) {
-  final answer = AppScope.of(context).beginPick<T>(items: items);
+  final answer = AppScope.of(context)
+      .beginPick<T>(items: items, nested: nested);
   context.push<void>(path);
   return answer;
 }

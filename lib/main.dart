@@ -46,7 +46,7 @@ import 'features/registry/registry_creds_page.dart';
 import 'features/registry/registry_menu_page.dart';
 import 'features/registry/registry_page.dart';
 import 'features/registry/repo_page.dart';
-import 'features/units/commit_pick_page.dart';
+import 'features/units/repository_tags_page.dart';
 import 'features/units/name_pick_page.dart';
 import 'features/units/unit_access_page.dart';
 import 'features/units/unit_create_page.dart';
@@ -69,6 +69,7 @@ import 'hive/scroll_behavior.dart';
 import 'library/library.dart';
 import 'locale/languages.dart';
 import 'registry/registry_view.dart';
+import 'registry/repo.dart';
 
 Future<void> main() async {
   // push and replace are how every screen opens. Without this the web
@@ -276,10 +277,30 @@ class _PepeunitAppState extends State<PepeunitApp> {
                     CredentialsPage(uuid: state.pathParameters['uuid']!),
               ),
               GoRoute(
+                path: 'versions',
+                builder: (context, state) {
+                  final uuid = state.pathParameters['uuid']!;
+                  final branch = state.uri.queryParameters['branch'];
+                  return RepositoryTagsPage(
+                    repoUuid: uuid,
+                    branch: branch,
+                    pick: false,
+                    path: Uri(
+                      path: '/registry/repo/$uuid/versions',
+                      queryParameters: {'branch': ?branch},
+                    ).toString(),
+                    scope: scaleTickOf(state.uri, fallback: searchScaleTick),
+                  );
+                },
+              ),
+              GoRoute(
                 path: 'branches',
                 builder: (context, state) => BranchesPage(
                   uuid: state.pathParameters['uuid']!,
                   scope: scaleTickOf(state.uri),
+                  repo: state.extra is RegistryRepo
+                      ? state.extra as RegistryRepo
+                      : null,
                 ),
               ),
             ],
@@ -349,6 +370,9 @@ class _PepeunitAppState extends State<PepeunitApp> {
             path: 'new',
             builder: (context, state) => UnitCreatePage(
               repoUuid: state.uri.queryParameters['repo'] ?? '',
+              repo: state.extra is RegistryRepo
+                  ? state.extra as RegistryRepo
+                  : null,
             ),
             routes: [
               GoRoute(
@@ -381,13 +405,21 @@ class _PepeunitAppState extends State<PepeunitApp> {
                 },
               ),
               GoRoute(
-                path: 'commit',
+                path: 'versions',
                 builder: (context, state) {
                   final query = state.uri.queryParameters;
-                  return CommitPickPage(
+                  return RepositoryTagsPage(
                     repoUuid: query['repo'] ?? '',
-                    branch: query['branch'] ?? '',
-                    compilable: query['compilable'] == '1',
+                    branch: query['branch'],
+                    pick: true,
+                    path: state.uri
+                        .replace(
+                          queryParameters: {
+                            'repo': query['repo'] ?? '',
+                            'branch': ?query['branch'],
+                          },
+                        )
+                        .toString(),
                     scope: scaleTickOf(state.uri, fallback: searchScaleTick),
                   );
                 },
@@ -405,43 +437,49 @@ class _PepeunitAppState extends State<PepeunitApp> {
                   return UnitUpdatesPage(
                     repoUuid: query['repo'] ?? '',
                     branch: query['branch'] ?? '',
-                    compilable: query['compilable'] == '1',
-                    auto: query['auto'] != '0',
-                    tagsOnly: query['tags'] != '0',
-                    commit: kept('commit'),
-                    platform: kept('platform'),
+                    auto: query['auto'] == '1',
+                    tag: kept('tag'),
+                    tagUuid: kept('tag_uuid'),
+                    asset: kept('asset'),
                   );
                 },
               ),
               GoRoute(
-                path: 'platform',
+                path: 'asset',
                 builder: (context, state) {
                   final repo = state.uri.queryParameters['repo'] ?? '';
-                  final branch = state.uri.queryParameters['branch'];
-                  final commit = state.uri.queryParameters['commit'];
+                  final branch = state.uri.queryParameters['branch'] ?? '';
+                  final tagUuid = state.uri.queryParameters['tag_uuid'];
+                  final language = AppScope.of(context).vault.language;
                   return NamePickPage(
-                    title: localized(
-                      AppScope.of(context).vault.language,
-                      'Платформа',
-                      'Platform',
-                    ),
-                    icon: 'assets/icons/objects/brick.svg',
+                    title: localized(language, 'Файл релиза', 'Release asset'),
+                    icon: 'assets/icons/objects/file.svg',
+                    paged: true,
                     scope: scaleTickOf(state.uri),
                     path: state.uri
                         .replace(
                           queryParameters: {
                             'repo': repo,
-                            'branch': ?branch,
-                            'commit': ?commit,
+                            'branch': branch,
+                            'tag_uuid': ?tagUuid,
                           },
                         )
                         .toString(),
                     load: () async {
                       final rows = await AppScope.of(
                         context,
-                      ).firmwarePlatforms(repo, branch: branch, commit: commit);
+                      ).firmwareAssets(repo, branch: branch, tagUuid: tagUuid);
                       return [
-                        for (final row in rows) (id: row.name, label: row.name),
+                        if (tagUuid != null)
+                          (
+                            id: '',
+                            label: localized(
+                              language,
+                              'Без файла релиза',
+                              'No release asset',
+                            ),
+                          ),
+                        for (final name in rows) (id: name, label: name),
                       ];
                     },
                   );
@@ -475,14 +513,9 @@ class _PepeunitAppState extends State<PepeunitApp> {
                         UnitCommandsPage(uuid: state.pathParameters['uuid']!),
                   ),
                   GoRoute(
-                    path: 'archives',
+                    path: 'files',
                     builder: (context, state) =>
-                        UnitArchivesPage(uuid: state.pathParameters['uuid']!),
-                  ),
-                  GoRoute(
-                    path: 'platforms',
-                    builder: (context, state) =>
-                        UnitPlatformsPage(uuid: state.pathParameters['uuid']!),
+                        UnitFilesPage(uuid: state.pathParameters['uuid']!),
                   ),
                   GoRoute(
                     path: 'delete',

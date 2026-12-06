@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pepeunit_client/navigation/pick.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
@@ -83,14 +84,18 @@ void main() {
   test(
     'the manual preview carries the patch and returns schema warnings',
     () async {
-      final patch = {'is_auto_update_unit': false, 'target_commit': 'def'};
+      final patch = {
+        'is_auto_update_unit': false,
+        'repository_tag_uuid': 'tag-def',
+        'target_firmware_asset': 'linux.zip',
+      };
       final api = _api((request) async {
         expect(request.url.path, '$_root/units/check_manual_update/u1');
         expect(request.method, 'POST');
         expect(jsonDecode(request.body), patch);
         return _json({
-          'selected_commit': 'abc',
-          'target_commit': 'def',
+          'selected_tag_name': 'abc',
+          'target_tag_name': 'def',
           'warnings': [
             {
               'kind': 'type_changed',
@@ -102,8 +107,8 @@ void main() {
         });
       });
       final preview = await api.checkManualUpdate('t', 'u1', patch);
-      expect(preview.selectedCommit, 'abc');
-      expect(preview.targetCommit, 'def');
+      expect(preview.selectedTag, 'abc');
+      expect(preview.targetTag, 'def');
       expect(preview.warnings.single.path, ['output', 'value']);
       expect(preview.warnings.single.afterType, 'string');
     },
@@ -120,19 +125,25 @@ void main() {
         'visibility_level': 'Private',
         'is_auto_update_unit': false,
         'target_branch': 'main',
-        'target_commit': 'old',
+        'selected_tag_name': 'old',
+        'target_repository_tag_uuid': 'tag-old',
+        'selected_repository_tag_uuid': 'tag-old',
+        'target_firmware_asset': 'linux.zip',
       };
       var saved = 0;
       final api = _api((request) async {
         if (request.method == 'GET' && request.url.path == '$_root/units/u1') {
           return _json(unit);
         }
-        expect((jsonDecode(request.body) as Map)['target_commit'], 'new');
+        expect(
+          (jsonDecode(request.body) as Map)['repository_tag_uuid'],
+          'tag-new',
+        );
         if (request.method == 'POST') {
           expect(request.url.path, '$_root/units/check_manual_update/u1');
           return _json({
-            'selected_commit': 'old',
-            'target_commit': 'new',
+            'selected_tag_name': 'old',
+            'target_tag_name': 'new',
             'warnings': [
               {
                 'kind': 'removed',
@@ -144,7 +155,12 @@ void main() {
         expect(request.method, 'PATCH');
         expect(request.url.path, '$_root/units/u1');
         saved++;
-        return _json({...unit, 'target_commit': 'new'});
+        return _json({
+          ...unit,
+          'selected_tag_name': 'new',
+          'target_repository_tag_uuid': 'tag-new',
+          'selected_repository_tag_uuid': 'tag-new',
+        });
       });
       final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
       addTearDown(model.dispose);
@@ -166,15 +182,16 @@ void main() {
             path: '/units/new/updates',
             builder: (context, _) => Scaffold(
               body: TextButton(
-                onPressed: () => context.pop(
+                onPressed: () => givePick(
+                  context,
                   const UnitUpdateDraft(
-                    compilable: false,
                     auto: false,
-                    tagsOnly: false,
-                    commit: 'new',
+                    tag: 'new',
+                    tagUuid: 'tag-new',
+                    asset: 'linux.zip',
                   ),
                 ),
-                child: const Text('Select commit'),
+                child: const Text('Select tag'),
               ),
             ),
           ),
@@ -190,7 +207,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel(RegExp(r'^Обновления')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Select commit'));
+      await tester.tap(find.text('Select tag'));
       await tester.pumpAndSettle();
 
       final save = find.bySemanticsLabel('Сохранить');
@@ -327,7 +344,6 @@ void main() {
       'front_unit_yml_search': {
         'name': 'Temperature probe',
         'type': 'sensor',
-        'execution_type': 'interpretable',
         'description': 'Measures temperature',
         'platforms': ['Micropython'],
       },

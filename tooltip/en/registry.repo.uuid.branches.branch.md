@@ -1,1 +1,1 @@
-Shows the name of the repository branch. This is an informational cell with no action.
+Open the tags available on this branch.

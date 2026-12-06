@@ -15,14 +15,19 @@ Unit-автоматизация может вызвать команду чер�
 ## Update
 
 ```json
-{"command":"Update","pu_commit_version":"0123456789abcdef0123456789abcdef01234567"}
+{
+  "command": "Update",
+  "pu_tag_version": "v1.6.1",
+  "asset_url": "https://pepeunit.example/pepeunit/api/v1/units/firmware/asset/12345678-9abc-4def-8123-456789abcdef?repository_tag_uuid=978afbd1-7164-4860-81ab-51f84dd0611e&asset_name=linux-x86_64.zip",
+  "asset_name": "linux-x86_64.zip"
+}
 ```
 
-Для компилируемого аппарата команда также содержит `compiled_firmware_link` из релиза выбранной платформы. Интерпретируемый аппарат скачивает [архив](/developer/files/struct-archive-update). После установки объявите действительный SHA в [состоянии](/developer/mqtt/state-mqtt-send). Статус команды зависит от подтверждения устройства. [Выбор версии и обновление](/development-pepeunit/mechanics/update-system).
+Скачайте архив или бинарник по `asset_url` и установите его. `asset_name` содержит имя файла релиза. После установки отправьте имя тега в [MQTT-состоянии](/developer/mqtt/state-mqtt-send).
 
 ## EnvUpdate
 
-`{"command":"EnvUpdate"}` запрашивает актуальный [`.env`](/developer/files/struct-env-json). При применении окружения сохраните SHA установленной программы, пока она сама не обновилась. При следующем подключении используйте актуальные параметры MQTT.
+`{"command":"EnvUpdate"}` запрашивает актуальный [`.env`](/developer/files/struct-env-json). При применении окружения сохраните тег установленной программы, пока она сама не обновилась. При следующем подключении используйте актуальные параметры MQTT.
 
 ## IOTopicsUpdate
 

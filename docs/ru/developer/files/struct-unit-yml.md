@@ -1,6 +1,6 @@
 # unit.yml
 
-Положите `unit.yml` в корень Git-репозитория. Это контракт окружения и MQTT-топиков аппарата. Pepeunit 1.6 поддерживает `contract_version: v1` и проверяет манифест выбранного коммита при создании аппарата и смене версии. Предельный размер файла — 1 МиБ.
+Положите `unit.yml` в корень Git-репозитория. Это контракт окружения и MQTT-топиков аппарата. Pepeunit 1.6 поддерживает `contract_version: v1` и проверяет манифест выбранного тега при создании аппарата и смене версии. Предельный размер файла — 1 МиБ.
 
 ## Минимальный пример
 
@@ -8,7 +8,6 @@
 contract_version: v1
 search:
   type: sensor
-  execution_type: interpreted
   name: temperature-probe
   platforms: [linux]
   description: Publishes room temperature in degrees Celsius.
@@ -40,14 +39,14 @@ output:
 Раздел | Что задаёт
 -- | --
 `contract_version` | Версию словаря платформы. Для 1.6 используйте `v1`
-`search` | Обязательные поля `type`, `execution_type`, `name`, `platforms`, `description`. Они участвуют в поиске репозиториев и генерации README
+`search` | Обязательные поля `type`, `name`, `platforms`, `description`. Они участвуют в поиске репозиториев и генерации README
 `docs` | Необязательные `installation`, `algorithm`, `video`, `schema`, `images`, `models`. См. [генерацию README](/developer/files/struct-readme)
 `env` | Объявления пользовательских переменных окружения
 `input`, `output` | Имена и объявления MQTT-входов и выходов
 
-Для `search.type` доступны `sensor`, `actor`, `controller`, `observer`, `gateway`. `execution_type` принимает `interpreted` или `compiled`. Словарь `v1` допускает `esp8266`, `esp32`, `esp32s3`, `esp32c6`, `esp32c3`, `linux`, `windows`, `macos` в `platforms`. Поле `name` должно быть непустым. Пишите описание, установку и алгоритм на английском, чтобы их было проще использовать в поиске и README.
+Для `search.type` доступны `sensor`, `actor`, `controller`, `observer`, `gateway`. Словарь `v1` допускает `esp8266`, `esp32`, `esp32s3`, `esp32c6`, `esp32c3`, `linux`, `windows`, `macos` в `platforms`. Поле `name` должно быть непустым. Пишите описание, установку и алгоритм на английском, чтобы их было проще использовать в поиске и README.
 
-Держите имена IO уникальными в обоих направлениях. Допустимы латинские буквы, цифры, `_`, `-`, `.`. У имён переменных окружения первый символ — латинская буква или подчёркивание, следующие могут быть и цифрами. Словарь дополняет манифест служебными переменными и [топиками](/developer/mqtt/default-mqtt-command). Опускайте служебные объявления или ссылайтесь на них пустым объектом в исходном разделе, например `state: {}` в `output`. [Словарь v1](https://git.pepemoss.com/pepe/pepeunit/pepeunit_server/-/blob/4d24abb3/src/interface_adapters/outbound/documents/unit_manifest/v1/dictionary.yml)
+Держите имена IO уникальными в обоих направлениях. Допустимы латинские буквы, цифры, `_`, `-`, `.`. У имён переменных окружения первый символ — латинская буква или подчёркивание, следующие могут быть и цифрами. Словарь дополняет манифест служебными переменными и [топиками](/developer/mqtt/default-mqtt-command). Опускайте служебные объявления или ссылайтесь на них пустым объектом в исходном разделе, например `state: {}` в `output`. [Словарь v1](https://git.pepemoss.com/pepe/pepeunit/pepeunit_server/-/blob/master/src/interface_adapters/outbound/documents/unit_manifest/v1/dictionary.yml)
 
 ## Типы полей
 
@@ -76,7 +75,6 @@ output:
 contract_version: v1
 search:
   type: controller
-  execution_type: interpreted
   name: room-controller
   platforms: [linux]
   description: Processes room readings and sends commands to linked devices.

@@ -1,1 +1,1 @@
-Opens the list of branches received from the repository.
+Opens the repository branches. Choose a branch to see its versions.

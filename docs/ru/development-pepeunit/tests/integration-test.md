@@ -32,7 +32,7 @@ bash tests/run-isolated.sh api-e2e
 | `PU_TEST_API_E2E_UNIVERSAL_REPO_URL` | Адрес репозитория тестового Unit |
 | `PU_TEST_API_E2E_GITHUB_PUBLIC_REPO_URL`, `PU_TEST_API_E2E_GITLAB_PUBLIC_REPO_URL` | Публичные тестовые репозитории хостингов |
 | `PU_TEST_API_E2E_PRIVATE_REPO_JSON` | JSON с массивом `data`, записи с `link`, `platform`, `username`, `pat_token`. Платформа `Github` или `Gitlab` |
-| `PU_TEST_API_E2E_COMPILED_REPO_JSON` | Настройки тестового скомпилированного релиза, включая `url`, `git_platform`, `branch`, `tag`, `tagged_commit`, `untagged_commit`, `firmware_platform` и `asset_url` |
+| `PU_TEST_API_E2E_ASSET_REPO_JSON` | Тестовый релиз. Поля `url`, `git_platform`, `branch`, `tag`, `asset` и `required_env` |
 
 `tests/compose.yaml` задаёт инфраструктуру контейнеров. Параметры внешних репозиториев для скрипта передавайте через окружение оболочки.
 

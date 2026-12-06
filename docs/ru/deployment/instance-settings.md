@@ -49,7 +49,6 @@ pu_instance_user_auth_token_expiration | 2678400 | 600..11059200 | Срок жи
 
 Настройка | По умолчанию | Диапазон | Назначение
 -- | -- | -- | --
-pu_instance_repo_max_size | 50 | 1..1024 | Максимальный размер Repo, в мегабайтах
 pu_instance_repo_min_interval_sync | 10 | 1..1800 | Минимальный интервал между синхронизациями Repo, в секундах
 
 ### Unit

@@ -7,7 +7,7 @@ Code is the source of truth. Read these files; do not copy them into answers or 
 - sections, accent colors, icons, axial coordinates — `menuSections` in `lib/navigation/sections.dart`
 - section visibility — `menuSectionEnabled` in `lib/instances/network_view.dart`
 - routes — `lib/main.dart` (`go_router`, path URL strategy)
-- backend window — `backendCompatible` in `lib/api/backend_version.dart` (currently `1.5.x`)
+- backend window — `backendCompatible` in `lib/api/backend_version.dart`
 - scene colors — `sceneBackground`, `hexFill`, `hexMuted`, `errorColor` in `lib/hive/hex_scene.dart`
 - scale ticks — `scaleTickCells` in `lib/hive/hex_order.dart`
 - background mosaic — `HiveBackground` and `Mosaic` in `lib/hive/background.dart`, pictures in `lib/hive/icon_atlas.dart`; it sits under the router in `lib/main.dart`

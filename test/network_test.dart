@@ -485,7 +485,7 @@ void main() {
         for (final field in category.fields) field.key,
     ];
     expect(keys.toSet().length, keys.length);
-    expect(keys.length, 62);
+    expect(keys.length, 61);
     for (final category in settingCategories) {
       expect(category.fields.length, lessThanOrEqualTo(6));
       if (category.id != 'instance') {
@@ -522,11 +522,11 @@ void main() {
     expect(parseSetting(mqttKeepalive, '1'), 1);
     expect(parseSetting(mqttKeepalive, '600'), 600);
     expect(settingIssue(mqttKeepalive, '0', 'ru'), 'Вне диапазона 1..600');
-    final repoMaxSize = settingCategory('registry')!.fields.first;
-    expect(parseSetting(repoMaxSize, '0'), isNull);
-    expect(parseSetting(repoMaxSize, '1'), 1);
-    expect(parseSetting(repoMaxSize, '1024'), 1024);
-    expect(settingIssue(repoMaxSize, '0', 'ru'), 'Вне диапазона 1..1024');
+    final repoSyncInterval = settingCategory('registry')!.fields.first;
+    expect(parseSetting(repoSyncInterval, '0'), isNull);
+    expect(parseSetting(repoSyncInterval, '1'), 1);
+    expect(parseSetting(repoSyncInterval, '1800'), 1800);
+    expect(settingIssue(repoSyncInterval, '0', 'ru'), 'Вне диапазона 1..1800');
     final cipherMax = settingCategory('instance-basic')!.fields.first;
     expect(parseSetting(cipherMax, '99999'), isNull);
     expect(parseSetting(cipherMax, '100000'), 100000);
