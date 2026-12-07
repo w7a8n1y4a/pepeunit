@@ -12,7 +12,6 @@ import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/code/code_view.dart';
-import 'package:pepeunit_client/features/line_input.dart';
 import 'package:pepeunit_client/features/network/instance_resources_page.dart';
 import 'package:pepeunit_client/features/units/unit_control_page.dart';
 import 'package:pepeunit_client/features/units/unit_form_parts.dart';
@@ -402,13 +401,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Новое сообщение'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(LineInput),
-        matching: find.byType(TextField),
-      ),
-      'Запуск',
+    final name = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == 'Название команды',
     );
+    expect(name.hitTestable(), findsOneWidget);
     await tester.enterText(
       find.descendant(
         of: find.byType(CodeEditor),
@@ -416,12 +414,20 @@ void main() {
       ),
       '{"action":"start"}',
     );
+    await tester.tap(find.text('Отправить'));
+    await tester.pumpAndSettle();
+    expect(events, ['published']);
+    await tester.tap(name);
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.enterText(name, 'Запуск');
+    await tester.pump();
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
-    expect(events, ['validated']);
+    expect(events, ['published', 'validated']);
     await tester.tap(find.bySemanticsLabel('Запуск'));
     await tester.pumpAndSettle();
-    expect(events, ['validated', 'published']);
+    expect(events, ['published', 'validated', 'published']);
     expect(tester.takeException(), isNull);
   });
 

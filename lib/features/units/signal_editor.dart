@@ -9,7 +9,6 @@ import '../code/code_highlight.dart';
 import '../code/code_modal.dart';
 import '../code/code_panel.dart';
 import '../code/code_view.dart';
-import '../line_input.dart';
 import 'units_chrome.dart';
 
 class SignalEditor extends StatefulWidget {
@@ -82,6 +81,8 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
                 )
               : success
               ? localized(language, 'Отправлено', 'Sent')
+              : invalid
+              ? localized(language, 'Проверьте сочетание', 'Check the shortcut')
               : null),
       noteColor: success ? addColor : errorColor,
       noteLines: 3,
@@ -116,32 +117,25 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
             hint: 'button-signal-delete',
           ),
       ],
-      intro: (_) => LineInput(
-        color: unitsColor,
+      intro: (font) => _field(
+        font: font,
         controller: _name,
         hint: localized(language, 'Название команды', 'Command name'),
-        onChanged: _changed,
+        color: unitsColor,
       ),
       footer: isNativeDesktop
-          ? (_) => [
+          ? (font) => [
               SizedBox(
                 width: MediaQuery.sizeOf(context).width * 0.65,
-                child: LineInput(
-                  color: unitsColor,
+                child: _field(
+                  font: font,
                   controller: _shortcut,
                   hint: localized(
                     language,
                     'Хоткей (Ctrl+Alt+K)',
                     'Shortcut (Ctrl+Alt+K)',
                   ),
-                  issue: invalid
-                      ? localized(
-                          language,
-                          'Проверьте сочетание',
-                          'Check the shortcut',
-                        )
-                      : null,
-                  onChanged: _changed,
+                  color: invalid ? errorColor : unitsColor,
                 ),
               ),
             ]
@@ -157,6 +151,41 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
               layout: layout!,
               onChanged: () => _changed(_payload.text),
             ),
+    );
+  }
+
+  Widget _field({
+    required double font,
+    required TextEditingController controller,
+    required String hint,
+    required Color color,
+  }) {
+    final border = UnderlineInputBorder(borderSide: BorderSide(color: color));
+    return Material(
+      type: MaterialType.transparency,
+      child: TextField(
+        controller: controller,
+        autocorrect: false,
+        enableSuggestions: false,
+        smartDashesType: SmartDashesType.disabled,
+        smartQuotesType: SmartQuotesType.disabled,
+        cursorColor: color,
+        style: TextStyle(
+          color: Colors.white,
+          fontFamily: 'OpenGost Type B',
+          fontSize: font,
+        ),
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: const TextStyle(color: hexMuted),
+          isCollapsed: false,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 4),
+          enabledBorder: border,
+          focusedBorder: border,
+        ),
+        onChanged: _changed,
+      ),
     );
   }
 
