@@ -17,6 +17,7 @@ class SignalEditor extends StatefulWidget {
     required this.signal,
     required this.saved,
     required this.onClose,
+    required this.onSaved,
     required this.onSent,
     super.key,
   });
@@ -25,6 +26,7 @@ class SignalEditor extends StatefulWidget {
   final UnitSignal signal;
   final bool saved;
   final VoidCallback onClose;
+  final VoidCallback onSaved;
   final VoidCallback onSent;
 
   @override
@@ -50,6 +52,8 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
     final model = AppScope.of(context);
     final language = model.vault.language;
     final input = widget.signal.input;
+    final preset = widget.signal.isPreset;
+    final firmware = widget.signal.firmware;
     final working = pending != null;
     final changed =
         _name.text != widget.signal.name ||
@@ -68,9 +72,9 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
         if (!working) widget.onClose();
       },
       barrierCloses: !changed && !working,
-      text: input.firmware ? null : _payload.text,
-      rows: input.firmware ? 1 : null,
-      copy: () => input.firmware ? input.topic : _payload.text,
+      text: firmware ? null : _payload.text,
+      rows: firmware ? 1 : null,
+      copy: () => firmware ? input.topic : _payload.text,
       note:
           failure ??
           (failed
@@ -97,7 +101,7 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
           onTap: _save,
           hint: 'button-signal-save',
         ),
-        if (!input.firmware)
+        if (!firmware)
           CodeWordButton(
             label: localized(language, 'Отправить', 'Send'),
             font: font,
@@ -106,7 +110,7 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
             onTap: _send,
             hint: 'button-signal-send',
           ),
-        if (widget.saved)
+        if (widget.saved && !preset)
           CodeWordButton(
             label: localized(language, 'Удалить', 'Delete'),
             font: font,
@@ -117,12 +121,14 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
             hint: 'button-signal-delete',
           ),
       ],
-      intro: (font) => _field(
-        font: font,
-        controller: _name,
-        hint: localized(language, 'Название команды', 'Command name'),
-        color: unitsColor,
-      ),
+      intro: preset
+          ? null
+          : (font) => _field(
+              font: font,
+              controller: _name,
+              hint: localized(language, 'Название команды', 'Command name'),
+              color: unitsColor,
+            ),
       footer: isNativeDesktop
           ? (font) => [
               SizedBox(
@@ -140,12 +146,14 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
               ),
             ]
           : null,
-      body: (_, layout) => input.firmware
+      body: (_, layout) => firmware
           ? Center(
               child: Text(
                 localized(language, 'Обновление прошивки', 'Firmware update'),
               ),
             )
+          : preset
+          ? CodeView(layout: layout!)
           : CodeEditor(
               controller: _payload,
               layout: layout!,
@@ -200,6 +208,7 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
     name: _name.text.trim(),
     payload: _payload.text,
     shortcut: _shortcut.text,
+    stored: widget.signal.stored,
   );
 
   Future<void> _save() async {
@@ -208,7 +217,7 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
     if (draft.name.isEmpty) return;
     FocusScope.of(context).unfocus();
     if (await work('save', () => model.saveSignal(widget.scope, draft))) {
-      widget.onClose();
+      widget.onSaved();
     }
   }
 
@@ -235,9 +244,9 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
     if (!mounted || !confirmed) return;
     if (await work(
       'delete',
-      () => model.deleteSignal(widget.scope, widget.signal.id),
+      () => model.deleteSignal(widget.scope, widget.signal),
     )) {
-      widget.onClose();
+      widget.onSaved();
     }
   }
 }

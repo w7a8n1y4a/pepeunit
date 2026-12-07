@@ -20,8 +20,9 @@ void main() {
   group('highlight', () {
     String joined(List<CodeToken> line) => line.map((t) => t.text).join();
 
-    List<CodeKind> kinds(List<CodeToken> line) =>
-        [for (final token in line) token.kind];
+    List<CodeKind> kinds(List<CodeToken> line) => [
+      for (final token in line) token.kind,
+    ];
 
     test('json keeps every character and colors the parts', () {
       const text = '{\n    "a": [1, -2.5e3, true, null, "x"],\n    "b": {}\n}';
@@ -31,7 +32,10 @@ void main() {
       expect(second.firstWhere((t) => t.text == '"a"').kind, CodeKind.key);
       expect(second.firstWhere((t) => t.text == '"x"').kind, CodeKind.string);
       expect(second.firstWhere((t) => t.text == '1').kind, CodeKind.number);
-      expect(second.firstWhere((t) => t.text == '-2.5e3').kind, CodeKind.number);
+      expect(
+        second.firstWhere((t) => t.text == '-2.5e3').kind,
+        CodeKind.number,
+      );
       expect(second.firstWhere((t) => t.text == 'true').kind, CodeKind.keyword);
       expect(second.firstWhere((t) => t.text == 'null').kind, CodeKind.keyword);
     });
@@ -76,15 +80,24 @@ list:
         lines[5].firstWhere((t) => t.text == 'false').kind,
         CodeKind.keyword,
       );
-      expect(lines[6].firstWhere((t) => t.text == '"two"').kind, CodeKind.string);
-      expect(lines[7].firstWhere((t) => t.text == '"a: b"').kind, CodeKind.string);
+      expect(
+        lines[6].firstWhere((t) => t.text == '"two"').kind,
+        CodeKind.string,
+      );
+      expect(
+        lines[7].firstWhere((t) => t.text == '"a: b"').kind,
+        CodeKind.string,
+      );
       expect(lines[7].last.kind, CodeKind.comment);
       expect(lines[11].first.kind, CodeKind.plain);
       expect(lines[11].firstWhere((t) => t.text == '-').kind, CodeKind.punct);
       // Lines inside a block scalar are text, even with a colon in them.
       expect(kinds(lines[13]), [CodeKind.string]);
       expect(kinds(lines[14]), [CodeKind.string]);
-      expect(lines[15].firstWhere((t) => t.text == 'end').kind, CodeKind.string);
+      expect(
+        lines[15].firstWhere((t) => t.text == 'end').kind,
+        CodeKind.string,
+      );
       expect(lines[15].firstWhere((t) => t.text == '-').kind, CodeKind.punct);
     });
 
@@ -107,7 +120,9 @@ list:
       expect(pipePolicyOfStored(''), isNull);
       expect(pipePolicyOfStored('not json'), isNull);
       expect(
-        pipePolicyOfStored('{"processing_policy": {"policy_type": "NRecords"}}'),
+        pipePolicyOfStored(
+          '{"processing_policy": {"policy_type": "NRecords"}}',
+        ),
         'NRecords',
       );
       expect(
@@ -295,7 +310,11 @@ list:
           active: true,
           config: 'a: 1\n',
           issues: const [
-            PipeIssue(stage: 'Filters', message: 'max_rate is required', code: 1),
+            PipeIssue(
+              stage: 'Filters',
+              message: 'max_rate is required',
+              code: 1,
+            ),
           ],
         ),
       );
@@ -362,7 +381,9 @@ list:
       tester,
     ) async {
       final (_, api, files) = await open(tester, _PipeApi(active: true));
-      files.nextPick = Uint8List.fromList(utf8.encode('state,create_datetime\n'));
+      files.nextPick = Uint8List.fromList(
+        utf8.encode('state,create_datetime\n'),
+      );
       await tester.tap(find.bySemanticsLabel('Загрузить данные'));
       await tester.pumpAndSettle();
       expect(api.csv, 'state,create_datetime\n');
@@ -393,7 +414,6 @@ class _PipeApi extends PepeunitApi {
     type: 'Input',
     visibility: 'Private',
     rewritable: false,
-    maxConnections: 10,
     topic: 'u/pepeunit',
     updated: '',
     pipeActive: active,

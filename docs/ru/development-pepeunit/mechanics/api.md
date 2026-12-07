@@ -17,8 +17,9 @@
 | `GET /units/env/{uuid}`, `PATCH /units/env/{uuid}`, `GET /units/env/{uuid}/max_size` | Работа с типизированным окружением. Создатель читает JSON и сохраняет значения, Unit получает текст `.env` |
 | `POST /units/check_manual_update/{uuid}` | Предпросмотр смены версии по ветке и тегу |
 | `POST /unit_ios/check_input_state/{uuid}`, `POST /unit_ios/{uuid}/messages` | Проверка по контракту и публикация во вход без записи значения |
+| `GET`, `POST /unit_ios/{uuid}/signals`, `GET`, `PUT`, `DELETE /unit_ios/{uuid}/signals/{signal_uuid}` | Личные команды пользователя для входа |
 | `PATCH /unit_ios/set_state_input/{uuid}` | Публикация и запись значения входа |
-| `POST /units/{uuid}/firmware_update` | Запрос обновления прошивки до выбранной версии |
+| `POST /units/{uuid}/firmware_update` | Обновление прошивки до выбранной версии. С `latest=true` выбирает последний опубликованный тег |
 | `POST /unit_ios/check_link_compatibility`, `POST /unit_ios/create_link` | Проверка совместимости и создание связи. В обоих телах `output_uuid` и `input_uuid` |
 | `GET /unit_ios/get_data_pipe_config_options/{uuid}` | Режимы и ограничения конвейера для конкретного IO |
 | `GET /unit_ios/{uuid}/resources` | История нагрузки видимого агенту IO |

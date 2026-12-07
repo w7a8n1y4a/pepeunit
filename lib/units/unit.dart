@@ -188,7 +188,6 @@ class UnitIo {
     required this.type,
     required this.visibility,
     required this.rewritable,
-    required this.maxConnections,
     required this.topic,
     required this.updated,
     required this.pipeActive,
@@ -206,7 +205,6 @@ class UnitIo {
   final String type;
   final String visibility;
   final bool rewritable;
-  final int maxConnections;
   final String topic;
   final String updated;
   final bool pipeActive;
@@ -222,13 +220,11 @@ class UnitIo {
   bool get input => type == 'Input';
 
   factory UnitIo.fromJson(Map<String, Object?> json) {
-    final max = json['max_connections'];
     return UnitIo(
       uuid: json['uuid'] as String? ?? '',
       type: json['type'] as String? ?? '',
       visibility: json['visibility_level'] as String? ?? '',
       rewritable: json['is_rewritable_input'] == true,
-      maxConnections: max is num ? max.round() : 0,
       topic: json['topic_name'] as String? ?? '',
       updated: json['last_update_datetime'] as String? ?? '',
       pipeActive: json['is_data_pipe_active'] == true,
@@ -442,21 +438,6 @@ String unitIoTypeLabel(String language, String type) {
     default:
       return type;
   }
-}
-
-/// `max_connections` is an `Integer` column on the backend, and the update
-/// refuses anything under 1. There is no other bound.
-const unitIoMaxConnectionsFloor = 1;
-const unitIoMaxConnectionsCeil = 2147483647;
-
-/// The integer in [text] when it is a valid `max_connections`, else null.
-int? unitIoMaxConnections(String text) {
-  final value = int.tryParse(text.trim());
-  if (value == null) return null;
-  if (value < unitIoMaxConnectionsFloor || value > unitIoMaxConnectionsCeil) {
-    return null;
-  }
-  return value;
 }
 
 String unitCommandLabel(String language, String command) {

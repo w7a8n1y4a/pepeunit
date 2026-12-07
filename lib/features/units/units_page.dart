@@ -30,7 +30,6 @@ class UnitsPage extends StatefulWidget {
     this.pick = false,
     this.outputsOnly = false,
     this.anyNode = false,
-    this.inputsOnly = false,
     super.key,
   });
 
@@ -38,13 +37,11 @@ class UnitsPage extends StatefulWidget {
   final bool pick;
   final bool outputsOnly;
   final bool anyNode;
-  final bool inputsOnly;
 
   /// Types of node the list is limited to, or null for plain units.
   List<String>? get _nodeTypes {
     if (outputsOnly) return const ['Output'];
     if (anyNode) return const ['Input', 'Output'];
-    if (inputsOnly) return const ['Input'];
     return null;
   }
 
@@ -99,8 +96,6 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
                   ? '/units/pick?outputs=1'
                   : widget.anyNode
                   ? '/units/pick?nodes=1'
-                  : widget.inputsOnly
-                  ? '/units/pick?inputs=1'
                   : '/units/pick')
             : '/units/search',
         child: scene,

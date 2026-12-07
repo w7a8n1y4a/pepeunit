@@ -13,7 +13,8 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/code/code_view.dart';
 import 'package:pepeunit_client/features/network/instance_resources_page.dart';
-import 'package:pepeunit_client/features/units/unit_control_page.dart';
+import 'package:pepeunit_client/features/units/unit_io_pages.dart';
+import 'package:pepeunit_client/features/units/unit_signals_page.dart';
 import 'package:pepeunit_client/features/units/unit_form_parts.dart';
 import 'package:pepeunit_client/features/units/unit_forms.dart';
 import 'package:pepeunit_client/instances/instance.dart';
@@ -272,79 +273,172 @@ void main() {
     },
   );
 
-  test('signals validate on save, stay scoped to the account, and publish without writing I/O state', () async {
-    final paths = <String>[];
-    final api = _api((request) async {
-      expect(request.method, 'POST');
-      expect(request.headers['x-auth-token'], 'token-a');
-      paths.add(request.url.path);
-      if (request.url.path == '$_root/units/unit-a/firmware_update') {
-        expect(request.body, isEmpty);
-        return http.Response('', 204);
-      }
-      final state = (jsonDecode(request.body) as Map)['state'];
-      if (request.url.path == '$_root/unit_ios/check_input_state/io-a') {
-        return http.Response('', state == '{' ? 422 : 204);
-      }
-      expect(request.url.path, '$_root/unit_ios/io-a/messages');
-      expect(state, ' {"action":"start"} ');
-      return http.Response('', 204);
-    });
-    final store = MemoryVaultStore();
-    final model = AppModel(store: store, api: (_) => api);
-    addTearDown(model.dispose);
-    final instance = InstanceRecord(
-      url: devInstanceUrl,
-      token: 'token-a',
-      userUuid: 'user-a',
-      active: true,
-    );
-    model.vault.instances.add(instance);
-    final scope = model.signalScope!;
-    const input = SignalInput('unit-a', 'pump', 'io-a', 'control');
-    UnitSignal signal(String payload) => UnitSignal(
-      id: 'command',
-      input: input,
-      name: 'Start pump',
-      payload: payload,
-      shortcut: 'alt + CONTROL + k',
-    );
-    await expectLater(
-      model.saveSignal(scope, signal('{')),
-      throwsA(isA<ApiException>()),
-    );
-    expect(model.signals, isEmpty);
-    expect(paths, ['$_root/unit_ios/check_input_state/io-a']);
+  test(
+    'saved signals use the server and desktop bindings read fresh payloads',
+    () async {
+      const input = SignalInput('unit-a', 'pump', 'io-a', 'control');
+      const uuid = '00000000-0000-4000-8000-000000000001';
+      Map<String, Object?>? stored;
+      final published = <String>[];
+      final api = _api((request) async {
+        expect(request.headers['x-auth-token'], 'token-a');
+        switch (request.url.path) {
+          case '$_root/unit_ios/io-a/signals':
+            if (request.method == 'GET') {
+              return _json({
+                'count': stored == null ? 0 : 1,
+                'signals': [?stored],
+              });
+            }
+            expect(request.method, 'POST');
+            final body = (jsonDecode(request.body) as Map)
+                .cast<String, Object?>();
+            expect(body['uuid'], uuid);
+            if (body['payload'] == '{') return http.Response('', 422);
+            stored = body;
+            return _json(stored!);
+          case '$_root/unit_ios/io-a/signals/$uuid':
+            switch (request.method) {
+              case 'GET':
+                return _json(stored!);
+              case 'PUT':
+                final body = (jsonDecode(request.body) as Map)
+                    .cast<String, Object?>();
+                stored = {...body, 'uuid': uuid};
+                return _json(stored!);
+              case 'DELETE':
+                stored = null;
+                return http.Response('', 204);
+            }
+            fail('Unexpected method ${request.method}');
+          case '$_root/unit_ios/io-a/messages':
+          case '$_root/unit_ios/update-a/messages':
+            published.add((jsonDecode(request.body) as Map)['state'] as String);
+            return http.Response('', 204);
+          case '$_root/units/unit-a/firmware_update':
+            expect(request.url.queryParameters, {'latest': 'true'});
+            expect(request.body, isEmpty);
+            return http.Response('', 204);
+          default:
+            fail('Unexpected path ${request.url.path}');
+        }
+      });
+      final store = MemoryVaultStore();
+      final model = AppModel(store: store, api: (_) => api);
+      addTearDown(model.dispose);
+      final instance = InstanceRecord(
+        url: devInstanceUrl,
+        token: 'token-a',
+        userUuid: 'user-a',
+        active: true,
+      );
+      model.vault.instances.add(instance);
+      final scope = model.signalScope!;
+      UnitSignal signal(String payload, {bool stored = false}) => UnitSignal(
+        id: uuid,
+        input: input,
+        name: 'Start pump',
+        payload: payload,
+        shortcut: 'alt + CONTROL + k',
+        stored: stored,
+      );
+      await expectLater(
+        model.saveSignal(scope, signal('{')),
+        throwsA(isA<ApiException>()),
+      );
+      expect(model.signals, isEmpty);
 
-    await model.saveSignal(scope, signal(' {"action":"start"} '));
-    final saved = (await store.read()).signals[scope]!.single;
-    expect(saved.shortcut, 'Ctrl+Alt+K');
-    await expectLater(
-      model.setControlShortcut('Ctrl+Alt+K'),
-      throwsA(isA<LocalFailure>()),
-    );
-    await model.fireSignal(scope, saved);
-    await model.fireSignal(
-      scope,
-      const SignalInput('unit-a', 'pump', 'update-a', 'update').preset('en')!,
-    );
-    expect(paths.skip(1), [
-      '$_root/unit_ios/check_input_state/io-a',
-      '$_root/unit_ios/io-a/messages',
-      '$_root/units/unit-a/firmware_update',
-    ]);
+      await model.saveSignal(scope, signal(' {"action":"start"} '));
+      final binding = (await store.read()).signals[scope]!.single;
+      expect(binding.shortcut, 'Ctrl+Alt+K');
+      expect(binding.payload, isEmpty);
+      await expectLater(
+        model.setControlShortcut('Ctrl+Alt+K'),
+        throwsA(isA<LocalFailure>()),
+      );
+      await model.saveSignal(scope, signal('{"action":"stop"}', stored: true));
+      await model.fireBoundSignal(scope, model.signals.single);
+      expect(published, ['{"action":"stop"}']);
 
-    instance.userUuid = 'user-b';
-    expect(model.signals, isEmpty);
-    await expectLater(
-      model.fireSignal(scope, saved),
-      throwsA(isA<LocalFailure>()),
-    );
-    instance.userUuid = 'user-a';
-    expect(model.signals.single.payload, saved.payload);
-    await model.deleteSignal(scope, saved.id);
-    expect((await store.read()).signals, isEmpty);
-  });
+      await model.fireSignal(
+        scope,
+        const SignalInput('unit-a', 'pump', 'update-a', 'update').preset('en')!,
+      );
+      await model.fireSignal(
+        scope,
+        UnitSignal(
+          id: UnitSignal.newId(),
+          input: const SignalInput('unit-a', 'pump', 'update-a', 'update'),
+          name: 'Custom update',
+          payload: '{"command":"Update","pu_tag_version":"v1"}',
+        ),
+      );
+      expect(published.last, '{"command":"Update","pu_tag_version":"v1"}');
+      instance.userUuid = 'user-b';
+      expect(model.signals, isEmpty);
+      await expectLater(
+        model.fireBoundSignal(scope, binding),
+        throwsA(isA<LocalFailure>()),
+      );
+      instance.userUuid = 'user-a';
+      final saved = (await model.loadSignals(scope, input)).single;
+      expect(saved.payload, '{"action":"stop"}');
+      await model.deleteSignal(scope, saved);
+      expect(stored, isNull);
+      expect((await store.read()).signals, isEmpty);
+    },
+  );
+
+  test(
+    'an old local command moves to the server once and keeps its binding',
+    () async {
+      const input = SignalInput('unit-a', 'pump', 'io-a', 'control');
+      const legacy = UnitSignal(
+        id: 'legacy-id',
+        input: input,
+        name: 'Start pump',
+        payload: 'start',
+        shortcut: 'Ctrl+Alt+K',
+      );
+      Map<String, Object?>? saved;
+      var imports = 0;
+      final api = _api((request) async {
+        expect(request.url.path, '$_root/unit_ios/io-a/signals');
+        if (request.method == 'GET') {
+          return _json({
+            'count': saved == null ? 0 : 1,
+            'signals': [?saved],
+          });
+        }
+        expect(request.method, 'POST');
+        imports++;
+        saved = (jsonDecode(request.body) as Map).cast<String, Object?>();
+        return _json(saved!);
+      });
+      final store = MemoryVaultStore();
+      final model = AppModel(store: store, api: (_) => api);
+      addTearDown(model.dispose);
+      model.vault.instances.add(
+        InstanceRecord(
+          url: devInstanceUrl,
+          token: 't',
+          userUuid: 'me',
+          active: true,
+        ),
+      );
+      final scope = model.signalScope!;
+      model.vault.signals[scope] = [legacy];
+      final commands = await model.loadSignals(scope, input);
+      expect(commands.single.id, legacy.storageId(scope));
+      expect(commands.single.payload, 'start');
+      final binding = (await store.read()).signals[scope]!.single;
+      expect(binding.id, commands.single.id);
+      expect(binding.shortcut, legacy.shortcut);
+      expect(binding.payload, isEmpty);
+      expect((await model.loadSignals(scope, input)).single.id, binding.id);
+      expect(imports, 1);
+    },
+  );
 
   testWidgets('a phone can save a command for an input and tap it to send', (
     tester,
@@ -354,6 +448,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final events = <String>[];
+    Map<String, Object?>? signal;
     final api = _api((request) async {
       switch (request.url.path) {
         case '$_root/units/unit-a':
@@ -370,8 +465,18 @@ void main() {
             'type': 'Input',
             'creator_uuid': 'me',
           });
-        case '$_root/unit_ios/check_input_state/io-a':
-          events.add('validated');
+        case '$_root/unit_ios/io-a/signals':
+          if (request.method == 'GET') {
+            return _json({
+              'count': signal == null ? 0 : 1,
+              'signals': [?signal],
+            });
+          }
+          expect(request.method, 'POST');
+          signal = (jsonDecode(request.body) as Map).cast<String, Object?>();
+          expect(signal!['payload'], '{"action":"start"}');
+          events.add('saved');
+          return _json(signal!);
         case '$_root/unit_ios/io-a/messages':
           events.add('published');
         default:
@@ -394,12 +499,12 @@ void main() {
       AppScope(
         model: model,
         child: const MaterialApp(
-          home: UnitControlPage(tick: 1, unit: 'unit-a', input: 'io-a'),
+          home: UnitSignalsPage(tick: 1, unit: 'unit-a', input: 'io-a'),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Новое сообщение'));
+    await tester.tap(find.bySemanticsLabel('Новый сигнал'));
     await tester.pumpAndSettle();
     final name = find.byWidgetPredicate(
       (widget) =>
@@ -424,12 +529,70 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
-    expect(events, ['published', 'validated']);
+    expect(events, ['published', 'saved']);
     await tester.tap(find.bySemanticsLabel('Запуск'));
     await tester.pumpAndSettle();
-    expect(events, ['published', 'validated', 'published']);
+    expect(events, ['published', 'saved', 'published']);
     expect(tester.takeException(), isNull);
   });
+
+  for (final input in [true, false]) {
+    testWidgets(
+      'settings save the supported fields for ${input ? 'an input' : 'an output'}',
+      (tester) async {
+        final patches = <Object?>[];
+        final io = {
+          'uuid': 'io-a',
+          'type': input ? 'Input' : 'Output',
+          'visibility_level': 'Internal',
+          'is_rewritable_input': false,
+          'max_connections': 10,
+        };
+        final api = _api((request) async {
+          expect(request.url.path, '$_root/unit_ios/io-a');
+          if (request.method == 'GET') return _json(io);
+          expect(request.method, 'PATCH');
+          final patch = jsonDecode(request.body) as Map<String, Object?>;
+          patches.add(patch);
+          return _json({...io, ...patch});
+        });
+        final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+        addTearDown(model.dispose);
+        model.vault.instances.add(
+          InstanceRecord(
+            url: devInstanceUrl,
+            token: 't',
+            userUuid: 'me',
+            active: true,
+          ),
+        );
+        await tester.pumpWidget(
+          AppScope(
+            model: model,
+            child: const MaterialApp(home: UnitIoSettingsPage(uuid: 'io-a')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('Максимум связей'), findsNothing);
+        await tester.tap(find.bySemanticsLabel('Приватный'));
+        final rewrite = find.bySemanticsLabel('Перезаписываемый?');
+        if (input) {
+          await tester.tap(rewrite);
+        } else {
+          expect(rewrite, findsNothing);
+        }
+        await tester.pump();
+        await tester.tap(find.bySemanticsLabel('Сохранить'));
+        await tester.pumpAndSettle();
+        expect(patches, [
+          {
+            'visibility_level': 'Private',
+            if (input) 'is_rewritable_input': true,
+          },
+        ]);
+      },
+    );
+  }
 
   test(
     'link preview distinguishes conditional matches from incompatibility',

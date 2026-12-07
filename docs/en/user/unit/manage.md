@@ -9,7 +9,7 @@ Cell | What it does | Who can use it
 `Repo card` | Opens the Unit's repository | Subject to repository access
 `Inputs and outputs` | Opens [UnitIO](/user/unit/io) | Anyone who can see the Unit
 `Settings` | Avatar, name, visibility, branch, updates | Creator
-`Control unit` | Commands, logs, files, storage, and deletion | Creator
+`Control unit` | Logs, files, storage, and deletion | Creator
 `Environment variables` | [JSON editor for the device environment](/user/unit/create-physic-unit#environment-variables) | Creator
 `Access` | [Grants access](/development-pepeunit/mechanics/permission) to a private Unit | Creator
 
@@ -27,12 +27,11 @@ Making a Unit more private can also change the visibility of its UnitIO. [Visibi
 
 Cell | What it does
 -- | --
-`Commands` | Sends a [command](/developer/mqtt/default-mqtt-command) for firmware, environment, topics, log synchronization, or restart
 `Logs` | Filters messages by level. Scroll up to load older messages. The log can be downloaded
 `Unit files` | Downloads [the environment, topic map, and selected release asset](/developer/files/struct-archive-update)
 `Storage` | Reads and downloads [stored state](/developer/state-storage-unit)
 `Delete unit` | Removes the Unit, its UnitIO, links, and access grants after confirmation
 
-The device receives commands over MQTT. If a command goes out without completing, check the device's last contact and its firmware's support for the command.
+Send commands from the [input's signals](/user/unit/io#signals).
 
 Logs are collected by DataPipe on the `log` output. The default retention is one day from receipt. The creator can change the [collection settings](/user/datapipe/datapipe#unit-logs).

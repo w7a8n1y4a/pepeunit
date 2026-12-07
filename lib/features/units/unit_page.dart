@@ -15,7 +15,6 @@ import '../../units/unit_read.dart';
 import '../../units/unit_view.dart';
 import '../hex_page.dart';
 import '../registry/registry_chrome.dart';
-import 'unit_control_page.dart';
 import 'unit_panels.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
@@ -420,7 +419,7 @@ class _UnitPageState extends State<UnitPage> {
   }
 }
 
-/// Commands, logs, files, storage and deletion.
+/// Logs, files, storage and deletion.
 class UnitWorkPage extends StatefulWidget {
   const UnitWorkPage({required this.uuid, super.key});
 
@@ -445,13 +444,6 @@ class _UnitWorkPageState extends State<UnitWorkPage> {
       for (final slot in placed)
         switch (slot.id) {
           'back' => backSlot(language, q: slot.q, r: slot.r),
-          'control' => _cell(
-            slot,
-            language,
-            'Сигналы',
-            'Signals',
-            'objects/terminal.svg',
-          ),
           'logs' => _cell(slot, language, 'Логи', 'Logs', 'objects/timber.svg'),
           'files' => _cell(
             slot,
@@ -537,8 +529,6 @@ class _UnitWorkPageState extends State<UnitWorkPage> {
         popOrHome(context);
       case 'error':
         setState(() => _open = true);
-      case 'control':
-        context.push(unitControlPath(widget.uuid));
       case 'logs':
         setState(() => _logs = true);
       case 'files':

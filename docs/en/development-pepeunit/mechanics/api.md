@@ -17,8 +17,9 @@ Use `Content-Type: application/json` for JSON bodies. Lists with `offset` and `l
 | `GET /units/env/{uuid}`, `PATCH /units/env/{uuid}`, `GET /units/env/{uuid}/max_size` | Use the typed environment. The creator reads JSON and saves values. The Unit receives text in the `.env` format |
 | `POST /units/check_manual_update/{uuid}` | Preview a version change by branch and tag |
 | `POST /unit_ios/check_input_state/{uuid}`, `POST /unit_ios/{uuid}/messages` | Check the input contract and publish without writing the stored value |
+| `GET`, `POST /unit_ios/{uuid}/signals`, `GET`, `PUT`, `DELETE /unit_ios/{uuid}/signals/{signal_uuid}` | Manage an account's saved commands for an input |
 | `PATCH /unit_ios/set_state_input/{uuid}` | Publish and store the input value |
-| `POST /units/{uuid}/firmware_update` | Request an update to the selected firmware version |
+| `POST /units/{uuid}/firmware_update` | Request an update to the selected firmware version. Use `latest=true` to select the latest published tag |
 | `POST /unit_ios/check_link_compatibility`, `POST /unit_ios/create_link` | Check compatibility and create a link. Both bodies contain `output_uuid` and `input_uuid` |
 | `GET /unit_ios/get_data_pipe_config_options/{uuid}` | Read allowed pipeline modes and options for an IO |
 | `GET /unit_ios/{uuid}/resources` | Read usage history for an IO visible to the agent |

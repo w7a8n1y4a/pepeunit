@@ -8,16 +8,23 @@ Cell | What it shows or does
 -- | --
 `Topic` | Name, direction, and visibility. Tap to refresh
 `Value` | Latest value, message processing error, and topic resources
-`Settings` | Visibility, connection limit, and input write access. Available to the creator
+`Signals` | Send messages and manage saved commands for an input
+`Settings` | Visibility and input write access. Available to the creator
 `DataPipe` | [Processing and storage](/user/datapipe/datapipe) for the creator when the instance enables it
 `Links` | Outputs linked to the input
 `Access` | Grants on a private topic. The creator manages them
 
+## Signals
+
+Open an input and select `Signals` → `New signal`. Enter a name and a message. The server validates the input contract when you save or send a signal. Use JSON for `json`, plain text for `utf8`, or Base64 for `raw`. [Message formats](/developer/mqtt/struct-topic-messages).
+
+The server stores commands for each account and input. Tap a signal to send it. Choose `Edit` first to change a name or message.
+
+The `env_update`, `io_topics_update`, `log_sync`, and `reset` inputs have fixed signals. The `update` input includes an update to the latest published tag for the configured branch and release asset. You can add custom signals that follow the input contract.
+
+On desktop, enter a local shortcut in the signal editor. Set the shortcut that opens `Units` under `Account` → `Settings` → `Application` → `Shortcuts`. Closing the window keeps the desktop client running in the background.
+
 ## Value
-
-To send a message, open `Value` → `Signals` → `New message`. You can also reach the editor from `Units` → `Control` → a unit → an input. The server validates the message against the topic contract when saving a command and when sending it. Enter JSON for `json`, plain text for `utf8`, or Base64 for `raw`. [Message formats](/developer/mqtt/struct-topic-messages).
-
-Saved commands appear under `Units` → `Control`. They stay on the device for the current account and instance. Use `Edit` to change a command or assign a desktop shortcut. Set the shortcut that opens Control under `Account` → `Settings` → `Application` → `Shortcuts`. Closing the desktop window keeps the client running in the background.
 
 When MQTT message processing fails, the card marks the failure and the value window shows the details.
 
@@ -27,15 +34,14 @@ Open `Value` → `Resources` to see average requests and bytes per second and Da
 
 ## Settings
 
-- `Max links` sets the number of links for this topic.
 - `Visibility` follows the limits of the parent Unit. [Visibility rules](/development-pepeunit/mechanics/visibility#unit-and-unitio).
 - `Rewritable` allows other Units with access to send values to the input through REST. Tap `Save` after changing the settings.
 
 ## Links
 
-Open `Links` on an input and tap `Add`. Select a Unit and its output. The server checks compatible types, constraints, and units of measurement. If compatibility depends on the value, the client asks for confirmation. Both topics must be visible and have a free link slot. [Link compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
+Open `Links` on an input and tap `Add`. Select a Unit and its output. The server checks compatible types, constraints, and units of measurement. If compatibility depends on the value, the client asks for confirmation. Both topics must be visible. [Link compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
 
-A link updates the forwarding route on the server. Devices continue subscribing to their own inputs and publishing to their own outputs. To refresh the map after changes to the Unit's topics, open `Manage unit` → `Signals` → `Update topics`.
+A link updates the forwarding route on the server. Devices continue subscribing to their own inputs and publishing to their own outputs. To refresh the map after the Unit's topics change, open the `io_topics_update` input and send its standard signal.
 
 The creator of a link or the input creator can remove the link. A link lets a device [find its linked inputs](/development-pepeunit/mechanics/permission#permission-from-link).
 

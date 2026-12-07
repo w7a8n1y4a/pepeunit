@@ -2,7 +2,7 @@
 
 The `v1` dictionary includes the standard input declarations. At startup, the device resolves their addresses from [`io_topics.yml`](/developer/files/struct-io-topics-yml). The server sends JSON objects with a `command` field at QoS 1. The handler accounts for possible repeated delivery.
 
-Request a firmware update with the creator’s token through `POST /pepeunit/api/v1/units/{uuid}/firmware_update`. Send the other commands through `POST /pepeunit/api/v1/unit_ios/{uuid}/messages` using the input UUID. Pass the JSON command as a string in the `state` field. In the client, open `Units` → `Control` → the selected unit.
+Request a standard firmware update with the creator’s token through `POST /pepeunit/api/v1/units/{uuid}/firmware_update`. The `latest=true` parameter selects the latest published tag for the unit's branch and release asset. Send the other commands and custom `update` messages through `POST /pepeunit/api/v1/unit_ios/{uuid}/messages`. Pass the JSON command as a string in the `state` field. In the client, open the relevant input's `Signals`.
 
 Command | Input name | Device action
 -- | -- | --

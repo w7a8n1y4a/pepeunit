@@ -11,5 +11,3 @@ bool get isNativeDesktop =>
     };
 
 const desktopChannel = MethodChannel('pepeunit/desktop');
-
-Future<void> quitDesktop() => desktopChannel.invokeMethod<void>('quit');

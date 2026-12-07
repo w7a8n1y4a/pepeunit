@@ -56,26 +56,56 @@ void main() {
     expect(unitMenuIds(owned: true, private: true).last, 'access');
     expect(unitMenuIds(owned: false, private: true), isNot(contains('access')));
     expect(
-      ioMenuIds(owned: true, input: true, private: true, datapipe: false),
+      ioMenuIds(
+        owned: true,
+        input: true,
+        private: true,
+        datapipe: false,
+        signals: true,
+      ),
       isNot(contains('pipe')),
     );
     expect(
-      ioMenuIds(owned: false, input: true, private: false, datapipe: true),
-      ['card', 'value', 'links'],
+      ioMenuIds(
+        owned: false,
+        input: true,
+        private: false,
+        datapipe: true,
+        signals: true,
+      ),
+      ['card', 'value', 'signals', 'links'],
     );
   });
 
   test('the node menu has a value for both directions', () {
     expect(
-      ioMenuIds(owned: true, input: false, private: true, datapipe: true),
+      ioMenuIds(
+        owned: true,
+        input: false,
+        private: true,
+        datapipe: true,
+        signals: true,
+      ),
       ['card', 'value', 'settings', 'pipe', 'access'],
     );
     expect(
-      ioMenuIds(owned: true, input: true, private: false, datapipe: true),
-      ['card', 'value', 'settings', 'pipe', 'links'],
+      ioMenuIds(
+        owned: true,
+        input: true,
+        private: false,
+        datapipe: true,
+        signals: true,
+      ),
+      ['card', 'value', 'signals', 'settings', 'pipe', 'links'],
     );
     expect(
-      ioMenuIds(owned: false, input: false, private: true, datapipe: true),
+      ioMenuIds(
+        owned: false,
+        input: false,
+        private: true,
+        datapipe: true,
+        signals: true,
+      ),
       ['card', 'value'],
     );
   });
@@ -95,11 +125,11 @@ void main() {
     expect(ioValueGlance('x' * 60), '${'x' * 48}…');
   });
 
-  test('the units menu is Back in the center with add, search and control', () {
+  test('the units menu is Back in the center with add and search', () {
     final board = unitsMenuBoard();
     expect(
       [for (final slot in board.slots) slot.id],
-      ['back', 'add', 'search', 'control'],
+      ['back', 'add', 'search'],
     );
     expect((board.slots.first.q, board.slots.first.r), (0, 0));
     expect(board.canZoomIn, isFalse);

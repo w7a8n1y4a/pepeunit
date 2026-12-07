@@ -63,9 +63,9 @@ class UnitQuery {
   }
 }
 
-/// Add, search and control around Back. The menu stays on tick 1.
+/// Add and search around Back. The menu stays on tick 1.
 NetworkBoard unitsMenuBoard({bool wide = false}) {
-  const ids = ['add', 'search', 'control'];
+  const ids = ['add', 'search'];
   final frame = hexFrame(count: ids.length, back: HexBack.center, wide: wide);
   final back = frame.back!;
   return NetworkBoard(
@@ -128,17 +128,19 @@ List<String> unitMenuIds({required bool owned, bool private = false}) {
   ];
 }
 
-const unitOperateIds = ['control', 'logs', 'files', 'state', 'delete'];
+const unitOperateIds = ['logs', 'files', 'state', 'delete'];
 
 List<String> ioMenuIds({
   required bool owned,
   required bool input,
   required bool private,
   required bool datapipe,
+  required bool signals,
 }) {
   return [
     'card',
     'value',
+    if (input && signals) 'signals',
     if (owned) 'settings',
     if (owned && datapipe) 'pipe',
     if (input) 'links',

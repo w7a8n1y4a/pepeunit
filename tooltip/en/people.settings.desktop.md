@@ -1,1 +1,1 @@
-Configure the system shortcut or quit the client.
+Open the desktop client's shortcut settings.

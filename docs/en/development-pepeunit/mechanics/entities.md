@@ -34,7 +34,6 @@ Public repositories are listed without authentication. Private repositories are 
 | `type`, `topic_name` | Direction and manifest name |
 | `visibility_level` | [Visibility](/development-pepeunit/mechanics/visibility) |
 | `is_rewritable_input` | Allows another Unit to send a value to the input if it has access |
-| `max_connections` | Maximum links for the IO |
 | `last_message_error` | Latest MQTT processing error |
 | `is_data_pipe_active` | Enables sample collection by the [pipeline](/user/datapipe/datapipe) |
 

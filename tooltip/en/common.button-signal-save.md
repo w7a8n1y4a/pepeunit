@@ -1,1 +1,1 @@
-Validate the message against the manifest and save the command in the client.
+Save the input command on the server. The desktop client stores its shortcut locally.

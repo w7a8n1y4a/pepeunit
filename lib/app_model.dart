@@ -1180,6 +1180,9 @@ class AppModel extends ChangeNotifier {
 
   List<UnitSignal> get signals => vault.signals[signalScope] ?? const [];
 
+  String? signalShortcut(String id) =>
+      signals.where((signal) => signal.id == id).firstOrNull?.shortcut;
+
   Set<String> failedDesktopShortcuts = const {};
   ({String scope, String error})? backgroundSignalFailure;
   final _runningSignals = <(String, String, String), Future<void>>{};
@@ -1213,46 +1216,109 @@ class AppModel extends ChangeNotifier {
     await _commit();
   }
 
-  Future<void> saveSignal(String scope, UnitSignal signal) async {
+  Future<List<UnitSignal>> loadSignals(String scope, SignalInput input) async {
+    final current = _signalTarget(scope);
+    if (input.fixed) return const [];
+    final api = _clientFor(current.url);
+    final saved = await collectPages<UnitSignal>(
+      limit: pageLimit,
+      fetch: (offset, limit) {
+        _signalTarget(scope);
+        return api.inputSignals(current.token!, input, offset, limit);
+      },
+    );
+    _signalTarget(scope);
+    final items = {for (final signal in saved) signal.id: signal};
+    final local = signals
+        .where(
+          (signal) =>
+              signal.input.uuid == input.uuid &&
+              !signal.isPreset &&
+              !signal.stored,
+        )
+        .toList();
+    for (final signal in local) {
+      try {
+        final id = signal.storageId(scope);
+        final existing = items[id];
+        if (existing != null) {
+          await _rememberSignal(scope, signal.id, existing, signal.shortcut);
+        } else {
+          final stored = await saveSignal(scope, signal);
+          items[stored.id] = stored;
+        }
+      } on ApiException catch (error) {
+        if (error.status != 400 && error.status != 422) rethrow;
+        items[signal.id] = signal;
+      }
+    }
+    _signalTarget(scope);
+    return items.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  Future<UnitSignal> saveSignal(String scope, UnitSignal signal) async {
     final current = _signalTarget(scope);
     final shortcut = _shortcut(signal.shortcut ?? '');
     _checkSignalShortcut(signal.id, shortcut);
-    final previous = signals.where((item) => item.id == signal.id).firstOrNull;
-    if (!signal.input.firmware &&
-        (previous?.payload != signal.payload ||
-            previous?.input.uuid != signal.input.uuid)) {
-      await _clientFor(current.url)
-          .checkInputState(current.token!, signal.input.uuid, signal.payload);
-    }
-    _signalTarget(scope);
-    _checkSignalShortcut(signal.id, shortcut);
-    final items = signals.toList();
-    final index = items.indexWhere((item) => item.id == signal.id);
-    final saved = UnitSignal(
-      id: signal.id,
-      input: signal.input,
-      name: signal.name,
-      payload: signal.payload,
-      shortcut: shortcut,
-    );
-    if (index < 0) {
-      items.add(saved);
-    } else {
-      items[index] = saved;
-    }
-    vault.signals[scope] = List.unmodifiable(items);
-    await _commit();
+    final saved = signal.isPreset
+        ? signal.input.preset(vault.language)!
+        : await _clientFor(current.url)
+              .saveInputSignal(current.token!, signal, signal.storageId(scope));
+    await _rememberSignal(scope, signal.id, saved, shortcut);
+    return saved;
   }
 
-  Future<void> deleteSignal(String scope, String id) {
+  Future<void> _rememberSignal(
+    String scope,
+    String previousId,
+    UnitSignal saved,
+    String? shortcut,
+  ) async {
     _signalTarget(scope);
-    final remaining = signals.where((item) => item.id != id).toList();
-    if (remaining.isEmpty) {
+    _checkSignalShortcut(previousId, shortcut, replacementId: saved.id);
+    final items = [
+      for (final item in signals)
+        if (item.id != previousId && item.id != saved.id) item,
+    ];
+    if (shortcut == null && items.length == signals.length) return;
+    if (shortcut != null) {
+      items.add(saved.withShortcut(shortcut, binding: true));
+    }
+    await _writeSignalBindings(scope, items);
+  }
+
+  Future<void> deleteSignal(String scope, UnitSignal signal) async {
+    final current = _signalTarget(scope);
+    if (signal.stored) {
+      await _clientFor(current.url).deleteInputSignal(current.token!, signal);
+    }
+    _signalTarget(scope);
+    final remaining = signals.where((item) => item.id != signal.id).toList();
+    if (remaining.length != signals.length) {
+      await _writeSignalBindings(scope, remaining);
+    }
+  }
+
+  Future<void> _writeSignalBindings(String scope, List<UnitSignal> items) {
+    if (items.isEmpty) {
       vault.signals.remove(scope);
     } else {
-      vault.signals[scope] = List.unmodifiable(remaining);
+      vault.signals[scope] = List.unmodifiable(items);
     }
     return _commit();
+  }
+
+  Future<void> fireBoundSignal(String scope, UnitSignal binding) async {
+    final current = _signalTarget(scope);
+    final signal = binding.isPreset
+        ? binding.input.preset(vault.language)!
+        : binding.stored
+        ? await _clientFor(current.url)
+              .readInputSignal(current.token!, binding.input, binding.id)
+        : binding;
+    _signalTarget(scope);
+    if (signalShortcut(binding.id) != binding.shortcut) return;
+    await fireSignal(scope, signal);
   }
 
   Future<void> fireSignal(String scope, UnitSignal signal) async {
@@ -1261,8 +1327,12 @@ class AppModel extends ChangeNotifier {
     final running = _runningSignals[run];
     if (running != null) return running;
     final api = _clientFor(current.url);
-    final request = signal.input.firmware
-        ? api.requestFirmwareUpdate(current.token!, signal.input.unitUuid)
+    final request = signal.firmware
+        ? api.requestFirmwareUpdate(
+            current.token!,
+            signal.input.unitUuid,
+            latest: true,
+          )
         : api.publishInputMessage(
             current.token!,
             signal.input.uuid,
@@ -1291,11 +1361,18 @@ class AppModel extends ChangeNotifier {
     'This shortcut is already assigned in the client.',
   );
 
-  void _checkSignalShortcut(String id, String? shortcut) {
+  void _checkSignalShortcut(
+    String id,
+    String? shortcut, {
+    String? replacementId,
+  }) {
     if (shortcut != null &&
         (vault.controlShortcut == shortcut ||
             signals.any(
-              (item) => item.id != id && item.shortcut == shortcut,
+              (item) =>
+                  item.id != id &&
+                  item.id != replacementId &&
+                  item.shortcut == shortcut,
             ))) {
       throw _duplicateShortcut;
     }

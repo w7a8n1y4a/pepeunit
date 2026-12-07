@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
-import '../../desktop/desktop_channel.dart';
 import '../../hive/hex_scene.dart';
 import '../../instances/network_view.dart';
 import '../../locale/languages.dart';
@@ -46,12 +45,12 @@ class _DesktopSettingsPageState extends State<DesktopSettingsPage> {
         model.failedDesktopShortcuts.contains(model.controlShortcutId);
     final wide = hexWide(MediaQuery.sizeOf(context));
     final slots = [
-      for (final slot in cardBoard(['hotkey', 'save', 'quit'], wide: wide))
+      for (final slot in cardBoard(['hotkey', 'save'], wide: wide))
         switch (slot.id) {
           'back' => backSlot(language, q: slot.q, r: slot.r),
           'hotkey' => HexSlot(
             id: 'hotkey',
-            title: label('Открыть управление', 'Open control'),
+            title: label('Открыть аппараты', 'Open units'),
             color: peopleColor,
             q: slot.q,
             r: slot.r,
@@ -76,7 +75,7 @@ class _DesktopSettingsPageState extends State<DesktopSettingsPage> {
               ),
             ),
           ),
-          'save' => HexSlot(
+          _ => HexSlot(
             id: 'save',
             title: label('Сохранить', 'Save'),
             color: changed || _saving ? addColor : hexMuted,
@@ -85,14 +84,6 @@ class _DesktopSettingsPageState extends State<DesktopSettingsPage> {
             icon: 'assets/icons/actions/check.svg',
             enabled: changed && !_saving,
             busy: _saving,
-          ),
-          _ => HexSlot(
-            id: 'quit',
-            title: label('Выйти из клиента', 'Quit client'),
-            color: peopleColor,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/actions/power.svg',
           ),
         },
     ];
@@ -113,12 +104,6 @@ class _DesktopSettingsPageState extends State<DesktopSettingsPage> {
             setState(() => _open = true);
           case 'save':
             await _save();
-          case 'quit':
-            try {
-              await quitDesktop();
-            } catch (error) {
-              if (mounted) setState(() => _failure = '$error');
-            }
         }
       },
     );

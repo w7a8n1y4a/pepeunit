@@ -1,1 +1,1 @@
-Delete the saved command and release its shortcut.
+Delete the saved command from the server and release its shortcut.

@@ -34,7 +34,6 @@
 | `type`, `topic_name` | Направление и имя из манифеста |
 | `visibility_level` | [Видимость](/development-pepeunit/mechanics/visibility) |
 | `is_rewritable_input` | Разрешение другому Unit отправлять значение во вход при наличии доступа |
-| `max_connections` | Максимум связей для IO |
 | `last_message_error` | Последняя ошибка обработки MQTT-сообщения |
 | `is_data_pipe_active` | Флаг сбора данных этим [конвейером](/user/datapipe/datapipe) |
 

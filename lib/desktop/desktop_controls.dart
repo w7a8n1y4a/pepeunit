@@ -47,7 +47,9 @@ class DesktopControls {
   void _sync() {
     final wanted = {
       ?model.controlShortcutId: ?model.vault.controlShortcut,
-      for (final signal in model.signals) signal.shortcutId: ?signal.shortcut,
+      for (final signal in model.signals)
+        if (!signal.input.fixed || signal.isPreset)
+          signal.shortcutId: ?signal.shortcut,
     };
     if (mapEquals(wanted, _wanted)) return;
     _wanted = wanted;
@@ -126,7 +128,7 @@ class DesktopControls {
         .firstOrNull;
     if (scope == null || signal == null) return;
     try {
-      await model.fireSignal(scope, signal);
+      await model.fireBoundSignal(scope, signal);
       if (!_closed) model.reportBackgroundSignal(scope, null);
     } catch (error) {
       if (!_closed) model.reportBackgroundSignal(scope, '$error');

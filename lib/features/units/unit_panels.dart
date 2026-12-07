@@ -404,14 +404,12 @@ class UnitIoValuePanel extends StatefulWidget {
     required this.uuid,
     required this.input,
     required this.onClose,
-    this.onControl,
     super.key,
   });
 
   final String uuid;
   final bool input;
   final VoidCallback onClose;
-  final VoidCallback? onControl;
 
   @override
   State<UnitIoValuePanel> createState() => _UnitIoValuePanelState();
@@ -441,15 +439,6 @@ class _UnitIoValuePanelState extends State<UnitIoValuePanel>
       text: _text,
       copy: () => _text,
       actions: (font) => [
-        if (widget.onControl case final control?)
-          CodeWordButton(
-            label: localized(language, 'Сигналы', 'Signals'),
-            font: font,
-            color: unitAddColor,
-            enabled: pending == null,
-            onTap: control,
-            hint: 'button-value-control',
-          ),
         CodeWordButton(
           label: localized(language, 'Ресурсы', 'Resources'),
           font: font,

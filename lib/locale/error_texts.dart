@@ -361,11 +361,6 @@ const _ru = <String, String>{
 
   // Unit IO
   'UNIT_IO_NOT_FOUND': 'Узел не найден.',
-  'UNIT_IO_MAX_CONNECTIONS': 'Допустимое число связей должно быть не меньше 1.',
-  'UNIT_IO_INPUT_CONNECTION_LIMIT':
-      'У входа уже максимум связей. Увеличьте лимит или уберите лишнюю.',
-  'UNIT_IO_OUTPUT_CONNECTION_LIMIT':
-      'У выхода уже максимум связей. Увеличьте лимит или уберите лишнюю.',
   'UNIT_IO_NOT_INPUT': 'Этот узел не вход.',
   'UNIT_IO_NOT_OUTPUT': 'Этот узел не выход.',
   'UNIT_IO_STATE_JSON_INVALID': 'Значение узла не читается как JSON.',
@@ -373,6 +368,9 @@ const _ru = <String, String>{
   'UNIT_IO_UUID_INVALID': 'Идентификатор узла записан неверно.',
   'UNIT_IO_INPUT_UUID_INVALID': 'Идентификатор входа записан неверно.',
   'UNIT_IO_OUTPUT_UUID_INVALID': 'Идентификатор выхода записан неверно.',
+  'UNIT_IO_SIGNAL_NOT_FOUND': 'Сигнал не найден.',
+  'UNIT_IO_SIGNAL_READ_ONLY': 'У этого входа фиксированный сигнал.',
+  'UNIT_IO_SIGNAL_NAME_INVALID': 'Введите корректное название сигнала.',
 
   // User
   'USER_NOT_FOUND': 'Пользователь не найден.',
@@ -769,13 +767,6 @@ const _en = <String, String>{
 
   // Unit IO
   'UNIT_IO_NOT_FOUND': 'Node not found.',
-  'UNIT_IO_MAX_CONNECTIONS': 'The allowed number of links must be at least 1.',
-  'UNIT_IO_INPUT_CONNECTION_LIMIT':
-      'The input already has the maximum of links. Raise the limit or '
-      'remove one.',
-  'UNIT_IO_OUTPUT_CONNECTION_LIMIT':
-      'The output already has the maximum of links. Raise the limit or '
-      'remove one.',
   'UNIT_IO_NOT_INPUT': 'This node is not an input.',
   'UNIT_IO_NOT_OUTPUT': 'This node is not an output.',
   'UNIT_IO_STATE_JSON_INVALID': 'The node value cannot be read as JSON.',
@@ -784,6 +775,9 @@ const _en = <String, String>{
   'UNIT_IO_INPUT_UUID_INVALID': 'The input identifier is written incorrectly.',
   'UNIT_IO_OUTPUT_UUID_INVALID':
       'The output identifier is written incorrectly.',
+  'UNIT_IO_SIGNAL_NOT_FOUND': 'Signal not found.',
+  'UNIT_IO_SIGNAL_READ_ONLY': 'This input has a fixed signal.',
+  'UNIT_IO_SIGNAL_NAME_INVALID': 'Enter a valid signal name.',
 
   // User
   'USER_NOT_FOUND': 'User not found.',

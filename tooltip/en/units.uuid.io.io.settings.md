@@ -1,3 +1,3 @@
-Opens the link limit, visibility and other settings of the input or output.
+Open the visibility and input write settings.
 
 [Input and output settings](/user/unit/io.md)

@@ -13,6 +13,7 @@ import '../locale/failure.dart';
 import '../registry/repo.dart';
 import '../units/manifest.dart';
 import '../units/unit.dart';
+import '../units/unit_signal.dart';
 import 'backend_version.dart';
 
 class ApiException implements Exception {
@@ -92,6 +93,7 @@ class PepeunitApi {
     final Future<http.Response> pending = switch (method) {
       'POST' => _client.post(uri, headers: headers, body: encoded),
       'PATCH' => _client.patch(uri, headers: headers, body: encoded),
+      'PUT' => _client.put(uri, headers: headers, body: encoded),
       'DELETE' => _client.delete(uri, headers: headers, body: encoded),
       _ => _client.get(uri, headers: headers),
     };
@@ -870,8 +872,17 @@ class PepeunitApi {
     return decoded is String ? decoded : response.body;
   }
 
-  Future<void> requestFirmwareUpdate(String token, String uuid) async {
-    await _send('POST', '/units/$uuid/firmware_update', token: token);
+  Future<void> requestFirmwareUpdate(
+    String token,
+    String uuid, {
+    bool latest = false,
+  }) async {
+    await _send(
+      'POST',
+      '/units/$uuid/firmware_update',
+      token: token,
+      query: {if (latest) 'latest': true},
+    );
   }
 
   Future<void> bulkUpdateUnits(String token) async {
@@ -1014,6 +1025,64 @@ class PepeunitApi {
       '/unit_ios/$uuid/messages',
       token: token,
       body: {'state': state},
+    );
+  }
+
+  Future<({int total, List<UnitSignal> items})> inputSignals(
+    String token,
+    SignalInput input,
+    int offset,
+    int limit,
+  ) async {
+    final response = await _send(
+      'GET',
+      '/unit_ios/${input.uuid}/signals',
+      token: token,
+      query: {'offset': offset, 'limit': limit},
+    );
+    final page = _page(
+      response,
+      'signals',
+      (row) => UnitSignal.fromApi(input, row),
+    );
+    return (total: page.count, items: page.rows);
+  }
+
+  Future<UnitSignal> readInputSignal(
+    String token,
+    SignalInput input,
+    String uuid,
+  ) async => UnitSignal.fromApi(
+    input,
+    _object(
+      await _send('GET', '/unit_ios/${input.uuid}/signals/$uuid', token: token),
+    ),
+  );
+
+  Future<UnitSignal> saveInputSignal(
+    String token,
+    UnitSignal signal,
+    String uuid,
+  ) async {
+    final resource = '/unit_ios/${signal.input.uuid}/signals';
+    final response = await _send(
+      signal.stored ? 'PUT' : 'POST',
+      signal.stored ? '$resource/$uuid' : resource,
+      token: token,
+      body: {
+        'name': signal.name,
+        'payload': signal.payload,
+        if (!signal.stored) 'uuid': uuid,
+      },
+    );
+    return UnitSignal.fromApi(signal.input, _object(response));
+  }
+
+  Future<void> deleteInputSignal(String token, UnitSignal signal) async {
+    await _send(
+      'DELETE',
+      '/unit_ios/${signal.input.uuid}/signals/${signal.id}',
+      token: token,
     );
   }
 

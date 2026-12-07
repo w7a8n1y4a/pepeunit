@@ -52,7 +52,7 @@ import 'features/registry/repo_page.dart';
 import 'features/units/repository_tags_page.dart';
 import 'features/units/name_pick_page.dart';
 import 'features/units/unit_access_page.dart';
-import 'features/units/unit_control_page.dart';
+import 'features/units/unit_signals_page.dart';
 import 'features/units/unit_create_page.dart';
 import 'features/units/unit_forms.dart';
 import 'features/units/unit_info_page.dart';
@@ -159,7 +159,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
         while (model.pickOpen) {
           model.finishPick(null);
         }
-        _router.go(unitControlPath());
+        _router.go('/units');
       })..start();
     });
   }
@@ -358,24 +358,6 @@ class _PepeunitAppState extends State<PepeunitApp> {
         builder: (context, state) => const UnitsMenuPage(),
         routes: [
           GoRoute(
-            path: 'control',
-            builder: (context, state) {
-              final unit = state.uri.queryParameters['unit'];
-              final input = state.uri.queryParameters['input'];
-              return UnitControlPage(
-                key: ValueKey((unit, input)),
-                tick: scaleTickOf(
-                  state.uri,
-                  fallback: unit != null && input == null
-                      ? searchScaleTick
-                      : scaleTickMin,
-                ),
-                unit: unit,
-                input: input,
-              );
-            },
-          ),
-          GoRoute(
             path: 'search',
             builder: (context, state) => UnitsPage(
               scope: scaleTickOf(state.uri, fallback: searchScaleTick),
@@ -388,7 +370,6 @@ class _PepeunitAppState extends State<PepeunitApp> {
               pick: true,
               outputsOnly: state.uri.queryParameters['outputs'] == '1',
               anyNode: state.uri.queryParameters['nodes'] == '1',
-              inputsOnly: state.uri.queryParameters['inputs'] == '1',
             ),
           ),
           GoRoute(
@@ -595,6 +576,18 @@ class _PepeunitAppState extends State<PepeunitApp> {
                       uuid: state.pathParameters['io']!,
                     ),
                     routes: [
+                      GoRoute(
+                        path: 'signals',
+                        builder: (context, state) => UnitSignalsPage(
+                          key: ValueKey((
+                            state.pathParameters['uuid'],
+                            state.pathParameters['io'],
+                          )),
+                          unit: state.pathParameters['uuid']!,
+                          input: state.pathParameters['io']!,
+                          tick: scaleTickOf(state.uri),
+                        ),
+                      ),
                       GoRoute(
                         path: 'settings',
                         builder: (context, state) => UnitIoSettingsPage(

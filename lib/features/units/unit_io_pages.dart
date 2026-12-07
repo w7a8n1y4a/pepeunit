@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
@@ -13,12 +12,11 @@ import '../../navigation/pick.dart';
 import '../../registry/repo.dart';
 import '../../units/unit.dart';
 import '../../units/unit_read.dart';
+import '../../units/unit_signal.dart';
 import '../../units/unit_view.dart';
 import '../code/code_modal.dart';
 import '../hex_page.dart';
-import '../line_input.dart';
 import '../network/network_chrome.dart';
-import 'unit_control_page.dart';
 import 'unit_panels.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
@@ -78,9 +76,7 @@ class _UnitIoListPageState extends State<UnitIoListPage> {
     final slots = <HexSlot>[];
     if (board == null) {
       final frame = hexFrame(count: 1, back: HexBack.center, wide: wide);
-      slots.add(
-        backSlot(language, q: frame.back!.$1, r: frame.back!.$2),
-      );
+      slots.add(backSlot(language, q: frame.back!.$1, r: frame.back!.$2));
       slots.add(
         HexSlot(
           id: 'empty',
@@ -282,6 +278,10 @@ class _UnitIoPageState extends State<UnitIoPage> {
         input: io?.input ?? false,
         private: io?.visibility == 'Private',
         datapipe: datapipe,
+        signals:
+            model.signalScope != null &&
+            io != null &&
+            canSignalInput(io, model.target?.userUuid),
       ),
       wide: wide,
     );
@@ -295,11 +295,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
       language: language,
       wide: wide,
     );
-    final scene = HexPage(
-      slots: slots,
-      onTap: (id) => _tap(id, io),
-      echo: _echo,
-    );
+    final scene = HexPage(slots: slots, onTap: _tap, echo: _echo);
     if (!_value) return scene;
     return Stack(
       children: [
@@ -307,12 +303,6 @@ class _UnitIoPageState extends State<UnitIoPage> {
         UnitIoValuePanel(
           uuid: widget.uuid,
           input: _input,
-          onControl: io != null && canControlInput(io, model.target?.userUuid)
-              ? () {
-                  setState(() => _value = false);
-                  context.push(unitControlPath(widget.unitUuid, widget.uuid));
-                }
-              : null,
           onClose: () {
             if (mounted) setState(() => _value = false);
           },
@@ -371,6 +361,15 @@ class _UnitIoPageState extends State<UnitIoPage> {
           'objects/links.svg',
           footer: _links == null ? null : pieceCount(language, _links!),
         );
+      case 'signals':
+        return _nav(
+          slot,
+          language,
+          color,
+          'Сигналы',
+          'Signals',
+          'objects/terminal.svg',
+        );
       case 'pipe':
         return _nav(
           slot,
@@ -421,7 +420,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
     );
   }
 
-  Future<void> _tap(String id, UnitIo? io) async {
+  Future<void> _tap(String id) async {
     final base = '/units/${widget.unitUuid}/io/${widget.uuid}';
     switch (id) {
       case 'back':
@@ -432,7 +431,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
         await _reloadCard();
       case 'value':
         setState(() => _value = true);
-      case 'settings' || 'links' || 'pipe' || 'access':
+      case 'settings' || 'links' || 'pipe' || 'access' || 'signals':
         // The child may change the node, so the card is read again on return.
         await context.push('$base/$id');
         if (mounted) await _load();
@@ -529,9 +528,7 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
   UnitIo? _io;
   String _visibility = 'Private';
   var _rewritable = false;
-  final _max = TextEditingController();
   String? _failure;
-  var _tried = false;
   var _open = false;
   var _loading = true;
   var _busy = false;
@@ -550,23 +547,6 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
   }
 
   @override
-  void dispose() {
-    _max.dispose();
-    super.dispose();
-  }
-
-  String _maxIssue(String language) {
-    final text = _max.text.trim();
-    if (text.isEmpty && !_tried) return '';
-    if (unitIoMaxConnections(text) != null) return '';
-    return localized(
-      language,
-      'От $unitIoMaxConnectionsFloor до $unitIoMaxConnectionsCeil',
-      '$unitIoMaxConnectionsFloor to $unitIoMaxConnectionsCeil',
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
@@ -574,33 +554,12 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
     final input = _input ?? false;
     final tone = unitIoTone(_input ?? true);
     final ready = _ready;
-    final ids = ['max', 'visibility', if (input) 'rewrite', 'save'];
+    final ids = ['visibility', if (input) 'rewrite', 'save'];
     final placed = cardBoard(ids, wide: wide);
     final slots = <HexSlot>[
       for (final slot in placed)
         switch (slot.id) {
           'back' => backSlot(language, q: slot.q, r: slot.r),
-          'max' => HexSlot(
-            id: 'max',
-            title: localized(language, 'Максимум связей', 'Max links'),
-            color: tone,
-            q: slot.q,
-            r: slot.r,
-            tappable: false,
-            enabled: ready,
-            body: LineInput(
-              color: tone,
-              controller: _max,
-              hint: '10',
-              issue: _maxIssue(language),
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(
-                  '$unitIoMaxConnectionsCeil'.length,
-                ),
-              ],
-            ),
-          ),
           'visibility' => HexSlot(
             id: 'visibility',
             title: localized(language, 'Видимость', 'Visibility'),
@@ -680,7 +639,6 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
     try {
       final io = await AppScope.of(context).readUnitIo(widget.uuid);
       if (!mounted) return;
-      _max.text = '${io.maxConnections}';
       setState(() {
         _io = io;
         _loading = false;
@@ -699,14 +657,6 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
   Future<void> _save() async {
     final io = _io;
     if (_busy || !_ready || io == null) return;
-    final max = unitIoMaxConnections(_max.text);
-    if (max == null) {
-      setState(() {
-        _tried = true;
-        _failure = null;
-      });
-      return;
-    }
     setState(() {
       _busy = true;
       _failure = null;
@@ -718,7 +668,6 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
       // when the person changed it.
       final saved = await AppScope.of(context).updateUnitIo(widget.uuid, {
         'visibility_level': _visibility,
-        'max_connections': max,
         if (io.input && _rewritable != io.rewritable)
           'is_rewritable_input': _rewritable,
       });
@@ -726,7 +675,6 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
       setState(() {
         _io = saved;
         _busy = false;
-        _tried = false;
       });
     } catch (error) {
       if (!mounted) return;

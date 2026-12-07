@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
+
+import '../locale/languages.dart';
 import 'unit.dart';
 
 const signalPresetCommands = {
@@ -10,6 +13,11 @@ const signalPresetCommands = {
   'log_sync': 'LogSync',
   'reset': 'Reset',
 };
+
+bool canSignalInput(UnitIo io, String? user) =>
+    user != null &&
+    io.input &&
+    (!signalPresetCommands.containsKey(io.topic) || io.creatorUuid == user);
 
 class SignalInput {
   const SignalInput(this.unitUuid, this.unitName, this.uuid, this.topic);
@@ -23,6 +31,7 @@ class SignalInput {
   final String topic;
 
   bool get firmware => topic == 'update';
+  bool get fixed => !firmware && signalPresetCommands.containsKey(topic);
   String get presetId => 'preset-$uuid';
 
   UnitSignal? preset(String language) {
@@ -31,7 +40,13 @@ class SignalInput {
     return UnitSignal(
       id: presetId,
       input: this,
-      name: unitCommandLabel(language, command),
+      name: firmware
+          ? localized(
+              language,
+              'Обновить до последнего тега',
+              'Update to latest tag',
+            )
+          : unitCommandLabel(language, command),
       payload: firmware ? '' : jsonEncode({'command': command}),
     );
   }
@@ -44,19 +59,63 @@ class UnitSignal {
     required this.name,
     required this.payload,
     this.shortcut,
+    this.stored = false,
   });
 
   static final _random = Random.secure();
 
-  static String newId() => base64Url
-      .encode(List.generate(18, (_) => _random.nextInt(256)))
-      .replaceAll('=', '');
+  static final _id = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
+
+  static String newId() =>
+      _uuid(List.generate(16, (_) => _random.nextInt(256)));
+
+  static String _uuid(List<int> bytes) {
+    bytes[6] = 0x40 | (bytes[6] & 0x0f);
+    bytes[8] = 0x80 | (bytes[8] & 0x3f);
+    final hex = bytes
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
 
   final String id;
   final SignalInput input;
   final String name;
   final String payload;
   final String? shortcut;
+  final bool stored;
+
+  bool get isPreset => id == input.presetId;
+  bool get firmware => isPreset && input.firmware;
+
+  String storageId(String scope) => _id.hasMatch(id)
+      ? id
+      : _uuid(
+          sha256
+              .convert(utf8.encode(jsonEncode([scope, input.uuid, id])))
+              .bytes
+              .take(16)
+              .toList(),
+        );
+
+  UnitSignal withShortcut(String? value, {bool binding = false}) => UnitSignal(
+    id: id,
+    input: input,
+    name: name,
+    payload: binding ? '' : payload,
+    shortcut: value,
+    stored: stored,
+  );
+
+  factory UnitSignal.fromApi(SignalInput input, Map<String, Object?> row) =>
+      UnitSignal(
+        id: row['uuid'] as String,
+        input: input,
+        name: row['name'] as String,
+        payload: row['payload'] as String,
+        stored: true,
+      );
 
   /// A delayed event from a previously registered combination must expire
   /// when that combination changes.
@@ -71,6 +130,7 @@ class UnitSignal {
     'name': name,
     'payload': payload,
     'shortcut': shortcut,
+    if (stored) 'stored': true,
   };
 
   static UnitSignal? decode(Object? value) {
@@ -96,6 +156,7 @@ class UnitSignal {
       name: value['name'] as String,
       payload: value['payload'] as String,
       shortcut: shortcut is String ? normalizeShortcut(shortcut) : null,
+      stored: value['stored'] == true,
     );
   }
 }
