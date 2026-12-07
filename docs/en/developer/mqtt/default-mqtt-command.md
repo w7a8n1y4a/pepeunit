@@ -35,7 +35,7 @@ Download and install the archive or executable from `asset_url`. The `asset_name
 
 ## LogSync
 
-`{"command":"LogSync"}` requests a batch of local entries on `log`. The server clears the Unit's previous log when sending the command. [Log entry format](/developer/mqtt/state-mqtt-send#log).
+`{"command":"LogSync"}` requests buffered entries on `log`. New batches are collected alongside earlier entries under the DataPipe policy of that output. [Log entry format](/developer/mqtt/state-mqtt-send#log).
 
 ## Reset
 

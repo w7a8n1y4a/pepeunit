@@ -5,9 +5,9 @@ The MQTT processor and DataPipe run in the Rust `backend` process. The processor
 ## How it works
 
 1. The server uses the topic UUID to find the IO declaration from `unit.yml`, counts the request and its bytes, then decodes and validates the message. [The `unit.yml` manifest](/developer/files/struct-unit-yml).
-2. The standard `state` and `log` outputs update the Unit's state and logs. With `broadcast`, the server selects every linked input. With `selected-link`, it extracts the selected input and `data`. For each destination, the server converts types and units, validates the value against the input schema, and publishes at the input's QoS. [Link compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
-3. An active DataPipe pipeline applies its filters, transformations, and storage policy. When the alert conditions are met, it creates an alert.
-4. PostgreSQL stores `LastValue`. The server batches historical values and Unit logs into ClickHouse, which also holds IO traffic statistics. [IO resources](/user/unit/io#resources).
+2. The standard `state` output updates the Unit's state. With `broadcast`, the server selects every linked input. With `selected-link`, it extracts the selected input and `data`. For each destination, the server converts types and units, validates the value against the input schema, and publishes at the input's QoS. [Link compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
+3. An active DataPipe pipeline applies its filters, transformations, and storage policy. This also applies to batches published on the standard `log` output. When the alert conditions are met, the pipeline creates an alert. [Unit logs](/user/datapipe/datapipe#unit-logs).
+4. PostgreSQL stores `LastValue`. The server batches historical samples into ClickHouse, which also holds IO traffic statistics. [IO resources](/user/unit/io#resources).
 
 ## Configuration
 

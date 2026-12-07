@@ -8,6 +8,12 @@ DataPipe processes input and output `UnitIO` messages within the 1.6 server. It 
 2. Turn on `DataPipe`. Open the `Editor` and configure the YAML. If `pu_datapipe_default_last_value_enable` is on, the server configures `LastValue` for newly created custom IOs.
 3. Save the configuration. Open `Data` and check for samples after publishing a message. [Grafana charts](/user/dashboards) use stored samples.
 
+## Unit logs
+
+The standard `log` output starts with a `TimeWindow` of 86,400 seconds. It keeps all received batches while DataPipe collection is enabled, with rate and size filters and duplicate checking turned off. Edit the configuration in `Inputs and outputs` → `log` → `DataPipe`.
+
+Filters and retention policies apply to whole MQTT batches. `NRecords` counts batches, and `LastValue` keeps the latest batch. If you add transformations, keep the resulting JSON array valid so that [`Logs`](/user/unit/manage#control-unit) can display its entries.
+
 ## Editor
 
 The `Editor` opens saved YAML or a template for a new pipeline. `Upload` reads YAML from a file, and the example buttons copy [templates](/user/datapipe/example). `Options` shows allowed modes and the numeric range for the selected IO. `Check` runs server validation for that IO. `Save` applies the configuration. `Download` in the editor downloads the configuration. `Download data` on the DataPipe screen exports [CSV](/user/datapipe/import).

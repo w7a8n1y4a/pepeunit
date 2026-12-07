@@ -21,7 +21,7 @@
 
 Each Unit uses one Repo and has its own creator. Its IOs are created from [`unit.yml`](/developer/files/struct-unit-yml), including standard dictionary declarations. Unit visibility bounds IO visibility. Links and permissions are deleted with the entities they reference. Remove linked Units before deleting a Repo.
 
-PostgreSQL stores DataPipe configurations and `LastValue` samples. ClickHouse stores sample history, Unit logs, and resource measurements.
+PostgreSQL stores DataPipe configurations and `LastValue` samples. ClickHouse stores DataPipe history, including Unit log batches, and resource measurements.
 
 ## Repo
 

@@ -55,7 +55,6 @@ pu_instance_repo_min_interval_sync | 10 | 1..1800 | Minimum interval between Rep
 
 Setting | Default | Range | Purpose
 -- | -- | -- | --
-pu_instance_unit_log_expiration | 86400 | 60..604800 | How many seconds Unit logs are kept
 pu_instance_unit_state_send_interval | 60 | 1..600 | How often a Unit sends its state, in seconds. Goes into `PU_STATE_SEND_INTERVAL` of the [`.env`](/developer/files/struct-env-json) file
 
 ### Contacts

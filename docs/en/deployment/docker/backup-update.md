@@ -30,6 +30,8 @@ After restoration, check the version and profile, account login, repository acce
 
 Create a backup first. Update the deployment files, then review the image tags and configuration templates. The server applies SQL migrations on startup.
 
+The migration to DataPipe logs drops the old ClickHouse `unit_logs` table and its contents. Download any log history you need before upgrading. Existing `log` outputs with no saved DataPipe configuration get the default 86,400-second window. [Unit logs](/user/datapipe/datapipe#unit-logs).
+
 ```bash
 python3 make_env.py
 docker compose pull

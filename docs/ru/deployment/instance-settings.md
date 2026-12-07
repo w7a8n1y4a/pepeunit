@@ -55,7 +55,6 @@ pu_instance_repo_min_interval_sync | 10 | 1..1800 | Минимальный ин�
 
 Настройка | По умолчанию | Диапазон | Назначение
 -- | -- | -- | --
-pu_instance_unit_log_expiration | 86400 | 60..604800 | Сколько секунд хранятся логи Unit
 pu_instance_unit_state_send_interval | 60 | 1..600 | Как часто Unit отправляет своё состояние, в секундах. Попадает в `PU_STATE_SEND_INTERVAL` файла [`.env`](/developer/files/struct-env-json)
 
 ### Контакты

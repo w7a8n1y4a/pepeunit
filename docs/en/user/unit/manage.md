@@ -34,3 +34,5 @@ Cell | What it does
 `Delete unit` | Removes the Unit, its UnitIO, links, and access grants after confirmation
 
 The device receives commands over MQTT. If a command goes out without completing, check the device's last contact and its firmware's support for the command.
+
+Logs are collected by DataPipe on the `log` output. The default retention is one day from receipt. The creator can change the [collection settings](/user/datapipe/datapipe#unit-logs).

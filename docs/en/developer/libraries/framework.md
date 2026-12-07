@@ -13,7 +13,7 @@ The SDKs also provide [Unit Storage](/developer/state-storage-unit), REST link q
 
 ## Local logs
 
-`log.ndjson` contains one JSON object per line. The client constructor takes the file path. `PU_MAX_LOG_LENGTH` controls the local log length in supported SDKs. The [`log_sync`](/developer/mqtt/default-mqtt-command#log-sync) command requests the device to send its saved records to the server.
+`log.ndjson` contains one JSON object per line. The client constructor takes the file path. `PU_MAX_LOG_LENGTH` controls the local log length in supported SDKs. The [`LogSync`](/developer/mqtt/default-mqtt-command#logsync) command requests the device to send its saved records to the server.
 
 ```json
 {"create_datetime":"2026-12-04T10:00:00Z","level":"Info","text":"MQTT connected"}

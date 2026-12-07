@@ -306,13 +306,6 @@ final settingCategories = <SettingCategory>[
     icon: 'assets/icons/sections/micro.svg',
     fields: [
       _whole(
-        'pu_instance_unit_log_expiration',
-        60,
-        604800,
-        ru: 'Срок логов (с)',
-        en: 'Log TTL (s)',
-      ),
-      _whole(
         'pu_instance_unit_state_send_interval',
         1,
         600,

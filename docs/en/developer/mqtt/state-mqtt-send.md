@@ -27,4 +27,6 @@ Send a nonempty array of entries. Each entry has `level` and `text` and may incl
 [{"level":"Info","text":"Sampling started","create_datetime":"2026-01-15T12:00:00Z"}]
 ```
 
-The local logger can send new entries as it runs and publish buffered ones after [`LogSync`](/developer/mqtt/default-mqtt-command#logsync). The server applies the configured retention time. The creator reads the log in `Control unit` → `Logs`.
+The local logger can send new entries as it runs and publish buffered entries after [`LogSync`](/developer/mqtt/default-mqtt-command#logsync). Each MQTT message is a batch, including when it contains a single entry. DataPipe stores the whole JSON array as one text sample. The default `TimeWindow` keeps every accepted batch for 86,400 seconds from receipt.
+
+The creator reads individual entries in `Control unit` → `Logs`. An entry with no timestamp uses the batch receipt time. The creator can change collection and retention in the [DataPipe settings for the `log` output](/user/datapipe/datapipe#unit-logs).
