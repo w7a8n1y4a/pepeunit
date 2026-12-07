@@ -13,8 +13,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = {
-    "linux": [f"pepeunit-client-linux-{arch}.tar.gz" for arch in ("amd64", "arm64")],
-    "android": [f"pepeunit-client-android-{abi}.apk" for abi in ("armeabi-v7a", "arm64-v8a", "x86_64")],
+    "linux": ["pepeunit-1.5.0-linux-amd64.tar.gz"],
+    "android": ["pepeunit-1.5.0-android-arm64-v8a.apk"],
 }
 
 
@@ -115,7 +115,7 @@ class ReleaseTests(unittest.TestCase):
         self.publish()
         self.assertEqual(self.state["creates"], 1)
         self.assertEqual(self.state["uploads"], ["SHA256SUMS"])
-        self.assertEqual(len(self.state["links"]), 6)
+        self.assertEqual(len(self.state["links"]), 3)
         for link in self.state["links"]:
             self.assertIn("/packages/generic/pepeunit-client/1.5.0/", link["url"])
             self.assertEqual(link["link_type"], "package")
@@ -128,7 +128,7 @@ class ReleaseTests(unittest.TestCase):
         self.state["exists"] = True
         self.state["links"] = [{"id": 12, "name": FILES["linux"][0], "url": "https://old.example/file"}]
         self.publish()
-        self.assertEqual(len(self.state["links"]), 6)
+        self.assertEqual(len(self.state["links"]), 3)
         self.assertEqual(self.state["links"][0]["id"], 12)
         self.assertTrue(all(link["url"].startswith(f"{os.environ['CI_API_V4_URL']}/projects/212/packages/generic/pepeunit-client/1.5.0") for link in self.state["links"]))
 
@@ -147,17 +147,15 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("conflicts", result.stderr)
         self.assertEqual(self.state["creates"], 0)
 
-    def test_partial_upload_preserves_existing_bytes(self):
-        names = FILES["linux"]
-        self.state["files"][names[0]] = b"first build"
+    def test_retry_upload_preserves_existing_bytes(self):
+        name = FILES["linux"][0]
+        self.state["files"][name] = b"first build"
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            (directory / names[0]).write_bytes(b"non-reproducible rebuild")
-            (directory / names[1]).write_bytes(b"new arm64 build")
+            (directory / name).write_bytes(b"non-reproducible rebuild")
             self.publish("--upload", "linux", "--directory", str(directory))
-            self.publish("--upload", "linux", "--directory", str(directory))
-        self.assertEqual(self.state["files"][names[0]], b"first build")
-        self.assertEqual(self.state["uploads"], [names[1]])
+        self.assertEqual(self.state["files"][name], b"first build")
+        self.assertEqual(self.state["uploads"], [])
 
     def test_auth_error_is_not_treated_as_missing(self):
         self.state["deny"] = True
@@ -171,38 +169,76 @@ class ReleaseTests(unittest.TestCase):
             directory = Path(temporary)
             fake = directory / "docker"
             fake.write_text('''#!/usr/bin/env python3
-import json, os, pathlib, shutil, sys
+import json, os, pathlib, sys
 args = sys.argv[1:]
-with open(os.environ['DOCKER_LOG'], 'a') as log:
+logfile = pathlib.Path(os.environ['DOCKER_LOG'])
+with logfile.open('a') as log:
     log.write(json.dumps(args) + '\\n')
-if args[:2] == ['buildx', 'build']:
-    if os.environ.get('FAIL_BUILD') == '1': sys.exit(7)
-    out = pathlib.Path(os.environ['RELEASE_DIR'])
-    for arch in ('amd64', 'arm64'):
-        (out / f'pepeunit-client-linux-{arch}.tar.gz').write_bytes(arch.encode())
+image = logfile.with_suffix('.image')
+container = logfile.with_suffix('.container')
+if args[0] == 'build':
+    assert os.environ.get('DOCKER_BUILDKIT') == '0'
+    assert args[1:3] == ['--platform', 'linux/amd64']
+    image.touch()
+elif args[0] == 'create':
+    container.touch()
+    if args[-1] == 'android':
+        mount = args[args.index('--mount') + 1]
+        assert mount.endswith(',target=/run/signing,readonly')
+        signing = pathlib.Path(mount.split(',')[1].removeprefix('source='))
+        assert (signing / 'keystore').read_bytes() == b'keystore'
+        assert (signing / 'store-password').read_text() == 'test-store-password'
+        assert (signing / 'key-password').read_text() == 'test-key-password'
+        assert (signing / 'key-alias').read_text() == 'test-key-alias'
+elif args[0] == 'start' and os.environ.get('FAIL_BUILD') == '1':
+    sys.exit(7)
+elif args[0] == 'cp':
+    out = pathlib.Path(args[-1])
+    (out / os.environ['ARTIFACT']).write_bytes(b'package')
+elif args[0] == 'ps' and container.exists():
+    print('container-id')
+elif args[0] == 'rm':
+    container.unlink()
+elif args[:2] == ['image', 'ls'] and image.exists():
+    print('image-id')
+elif args[:2] == ['image', 'rm']:
+    image.unlink()
 ''')
             fake.chmod(0o755)
             log = directory / "docker.log"
             environment = dict(os.environ, DOCKER=str(fake), DOCKER_LOG=str(log),
-                               FAIL_BUILD="1" if fail else "0", PATH=f"{directory}:{os.environ['PATH']}")
+                               FAIL_BUILD="1" if fail else "0", ARTIFACT=FILES[target][0],
+                               ANDROID_KEYSTORE_FILE="", ANDROID_KEYSTORE_BASE64="a2V5c3RvcmU=",
+                               ANDROID_KEYSTORE_PASSWORD="test-store-password",
+                               ANDROID_KEY_PASSWORD="test-key-password", ANDROID_KEY_ALIAS="test-key-alias")
             result = subprocess.run(["bash", str(ROOT / "docker/release-ci.sh"), target],
                                     env=environment, capture_output=True, text=True)
+            subprocess.run(["bash", str(ROOT / "docker/release-ci.sh"), "cleanup"],
+                           env=environment, check=True, capture_output=True, text=True)
+            self.assertFalse(log.with_suffix(".container").exists())
+            self.assertFalse(log.with_suffix(".image").exists())
             calls = [json.loads(line) for line in log.read_text().splitlines()]
         self.assertFalse((ROOT / "build/release-ci-987654321").exists(), result.stderr)
         return result, calls
 
-    def test_linux_success_uploads_then_cleans_builder(self):
+    def test_linux_success_exports_and_uploads(self):
         result, calls = self.run_lifecycle("linux")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls[-1][:3], ["buildx", "rm", "-f"])
-        self.assertEqual(len(self.state["uploads"]), 2)
+        self.assertEqual([call[0] for call in calls[:4]], ["build", "create", "start", "cp"])
+        self.assertEqual(self.state["uploads"], FILES["linux"])
 
-    def test_linux_failure_cleans_builder_without_upload(self):
+    def test_failed_packaging_cleans_container_without_upload(self):
         result, calls = self.run_lifecycle("linux", fail=True)
         self.assertEqual(result.returncode, 7, result.stderr)
-        self.assertEqual(calls[-1][:3], ["buildx", "rm", "-f"])
+        self.assertNotIn("cp", [call[0] for call in calls])
         self.assertEqual(self.state["uploads"], [])
 
+    def test_android_build_mounts_signing_files(self):
+        result, calls = self.run_lifecycle("android")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("test-store-password", json.dumps(calls))
+        self.assertNotIn("test-key-password", json.dumps(calls))
+        self.assertEqual(self.state["uploads"], FILES["android"])
 
 
 if __name__ == "__main__":

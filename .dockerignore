@@ -8,9 +8,14 @@ node_modules
 .dart_tool
 build
 .flutter-plugins-dependencies
-android
+android/local.properties
+android/.gradle
+android/.kotlin
+android/app/debug
+android/app/profile
+android/app/release
 ios
-linux
+linux/flutter/ephemeral
 macos
 windows
 .env

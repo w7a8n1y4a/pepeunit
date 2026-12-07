@@ -43,7 +43,7 @@ android {
 
     buildTypes {
         release {
-            // Container releases require the persistent signing key via BuildKit secrets.
+            // Container releases use the persistent signing key.
             // Keep local development builds usable without CI credentials.
             signingConfig = signingConfigs.getByName(
                 if (releaseKeystore.isNullOrBlank()) "debug" else "release"
