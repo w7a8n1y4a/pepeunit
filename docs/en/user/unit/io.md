@@ -15,7 +15,9 @@ Cell | What it shows or does
 
 ## Value
 
-The input creator can enter a value and tap `Send`. The server validates the value against the topic contract before publishing. Enter JSON text for `json`, plain text for `utf8`, or Base64 for `raw`. [Message formats](/developer/mqtt/struct-topic-messages).
+To send a message, open `Value` → `Signals` → `New message`. You can also reach the editor from `Units` → `Control` → a unit → an input. The server validates the message against the topic contract when saving a command and when sending it. Enter JSON for `json`, plain text for `utf8`, or Base64 for `raw`. [Message formats](/developer/mqtt/struct-topic-messages).
+
+Saved commands appear under `Units` → `Control`. They stay on the device for the current account and instance. Use `Edit` to change a command or assign a desktop shortcut. Set the shortcut that opens Control under `Account` → `Settings` → `Application` → `Shortcuts`. Closing the desktop window keeps the client running in the background.
 
 When MQTT message processing fails, the card marks the failure and the value window shows the details.
 
@@ -33,7 +35,7 @@ Open `Value` → `Resources` to see average requests and bytes per second and Da
 
 Open `Links` on an input and tap `Add`. Select a Unit and its output. The server checks compatible types, constraints, and units of measurement. If compatibility depends on the value, the client asks for confirmation. Both topics must be visible and have a free link slot. [Link compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
 
-A link updates the forwarding route on the server. Devices continue subscribing to their own inputs and publishing to their own outputs. To refresh the map after changes to the Unit's topics, open `Control unit` → `Commands` → `Update topics`.
+A link updates the forwarding route on the server. Devices continue subscribing to their own inputs and publishing to their own outputs. To refresh the map after changes to the Unit's topics, open `Manage unit` → `Signals` → `Update topics`.
 
 The creator of a link or the input creator can remove the link. A link lets a device [find its linked inputs](/development-pepeunit/mechanics/permission#permission-from-link).
 

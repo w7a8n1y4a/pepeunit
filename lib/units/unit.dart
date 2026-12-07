@@ -7,14 +7,6 @@ bool unitNameOk(String name) => unitNamePattern.hasMatch(name.trim());
 
 const unitVisibilities = ['Public', 'Internal', 'Private'];
 
-const unitCommands = [
-  'Update',
-  'EnvUpdate',
-  'IOTopicsUpdate',
-  'LogSync',
-  'Reset',
-];
-
 const pipePolicies = ['LastValue', 'NRecords', 'TimeWindow', 'Aggregation'];
 
 const logLevels = ['Debug', 'Info', 'Warning', 'Error', 'Critical'];

@@ -15,6 +15,7 @@ import '../../units/unit_read.dart';
 import '../../units/unit_view.dart';
 import '../hex_page.dart';
 import '../registry/registry_chrome.dart';
+import 'unit_control_page.dart';
 import 'unit_panels.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
@@ -444,11 +445,11 @@ class _UnitWorkPageState extends State<UnitWorkPage> {
       for (final slot in placed)
         switch (slot.id) {
           'back' => backSlot(language, q: slot.q, r: slot.r),
-          'commands' => _cell(
+          'control' => _cell(
             slot,
             language,
-            'Команды',
-            'Commands',
+            'Сигналы',
+            'Signals',
             'objects/terminal.svg',
           ),
           'logs' => _cell(slot, language, 'Логи', 'Logs', 'objects/timber.svg'),
@@ -536,8 +537,8 @@ class _UnitWorkPageState extends State<UnitWorkPage> {
         popOrHome(context);
       case 'error':
         setState(() => _open = true);
-      case 'commands':
-        context.push('/units/${widget.uuid}/work/commands');
+      case 'control':
+        context.push(unitControlPath(widget.uuid));
       case 'logs':
         setState(() => _logs = true);
       case 'files':

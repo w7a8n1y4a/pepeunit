@@ -95,11 +95,11 @@ void main() {
     expect(ioValueGlance('x' * 60), '${'x' * 48}…');
   });
 
-  test('the units menu is Back in the center with add and search', () {
+  test('the units menu is Back in the center with add, search and control', () {
     final board = unitsMenuBoard();
     expect(
       [for (final slot in board.slots) slot.id],
-      ['back', 'add', 'search'],
+      ['back', 'add', 'search', 'control'],
     );
     expect((board.slots.first.q, board.slots.first.r), (0, 0));
     expect(board.canZoomIn, isFalse);

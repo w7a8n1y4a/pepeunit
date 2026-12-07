@@ -10,7 +10,7 @@
 `utf8` | Текст UTF-8 | Тот же текст
 `raw` | Байты двоичных данных | Строка Base64
 
-Некорректный формат или значение за пределами контракта фиксируется как ошибка обработки UnitIO. Для предварительной проверки используйте `POST /pepeunit/api/v1/unit_ios/check_input_state/{uuid}` с JSON-полем `state`. При успехе ответ 204. Публикацию выполняет `PATCH /pepeunit/api/v1/unit_ios/set_state_input/{uuid}`.
+Некорректный формат или значение за пределами контракта фиксируется как ошибка обработки UnitIO. Для предварительной проверки используйте `POST /pepeunit/api/v1/unit_ios/check_input_state/{uuid}` с JSON-полем `state`. При успехе ответ 204. Для публикации без записи последнего значения вызовите `POST /pepeunit/api/v1/unit_ios/{uuid}/messages` с тем же телом. `PATCH /pepeunit/api/v1/unit_ios/set_state_input/{uuid}` публикует и сохраняет значение входа.
 
 ## Совместимость связей
 

@@ -6,11 +6,14 @@ import 'package:go_router/go_router.dart';
 import 'account/vault_store.dart';
 import 'app_model.dart';
 import 'app_scope.dart';
+import 'desktop/desktop_channel.dart';
+import 'desktop/desktop_controls.dart';
 import 'features/account/account_alerts_page.dart';
 import 'features/account/account_login_page.dart';
 import 'features/account/account_menu_page.dart';
 import 'features/account/account_register_page.dart';
 import 'features/account/account_settings_page.dart';
+import 'features/account/desktop_settings_page.dart';
 import 'features/alerts/alert_types_page.dart';
 import 'features/alerts/alerts_page.dart';
 import 'features/dashboards/dashboard_page.dart';
@@ -49,6 +52,7 @@ import 'features/registry/repo_page.dart';
 import 'features/units/repository_tags_page.dart';
 import 'features/units/name_pick_page.dart';
 import 'features/units/unit_access_page.dart';
+import 'features/units/unit_control_page.dart';
 import 'features/units/unit_create_page.dart';
 import 'features/units/unit_forms.dart';
 import 'features/units/unit_info_page.dart';
@@ -86,7 +90,12 @@ Future<void> main() async {
         .timeout(const Duration(seconds: 15));
     step = 'library';
     await Library.instance.load().timeout(const Duration(seconds: 15));
-    runApp(AppScope(model: model, child: const PepeunitApp()));
+    runApp(
+      AppScope(
+        model: model,
+        child: PepeunitApp(desktop: isNativeDesktop),
+      ),
+    );
   } catch (error, stack) {
     // A screen with the cause is better than a splash that never ends.
     runApp(_BootFailure(step: step, error: error, stack: stack));
@@ -126,15 +135,35 @@ class _BootFailure extends StatelessWidget {
 
 class PepeunitApp extends StatefulWidget {
   /// [background] is false in tests: the mosaic keeps a timer running.
-  const PepeunitApp({this.background = true, super.key});
+  const PepeunitApp({this.background = true, this.desktop = false, super.key});
 
   final bool background;
+  final bool desktop;
 
   @override
   State<PepeunitApp> createState() => _PepeunitAppState();
 }
 
 class _PepeunitAppState extends State<PepeunitApp> {
+  DesktopControls? _desktop;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.desktop) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final model = AppScope.of(context);
+      _desktop = DesktopControls(model, () {
+        if (!mounted) return;
+        while (model.pickOpen) {
+          model.finishPick(null);
+        }
+        _router.go(unitControlPath());
+      })..start();
+    });
+  }
+
   late final GoRouter _router = GoRouter(
     routes: [
       GoRoute(path: '/', builder: (context, state) => const HomePage()),
@@ -164,6 +193,11 @@ class _PepeunitAppState extends State<PepeunitApp> {
               GoRoute(
                 path: 'alerts',
                 builder: (context, state) => const AccountAlertsPage(),
+              ),
+              GoRoute(
+                path: 'desktop',
+                redirect: (_, _) => isNativeDesktop ? null : '/people/settings',
+                builder: (context, state) => const DesktopSettingsPage(),
               ),
             ],
           ),
@@ -324,6 +358,24 @@ class _PepeunitAppState extends State<PepeunitApp> {
         builder: (context, state) => const UnitsMenuPage(),
         routes: [
           GoRoute(
+            path: 'control',
+            builder: (context, state) {
+              final unit = state.uri.queryParameters['unit'];
+              final input = state.uri.queryParameters['input'];
+              return UnitControlPage(
+                key: ValueKey((unit, input)),
+                tick: scaleTickOf(
+                  state.uri,
+                  fallback: unit != null && input == null
+                      ? searchScaleTick
+                      : scaleTickMin,
+                ),
+                unit: unit,
+                input: input,
+              );
+            },
+          ),
+          GoRoute(
             path: 'search',
             builder: (context, state) => UnitsPage(
               scope: scaleTickOf(state.uri, fallback: searchScaleTick),
@@ -336,6 +388,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
               pick: true,
               outputsOnly: state.uri.queryParameters['outputs'] == '1',
               anyNode: state.uri.queryParameters['nodes'] == '1',
+              inputsOnly: state.uri.queryParameters['inputs'] == '1',
             ),
           ),
           GoRoute(
@@ -507,11 +560,6 @@ class _PepeunitAppState extends State<PepeunitApp> {
                 builder: (context, state) =>
                     UnitWorkPage(uuid: state.pathParameters['uuid']!),
                 routes: [
-                  GoRoute(
-                    path: 'commands',
-                    builder: (context, state) =>
-                        UnitCommandsPage(uuid: state.pathParameters['uuid']!),
-                  ),
                   GoRoute(
                     path: 'files',
                     builder: (context, state) =>
@@ -729,6 +777,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
 
   @override
   void dispose() {
+    _desktop?.dispose();
     _router.dispose();
     super.dispose();
   }

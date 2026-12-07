@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../instances/instance.dart';
 import '../locale/languages.dart';
 import '../locale/time_zones.dart';
+import '../units/unit_signal.dart';
 import 'alerts.dart';
 
 class Vault {
@@ -18,11 +19,14 @@ class Vault {
     this.docsLanguage,
     this.timeZone = '0',
     this.libraryRaw = false,
+    this.controlShortcut,
+    Map<String, List<UnitSignal>>? signals,
     List<String>? allow,
     List<String>? deny,
     List<String>? pinned,
     List<InstanceRecord>? instances,
-  }) : allow = allow ?? [],
+  }) : signals = signals ?? {},
+       allow = allow ?? [],
        deny = deny ?? [],
        pinned = pinned ?? [],
        instances = instances ?? [];
@@ -47,6 +51,8 @@ class Vault {
 
   /// Library texts open as source, not rendered.
   bool libraryRaw;
+  String? controlShortcut;
+  final Map<String, List<UnitSignal>> signals;
 
   /// Empty means every discovered instance is admitted.
   final List<String> allow;
@@ -110,6 +116,8 @@ class Vault {
       docsLanguage: docsLanguage,
       timeZone: timeZone,
       libraryRaw: libraryRaw,
+      controlShortcut: controlShortcut,
+      signals: Map.of(signals),
       allow: [...allow],
       deny: [...deny],
       pinned: [...pinned],
@@ -132,6 +140,11 @@ class Vault {
       'docsLanguage': docsLanguage,
       'timeZone': timeZone,
       'libraryRaw': libraryRaw,
+      'controlShortcut': controlShortcut,
+      'signals': {
+        for (final entry in signals.entries)
+          entry.key: [for (final signal in entry.value) signal.toJson()],
+      },
       'allow': allow,
       'deny': deny,
       'pinned': pinned,
@@ -156,6 +169,11 @@ class Vault {
       docsLanguage: _docsLanguage(json['docsLanguage'] as String?),
       timeZone: _timeZone(json['timeZone'] as String?),
       libraryRaw: json['libraryRaw'] == true,
+      controlShortcut: switch (json['controlShortcut']) {
+        String value => normalizeShortcut(value),
+        _ => null,
+      },
+      signals: _signals(json['signals']),
       allow: _urls(json['allow']),
       deny: _urls(json['deny']),
       pinned: _urls(json['pinned']),
@@ -167,6 +185,17 @@ class Vault {
       ],
     );
   }
+}
+
+Map<String, List<UnitSignal>> _signals(Object? raw) {
+  if (raw is! Map) return {};
+  return {
+    for (final entry in raw.entries)
+      if (entry.key is String && entry.value is List)
+        entry.key as String: List.unmodifiable([
+          for (final value in entry.value as List) ?UnitSignal.decode(value),
+        ]),
+  };
 }
 
 String _language(String? raw) {

@@ -8,10 +8,11 @@ import '../../navigation/back.dart';
 import '../../registry/repo.dart';
 import '../../units/unit_view.dart';
 import '../hex_page.dart';
+import 'unit_control_page.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
 
-/// First screen of the units section: add and search.
+/// First screen of the units section.
 class UnitsMenuPage extends StatelessWidget {
   const UnitsMenuPage({super.key});
 
@@ -34,6 +35,8 @@ class UnitsMenuPage extends StatelessWidget {
             context.push('/units/new');
           case 'search':
             context.push('/units/search');
+          case 'control':
+            context.push(unitControlPath());
         }
       },
     );
@@ -51,6 +54,15 @@ class UnitsMenuPage extends StatelessWidget {
           q: slot.q,
           r: slot.r,
           icon: 'assets/icons/actions/unit_add.svg',
+        );
+      case 'control':
+        return HexSlot(
+          id: 'control',
+          title: localized(language, 'Управление', 'Control'),
+          color: unitsColor,
+          q: slot.q,
+          r: slot.r,
+          icon: 'assets/icons/objects/terminal.svg',
         );
       default:
         return HexSlot(

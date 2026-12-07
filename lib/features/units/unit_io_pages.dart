@@ -18,6 +18,7 @@ import '../code/code_modal.dart';
 import '../hex_page.dart';
 import '../line_input.dart';
 import '../network/network_chrome.dart';
+import 'unit_control_page.dart';
 import 'unit_panels.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
@@ -306,9 +307,12 @@ class _UnitIoPageState extends State<UnitIoPage> {
         UnitIoValuePanel(
           uuid: widget.uuid,
           input: _input,
-          // Only the creator may put a value into an input.
-          editable: _input && owned,
-          onSent: _load,
+          onControl: io != null && canControlInput(io, model.target?.userUuid)
+              ? () {
+                  setState(() => _value = false);
+                  context.push(unitControlPath(widget.unitUuid, widget.uuid));
+                }
+              : null,
           onClose: () {
             if (mounted) setState(() => _value = false);
           },

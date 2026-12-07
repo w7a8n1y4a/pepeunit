@@ -1,8 +1,10 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app_scope.dart';
+import '../../desktop/desktop_channel.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../hive/marks.dart';
@@ -48,9 +50,12 @@ class ParametersCell extends StatelessWidget {
             children: [
               Expanded(
                 child: appLanguages.length <= 4
-                    ? Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: languages,
+                    ? FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: languages,
+                        ),
                       )
                     : ListView(padding: EdgeInsets.zero, children: languages),
               ),
@@ -66,7 +71,11 @@ class ParametersCell extends StatelessWidget {
                     _ZoneStep(
                       left: true,
                       extent: side * 0.18,
-                      label: localized(language, 'Предыдущий пояс', 'Previous zone'),
+                      label: localized(
+                        language,
+                        'Предыдущий пояс',
+                        'Previous zone',
+                      ),
                       onTap: () => model.setTimeZone(stepZone(timeZone, -1)),
                     ),
                     Expanded(
@@ -93,6 +102,13 @@ class ParametersCell extends StatelessWidget {
                   ],
                 ),
               ),
+              if (isNativeDesktop)
+                _LanguageChoice(
+                  id: 'desktop',
+                  name: localized(language, 'Хоткеи', 'Shortcuts'),
+                  style: style,
+                  onTap: () => context.push('/people/settings/desktop'),
+                ),
             ],
           ),
         );
@@ -103,26 +119,28 @@ class ParametersCell extends StatelessWidget {
 
 class _LanguageChoice extends StatelessWidget {
   const _LanguageChoice({
+    this.id = 'language-choice',
     required this.name,
-    required this.selected,
+    this.selected,
     required this.style,
     required this.onTap,
   });
 
   final String name;
-  final bool selected;
+  final String id;
+  final bool? selected;
   final TextStyle style;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return HintTarget(
-      id: 'language-choice',
+      id: id,
       title: name,
       color: const Color(0xFFFFFFFF),
       child: Semantics(
         button: true,
-        selected: selected ? true : null,
+        selected: selected == true ? true : null,
         label: name,
         excludeSemantics: true,
         onTap: onTap,
@@ -136,9 +154,9 @@ class _LanguageChoice extends StatelessWidget {
                 name,
                 textAlign: TextAlign.center,
                 style: style.copyWith(
-                  color: selected
-                      ? const Color(0xFFFFFFFF)
-                      : const Color(0xFFA1A1AA),
+                  color: selected == false
+                      ? const Color(0xFFA1A1AA)
+                      : const Color(0xFFFFFFFF),
                 ),
               ),
             ),

@@ -8,6 +8,7 @@ import '../../hive/hex_scene.dart';
 import '../../instances/directory_user.dart';
 import '../../instances/network_view.dart';
 import '../../navigation/back.dart';
+import '../../navigation/pick.dart';
 import '../../navigation/sections.dart';
 import '../../units/unit.dart';
 import '../../units/unit_view.dart';
@@ -321,9 +322,9 @@ class AccessKindPage extends StatelessWidget {
       return;
     }
     if (id != 'User' && id != 'Unit') return;
-    final uuid = await context.push<String>(
-      id == 'User' ? '/units/pick-user' : '/units/pick',
-    );
+    final uuid = id == 'User'
+        ? await context.push<String>('/units/pick-user')
+        : await openPick<String>(context, '/units/pick');
     if (uuid == null || !context.mounted) return;
     final AccessPick picked = (kind: id, uuid: uuid);
     if (context.canPop()) {

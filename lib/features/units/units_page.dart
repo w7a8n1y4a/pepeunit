@@ -8,6 +8,7 @@ import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
 import '../../instances/network_view.dart';
 import '../../navigation/back.dart';
+import '../../navigation/pick.dart';
 import '../../units/unit.dart';
 import '../../units/unit_view.dart';
 import '../hex_page.dart';
@@ -29,6 +30,7 @@ class UnitsPage extends StatefulWidget {
     this.pick = false,
     this.outputsOnly = false,
     this.anyNode = false,
+    this.inputsOnly = false,
     super.key,
   });
 
@@ -36,11 +38,13 @@ class UnitsPage extends StatefulWidget {
   final bool pick;
   final bool outputsOnly;
   final bool anyNode;
+  final bool inputsOnly;
 
   /// Types of node the list is limited to, or null for plain units.
   List<String>? get _nodeTypes {
     if (outputsOnly) return const ['Output'];
     if (anyNode) return const ['Input', 'Output'];
+    if (inputsOnly) return const ['Input'];
     return null;
   }
 
@@ -95,6 +99,8 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
                   ? '/units/pick?outputs=1'
                   : widget.anyNode
                   ? '/units/pick?nodes=1'
+                  : widget.inputsOnly
+                  ? '/units/pick?inputs=1'
                   : '/units/pick')
             : '/units/search',
         child: scene,
@@ -190,12 +196,12 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
   Future<void> _tap(String id) async {
     if (id.startsWith('unit:')) {
       final uuid = id.substring(5);
-      if (widget.pick && widget._nodeTypes != null) {
+      if (widget.pick && (widget.outputsOnly || widget.anyNode)) {
         // The node screen hands the answer over and closes this one too.
         final kind = widget.anyNode ? '&nodes=1' : '';
         context.push('/units/outputs?unit=$uuid$kind');
       } else if (widget.pick) {
-        context.pop(uuid);
+        givePick(context, uuid);
       } else {
         context.push('/units/$uuid');
       }
@@ -203,7 +209,11 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
     }
     switch (id) {
       case 'back':
-        popOrHome(context);
+        if (widget.pick) {
+          givePick(context, null);
+        } else {
+          popOrHome(context);
+        }
       case 'error':
         setState(() => failureOpen = true);
     }

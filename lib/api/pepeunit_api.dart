@@ -870,17 +870,8 @@ class PepeunitApi {
     return decoded is String ? decoded : response.body;
   }
 
-  Future<void> sendUnitCommand(
-    String token,
-    String uuid,
-    String command,
-  ) async {
-    await _send(
-      'POST',
-      '/units/send_command_to_input_base_topic/$uuid',
-      token: token,
-      query: {'command': command},
-    );
+  Future<void> requestFirmwareUpdate(String token, String uuid) async {
+    await _send('POST', '/units/$uuid/firmware_update', token: token);
   }
 
   Future<void> bulkUpdateUnits(String token) async {
@@ -1008,6 +999,19 @@ class PepeunitApi {
     await _send(
       'POST',
       '/unit_ios/check_input_state/$uuid',
+      token: token,
+      body: {'state': state},
+    );
+  }
+
+  Future<void> publishInputMessage(
+    String token,
+    String uuid,
+    String state,
+  ) async {
+    await _send(
+      'POST',
+      '/unit_ios/$uuid/messages',
       token: token,
       body: {'state': state},
     );

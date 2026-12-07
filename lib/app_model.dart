@@ -32,6 +32,7 @@ import 'registry/registry_view.dart';
 import 'registry/repo.dart';
 import 'units/manifest.dart';
 import 'units/unit.dart';
+import 'units/unit_signal.dart';
 import 'units/unit_view.dart';
 
 class SyncReport {
@@ -975,9 +976,6 @@ class AppModel extends ChangeNotifier {
   Future<String> unitStateStorage(String uuid) =>
       _api.unitStateStorage(_token, uuid);
 
-  Future<void> sendUnitCommand(String uuid, String command) =>
-      _api.sendUnitCommand(_token, uuid, command);
-
   Future<void> bulkUpdateUnits() => _api.bulkUpdateUnits(_token);
 
   Future<({int count, List<UnitLog> logs})> unitLogs({
@@ -1171,6 +1169,145 @@ class AppModel extends ChangeNotifier {
     final token = current.token!;
     await api.checkInputState(token, uuid, state);
     return api.setInputState(token, uuid, state);
+  }
+
+  String? get signalScope {
+    final current = target;
+    final user = current?.userUuid;
+    if (current == null || !current.signedIn || user == null) return null;
+    return jsonEncode([current.url, user]);
+  }
+
+  List<UnitSignal> get signals => vault.signals[signalScope] ?? const [];
+
+  Set<String> failedDesktopShortcuts = const {};
+  ({String scope, String error})? backgroundSignalFailure;
+  final _runningSignals = <(String, String, String), Future<void>>{};
+
+  String? get controlShortcutId => switch (vault.controlShortcut) {
+    final shortcut? => 'open:$shortcut',
+    null => null,
+  };
+
+  void updateDesktopShortcuts(Set<String> failed) {
+    if (setEquals(failedDesktopShortcuts, failed)) return;
+    failedDesktopShortcuts = Set.unmodifiable(failed);
+    _notifySoon();
+  }
+
+  void reportBackgroundSignal(String scope, String? error) {
+    if (signalScope != scope) return;
+    backgroundSignalFailure = error == null
+        ? null
+        : (scope: scope, error: error);
+    _notifySoon();
+  }
+
+  Future<void> setControlShortcut(String raw) async {
+    final shortcut = _shortcut(raw);
+    if (shortcut != null && signals.any((item) => item.shortcut == shortcut)) {
+      throw _duplicateShortcut;
+    }
+    if (vault.controlShortcut == shortcut) return;
+    vault.controlShortcut = shortcut;
+    await _commit();
+  }
+
+  Future<void> saveSignal(String scope, UnitSignal signal) async {
+    final current = _signalTarget(scope);
+    final shortcut = _shortcut(signal.shortcut ?? '');
+    _checkSignalShortcut(signal.id, shortcut);
+    final previous = signals.where((item) => item.id == signal.id).firstOrNull;
+    if (!signal.input.firmware &&
+        (previous?.payload != signal.payload ||
+            previous?.input.uuid != signal.input.uuid)) {
+      await _clientFor(current.url)
+          .checkInputState(current.token!, signal.input.uuid, signal.payload);
+    }
+    _signalTarget(scope);
+    _checkSignalShortcut(signal.id, shortcut);
+    final items = signals.toList();
+    final index = items.indexWhere((item) => item.id == signal.id);
+    final saved = UnitSignal(
+      id: signal.id,
+      input: signal.input,
+      name: signal.name,
+      payload: signal.payload,
+      shortcut: shortcut,
+    );
+    if (index < 0) {
+      items.add(saved);
+    } else {
+      items[index] = saved;
+    }
+    vault.signals[scope] = List.unmodifiable(items);
+    await _commit();
+  }
+
+  Future<void> deleteSignal(String scope, String id) {
+    _signalTarget(scope);
+    final remaining = signals.where((item) => item.id != id).toList();
+    if (remaining.isEmpty) {
+      vault.signals.remove(scope);
+    } else {
+      vault.signals[scope] = List.unmodifiable(remaining);
+    }
+    return _commit();
+  }
+
+  Future<void> fireSignal(String scope, UnitSignal signal) async {
+    final current = _signalTarget(scope);
+    final run = (scope, signal.id, signal.payload);
+    final running = _runningSignals[run];
+    if (running != null) return running;
+    final api = _clientFor(current.url);
+    final request = signal.input.firmware
+        ? api.requestFirmwareUpdate(current.token!, signal.input.unitUuid)
+        : api.publishInputMessage(
+            current.token!,
+            signal.input.uuid,
+            signal.payload,
+          );
+    _runningSignals[run] = request;
+    try {
+      await request;
+    } finally {
+      _runningSignals.remove(run);
+    }
+  }
+
+  InstanceRecord _signalTarget(String scope) {
+    if (signalScope != scope) {
+      throw const LocalFailure(
+        'Войдите на инстанс, для которого сохранена команда.',
+        'Sign into the instance where this command was saved.',
+      );
+    }
+    return _signedTarget();
+  }
+
+  static const _duplicateShortcut = LocalFailure(
+    'Это сочетание уже назначено в клиенте.',
+    'This shortcut is already assigned in the client.',
+  );
+
+  void _checkSignalShortcut(String id, String? shortcut) {
+    if (shortcut != null &&
+        (vault.controlShortcut == shortcut ||
+            signals.any(
+              (item) => item.id != id && item.shortcut == shortcut,
+            ))) {
+      throw _duplicateShortcut;
+    }
+  }
+
+  String? _shortcut(String raw) {
+    if (raw.trim().isEmpty) return null;
+    return normalizeShortcut(raw) ??
+        (throw const LocalFailure(
+          'Введите сочетание клавиш, например Ctrl+Alt+K.',
+          'Enter a shortcut such as Ctrl+Alt+K.',
+        ));
   }
 
   final _picks = <({Completer<Object?> answer, List<PickItem>? items})>[];

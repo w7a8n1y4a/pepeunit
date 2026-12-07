@@ -11,12 +11,17 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/code/code_view.dart';
+import 'package:pepeunit_client/features/line_input.dart';
 import 'package:pepeunit_client/features/network/instance_resources_page.dart';
+import 'package:pepeunit_client/features/units/unit_control_page.dart';
 import 'package:pepeunit_client/features/units/unit_form_parts.dart';
 import 'package:pepeunit_client/features/units/unit_forms.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/settings_catalog.dart';
+import 'package:pepeunit_client/locale/failure.dart';
 import 'package:pepeunit_client/registry/repo.dart';
+import 'package:pepeunit_client/units/unit_signal.dart';
 
 const _root = '/pepeunit/api/v1';
 const _sample = {
@@ -267,6 +272,158 @@ void main() {
       ]);
     },
   );
+
+  test('signals validate on save, stay scoped to the account, and publish without writing I/O state', () async {
+    final paths = <String>[];
+    final api = _api((request) async {
+      expect(request.method, 'POST');
+      expect(request.headers['x-auth-token'], 'token-a');
+      paths.add(request.url.path);
+      if (request.url.path == '$_root/units/unit-a/firmware_update') {
+        expect(request.body, isEmpty);
+        return http.Response('', 204);
+      }
+      final state = (jsonDecode(request.body) as Map)['state'];
+      if (request.url.path == '$_root/unit_ios/check_input_state/io-a') {
+        return http.Response('', state == '{' ? 422 : 204);
+      }
+      expect(request.url.path, '$_root/unit_ios/io-a/messages');
+      expect(state, ' {"action":"start"} ');
+      return http.Response('', 204);
+    });
+    final store = MemoryVaultStore();
+    final model = AppModel(store: store, api: (_) => api);
+    addTearDown(model.dispose);
+    final instance = InstanceRecord(
+      url: devInstanceUrl,
+      token: 'token-a',
+      userUuid: 'user-a',
+      active: true,
+    );
+    model.vault.instances.add(instance);
+    final scope = model.signalScope!;
+    const input = SignalInput('unit-a', 'pump', 'io-a', 'control');
+    UnitSignal signal(String payload) => UnitSignal(
+      id: 'command',
+      input: input,
+      name: 'Start pump',
+      payload: payload,
+      shortcut: 'alt + CONTROL + k',
+    );
+    await expectLater(
+      model.saveSignal(scope, signal('{')),
+      throwsA(isA<ApiException>()),
+    );
+    expect(model.signals, isEmpty);
+    expect(paths, ['$_root/unit_ios/check_input_state/io-a']);
+
+    await model.saveSignal(scope, signal(' {"action":"start"} '));
+    final saved = (await store.read()).signals[scope]!.single;
+    expect(saved.shortcut, 'Ctrl+Alt+K');
+    await expectLater(
+      model.setControlShortcut('Ctrl+Alt+K'),
+      throwsA(isA<LocalFailure>()),
+    );
+    await model.fireSignal(scope, saved);
+    await model.fireSignal(
+      scope,
+      const SignalInput('unit-a', 'pump', 'update-a', 'update').preset('en')!,
+    );
+    expect(paths.skip(1), [
+      '$_root/unit_ios/check_input_state/io-a',
+      '$_root/unit_ios/io-a/messages',
+      '$_root/units/unit-a/firmware_update',
+    ]);
+
+    instance.userUuid = 'user-b';
+    expect(model.signals, isEmpty);
+    await expectLater(
+      model.fireSignal(scope, saved),
+      throwsA(isA<LocalFailure>()),
+    );
+    instance.userUuid = 'user-a';
+    expect(model.signals.single.payload, saved.payload);
+    await model.deleteSignal(scope, saved.id);
+    expect((await store.read()).signals, isEmpty);
+  });
+
+  testWidgets('a phone can save a command for an input and tap it to send', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final events = <String>[];
+    final api = _api((request) async {
+      switch (request.url.path) {
+        case '$_root/units/unit-a':
+          return _json({
+            'uuid': 'unit-a',
+            'name': 'pump',
+            'creator_uuid': 'me',
+          });
+        case '$_root/unit_ios/io-a':
+          return _json({
+            'uuid': 'io-a',
+            'unit_uuid': 'unit-a',
+            'topic_name': 'control',
+            'type': 'Input',
+            'creator_uuid': 'me',
+          });
+        case '$_root/unit_ios/check_input_state/io-a':
+          events.add('validated');
+        case '$_root/unit_ios/io-a/messages':
+          events.add('published');
+        default:
+          fail('Unexpected path ${request.url.path}');
+      }
+      expect(jsonDecode(request.body), {'state': '{"action":"start"}'});
+      return http.Response('', 204);
+    });
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    addTearDown(model.dispose);
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 't',
+        userUuid: 'me',
+        active: true,
+      ),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(
+          home: UnitControlPage(tick: 1, unit: 'unit-a', input: 'io-a'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Новое сообщение'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(LineInput),
+        matching: find.byType(TextField),
+      ),
+      'Запуск',
+    );
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(CodeEditor),
+        matching: find.byType(TextField),
+      ),
+      '{"action":"start"}',
+    );
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(events, ['validated']);
+    await tester.tap(find.bySemanticsLabel('Запуск'));
+    await tester.pumpAndSettle();
+    expect(events, ['validated', 'published']);
+    expect(tester.takeException(), isNull);
+  });
 
   test(
     'link preview distinguishes conditional matches from incompatibility',

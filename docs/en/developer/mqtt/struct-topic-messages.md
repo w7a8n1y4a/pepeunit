@@ -10,7 +10,7 @@ Codec | In MQTT | In the value editor and HTTP
 `utf8` | UTF-8 text | The same text
 `raw` | Binary bytes | A Base64 string
 
-An invalid format or out-of-contract value becomes a UnitIO processing error. To validate before publishing, use `POST /pepeunit/api/v1/unit_ios/check_input_state/{uuid}` with the JSON field `state`. Success returns 204. `PATCH /pepeunit/api/v1/unit_ios/set_state_input/{uuid}` publishes the value.
+An invalid format or out-of-contract value becomes a UnitIO processing error. To validate before publishing, use `POST /pepeunit/api/v1/unit_ios/check_input_state/{uuid}` with the JSON field `state`. Success returns 204. `POST /pepeunit/api/v1/unit_ios/{uuid}/messages` publishes the same body without replacing the stored state. `PATCH /pepeunit/api/v1/unit_ios/set_state_input/{uuid}` publishes and stores the value.
 
 ## Link compatibility
 

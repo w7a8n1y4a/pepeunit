@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
-import '../../locale/failure.dart';
 import '../../registry/repo.dart';
 import '../../units/code_format.dart';
 import '../../units/unit.dart';
@@ -399,25 +398,20 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
   }
 }
 
-/// Value of an input or an output, as code with line numbers. An output only
-/// reads. An input the user created may be edited and sent.
+/// The latest stored value of an input or an output.
 class UnitIoValuePanel extends StatefulWidget {
   const UnitIoValuePanel({
     required this.uuid,
     required this.input,
-    required this.editable,
     required this.onClose,
-    this.onSent,
+    this.onControl,
     super.key,
   });
 
   final String uuid;
   final bool input;
-  final bool editable;
   final VoidCallback onClose;
-
-  /// The value went out, so the screen under the panel reads the node again.
-  final VoidCallback? onSent;
+  final VoidCallback? onControl;
 
   @override
   State<UnitIoValuePanel> createState() => _UnitIoValuePanelState();
@@ -425,8 +419,7 @@ class UnitIoValuePanel extends StatefulWidget {
 
 class _UnitIoValuePanelState extends State<UnitIoValuePanel>
     with CodePanelState {
-  final _text = CodeController();
-  String _baseline = '';
+  String _text = '';
   String? _lastMessageError;
 
   @override
@@ -436,35 +429,26 @@ class _UnitIoValuePanelState extends State<UnitIoValuePanel>
   }
 
   @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    final clean = _text.text == _baseline;
     return CodeModal(
       title: localized(language, 'Значение', 'Value'),
       color: unitIoTone(widget.input),
       onClose: widget.onClose,
-      barrierCloses: !widget.editable || (clean && pending == null),
       note: failure ?? _lastMessageError,
       noteLines: 4,
       stackActions: true,
-      text: _text.text,
-      copy: () => _text.text,
+      text: _text,
+      copy: () => _text,
       actions: (font) => [
-        if (widget.editable)
+        if (widget.onControl case final control?)
           CodeWordButton(
-            label: localized(language, 'Отправить', 'Send'),
+            label: localized(language, 'Сигналы', 'Signals'),
             font: font,
             color: unitAddColor,
-            enabled: !loading && pending == null,
-            busy: pending == 'send',
-            onTap: _send,
-            hint: 'button-value-send',
+            enabled: pending == null,
+            onTap: control,
+            hint: 'button-value-control',
           ),
         CodeWordButton(
           label: localized(language, 'Ресурсы', 'Resources'),
@@ -475,59 +459,19 @@ class _UnitIoValuePanelState extends State<UnitIoValuePanel>
           hint: 'button-io-resources',
         ),
       ],
-      body: (_, layout) => widget.editable
-          ? CodeEditor(
-              controller: _text,
-              layout: layout!,
-              onChanged: () => setState(() => failure = null),
-            )
-          : CodeView(layout: layout!),
+      body: (_, layout) => CodeView(layout: layout!),
     );
   }
 
   Future<void> _load() async {
     final io = await ask((model) => model.readUnitIo(widget.uuid));
     if (io == null) return;
-    final shown = ioValueShown(io.state);
-    _text.value = TextEditingValue(
-      text: shown,
-      selection: TextSelection.collapsed(offset: shown.length),
-    );
     setState(() {
-      _baseline = shown;
+      _text = ioValueShown(io.state);
       _lastMessageError = io.lastMessageError;
       loading = false;
       failure = null;
     });
-  }
-
-  /// The text goes out as typed. Only the view indents JSON.
-  Future<void> _send() async {
-    final model = AppScope.of(context);
-    final sent = _text.text;
-    UnitIo? updated;
-    final ok = await work('send', () async {
-      // The broker drops a message over `pu_mqtt_max_payload_size`; say so
-      // before the request instead of after it.
-      final limit = model.payloadLimitBytes;
-      final size = utf8.encode(sent).length;
-      if (limit != null && size > limit) {
-        throw LocalFailure(
-          'Значение занимает $size Б, а инстанс принимает не больше '
-              '$limit Б (${limit ~/ 1024} КБ).',
-          'The value is $size B, but the instance takes at most '
-              '$limit B (${limit ~/ 1024} KB).',
-        );
-      }
-      updated = await model.setInputState(widget.uuid, sent);
-    });
-    if (ok) {
-      setState(() {
-        _baseline = sent;
-        _lastMessageError = updated?.lastMessageError;
-      });
-      widget.onSent?.call();
-    }
   }
 
   Future<void> _showResources() async {
