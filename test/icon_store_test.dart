@@ -12,6 +12,7 @@ import 'package:pepeunit_client/api/icon_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/instances/portrait.dart';
 
 void main() {
   test('one icon load is shared, then served from memory', () async {
@@ -159,6 +160,10 @@ class _IconApi extends PepeunitApi {
   _IconApi() : super('https://unit.pepeunit.com');
 
   var calls = 0;
+
+  @override
+  Future<InstancePortrait> portrait({bool forPeer = false}) async =>
+      throw ApiException(404, '');
 
   @override
   Future<Uint8List> icon(String uuid) async {

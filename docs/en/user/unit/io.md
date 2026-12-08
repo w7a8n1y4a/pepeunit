@@ -30,7 +30,7 @@ When MQTT message processing fails, the card marks the failure and the value win
 
 ### Resources
 
-Open `Value` → `Resources` to see average requests and bytes per second and DataPipe storage growth for each hour. `GET /pepeunit/api/v1/unit_ios/{uuid}/resources` returns hourly windows from ClickHouse for up to 90 days. For the current window, the server calculates averages over the elapsed part of the hour.
+Open `Value` → `Resources` to see average requests and bytes per second and DataPipe storage growth for each hour. `GET /api/v1/unit-io/{uuid}/resources` returns hourly windows from ClickHouse for up to 90 days. For the current window, the server calculates averages over the elapsed part of the hour.
 
 ## Settings
 

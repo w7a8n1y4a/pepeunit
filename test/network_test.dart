@@ -1310,7 +1310,7 @@ class _DirectoryApi extends PepeunitApi {
   _DirectoryApi(super.origin);
 
   @override
-  Future<InstancePortrait> portrait() async {
+  Future<InstancePortrait> portrait({bool forPeer = false}) async {
     return InstancePortrait(
       url: '$origin$instanceCurrentPath',
       version: '1.5.0',
@@ -1353,9 +1353,9 @@ class _QuietApi extends _DirectoryApi {
   final created = <String>[];
 
   @override
-  Future<InstancePortrait> portrait() async {
+  Future<InstancePortrait> portrait({bool forPeer = false}) async {
     portraits++;
-    return super.portrait();
+    return super.portrait(forPeer: forPeer);
   }
 
   @override

@@ -14,7 +14,7 @@ The creator receives this object in JSON. The device and the Unit files menu pro
 
 ## Validation
 
-Saving, device reads, and dotenv downloads check required fields, types, and manifest constraints. The creator can open a partial object and fill missing values. `GET /units/env/{uuid}/max_size` estimates the maximum `.env` size in Unicode code points from declared constraints.
+Saving, device reads, and dotenv downloads check required fields, types, and manifest constraints. The creator can open a partial object and fill missing values. `GET /units/{uuid}/env/max-size` estimates the maximum `.env` size in Unicode code points from declared constraints.
 
 ## Algorithm examples
 
@@ -28,4 +28,4 @@ The server rebuilds saved environment values against the target manifest. New ke
 
 ### Editing and reset
 
-`PATCH /units/env/{uuid}` overlays supplied keys on the saved values. `DELETE /units/env/{uuid}` clears the saved object. To ask a running device to reload the environment, send [`EnvUpdate`](/developer/mqtt/default-mqtt-command#envupdate).
+`PATCH /units/{uuid}/env` overlays supplied keys on the saved values. `DELETE /units/{uuid}/env` clears the saved object. To ask a running device to reload the environment, send [`EnvUpdate`](/developer/mqtt/default-mqtt-command#envupdate).

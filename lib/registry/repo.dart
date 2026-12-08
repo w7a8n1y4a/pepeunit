@@ -1,7 +1,7 @@
 import '../locale/languages.dart';
 import '../units/manifest.dart';
 
-/// One row of `GET /repo`. `creator_uuid` is not a search filter.
+/// One row of `GET /repos`. `creator_uuid` is not a search filter.
 class RegistryRepo {
   const RegistryRepo({
     required this.uuid,

@@ -2,7 +2,7 @@ import '../locale/languages.dart';
 import '../units/unit.dart';
 
 /// Panel types the backend accepts, in the order Grafana lists them.
-/// The value is what `POST /grafana/create_dashboard_panel` takes.
+/// The value is what `POST /grafana/panels` takes.
 const panelTypes = <({String value, String label})>[
   (value: 'timeseries', label: 'Time series'),
   (value: 'barchart', label: 'Bar chart'),
@@ -55,7 +55,7 @@ String dashboardStatusLabel(String language, String? status) {
   }
 }
 
-/// One dashboard of `GET /grafana/get_dashboards`.
+/// One dashboard of `GET /grafana/dashboards`.
 class Dashboard {
   const Dashboard({
     required this.uuid,

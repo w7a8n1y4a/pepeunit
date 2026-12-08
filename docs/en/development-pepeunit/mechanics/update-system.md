@@ -20,11 +20,11 @@ Start synchronization from the repository card or wait until 30 minutes past the
 
 `repo.latest_release` and `repo.front_unit_yml_search` come from the same tag. The server chooses the latest published release with a valid manifest and assets on one of the repository's branches. If no such release exists, it uses an available tag's valid manifest for search.
 
-`GET /repo/tags/{uuid}` returns a page of tags with `has_release` and `asset_count`. Use `search_string` to match tag names and `releases_only` to restrict the list to published releases. `GET /repo/available_assets/{uuid}` returns asset names for a branch and accepts an optional `repository_tag_uuid` filter. `GET /units/get_selected_version/{uuid}` returns the chosen tag UUID and name.
+`GET /repos/{uuid}/tags` returns a page of tags with `has_release` and `asset_count`. Use `search_string` to match tag names and `releases_only` to restrict the list to published releases. `GET /repos/{uuid}/assets` returns asset names for a branch and accepts an optional `repository_tag_uuid` filter. `GET /units/{uuid}/firmware` returns the chosen tag UUID and name.
 
 ## Preview a manual update
 
-Before a manual update, `POST /units/check_manual_update/{uuid}` compares the manifests and returns `selected_tag_name`, `target_tag_name`, and `warnings`.
+Before a manual update, `POST /units/{uuid}/firmware/preview` compares the manifests and returns `selected_tag_name`, `target_tag_name`, and `warnings`.
 
 ## When a Unit updates
 

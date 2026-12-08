@@ -4,7 +4,7 @@ Open `UnitIO` → `DataPipe` → `Upload data` and choose a CSV file. A successf
 
 The server validates the rows before replacing the history. Sort rows by ascending `create_datetime`. Each date must fit the `active_period` and each `state` must pass the filters. Put the final values to be stored in the CSV. Use ISO 8601 dates with an explicit time zone, for example `2026-12-04T11:23:44Z`.
 
-The API accepts CSV in the multipart `data` field at `POST /unit_ios/set_data_pipe_data_csv?uuid=...`. `GET /unit_ios/get_data_pipe_data_csv/{uuid}` returns a ZIP. Use a `UnitIO` UUID. Paths are relative to `/pepeunit/api/v1`.
+The API accepts CSV in the multipart `data` field at `POST /data-pipes/{uuid}/samples/csv`. `GET /data-pipes/{uuid}/samples/csv` returns a ZIP. Use a `UnitIO` UUID. Paths are relative to `/api/v1`.
 
 ## NRecords
 

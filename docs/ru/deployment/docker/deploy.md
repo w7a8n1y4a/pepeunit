@@ -26,7 +26,7 @@ cp .env.local.example .env.local
 | `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD`, `PU_GRAFANA_ADMIN_USER`, `PU_GRAFANA_ADMIN_PASSWORD` | Замените примеры на реквизиты вашего инстанса |
 | `PU_SECRET_KEY`, `PU_ENCRYPT_KEY` | При первой установке оставьте `<32-bit-key>`. Генератор создаст ключи и сохранит их в этом файле |
 
-Оставьте `PU_APP_PREFIX=/pepeunit` и `PU_API_V1_PREFIX=/api/v1` для штатного клиента. Используйте [справочник переменных](/deployment/env-variables/backend) для дополнительных настроек.
+API доступен по `/api/v1`, а Swagger — по `/docs`. Используйте [справочник переменных](/deployment/env-variables/backend) для дополнительных настроек.
 
 ## Генерация конфигов
 

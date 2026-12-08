@@ -6,7 +6,7 @@ The creator edits the environment as a JSON object in the client. The device rea
 
 Variables | Purpose
 -- | --
-`PU_DOMAIN`, `PU_HTTP_TYPE`, `PU_APP_PREFIX`, `PU_API_ACTUAL_PREFIX` | Build the base API URL, for example `https://unit.example.com/pepeunit/api/v1`
+`PU_DOMAIN`, `PU_HTTP_TYPE` | Specify the instance origin. The SDK appends the fixed `/api/v1` path to form the REST API URL, for example `https://unit.example.com/api/v1`
 `PU_MQTT_HOST`, `PU_MQTT_PORT`, `PU_MQTT_KEEPALIVE`, `PU_MQTT_PING_INTERVAL` | Broker address and MQTT client settings
 `PU_AUTH_TOKEN` | Unit token for HTTP and MQTT
 `PU_SECRET_KEY`, `PU_ENCRYPT_KEY` | Unit keys in Base64
@@ -16,11 +16,11 @@ Variables | Purpose
 
 ## Reading and editing
 
-The paths below are relative to `/pepeunit/api/v1`.
+The paths below are relative to `/api/v1`.
 
-- `GET /units/env/{uuid}` returns JSON to the creator and `.env` text to the Unit.
-- `PATCH /units/env/{uuid}` accepts an `env_json_string` field containing a JSON object as a string. The server validates and stores the environment.
-- `DELETE /units/env/{uuid}` resets the saved values.
-- `GET /units/env/{uuid}/max_size` returns `max_chars`, the calculated maximum length of the serialized `.env` in Unicode code points.
+- `GET /units/{uuid}/env` returns JSON to the creator and `.env` text to the Unit.
+- `PATCH /units/{uuid}/env` accepts an `env_json_string` field containing a JSON object as a string. The server validates and stores the environment.
+- `DELETE /units/{uuid}/env` resets the saved values.
+- `GET /units/{uuid}/env/max-size` returns `max_chars`, the calculated maximum length of the serialized `.env` in Unicode code points.
 
 The `.env` file uses UTF-8. Each line is `NAME=value` followed by LF. Numbers, booleans, and `null` are written as literals. Strings with spaces or special characters, or strings that look like JSON literals, use double quotes and JSON escaping. Arrays and objects use compact JSON inside dotenv single quotes. Use a [Unit library](/developer/libraries/framework) parser to retain the original types. [Environment assembly and validation](/development-pepeunit/mechanics/alg-env).

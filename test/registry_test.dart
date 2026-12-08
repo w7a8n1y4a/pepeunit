@@ -177,7 +177,7 @@ void main() {
     expect(query.containsKey('creator_uuid'), isFalse);
     expect(query.containsKey('order_by_create_date'), isFalse);
     expect(query.containsKey('order_by_last_update'), isFalse);
-    expect(capture.uri!.path, '/pepeunit/api/v1/repo');
+    expect(capture.uri!.path, '/api/v1/repos');
   });
 
   test('a repository link is http(s) and ends with .git', () {
@@ -223,7 +223,7 @@ void main() {
       public: true,
     );
     expect(capture.method, 'POST');
-    expect(capture.uri!.path, '/pepeunit/api/v1/repo');
+    expect(capture.uri!.path, '/api/v1/repos');
     expect(capture.body, {
       'repository_url': 'https://github.com/a/b.git',
       'platform': 'Github',

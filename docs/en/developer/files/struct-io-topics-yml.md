@@ -1,6 +1,6 @@
 # io_topics.yml
 
-The instance serves the MQTT address map at `GET /pepeunit/api/v1/units/io_topics/{uuid}`, where `uuid` is the Unit UUID. The creator and the Unit itself can request it with a token in `x-auth-token`. In the client, open `Control unit` → `Program files` → `MQTT topics` to download it.
+The instance serves the MQTT address map at `GET /api/v1/units/{uuid}/topics`, where `uuid` is the Unit UUID. The creator and the Unit itself can request it with a token in `x-auth-token`. In the client, open `Control unit` → `Program files` → `MQTT topics` to download it.
 
 ## Format
 

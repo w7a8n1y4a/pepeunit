@@ -3,7 +3,7 @@ import '../instances/network_view.dart';
 /// `is_public_repository` is one flag. Both kinds on means the filter is off.
 const repoKinds = ['public', 'private'];
 
-/// Search of `GET /repo`. Only `order_by_repository_url` is sent, ascending first.
+/// Search of `GET /repos`. Only `order_by_repository_url` is sent, ascending first.
 class RepoQuery {
   String text = '';
   final Set<String> kinds = {'public', 'private'};
@@ -49,7 +49,7 @@ NetworkBoard reposBoard({
   wide: wide,
 );
 
-/// Wire values of `platform` in `POST /repo`.
+/// Wire values of `platform` in `POST /repos`.
 const repoPlatforms = ['Github', 'Gitlab'];
 
 /// Menu of the section: add a repository, then search.

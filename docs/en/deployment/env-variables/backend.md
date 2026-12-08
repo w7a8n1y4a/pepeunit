@@ -8,8 +8,6 @@ The server reads environment variables at startup. For Compose, edit the [settin
 | --- | --- | --- |
 | `PU_DOMAIN` | Required | Domain or IP without a scheme. Used in links, tokens, and MQTT addresses |
 | `PU_SECURE` | `True` | When `True`, public links use HTTPS. The proxy terminates TLS |
-| `PU_APP_PREFIX` | `/pepeunit` | Backend and Swagger prefix |
-| `PU_API_V1_PREFIX` | `/api/v1` | Version prefix following `PU_APP_PREFIX` |
 
 ## Secret keys
 

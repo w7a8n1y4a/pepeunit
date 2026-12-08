@@ -18,7 +18,7 @@ Filters and retention policies apply to whole MQTT batches. `NRecords` counts ba
 
 The `Editor` opens saved YAML or a template for a new pipeline. `Upload` reads YAML from a file, and the example buttons copy [templates](/user/datapipe/example). `Options` shows allowed modes and the numeric range for the selected IO. `Check` runs server validation for that IO. `Save` applies the configuration. `Download` in the editor downloads the configuration. `Download data` on the DataPipe screen exports [CSV](/user/datapipe/import).
 
-For automation, use `GET /unit_ios/get_data_pipe_config_options/{uuid}`. Send the YAML file in the multipart `data` field to `POST /unit_ios/check_data_pipe_config` or `POST /unit_ios/set_data_pipe_config`. Set the `uuid` query parameter to validate for a specific IO. It is required for saving. `GET /unit_ios/get_data_pipe_config/{uuid}` downloads the saved configuration. Paths are relative to `/pepeunit/api/v1`.
+For automation, use `GET /data-pipes/{uuid}/options`. Send the YAML file in the multipart `data` field to `POST /data-pipes/validate` or `PUT /data-pipes/{uuid}/config`. For validation against a specific IO, pass its UUID in the `uuid` query parameter. Saving and downloading the configuration use the IO UUID in the path. Download with `GET /data-pipes/{uuid}/config`. Paths are relative to `/api/v1`.
 
 ## Parameter reference
 

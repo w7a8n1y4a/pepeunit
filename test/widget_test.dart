@@ -34,29 +34,30 @@ void main() {
     expect(restored.language, 'ru');
   });
 
-  test('stored localunit moves to devunit', () {
-    final vault = Vault.fromJson({
-      'instances': [
-        {'url': 'https://localunit.pepeunit.com', 'active': true},
-      ],
-    });
-    expect(vault.instances.single.url, devInstanceUrl);
-    expect(vault.instances.single.active, isTrue);
+  test('stored localunit addresses keep the localunit host', () {
+    const origin = 'https://localunit.pepeunit.com';
+    const url = '$origin$instanceCurrentPath';
+    for (final stored in [origin, url]) {
+      final vault = Vault.fromJson({
+        'instances': [
+          {'url': stored, 'active': true},
+        ],
+      });
+      expect(vault.target?.url, url);
+    }
   });
 
   test('instance url is the current link', () {
+    const origin = 'https://devunit.pepeunit.com';
+    expect(canonicalInstanceUrl(origin), devInstanceUrl);
+    expect(canonicalInstanceUrl(devInstanceUrl), devInstanceUrl);
+    expect(canonicalInstanceUrl('$origin$apiV1Path/instance'), devInstanceUrl);
     expect(
-      canonicalInstanceUrl('https://devunit.pepeunit.com'),
-      devInstanceUrl,
+      () => canonicalInstanceUrl('$origin/docs'),
+      throwsA(isA<LocalFailure>()),
     );
     expect(
-      canonicalInstanceUrl(
-        'https://devunit.pepeunit.com/pepeunit/api/v1/instances/current',
-      ),
-      devInstanceUrl,
-    );
-    expect(
-      () => canonicalInstanceUrl('https://devunit.pepeunit.com/pepeunit/docs'),
+      () => canonicalInstanceUrl('$origin/custom$instanceCurrentPath'),
       throwsA(isA<LocalFailure>()),
     );
   });

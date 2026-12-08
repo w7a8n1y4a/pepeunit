@@ -122,7 +122,7 @@ output:
 
 Вход `relay` принимает `{"action":"set","enabled":true}` и `{"action":"pulse","duration":500}`. Поле `action` определяет, какие поля обязательны.
 
-Чтобы отправить команду, возьмите UUID выхода `send_command` из `io_topics.yml`, запросите связанные входы через `GET /pepeunit/api/v1/unit_ios?output_uuid=...` и подставьте UUID входа `relay` в `input_uuid`.
+Чтобы отправить команду, возьмите UUID выхода `send_command` из `io_topics.yml`, запросите связанные входы через `GET /api/v1/unit-io?output_uuid=...` и подставьте UUID входа `relay` в `input_uuid`.
 
 ```json
 {"input_uuid":"2d98b4ba-c935-4379-8e1a-520e76018c17","data":{"action":"pulse","duration":500}}
@@ -130,6 +130,6 @@ output:
 
 ## Проверка и публикация
 
-Откройте `Библиотека` → `Инструменты` → `Проверить манифест` или отправьте YAML как поле `file` формы multipart в `POST /pepeunit/api/v1/unit_manifests/validate`. Пустой массив означает успешную проверку. У каждой ошибки есть `path`, `message` и `error_code`.
+Откройте `Библиотека` → `Инструменты` → `Проверить манифест` или отправьте YAML как поле `file` формы multipart в `POST /api/v1/manifests/validate`. Пустой массив означает успешную проверку. У каждой ошибки есть `path`, `message` и `error_code`.
 
-Сохраните проверенный файл в Git и синхронизируйте репозиторий на инстансе. Значения для устройства выдаются отдельно в [`.env`](/developer/files/struct-env-json), адреса MQTT — в [`io_topics.yml`](/developer/files/struct-io-topics-yml). [OpenAPI dev-стенда 1.6.0](https://devunit.pepeunit.com/pepeunit/docs).
+Сохраните проверенный файл в Git и синхронизируйте репозиторий на инстансе. Значения для устройства выдаются отдельно в [`.env`](/developer/files/struct-env-json), адреса MQTT — в [`io_topics.yml`](/developer/files/struct-io-topics-yml). [OpenAPI dev-стенда 1.6.0](https://devunit.pepeunit.com/docs).

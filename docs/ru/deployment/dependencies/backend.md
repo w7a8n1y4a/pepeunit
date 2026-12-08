@@ -6,7 +6,7 @@
 
 ## Backend-сервис
 
-Сервер из `pepeunit_server` реализует REST, MQTT, операции с Git, обработку телеметрии и Telegram Bot. Swagger доступен по `/pepeunit/docs`. Портрет инстанса по `/pepeunit/api/v1/instances/current` содержит версию сервера. [REST API](/development-pepeunit/mechanics/api)
+Сервер из `pepeunit_server` реализует REST, MQTT, операции с Git, обработку телеметрии и Telegram Bot. Swagger доступен по `/docs`. `GET /api/v1` возвращает версию сервера, а `GET /api/v1/instance` — портрет локального инстанса. [REST API](/development-pepeunit/mechanics/api)
 
 ### Запуск из консоли
 

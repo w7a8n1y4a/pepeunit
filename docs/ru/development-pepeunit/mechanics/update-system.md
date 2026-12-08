@@ -20,11 +20,11 @@ Pepeunit получает ветки, теги и релизы через API Gi
 
 В `repo.latest_release` и `repo.front_unit_yml_search` записываются данные одного тега. Это последний опубликованный релиз с валидным манифестом и файлами на одной из веток. Если такого релиза ещё нет, `search` берётся из валидного манифеста доступного тега.
 
-`GET /repo/tags/{uuid}` возвращает страницу тегов с признаком релиза (`has_release`) и числом файлов (`asset_count`). Параметры `search_string` и `releases_only` фильтруют по имени тега и наличию опубликованного релиза. `GET /repo/available_assets/{uuid}` возвращает имена файлов на ветке, с возможностью ограничить список параметром `repository_tag_uuid`. `GET /units/get_selected_version/{uuid}` возвращает UUID и имя выбранного тега.
+`GET /repos/{uuid}/tags` возвращает страницу тегов с признаком релиза (`has_release`) и числом файлов (`asset_count`). Параметры `search_string` и `releases_only` фильтруют по имени тега и наличию опубликованного релиза. `GET /repos/{uuid}/assets` возвращает имена файлов на ветке, с возможностью ограничить список параметром `repository_tag_uuid`. `GET /units/{uuid}/firmware` возвращает UUID и имя выбранного тега.
 
 ## Проверка ручного обновления
 
-Перед ручным обновлением `POST /units/check_manual_update/{uuid}` сравнивает манифесты и возвращает `selected_tag_name`, `target_tag_name` и `warnings`.
+Перед ручным обновлением `POST /units/{uuid}/firmware/preview` сравнивает манифесты и возвращает `selected_tag_name`, `target_tag_name` и `warnings`.
 
 ## Когда аппарат обновляется
 

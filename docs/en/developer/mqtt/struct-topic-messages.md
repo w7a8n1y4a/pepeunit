@@ -10,11 +10,11 @@ Codec | In MQTT | In the value editor and HTTP
 `utf8` | UTF-8 text | The same text
 `raw` | Binary bytes | A Base64 string
 
-An invalid format or out-of-contract value becomes a UnitIO processing error. To validate before publishing, use `POST /pepeunit/api/v1/unit_ios/check_input_state/{uuid}` with the JSON field `state`. Success returns 204. `POST /pepeunit/api/v1/unit_ios/{uuid}/messages` publishes the same body without replacing the stored state. `PATCH /pepeunit/api/v1/unit_ios/set_state_input/{uuid}` publishes and stores the value.
+An invalid format or out-of-contract value becomes a UnitIO processing error. To validate before publishing, use `POST /api/v1/unit-io/{uuid}/messages/validate` with the JSON field `state`. Success returns 204. `POST /api/v1/unit-io/{uuid}/messages` publishes the same body without replacing the stored state. `PATCH /api/v1/unit-io/{uuid}/state` publishes and stores the value.
 
 ## Link compatibility
 
-The server compares Output to Input using the selected tags. `POST /pepeunit/api/v1/unit_ios/check_link_compatibility` takes `output_uuid` and `input_uuid` and returns `compatible`, `depends_on_value`, `issue`, and `path`. Link creation runs the same checks.
+The server compares Output to Input using the selected tags. `POST /api/v1/io-links/validate` takes `output_uuid` and `input_uuid` and returns `compatible`, `depends_on_value`, `issue`, and `path`. Link creation runs the same checks.
 
 Rows show output types and columns show input types. ✓ means the types allow a link when the schemas satisfy the applicable constraints. ? means delivery depends on the message value. — marks an incompatible pair.
 

@@ -13,7 +13,7 @@ bash tests/run-isolated.sh api-e2e
 
 To run API E2E against a separate, preconfigured test instance, use `make test-api-e2e` from matching server sources. The suite removes its prior test data. By default, the server CLI uses the active `Owner` from the configured database. To connect explicitly, provide both test tokens and the API URL through the variables below.
 
-The `Tests` command in instance management starts API E2E in the background. The result arrives as an `IntegrationTests` notification. `GET /instances/current` exposes the summary in `state.integration_tests_*`.
+The `Tests` command in instance management starts API E2E in the background. The result arrives as an `IntegrationTests` notification. `GET /instance` exposes the summary in `state.integration_tests_*`.
 
 ## What is checked
 
@@ -26,7 +26,7 @@ The `Tests` command in instance management starts API E2E in the background. The
 
 | Variable | Purpose |
 | --- | --- |
-| `PU_TEST_API_E2E_BASE_URL` | Test API base URL ending in `/pepeunit/api/v1` |
+| `PU_TEST_API_E2E_BASE_URL` | Test API base URL ending in `/api/v1` |
 | `PU_TEST_API_E2E_OWNER_TOKEN`, `PU_TEST_API_E2E_BACKEND_TOKEN` | Test instance token pair for an explicit CLI target |
 | `PU_TEST_API_E2E_CLEAR_DATA_AFTER_RUN` | Cleanup after the run. Enabled by default |
 | `PU_TEST_API_E2E_UNIVERSAL_REPO_URL` | Test Unit repository URL |

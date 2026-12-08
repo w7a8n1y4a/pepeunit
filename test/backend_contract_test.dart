@@ -23,7 +23,7 @@ import 'package:pepeunit_client/locale/failure.dart';
 import 'package:pepeunit_client/registry/repo.dart';
 import 'package:pepeunit_client/units/unit_signal.dart';
 
-const _root = '/pepeunit/api/v1';
+const _root = '/api/v1';
 const _sample = {
   'create_datetime': '2026-12-04T00:05:00Z',
   'cpu_percent': 2.2,
@@ -51,6 +51,25 @@ http.Response _json(Object data) => http.Response(
 
 void main() {
   test(
+    'the local profile and peer discovery use their respective URLs',
+    () async {
+      const origin = 'https://instance.example';
+      const discoveryUrl = '$origin$instanceCurrentPath';
+      final requests = <String>[];
+      final api = _api((request) async {
+        expect(request.method, 'GET');
+        requests.add(request.url.toString());
+        return _json({'version': '1.6.0'});
+      });
+
+      expect((await api.portrait()).url, '$origin$instanceCurrentPath');
+      final peer = await api.portrait(forPeer: true);
+      expect(peer.url, discoveryUrl);
+      expect(requests, ['$origin$_root/instance', discoveryUrl]);
+    },
+  );
+
+  test(
     'manifest tools upload unit.yml and read validation paths and UTF-8',
     () async {
       final api = _api((request) async {
@@ -62,7 +81,7 @@ void main() {
         expect(request.body, contains('name="file"; filename="unit.yml"'));
         expect(request.body, contains('contract_version: v1'));
         switch (request.url.path) {
-          case '$_root/unit_manifests/validate':
+          case '$_root/manifests/validate':
             expect(request.headers['x-auth-token'], isNull);
             return _json([
               {
@@ -71,7 +90,7 @@ void main() {
                 'error_code': 385120,
               },
             ]);
-          case '$_root/unit_manifests/readme':
+          case '$_root/manifests/readme':
             expect(request.headers['x-auth-token'], 't');
             return http.Response.bytes(utf8.encode('# Датчик\n'), 200);
           default:
@@ -95,7 +114,7 @@ void main() {
         'target_firmware_asset': 'linux.zip',
       };
       final api = _api((request) async {
-        expect(request.url.path, '$_root/units/check_manual_update/u1');
+        expect(request.url.path, '$_root/units/u1/firmware/preview');
         expect(request.method, 'POST');
         expect(jsonDecode(request.body), patch);
         return _json({
@@ -145,7 +164,7 @@ void main() {
           'tag-new',
         );
         if (request.method == 'POST') {
-          expect(request.url.path, '$_root/units/check_manual_update/u1');
+          expect(request.url.path, '$_root/units/u1/firmware/preview');
           return _json({
             'selected_tag_name': 'old',
             'target_tag_name': 'new',
@@ -233,19 +252,16 @@ void main() {
   );
 
   test(
-    'input is checked before publish and a rejected value is never sent',
+    'input state writes use one request and surface validation errors',
     () async {
       final paths = <String>[];
       final api = _api((request) async {
         final path = request.url.path;
         paths.add(path);
         final body = jsonDecode(request.body) as Map;
-        if (path == '$_root/unit_ios/check_input_state/io1') {
-          expect(request.method, 'POST');
-          return http.Response('', body['state'] == 'bad' ? 422 : 204);
-        }
-        expect(path, '$_root/unit_ios/set_state_input/io1');
+        expect(path, '$_root/unit-io/io1/state');
         expect(request.method, 'PATCH');
+        if (body['state'] == 'bad') return http.Response('', 422);
         expect(body, {'state': ' 42 '});
         return _json({
           'uuid': 'io1',
@@ -263,13 +279,10 @@ void main() {
         model.setInputState('io1', 'bad'),
         throwsA(isA<ApiException>()),
       );
-      expect(paths, ['$_root/unit_ios/check_input_state/io1']);
+      expect(paths, ['$_root/unit-io/io1/state']);
       final sent = await model.setInputState('io1', ' 42 ');
       expect(sent.state, ' 42 ');
-      expect(paths.skip(1), [
-        '$_root/unit_ios/check_input_state/io1',
-        '$_root/unit_ios/set_state_input/io1',
-      ]);
+      expect(paths, ['$_root/unit-io/io1/state', '$_root/unit-io/io1/state']);
     },
   );
 
@@ -283,7 +296,7 @@ void main() {
       final api = _api((request) async {
         expect(request.headers['x-auth-token'], 'token-a');
         switch (request.url.path) {
-          case '$_root/unit_ios/io-a/signals':
+          case '$_root/unit-io/io-a/signals':
             if (request.method == 'GET') {
               return _json({
                 'count': stored == null ? 0 : 1,
@@ -297,7 +310,7 @@ void main() {
             if (body['payload'] == '{') return http.Response('', 422);
             stored = body;
             return _json(stored!);
-          case '$_root/unit_ios/io-a/signals/$uuid':
+          case '$_root/unit-io/io-a/signals/$uuid':
             switch (request.method) {
               case 'GET':
                 return _json(stored!);
@@ -311,11 +324,11 @@ void main() {
                 return http.Response('', 204);
             }
             fail('Unexpected method ${request.method}');
-          case '$_root/unit_ios/io-a/messages':
-          case '$_root/unit_ios/update-a/messages':
+          case '$_root/unit-io/io-a/messages':
+          case '$_root/unit-io/update-a/messages':
             published.add((jsonDecode(request.body) as Map)['state'] as String);
             return http.Response('', 204);
-          case '$_root/units/unit-a/firmware_update':
+          case '$_root/units/unit-a/firmware/update':
             expect(request.url.queryParameters, {'latest': 'true'});
             expect(request.body, isEmpty);
             return http.Response('', 204);
@@ -403,7 +416,7 @@ void main() {
       Map<String, Object?>? saved;
       var imports = 0;
       final api = _api((request) async {
-        expect(request.url.path, '$_root/unit_ios/io-a/signals');
+        expect(request.url.path, '$_root/unit-io/io-a/signals');
         if (request.method == 'GET') {
           return _json({
             'count': saved == null ? 0 : 1,
@@ -457,7 +470,7 @@ void main() {
             'name': 'pump',
             'creator_uuid': 'me',
           });
-        case '$_root/unit_ios/io-a':
+        case '$_root/unit-io/io-a':
           return _json({
             'uuid': 'io-a',
             'unit_uuid': 'unit-a',
@@ -465,7 +478,7 @@ void main() {
             'type': 'Input',
             'creator_uuid': 'me',
           });
-        case '$_root/unit_ios/io-a/signals':
+        case '$_root/unit-io/io-a/signals':
           if (request.method == 'GET') {
             return _json({
               'count': signal == null ? 0 : 1,
@@ -477,7 +490,7 @@ void main() {
           expect(signal!['payload'], '{"action":"start"}');
           events.add('saved');
           return _json(signal!);
-        case '$_root/unit_ios/io-a/messages':
+        case '$_root/unit-io/io-a/messages':
           events.add('published');
         default:
           fail('Unexpected path ${request.url.path}');
@@ -549,7 +562,7 @@ void main() {
           'max_connections': 10,
         };
         final api = _api((request) async {
-          expect(request.url.path, '$_root/unit_ios/io-a');
+          expect(request.url.path, '$_root/unit-io/io-a');
           if (request.method == 'GET') return _json(io);
           expect(request.method, 'PATCH');
           final patch = jsonDecode(request.body) as Map<String, Object?>;
@@ -598,7 +611,7 @@ void main() {
     'link preview distinguishes conditional matches from incompatibility',
     () async {
       final api = _api((request) async {
-        expect(request.url.path, '$_root/unit_ios/check_link_compatibility');
+        expect(request.url.path, '$_root/io-links/validate');
         expect(request.method, 'POST');
         final body = jsonDecode(request.body) as Map;
         expect(body['output_uuid'], 'output');
@@ -628,41 +641,58 @@ void main() {
     },
   );
 
-  test('DataPipe checks the selected topic and reads LastValue rows', () async {
-    final api = _api((request) async {
-      expect(request.url.queryParameters['uuid'], 'io1');
-      switch (request.url.path) {
-        case '$_root/unit_ios/check_data_pipe_config':
-          expect(request.method, 'POST');
-          expect(request.body, contains('name="data"; filename="pipe.yml"'));
-          return _json([]);
-        case '$_root/unit_ios/get_data_pipe_data/':
-          expect(request.url.queryParameters['type'], 'LastValue');
-          return _json({
-            'count': 1,
-            'pipe_data': [
-              {
-                'unit_io_uuid': 'io1',
-                'state': '42',
-                'last_update_datetime': '2026-12-04T03:00:00Z',
-              },
-            ],
-          });
-        default:
-          fail('Unexpected path ${request.url.path}');
-      }
-    });
-    expect(await api.checkPipe('t', Uint8List(1), uuid: 'io1'), isEmpty);
-    final last = await api.pipeData(
-      token: 't',
-      uuid: 'io1',
-      type: 'LastValue',
-      offset: 0,
-      limit: 1,
-    );
-    expect(last.rows.single.text, '42');
-    expect(last.rows.single.time, '2026-12-04T03:00:00Z');
-  });
+  test(
+    'DataPipe uses the topic in the path for configuration and samples',
+    () async {
+      final api = _api((request) async {
+        switch (request.url.path) {
+          case '$_root/data-pipes/validate':
+            expect(request.method, 'POST');
+            expect(request.url.queryParameters['uuid'], 'io1');
+            expect(request.body, contains('name="data"; filename="pipe.yml"'));
+            return _json([]);
+          case '$_root/data-pipes/io1/config':
+            expect(request.method, 'PUT');
+            expect(request.url.hasQuery, isFalse);
+            expect(request.body, contains('name="data"; filename="pipe.yml"'));
+            return http.Response('', 204);
+          case '$_root/data-pipes/io1/samples/csv':
+            expect(request.method, 'POST');
+            expect(request.url.hasQuery, isFalse);
+            expect(request.body, contains('name="data"; filename="pipe.csv"'));
+            return http.Response('', 204);
+          case '$_root/data-pipes/io1/samples':
+            expect(request.method, 'GET');
+            expect(request.url.queryParameters.containsKey('uuid'), isFalse);
+            expect(request.url.queryParameters['type'], 'LastValue');
+            return _json({
+              'count': 1,
+              'pipe_data': [
+                {
+                  'unit_io_uuid': 'io1',
+                  'state': '42',
+                  'last_update_datetime': '2026-12-04T03:00:00Z',
+                },
+              ],
+            });
+          default:
+            fail('Unexpected path ${request.url.path}');
+        }
+      });
+      expect(await api.checkPipe('t', Uint8List(1), uuid: 'io1'), isEmpty);
+      await api.setPipe('t', 'io1', Uint8List(1));
+      await api.uploadPipeCsv('t', 'io1', Uint8List(1));
+      final last = await api.pipeData(
+        token: 't',
+        uuid: 'io1',
+        type: 'LastValue',
+        offset: 0,
+        limit: 1,
+      );
+      expect(last.rows.single.text, '42');
+      expect(last.rows.single.time, '2026-12-04T03:00:00Z');
+    },
+  );
 
   test('a repository exposes the manifest found by the backend', () {
     final repo = RegistryRepo.fromJson({
@@ -698,7 +728,7 @@ void main() {
       expect(parseSetting(field, '9223372036854775808'), isNull);
       expect(parseSetting(field, '0'), isNull);
       final api = _api((request) async {
-        expect(request.url.path, '$_root/instances/settings');
+        expect(request.url.path, '$_root/instance/settings');
         if (request.method == 'PATCH') expect(request.body, '{"$key":$max}');
         return http.Response('{"$key":$max}', 200);
       });
@@ -711,7 +741,7 @@ void main() {
     'resource history sends UTC timestamps and parses usage measures',
     () async {
       final api = _api((request) async {
-        expect(request.url.path, '$_root/instances/resources');
+        expect(request.url.path, '$_root/instance/resources');
         expect(request.url.queryParameters, {
           'start_datetime': '2026-12-04T00:00:00.000Z',
           'end_datetime': '2026-12-04T01:00:00.000Z',
@@ -734,9 +764,9 @@ void main() {
     final api = _api((request) async {
       expect(request.headers['x-auth-token'], 't');
       switch (request.url.path) {
-        case '$_root/instances/resources':
+        case '$_root/instance/resources':
           return _json([_sample]);
-        case '$_root/instances/resources/network_traffic':
+        case '$_root/instance/traffic':
           return _json({
             'period_start': '2026-12-01T00:00:00Z',
             'period_end': '2027-01-01T00:00:00Z',

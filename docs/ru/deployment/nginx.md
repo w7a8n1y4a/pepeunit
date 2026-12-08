@@ -4,7 +4,7 @@
 
 ## Nginx Docker Compose
 
-`make_env.py` генерирует `data/nginx/nginx.conf` из шаблона. Маршруты ведут к `frontend:80` для `/`, к Backend через адрес `pepeunit-http:5000` в отдельной сети Compose и к `grafana:3000` для `/grafana/`. Префикс Backend передаётся целиком, в том числе для `/pepeunit/docs` и `/pepeunit/api/v1`. Prometheus обращается к метрикам Backend внутри сети Compose. [Шаблон Nginx](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/data/nginx/nginx.conf.template)
+`make_env.py` генерирует `data/nginx/nginx.conf` из шаблона. Nginx направляет `/` к `frontend:80`, пути API и документации `/api/v1`, `/docs` и `/redoc` к `pepeunit-http:5000` в отдельной сети Compose, а `/grafana/` к `grafana:3000`. Prometheus читает `/metrics` напрямую внутри сети Compose. [Шаблон Nginx](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/data/nginx/nginx.conf.template)
 
 Штатный Nginx пропускает до 30 запросов в секунду с одного IP и до 2000 запросов в секунду суммарно по основным маршрутам API. Предел тела запроса составляет 50 МиБ. Nginx передаёт `X-Real-IP` по отдельной сети Compose со своего адреса `172.29.65.2`. При [запуске Backend из консоли](/deployment/dependencies/backend#запуск-из-консоли) передайте во флаге `--trusted-proxy` адрес, с которого подключается ваш прокси.
 
@@ -52,13 +52,13 @@ server {
 }
 ```
 
-Для перенаправления HTTP добавьте vhost порта 80 с перенаправлением на HTTPS, сохраняя нужный маршрут проверки сертификата. Проверьте конфигурацию `nginx -t`, затем проверьте `/pepeunit/api/v1/instances/current`, Swagger и `/grafana/` с адреса инстанса. Домен должен разрешаться и открываться из контейнеров.
+Для перенаправления HTTP добавьте vhost порта 80 с перенаправлением на HTTPS, сохраняя нужный маршрут проверки сертификата. Проверьте конфигурацию `nginx -t`, затем откройте `/api/v1`, `/docs` и `/grafana/` по адресу инстанса. Домен должен разрешаться и открываться из контейнеров.
 
 В блоке `http` шаблона внутреннего Nginx задайте `set_real_ip_from` с адресом, с которого внешний Nginx подключается к нему, и `real_ip_header X-Forwarded-For`. При публикации порта Docker источником может быть адрес шлюза сети Compose. Сгенерируйте конфиг заново и проверьте адреса клиентов в логах.
 
 ## Nginx One Config
 
-Один Nginx может обслуживать TLS и маршрутизацию, если он доступен к каждому upstream. В этом случае перенесите маршруты из штатного шаблона, сохраните URI и `Host`, обработку CORS для браузера, скачивание архивов, лимиты запросов и доступ к `/grafana/`. Web-клиент должен видеть `INSTANCE_URL` с публичным URL API. [Настройка Frontend](/deployment/env-variables/frontend).
+Один Nginx может обслуживать TLS и маршрутизацию, если ему доступны все upstream. В этом случае перенесите маршруты из штатного шаблона, сохраните URI и `Host`, обработку CORS для браузера, скачивание архивов, лимиты запросов и доступ к `/grafana/`. Укажите публичный адрес инстанса в `INSTANCE_URL`. [Настройка Frontend](/deployment/env-variables/frontend).
 
 ## EMQX API за HTTPS
 

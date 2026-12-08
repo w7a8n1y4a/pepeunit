@@ -2,7 +2,7 @@
 
 Служебные входы входят в словарь `v1`. При старте устройство получает их адреса из [`io_topics.yml`](/developer/files/struct-io-topics-yml). Сервер отправляет JSON-объекты с полем `command` и QoS 1. Обработчик учитывает возможную повторную доставку.
 
-Для штатного обновления прошивки вызовите `POST /pepeunit/api/v1/units/{uuid}/firmware_update` с токеном создателя. Параметр `latest=true` выбирает последний опубликованный тег для ветки и файла релиза аппарата. Через `POST /pepeunit/api/v1/unit_ios/{uuid}/messages` публикуются остальные команды и пользовательские сообщения входа `update`. Передайте JSON команды как строку в поле `state`. В клиенте команды находятся в `Сигналах` соответствующего входа.
+Для штатного обновления прошивки вызовите `POST /api/v1/units/{uuid}/firmware/update` с токеном создателя. Параметр `latest=true` выбирает последний опубликованный тег для ветки и файла релиза аппарата. Через `POST /api/v1/unit-io/{uuid}/messages` публикуются остальные команды и пользовательские сообщения входа `update`. Передайте JSON команды как строку в поле `state`. В клиенте команды находятся в `Сигналах` соответствующего входа.
 
 Команда | Имя входа | Действие устройства
 -- | -- | --
@@ -18,7 +18,7 @@
 {
   "command": "Update",
   "pu_tag_version": "v1.6.1",
-  "asset_url": "https://pepeunit.example/pepeunit/api/v1/units/firmware/asset/12345678-9abc-4def-8123-456789abcdef?repository_tag_uuid=978afbd1-7164-4860-81ab-51f84dd0611e&asset_name=linux-x86_64.zip",
+  "asset_url": "https://pepeunit.example/api/v1/units/12345678-9abc-4def-8123-456789abcdef/firmware/asset?repository_tag_uuid=978afbd1-7164-4860-81ab-51f84dd0611e&asset_name=linux-x86_64.zip",
   "asset_name": "linux-x86_64.zip"
 }
 ```

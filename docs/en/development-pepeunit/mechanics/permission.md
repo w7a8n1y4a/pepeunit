@@ -10,11 +10,11 @@ A `Permission` connects an agent (`User` or `Unit`) to a resource (`Unit` or `Un
 2. Tap `Add`.
 3. Choose the agent type and find the user or Unit.
 
-The `POST /permission` API takes `agent_uuid`, `agent_type`, `resource_uuid`, and `resource_type`. The resource creator reads grants through `GET /permission/get_resource_agents`.
+The `POST /permissions` API takes `agent_uuid`, `agent_type`, `resource_uuid`, and `resource_type`. The resource creator reads grants through `GET /permissions`.
 
 ## Revoking access
 
-Tap a grant in the list to revoke it. Users can also remove grants made to them. To use `DELETE /permission/{uuid}`, specify `agent_uuid` and `resource_uuid` in the query string.
+Tap a grant in the list to revoke it. Users can also remove grants made to them. To use `DELETE /permissions`, specify `agent_uuid` and `resource_uuid` in the query string.
 
 ## Permissions that are always present
 
@@ -22,7 +22,7 @@ The creator has access to their Units and IOs. A device has access to itself and
 
 ## Permission from Link
 
-A `Link` supplies an MQTT route and is considered by linked device queries. It is stored separately from `Permission`. A Unit token can find inputs connected to its output via `GET /unit_ios?output_uuid=...` and query linked Units by IO. Creating a link to a system input requires the input's creator.
+A `Link` supplies an MQTT route and is considered by linked device queries. It is stored separately from `Permission`. A Unit token can find inputs connected to its output via `GET /unit-io?output_uuid=...` and query linked Units by IO. Creating a link to a system input requires the input's creator.
 
 Direct reads of a private resource follow the usual visibility rules. If a device needs direct access to someone else's private resource, grant it separately.
 

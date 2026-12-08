@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'error_texts.dart';
 import 'languages.dart';
 
-/// Code number to code name, as the backend lists them at `/error_codes`.
+/// Code number to code name, as the backend lists them at `/error-codes`.
 ///
 /// The texts are keyed by name, the response carries the number. One table is
 /// enough for every instance: a number never changes its meaning.
@@ -14,7 +14,7 @@ class ErrorCatalog {
 
   static bool get loaded => _names.isNotEmpty;
 
-  /// Adds a `/error_codes` answer. A row that is not name to number is dropped.
+  /// Adds a `/error-codes` answer. A row that is not name to number is dropped.
   static void learn(Map<String, Object?> catalog) {
     final next = {..._names};
     for (final entry in catalog.entries) {

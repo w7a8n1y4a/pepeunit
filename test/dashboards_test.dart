@@ -85,10 +85,10 @@ void main() {
 
       expect(
         link.toString(),
-        'https://unit.example/pepeunit/api/v1/grafana/enter?ticket=abc',
+        'https://unit.example/api/v1/grafana/enter?ticket=abc',
       );
       expect(seen.method, 'POST');
-      expect(seen.url.path, '/pepeunit/api/v1/grafana/login_ticket');
+      expect(seen.url.path, '/api/v1/grafana/login-ticket');
       expect(seen.headers['x-auth-token'], 'jwt');
       expect(seen.headers.containsKey('cookie'), isFalse);
       expect(jsonDecode(seen.body), {'path': '/grafana/d/abc/meter?orgId=7'});
@@ -109,7 +109,7 @@ void main() {
       ),
     );
 
-    expect(uri.path, '/pepeunit/api/v1/grafana/enter');
+    expect(uri.path, '/api/v1/grafana/enter');
     expect(uri.queryParameters, {'ticket': 'ticket-1'});
     expect(api.openedPath, '/grafana/d/abc/meter?orgId=7');
   });
@@ -330,7 +330,7 @@ class _DashApi extends PepeunitApi {
   Future<Uri> grafanaLink(String token, {String? path}) async {
     openedPath = path;
     return Uri.parse(
-      'https://devunit.pepeunit.com/pepeunit/api/v1/grafana/enter'
+      'https://devunit.pepeunit.com/api/v1/grafana/enter'
       '?ticket=ticket-1',
     );
   }

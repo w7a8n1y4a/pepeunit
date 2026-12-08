@@ -13,7 +13,7 @@ bash tests/run-isolated.sh api-e2e
 
 Для запуска API E2E на отдельном уже настроенном тестовом инстансе используйте `make test-api-e2e` из исходников той же версии. Прогон удаляет данные своих предыдущих запусков. В серверном CLI по умолчанию используется активный `Owner` настроенной базы. Иначе передайте оба тестовых токена и URL API через переменные из таблицы.
 
-Команда `Тесты` в меню управления инстансом запускает API E2E в фоне. Итог приходит в уведомлении `IntegrationTests`. Краткий статус виден в `GET /instances/current` в полях `state.integration_tests_*`.
+Команда `Тесты` в меню управления инстансом запускает API E2E в фоне. Итог приходит в уведомлении `IntegrationTests`. Краткий статус виден в `GET /instance` в полях `state.integration_tests_*`.
 
 ## Что проверяется
 
@@ -26,7 +26,7 @@ bash tests/run-isolated.sh api-e2e
 
 | Переменная | Назначение |
 | --- | --- |
-| `PU_TEST_API_E2E_BASE_URL` | URL тестового API до `/pepeunit/api/v1` включительно |
+| `PU_TEST_API_E2E_BASE_URL` | URL тестового API до `/api/v1` включительно |
 | `PU_TEST_API_E2E_OWNER_TOKEN`, `PU_TEST_API_E2E_BACKEND_TOKEN` | Пара токенов тестового инстанса при явном подключении из CLI |
 | `PU_TEST_API_E2E_CLEAR_DATA_AFTER_RUN` | Очистка после прогона. По умолчанию включена |
 | `PU_TEST_API_E2E_UNIVERSAL_REPO_URL` | Адрес репозитория тестового Unit |

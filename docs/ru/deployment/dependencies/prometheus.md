@@ -4,7 +4,7 @@
 
 | Цель | Путь | Интервал |
 | --- | --- | --- |
-| `backend:5000` | `/pepeunit/metrics` | 5 с |
+| `backend:5000` | `/metrics` | 5 с |
 | `emqx:18083` | `/api/v5/prometheus/stats` | 10 с |
 | `logporter:9333` | `/metrics` | 15 с |
 | `prometheus:9090` | `/metrics` | 15 с |

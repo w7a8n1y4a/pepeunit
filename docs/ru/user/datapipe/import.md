@@ -4,7 +4,7 @@
 
 Сервер проверяет строки перед заменой. Расположите их в порядке возрастания `create_datetime`. Дата должна быть допустима для `active_period`, а `state` должен проходить фильтры. В CSV указываются готовые значения для хранилища. Для дат используйте ISO 8601 с явным часовым поясом, например `2026-12-04T11:23:44Z`.
 
-API принимает CSV в multipart-поле `data` через `POST /unit_ios/set_data_pipe_data_csv?uuid=...`. `GET /unit_ios/get_data_pipe_data_csv/{uuid}` возвращает ZIP. UUID относится к `UnitIO`, пути указаны относительно `/pepeunit/api/v1`.
+API принимает CSV в multipart-поле `data` через `POST /data-pipes/{uuid}/samples/csv`. `GET /data-pipes/{uuid}/samples/csv` возвращает ZIP. UUID относится к `UnitIO`, пути указаны относительно `/api/v1`.
 
 ## NRecords
 

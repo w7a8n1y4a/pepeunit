@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_order.dart';
 import '../../hive/hex_scene.dart';
+import '../../instances/instance.dart';
 import '../../navigation/back.dart';
 import '../hex_page.dart';
 import '../line_input.dart';
@@ -12,7 +13,7 @@ import '../../locale/languages.dart';
 class NetworkAddPage extends StatefulWidget {
   const NetworkAddPage({this.track = false, super.key});
 
-  /// True posts a peer. False only reads `/instances/current` and stores it.
+  /// True posts a peer. False reads its public profile and stores the address.
   final bool track;
 
   @override
@@ -50,7 +51,7 @@ class _NetworkAddPageState extends State<NetworkAddPage> {
         r: url.$2,
         body: LineInput(
           controller: _address,
-          hint: '/instances/current',
+          hint: instanceCurrentPath,
           color: color,
           issue: '',
           onChanged: (_) => setState(() {}),

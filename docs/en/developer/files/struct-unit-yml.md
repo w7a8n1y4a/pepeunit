@@ -122,7 +122,7 @@ output:
 
 The `relay` input accepts `{"action":"set","enabled":true}` and `{"action":"pulse","duration":500}`. The `action` field determines which fields are required.
 
-To send a command, get the `send_command` output UUID from `io_topics.yml`, query linked inputs with `GET /pepeunit/api/v1/unit_ios?output_uuid=...`, and put the `relay` input UUID in `input_uuid`.
+To send a command, get the `send_command` output UUID from `io_topics.yml`, query linked inputs with `GET /api/v1/unit-io?output_uuid=...`, and put the `relay` input UUID in `input_uuid`.
 
 ```json
 {"input_uuid":"2d98b4ba-c935-4379-8e1a-520e76018c17","data":{"action":"pulse","duration":500}}
@@ -130,6 +130,6 @@ To send a command, get the `send_command` output UUID from `io_topics.yml`, quer
 
 ## Validation and release
 
-Open `Library` → `Tools` → `Validate manifest`, or send YAML as the multipart `file` field to `POST /pepeunit/api/v1/unit_manifests/validate`. An empty array indicates successful validation. Each issue includes `path`, `message`, and `error_code`.
+Open `Library` → `Tools` → `Validate manifest`, or send YAML as the multipart `file` field to `POST /api/v1/manifests/validate`. An empty array indicates successful validation. Each issue includes `path`, `message`, and `error_code`.
 
-Publish a tag containing the validated manifest and synchronize the repository on the instance. The device receives values in [`.env`](/developer/files/struct-env-json) and MQTT addresses in [`io_topics.yml`](/developer/files/struct-io-topics-yml). [Dev instance OpenAPI 1.6.0](https://devunit.pepeunit.com/pepeunit/docs).
+Publish a tag containing the validated manifest and synchronize the repository on the instance. The device receives values in [`.env`](/developer/files/struct-env-json) and MQTT addresses in [`io_topics.yml`](/developer/files/struct-io-topics-yml). [Dev instance OpenAPI 1.6.0](https://devunit.pepeunit.com/docs).

@@ -19,7 +19,7 @@ void main() {
     ) async {
       final requests = await openInfo(tester, auto: auto);
 
-      expect(requests, ['/pepeunit/api/v1/units/u1']);
+      expect(requests, ['/api/v1/units/u1']);
       expect(find.text(auto ? 'Выбрано v2' : 'Выбрано v1'), findsOneWidget);
       expect(find.text('Устройство v0'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -49,7 +49,7 @@ void main() {
   ) async {
     final requests = await openInfo(tester, owned: false, auto: false);
 
-    expect(requests, ['/pepeunit/api/v1/units/u1']);
+    expect(requests, ['/api/v1/units/u1']);
     expect(find.text('Выбрано v1'), findsOneWidget);
     expect(find.text('Устройство v0'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -64,14 +64,15 @@ Future<List<String>> openInfo(
 }) async {
   final requests = <String>[];
   final client = MockClient((request) async {
-    if (request.url.path == '/pepeunit/api/v1/instances/current') {
+    if (request.url.path == '/api/v1/instance' ||
+        request.url.path == instanceCurrentPath) {
       return http.Response('{}', 200);
     }
     requests.add(request.url.path);
     expect(request.method, 'GET');
     expect(request.headers['x-auth-token'], 't');
     switch (request.url.path) {
-      case '/pepeunit/api/v1/units/u1':
+      case '/api/v1/units/u1':
         return http.Response(
           jsonEncode({
             'uuid': 'u1',

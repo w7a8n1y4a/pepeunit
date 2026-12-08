@@ -54,7 +54,7 @@ class PepeunitApi {
   static const _timeout = Duration(seconds: 20);
 
   Uri _uri(String path, [Map<String, Object?>? query]) {
-    final base = Uri.parse('$origin/pepeunit/api/v1$path');
+    final base = Uri.parse('$origin$apiV1Path$path');
     if (query == null || query.isEmpty) return base;
     return base.replace(
       queryParameters: {
@@ -165,8 +165,11 @@ class PepeunitApi {
     return (count: raw is num ? raw.round() : rows.length, rows: rows);
   }
 
-  Future<InstancePortrait> portrait() async {
-    final response = await _send('GET', '/instances/current', json: false);
+  Future<InstancePortrait> portrait({bool forPeer = false}) async {
+    final profileUrl = '$origin$instanceCurrentPath';
+    final uri = forPeer ? Uri.parse(profileUrl) : _uri('/instance');
+    final response = await _client.get(uri).timeout(_timeout);
+    _ensureOk(response);
     final json = _object(response);
     final version = json['version'] as String? ?? '';
     if (version.isNotEmpty && !backendCompatible(version)) {
@@ -177,12 +180,12 @@ class PepeunitApi {
             '$backendVersionRange. Update the client or choose another instance.',
       );
     }
-    return portraitFromJson(json, url: '$origin$instanceCurrentPath');
+    return portraitFromJson(json, url: profileUrl);
   }
 
   /// Error code names with their numbers. Public, like the portrait.
   Future<Map<String, Object?>> errorCodes() async {
-    final response = await _send('GET', '/error_codes', json: false);
+    final response = await _send('GET', '/error-codes', json: false);
     return _object(response);
   }
 
@@ -192,7 +195,7 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'GET',
-      '/peers/urls',
+      '/peers/addresses',
       query: {'offset': offset, 'limit': limit},
       json: false,
     );
@@ -270,11 +273,11 @@ class PepeunitApi {
   }
 
   Future<void> scanPeer(String token, String uuid) async {
-    await _send('POST', '/peers/scan/$uuid', token: token);
+    await _send('POST', '/peers/$uuid/scan', token: token);
   }
 
   Future<void> scanAll(String token) async {
-    await _send('POST', '/peers/scan_all', token: token);
+    await _send('POST', '/peers/scan', token: token);
   }
 
   Future<void> register(String publicKeyBase64) async {
@@ -284,7 +287,7 @@ class PepeunitApi {
   Future<String> challenge(String hashPublicKey) async {
     final response = await _send(
       'POST',
-      '/users/auth/challenge',
+      '/auth/challenge',
       body: {'hash_public_key': hashPublicKey},
     );
     return _object(response)['challenge']! as String;
@@ -293,7 +296,7 @@ class PepeunitApi {
   Future<String> auth(String challengeToken, String signatureBase64) async {
     final response = await _send(
       'POST',
-      '/users/auth',
+      '/auth/token',
       body: {'challenge': challengeToken, 'signature': signatureBase64},
     );
     return _object(response)['token']! as String;
@@ -309,18 +312,14 @@ class PepeunitApi {
   }
 
   Future<String> verificationLink(String token) async {
-    final response = await _send(
-      'GET',
-      '/users/generate_verification_link/',
-      token: token,
-    );
+    final response = await _send('POST', '/auth/telegram-link', token: token);
     final decoded = jsonDecode(response.body);
     if (decoded is String && decoded.isNotEmpty) return decoded;
     throw ApiException(response.statusCode, response.body);
   }
 
   Future<Map<String, Object?>> settings(String token) async {
-    final response = await _send('GET', '/instances/settings', token: token);
+    final response = await _send('GET', '/instance/settings', token: token);
     return _settingsObject(response);
   }
 
@@ -330,7 +329,7 @@ class PepeunitApi {
   ) async {
     final response = await _send(
       'PATCH',
-      '/instances/settings',
+      '/instance/settings',
       token: token,
       body: patch,
     );
@@ -344,7 +343,7 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'GET',
-      '/instances/resources',
+      '/instance/resources',
       token: token,
       query: {
         'start_datetime': start.toUtc().toIso8601String(),
@@ -355,20 +354,16 @@ class PepeunitApi {
   }
 
   Future<InstanceNetworkTraffic> instanceNetworkTraffic(String token) async {
-    final response = await _send(
-      'GET',
-      '/instances/resources/network_traffic',
-      token: token,
-    );
+    final response = await _send('GET', '/instance/traffic', token: token);
     return InstanceNetworkTraffic.fromJson(_object(response));
   }
 
   Future<void> reboot(String token) async {
-    await _send('POST', '/instances/reboot', token: token);
+    await _send('POST', '/instance/restart', token: token);
   }
 
   Future<void> integrationTests(String token) async {
-    await _send('POST', '/instances/integration_tests', token: token);
+    await _send('POST', '/maintenance/test-runs', token: token);
   }
 
   Future<void> updateLogin(String token, String userUuid, String login) async {
@@ -497,20 +492,20 @@ class PepeunitApi {
   }
 
   Future<DirectoryUser> grantAdmin(String token, String uuid) {
-    return _patchUser(token, '/users/grant_admin/$uuid');
+    return _changeUserAdmin('PUT', token, uuid);
   }
 
   Future<DirectoryUser> revokeAdmin(String token, String uuid) {
-    return _patchUser(token, '/users/revoke_admin/$uuid');
+    return _changeUserAdmin('DELETE', token, uuid);
   }
 
   Future<DirectoryUser> blockUser(String token, String uuid) async {
-    final response = await _send('PATCH', '/users/block/$uuid', token: token);
+    final response = await _send('PUT', '/users/$uuid/block', token: token);
     return _userOrFetch(response, token, uuid);
   }
 
   Future<DirectoryUser> unblockUser(String token, String uuid) async {
-    final response = await _send('PATCH', '/users/unblock/$uuid', token: token);
+    final response = await _send('DELETE', '/users/$uuid/block', token: token);
     return _userOrFetch(response, token, uuid);
   }
 
@@ -540,8 +535,12 @@ class PepeunitApi {
     }
   }
 
-  Future<DirectoryUser> _patchUser(String token, String path) async {
-    final response = await _send('PATCH', path, token: token);
+  Future<DirectoryUser> _changeUserAdmin(
+    String method,
+    String token,
+    String uuid,
+  ) async {
+    final response = await _send(method, '/users/$uuid/admin', token: token);
     return DirectoryUser.fromJson(_object(response));
   }
 
@@ -556,7 +555,7 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'GET',
-      '/repo',
+      '/repos',
       token: token,
       query: {
         'offset': offset,
@@ -574,7 +573,7 @@ class PepeunitApi {
     return (count: page.count, repos: page.rows);
   }
 
-  /// `POST /repo`. `credentials` goes only with a private repository.
+  /// `POST /repos`. `credentials` goes only with a private repository.
   Future<RegistryRepo> createRepo(
     String token, {
     required String url,
@@ -585,7 +584,7 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'POST',
-      '/repo',
+      '/repos',
       token: token,
       body: {
         'repository_url': url,
@@ -598,22 +597,22 @@ class PepeunitApi {
   }
 
   Future<RegistryRepo> readRepo(String token, String uuid) async {
-    final response = await _send('GET', '/repo/$uuid', token: token);
+    final response = await _send('GET', '/repos/$uuid', token: token);
     return RegistryRepo.fromJson(_object(response));
   }
 
   Future<void> deleteRepo(String token, String uuid) async {
-    await _send('DELETE', '/repo/$uuid', token: token);
+    await _send('DELETE', '/repos/$uuid', token: token);
   }
 
   Future<void> updateLocalRepository(String token, String uuid) async {
-    await _send('PATCH', '/repo/update_local_repository/$uuid', token: token);
+    await _send('POST', '/repos/$uuid/sync', token: token);
   }
 
   Future<RepoCredentials?> repoCredentials(String token, String uuid) async {
     final response = await _send(
       'GET',
-      '/repo/get_credentials/$uuid',
+      '/repos/$uuid/credentials',
       token: token,
     );
     if (response.body.trim().isEmpty) return null;
@@ -632,15 +631,15 @@ class PepeunitApi {
     String pat,
   ) async {
     await _send(
-      'PATCH',
-      '/repo/set_credentials/$uuid',
+      'PUT',
+      '/repos/$uuid/credentials',
       token: token,
       body: {'username': username, 'pat_token': pat},
     );
   }
 
   Future<void> updateAllRepos(String token) async {
-    await _send('PATCH', '/repo/update_all', token: token);
+    await _send('POST', '/repos/sync', token: token);
   }
 
   Future<({int count, List<RepoTag> tags})> repositoryTags(
@@ -655,7 +654,7 @@ class PepeunitApi {
     final needle = search.trim();
     final response = await _send(
       'GET',
-      '/repo/tags/$uuid',
+      '/repos/$uuid/tags',
       token: token,
       query: {
         'repo_branch': ?branch,
@@ -677,7 +676,7 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'GET',
-      '/repo/available_assets/$uuid',
+      '/repos/$uuid/assets',
       token: token,
       query: {'repo_branch': branch, 'repository_tag_uuid': ?tagUuid},
     );
@@ -740,7 +739,7 @@ class PepeunitApi {
   ) async {
     final response = await _send(
       'POST',
-      '/units/check_manual_update/$uuid',
+      '/units/$uuid/firmware/preview',
       token: token,
       body: patch,
     );
@@ -766,14 +765,14 @@ class PepeunitApi {
   }
 
   Future<Map<String, Object?>> unitEnv(String token, String uuid) async {
-    final response = await _send('GET', '/units/env/$uuid', token: token);
+    final response = await _send('GET', '/units/$uuid/env', token: token);
     return _object(response);
   }
 
   Future<num> unitEnvMaxChars(String token, String uuid) async {
     final response = await _send(
       'GET',
-      '/units/env/$uuid/max_size',
+      '/units/$uuid/env/max-size',
       token: token,
     );
     return _object(response)['max_chars'] as num;
@@ -786,25 +785,25 @@ class PepeunitApi {
   ) async {
     await _send(
       'PATCH',
-      '/units/env/$uuid',
+      '/units/$uuid/env',
       token: token,
       body: {'env_json_string': jsonEncode(env)},
     );
   }
 
   Future<void> resetUnitEnv(String token, String uuid) async {
-    await _send('DELETE', '/units/env/$uuid', token: token);
+    await _send('DELETE', '/units/$uuid/env', token: token);
   }
 
   Future<Uint8List> unitIoTopics(String token, String uuid) async {
-    final response = await _send('GET', '/units/io_topics/$uuid', token: token);
+    final response = await _send('GET', '/units/$uuid/topics', token: token);
     return response.bodyBytes;
   }
 
   Future<Uint8List> unitEnvFile(String token, String uuid) async {
     final response = await _client
         .get(
-          _uri('/units/env/$uuid'),
+          _uri('/units/$uuid/env'),
           headers: {'x-auth-token': token, 'accept': 'text/plain'},
         )
         .timeout(_timeout);
@@ -818,7 +817,7 @@ class PepeunitApi {
     String tagUuid,
     String asset,
   ) async {
-    final uri = _uri('/units/firmware/asset/$uuid', {
+    final uri = _uri('/units/$uuid/firmware/asset', {
       'repository_tag_uuid': tagUuid,
       'asset_name': asset,
     });
@@ -841,7 +840,7 @@ class PepeunitApi {
   ) async {
     final response = await _file(
       token,
-      '/unit_manifests/validate',
+      '/manifests/validate',
       yaml,
       unitManifestFilename,
       field: 'file',
@@ -853,7 +852,7 @@ class PepeunitApi {
   Future<String> manifestReadme(String token, Uint8List yaml) async {
     final response = await _file(
       token,
-      '/unit_manifests/readme',
+      '/manifests/readme',
       yaml,
       unitManifestFilename,
       field: 'file',
@@ -863,11 +862,7 @@ class PepeunitApi {
   }
 
   Future<String> unitStateStorage(String token, String uuid) async {
-    final response = await _send(
-      'GET',
-      '/units/get_state_storage/$uuid',
-      token: token,
-    );
+    final response = await _send('GET', '/units/$uuid/storage', token: token);
     final decoded = jsonDecode(response.body);
     return decoded is String ? decoded : response.body;
   }
@@ -879,14 +874,14 @@ class PepeunitApi {
   }) async {
     await _send(
       'POST',
-      '/units/$uuid/firmware_update',
+      '/units/$uuid/firmware/update',
       token: token,
       query: {if (latest) 'latest': true},
     );
   }
 
   Future<void> bulkUpdateUnits(String token) async {
-    await _send('POST', '/units/bulk_update', token: token);
+    await _send('POST', '/units/firmware/update', token: token);
   }
 
   Future<({int count, List<UnitLog> logs})> unitLogs({
@@ -907,7 +902,7 @@ class PepeunitApi {
     ];
     final response = await _send(
       'GET',
-      '/units/log_list/',
+      '/unit-logs',
       token: token,
       pairs: pairs,
     );
@@ -921,7 +916,7 @@ class PepeunitApi {
   Future<Uint8List> downloadUnitLogs(String token, String uuid) async {
     final response = await _send(
       'GET',
-      '/units/logs/$uuid',
+      '/unit-logs/$uuid/export',
       token: token,
       timeout: const Duration(seconds: 60),
       bytes: true,
@@ -952,12 +947,7 @@ class PepeunitApi {
       if (outputUuid != null && outputUuid.isNotEmpty)
         'output_uuid=${Uri.encodeQueryComponent(outputUuid)}',
     ];
-    final response = await _send(
-      'GET',
-      '/unit_ios',
-      token: token,
-      pairs: pairs,
-    );
+    final response = await _send('GET', '/unit-io', token: token, pairs: pairs);
     final page = _page(response, 'unit_ios', (row) {
       final io = UnitIo.fromJson(row);
       return io.uuid.isEmpty ? null : io;
@@ -966,7 +956,7 @@ class PepeunitApi {
   }
 
   Future<UnitIo> readUnitIo(String token, String uuid) async {
-    final response = await _send('GET', '/unit_ios/$uuid', token: token);
+    final response = await _send('GET', '/unit-io/$uuid', token: token);
     return UnitIo.fromJson(_object(response));
   }
 
@@ -976,7 +966,7 @@ class PepeunitApi {
   ) async {
     final response = await _send(
       'GET',
-      '/unit_ios/$uuid/resources',
+      '/unit-io/$uuid/resources',
       token: token,
     );
     return _list(response, UnitIoResourceWindow.fromJson);
@@ -989,7 +979,7 @@ class PepeunitApi {
   ) async {
     final response = await _send(
       'PATCH',
-      '/unit_ios/$uuid',
+      '/unit-io/$uuid',
       token: token,
       body: patch,
     );
@@ -999,7 +989,7 @@ class PepeunitApi {
   Future<UnitIo> setInputState(String token, String uuid, String state) async {
     final response = await _send(
       'PATCH',
-      '/unit_ios/set_state_input/$uuid',
+      '/unit-io/$uuid/state',
       token: token,
       body: {'state': state},
     );
@@ -1009,7 +999,7 @@ class PepeunitApi {
   Future<void> checkInputState(String token, String uuid, String state) async {
     await _send(
       'POST',
-      '/unit_ios/check_input_state/$uuid',
+      '/unit-io/$uuid/messages/validate',
       token: token,
       body: {'state': state},
     );
@@ -1022,7 +1012,7 @@ class PepeunitApi {
   ) async {
     await _send(
       'POST',
-      '/unit_ios/$uuid/messages',
+      '/unit-io/$uuid/messages',
       token: token,
       body: {'state': state},
     );
@@ -1036,7 +1026,7 @@ class PepeunitApi {
   ) async {
     final response = await _send(
       'GET',
-      '/unit_ios/${input.uuid}/signals',
+      '/unit-io/${input.uuid}/signals',
       token: token,
       query: {'offset': offset, 'limit': limit},
     );
@@ -1055,7 +1045,7 @@ class PepeunitApi {
   ) async => UnitSignal.fromApi(
     input,
     _object(
-      await _send('GET', '/unit_ios/${input.uuid}/signals/$uuid', token: token),
+      await _send('GET', '/unit-io/${input.uuid}/signals/$uuid', token: token),
     ),
   );
 
@@ -1064,7 +1054,7 @@ class PepeunitApi {
     UnitSignal signal,
     String uuid,
   ) async {
-    final resource = '/unit_ios/${signal.input.uuid}/signals';
+    final resource = '/unit-io/${signal.input.uuid}/signals';
     final response = await _send(
       signal.stored ? 'PUT' : 'POST',
       signal.stored ? '$resource/$uuid' : resource,
@@ -1081,7 +1071,7 @@ class PepeunitApi {
   Future<void> deleteInputSignal(String token, UnitSignal signal) async {
     await _send(
       'DELETE',
-      '/unit_ios/${signal.input.uuid}/signals/${signal.id}',
+      '/unit-io/${signal.input.uuid}/signals/${signal.id}',
       token: token,
     );
   }
@@ -1093,7 +1083,7 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'POST',
-      '/unit_ios/check_link_compatibility',
+      '/io-links/validate',
       token: token,
       body: {'output_uuid': outputUuid, 'input_uuid': inputUuid},
     );
@@ -1107,7 +1097,7 @@ class PepeunitApi {
   }) async {
     await _send(
       'POST',
-      '/unit_ios/create_link',
+      '/io-links',
       token: token,
       body: {'output_uuid': outputUuid, 'input_uuid': inputUuid},
     );
@@ -1120,7 +1110,7 @@ class PepeunitApi {
   }) async {
     await _send(
       'DELETE',
-      '/unit_ios/delete_link',
+      '/io-links',
       token: token,
       query: {'input_uuid': inputUuid, 'output_uuid': outputUuid},
     );
@@ -1129,7 +1119,7 @@ class PepeunitApi {
   Future<Map<String, Object?>> pipeOptions(String token, String uuid) async {
     final response = await _send(
       'GET',
-      '/unit_ios/get_data_pipe_config_options/$uuid',
+      '/data-pipes/$uuid/options',
       token: token,
     );
     return _object(response);
@@ -1142,7 +1132,7 @@ class PepeunitApi {
   }) async {
     final response = await _file(
       token,
-      '/unit_ios/check_data_pipe_config',
+      '/data-pipes/validate',
       yml,
       'pipe.yml',
       query: uuid == null ? null : {'uuid': uuid},
@@ -1154,10 +1144,10 @@ class PepeunitApi {
   Future<void> setPipe(String token, String uuid, Uint8List yml) async {
     final response = await _file(
       token,
-      '/unit_ios/set_data_pipe_config',
+      '/data-pipes/$uuid/config',
       yml,
       'pipe.yml',
-      query: {'uuid': uuid},
+      method: 'PUT',
     );
     _ensureOk(response);
   }
@@ -1165,7 +1155,7 @@ class PepeunitApi {
   Future<Uint8List> pipeConfig(String token, String uuid) async {
     final response = await _send(
       'GET',
-      '/unit_ios/get_data_pipe_config/$uuid',
+      '/data-pipes/$uuid/config',
       token: token,
       bytes: true,
     );
@@ -1181,10 +1171,9 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'GET',
-      '/unit_ios/get_data_pipe_data/',
+      '/data-pipes/$uuid/samples',
       token: token,
       query: {
-        'uuid': uuid,
         'type': type,
         'offset': offset,
         'limit': limit,
@@ -1198,7 +1187,7 @@ class PepeunitApi {
   Future<Uint8List> pipeCsv(String token, String uuid) async {
     final response = await _send(
       'GET',
-      '/unit_ios/get_data_pipe_data_csv/$uuid',
+      '/data-pipes/$uuid/samples/csv',
       token: token,
       timeout: const Duration(seconds: 60),
       bytes: true,
@@ -1209,20 +1198,15 @@ class PepeunitApi {
   Future<void> uploadPipeCsv(String token, String uuid, Uint8List csv) async {
     final response = await _file(
       token,
-      '/unit_ios/set_data_pipe_data_csv',
+      '/data-pipes/$uuid/samples/csv',
       csv,
       'pipe.csv',
-      query: {'uuid': uuid},
     );
     _ensureOk(response);
   }
 
   Future<void> deletePipeData(String token, String uuid) async {
-    await _send(
-      'DELETE',
-      '/unit_ios/delete_data_pipe_data/$uuid',
-      token: token,
-    );
+    await _send('DELETE', '/data-pipes/$uuid/samples', token: token);
   }
 
   Future<AccessGrant> createAccess(
@@ -1234,7 +1218,7 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'POST',
-      '/permission',
+      '/permissions',
       token: token,
       body: {
         'agent_uuid': agentUuid,
@@ -1255,7 +1239,7 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'GET',
-      '/permission/get_resource_agents',
+      '/permissions',
       token: token,
       query: {
         'resource_uuid': resourceUuid,
@@ -1273,13 +1257,12 @@ class PepeunitApi {
 
   Future<void> deleteAccess(
     String token, {
-    required String uuid,
     required String agentUuid,
     required String resourceUuid,
   }) async {
     await _send(
       'DELETE',
-      '/permission/$uuid',
+      '/permissions',
       token: token,
       query: {'agent_uuid': agentUuid, 'resource_uuid': resourceUuid},
     );
@@ -1297,7 +1280,7 @@ class PepeunitApi {
   Future<Dashboard> createDashboard(String token, String name) async {
     final response = await _send(
       'POST',
-      '/grafana/create_dashboard',
+      '/grafana/dashboards',
       token: token,
       body: {'name': name},
     );
@@ -1314,7 +1297,7 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'GET',
-      '/grafana/get_dashboards',
+      '/grafana/dashboards',
       token: token,
       query: {
         'offset': offset,
@@ -1333,7 +1316,7 @@ class PepeunitApi {
   Future<Dashboard> readDashboard(String token, String uuid) async {
     final response = await _send(
       'GET',
-      '/grafana/get_dashboard/$uuid',
+      '/grafana/dashboards/$uuid',
       token: token,
     );
     return Dashboard.fromJson(_object(response));
@@ -1344,7 +1327,7 @@ class PepeunitApi {
   Future<Dashboard> syncDashboard(String token, String uuid) async {
     final response = await _send(
       'POST',
-      '/grafana/sync_dashboard',
+      '/grafana/dashboards/sync',
       token: token,
       query: {'uuid': uuid},
       timeout: const Duration(seconds: 90),
@@ -1353,7 +1336,7 @@ class PepeunitApi {
   }
 
   Future<void> deleteDashboard(String token, String uuid) async {
-    await _send('DELETE', '/grafana/delete_dashboard/$uuid', token: token);
+    await _send('DELETE', '/grafana/dashboards/$uuid', token: token);
   }
 
   /// Every panel of one dashboard with its linked nodes. The backend does not
@@ -1364,7 +1347,7 @@ class PepeunitApi {
   ) async {
     final response = await _send(
       'GET',
-      '/grafana/get_dashboard_panels/$uuid',
+      '/grafana/dashboards/$uuid/panels',
       token: token,
     );
     final page = _page(response, 'panels', (row) {
@@ -1382,7 +1365,7 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'POST',
-      '/grafana/create_dashboard_panel',
+      '/grafana/panels',
       token: token,
       body: {'dashboard_uuid': dashboardUuid, 'title': title, 'type': type},
     );
@@ -1390,7 +1373,7 @@ class PepeunitApi {
   }
 
   Future<void> deletePanel(String token, String uuid) async {
-    await _send('DELETE', '/grafana/delete_panel/$uuid', token: token);
+    await _send('DELETE', '/grafana/panels/$uuid', token: token);
   }
 
   Future<PanelLink> linkPanelIo(
@@ -1402,7 +1385,7 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'POST',
-      '/grafana/link_unit_io_to_panel',
+      '/grafana/panel-links',
       token: token,
       body: {
         'unit_io_uuid': ioUuid,
@@ -1414,8 +1397,6 @@ class PepeunitApi {
     return PanelLink.fromJson(_object(response));
   }
 
-  /// The route carries a `{uuid}` segment the handler never reads, so the
-  /// panel uuid fills it. The pair travels in the query.
   Future<void> deletePanelLink(
     String token, {
     required String panelUuid,
@@ -1423,7 +1404,7 @@ class PepeunitApi {
   }) async {
     await _send(
       'DELETE',
-      '/grafana/delete_link/$panelUuid',
+      '/grafana/panel-links',
       token: token,
       query: {'unit_io_uuid': ioUuid, 'dashboard_panel_uuid': panelUuid},
     );
@@ -1436,7 +1417,7 @@ class PepeunitApi {
   Future<Uri> grafanaLink(String token, {String? path}) async {
     final response = await _send(
       'POST',
-      '/grafana/login_ticket',
+      '/grafana/login-ticket',
       token: token,
       body: {if (path != null && path.isNotEmpty) 'path': path},
     );
@@ -1485,7 +1466,7 @@ class PepeunitApi {
 
   Uri _pairs(String path, List<String> pairs) {
     final tail = pairs.isEmpty ? '' : '?${pairs.join('&')}';
-    return Uri.parse('$origin/pepeunit/api/v1$path$tail');
+    return Uri.parse('$origin$apiV1Path$path$tail');
   }
 
   ({int count, List<Unit> units}) _units(http.Response response) {
@@ -1503,8 +1484,9 @@ class PepeunitApi {
     String filename, {
     Map<String, Object?>? query,
     String field = 'data',
+    String method = 'POST',
   }) async {
-    final request = http.MultipartRequest('POST', _uri(path, query));
+    final request = http.MultipartRequest(method, _uri(path, query));
     if (token != null && token.isNotEmpty) {
       request.headers['x-auth-token'] = token;
     }

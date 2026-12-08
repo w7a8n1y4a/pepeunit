@@ -26,7 +26,7 @@ cp .env.local.example .env.local
 | `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD`, `PU_GRAFANA_ADMIN_USER`, `PU_GRAFANA_ADMIN_PASSWORD` | Replace the example credentials with your instance's credentials |
 | `PU_SECRET_KEY`, `PU_ENCRYPT_KEY` | Leave `<32-bit-key>` when installing for the first time. The generator creates the keys and saves them in this file |
 
-Keep `PU_APP_PREFIX=/pepeunit` and `PU_API_V1_PREFIX=/api/v1` for the standard client. See the [environment reference](/deployment/env-variables/backend) for further settings.
+The deployment serves the API at `/api/v1` and Swagger at `/docs`. See the [environment reference](/deployment/env-variables/backend) for further settings.
 
 ## Generating configs
 

@@ -4,11 +4,11 @@ A Unit has one state string that the instance stores [encrypted](/development-pe
 
 ## API
 
-The paths are relative to `/pepeunit/api/v1`. Send the token in `x-auth-token`.
+The paths are relative to `/api/v1`. Send the token in `x-auth-token`.
 
 Method | Action
 -- | --
-`POST /units/set_state_storage/{uuid}` | Writes a JSON object with a string `state` field. Success returns 204
-`GET /units/get_state_storage/{uuid}` | Returns the state as a JSON string. An empty string means empty storage
+`PUT /units/{uuid}/storage` | Writes a JSON object with a string `state` field. Success returns 204
+`GET /units/{uuid}/storage` | Returns the state as a JSON string. An empty string means empty storage
 
 Serialize an object or array to a string before writing. An empty string clears the state. `pu_instance_cipher_max_length` limits the number of characters. Each write replaces the whole string. [Instance settings](/deployment/instance-settings).

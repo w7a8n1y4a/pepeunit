@@ -4,7 +4,7 @@ Describe what the Unit does, how to install it, and how to verify the first run.
 
 ## Generation
 
-Sign in to the instance. Open `Library` → `Tools` → `README generator` and choose or drop `unit.yml`. The client downloads `README.md`. The API equivalent is `POST /pepeunit/api/v1/unit_manifests/readme` with a user token and a multipart `file` field. A successful response contains Markdown.
+Sign in to the instance. Open `Library` → `Tools` → `README generator` and choose or drop `unit.yml`. The client downloads `README.md`. The API equivalent is `POST /api/v1/manifests/readme` with a user token and a multipart `file` field. A successful response contains Markdown.
 
 ## What to fill in
 

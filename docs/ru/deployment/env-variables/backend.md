@@ -8,8 +8,6 @@
 | --- | --- | --- |
 | `PU_DOMAIN` | Обязательна | Домен или IP без схемы. Используется в ссылках, токенах и MQTT-адресах |
 | `PU_SECURE` | `True` | При `True` публичные ссылки используют HTTPS. TLS завершается на прокси |
-| `PU_APP_PREFIX` | `/pepeunit` | Префикс Backend и Swagger |
-| `PU_API_V1_PREFIX` | `/api/v1` | Префикс версии API после `PU_APP_PREFIX` |
 
 ## Секретные ключи
 

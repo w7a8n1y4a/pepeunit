@@ -67,7 +67,8 @@ class InstanceRecord {
   }
 }
 
-const instanceCurrentPath = '/pepeunit/api/v1/instances/current';
+const apiV1Path = '/api/v1';
+const instanceCurrentPath = '$apiV1Path/instances/current';
 
 const mainInstanceUrl = 'https://pepeunit.com$instanceCurrentPath';
 
@@ -82,10 +83,7 @@ const defaultInstanceUrls = <String>[mainInstanceUrl, devInstanceUrl];
 /// The single settings row. Uploading the instance picture addresses this uuid.
 const instanceSettingsUuid = '00000000-0000-4000-8000-000000000001';
 
-/// A peer address is the public `/instances/current` link.
-///
-/// A bare origin is completed with that path. Query, fragment and credentials
-/// are rejected: the backend stores the same shape.
+/// A peer address is stored as the public profile link.
 String canonicalInstanceUrl(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) {
@@ -121,19 +119,20 @@ String canonicalInstanceUrl(String raw) {
   if (path.length > 1 && path.endsWith('/')) {
     path = path.substring(0, path.length - 1);
   }
-  if (path.isEmpty || path == '/') {
-    path = instanceCurrentPath;
-  } else if (!path.endsWith('/instances/current')) {
+  if (path.isNotEmpty &&
+      path != '/' &&
+      path != '$apiV1Path/instance' &&
+      path != instanceCurrentPath) {
     throw const LocalFailure(
-      'Нужна ссылка /instances/current',
-      'The /instances/current link is needed',
+      'Нужна ссылка $instanceCurrentPath',
+      'The $instanceCurrentPath link is needed',
     );
   }
   return Uri(
     scheme: uri.scheme,
     host: uri.host,
     port: uri.hasPort ? uri.port : null,
-    path: path,
+    path: instanceCurrentPath,
   ).toString();
 }
 

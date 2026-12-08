@@ -184,7 +184,7 @@ class AppModel extends ChangeNotifier {
   InstancePortrait? portraitOf(String url) =>
       portraits[url] ?? peers[url]?.portrait;
 
-  /// `pu_instance_max_pagination_size` from `/instances/current`.
+  /// `pu_instance_max_pagination_size` from the instance profile.
   int get pageLimit {
     final url = target?.url;
     final size = url == null ? null : portraitOf(url)?.pagination;
@@ -883,7 +883,8 @@ class AppModel extends ChangeNotifier {
   }
 
   /// The client of one instance, shared by every call to that origin.
-  PepeunitApi _clientFor(String url) => api(originOf(url));
+  PepeunitApi _clientFor(String url) =>
+      api(originOf(canonicalInstanceUrl(url)));
 
   PepeunitApi get _api => _clientFor(_signedTarget().url);
 
@@ -1166,9 +1167,7 @@ class AppModel extends ChangeNotifier {
   Future<UnitIo> setInputState(String uuid, String state) async {
     final current = _signedTarget();
     final api = _clientFor(current.url);
-    final token = current.token!;
-    await api.checkInputState(token, uuid, state);
-    return api.setInputState(token, uuid, state);
+    return api.setInputState(current.token!, uuid, state);
   }
 
   String? get signalScope {
@@ -1489,7 +1488,6 @@ class AppModel extends ChangeNotifier {
 
   Future<void> deleteAccess(AccessGrant grant) => _api.deleteAccess(
     _token,
-    uuid: grant.uuid,
     agentUuid: grant.agentUuid,
     resourceUuid: grant.resourceUuid,
   );
@@ -1821,7 +1819,7 @@ class AppModel extends ChangeNotifier {
   Future<void> rememberInstance(String raw) async {
     final url = canonicalInstanceUrl(raw);
     final client = _clientFor(url);
-    final portrait = await client.portrait();
+    final portrait = await client.portrait(forPeer: true);
     portraits[url] = portrait;
     final uuid = portrait.iconUuid;
     if (uuid != null && uuid.isNotEmpty) {
@@ -2175,7 +2173,7 @@ class AppModel extends ChangeNotifier {
       if (ticket != _ticket) return false;
       final url = pending[index];
       try {
-        final portrait = await _clientFor(url).portrait();
+        final portrait = await _clientFor(url).portrait(forPeer: true);
         if (ticket != _ticket) return false;
         portraits[url] = portrait;
         take(url, portrait.iconUuid);

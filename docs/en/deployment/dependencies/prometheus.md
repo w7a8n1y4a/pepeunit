@@ -4,7 +4,7 @@
 
 | Target | Path | Interval |
 | --- | --- | --- |
-| `backend:5000` | `/pepeunit/metrics` | 5 s |
+| `backend:5000` | `/metrics` | 5 s |
 | `emqx:18083` | `/api/v5/prometheus/stats` | 10 s |
 | `logporter:9333` | `/metrics` | 15 s |
 | `prometheus:9090` | `/metrics` | 15 s |
