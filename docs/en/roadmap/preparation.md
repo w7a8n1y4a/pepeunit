@@ -1,9 +1,14 @@
 # 1.6.0 release preparation
 
+## Server
+
+1. Change the structure of `state`.
+
 ## Client
 
 1. Add `AGENTS.md` guides to the documentation for creating Units and client libraries.
 2. Make search and result dialogs easier to understand.
+3. Add a CLI version of the client.
 
 ## DevOps
 
