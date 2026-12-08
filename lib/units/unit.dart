@@ -144,40 +144,56 @@ class UnitSchemaWarning {
 
 class UnitLive {
   const UnitLive({
-    this.millis,
-    this.memFree,
-    this.memAlloc,
-    this.freq,
     this.tagName,
-    this.statvfs = const [],
-    this.ifconfig = const [],
+    this.uptimeMs,
+    this.currentDatetime,
+    this.ramFree,
+    this.ramSize,
+    this.flashFree,
+    this.flashSize,
+    this.ip,
+    this.netmask,
+    this.gateway,
+    this.frequency,
+    this.cores,
   });
 
-  final num? millis;
-  final num? memFree;
-  final num? memAlloc;
-  final num? freq;
   final String? tagName;
-
-  /// `statvfs` block: sizes, then block counts. See the state topic.
-  final List<num> statvfs;
-  final List<String> ifconfig;
+  final num? uptimeMs;
+  final DateTime? currentDatetime;
+  final num? ramFree;
+  final num? ramSize;
+  final num? flashFree;
+  final num? flashSize;
+  final String? ip;
+  final String? netmask;
+  final String? gateway;
+  final num? frequency;
+  final int? cores;
 
   factory UnitLive.fromJson(Map<String, Object?> json) {
+    final time = _object(json['time']);
+    final memory = _object(json['memory']);
+    final network = _object(json['network']);
+    final cpu = _object(json['cpu']);
+    final cores = cpu?['cores'];
+    final unixMillis = time?['current_datetime'];
     return UnitLive(
-      millis: _num(json['millis']),
-      memFree: _num(json['mem_free']),
-      memAlloc: _num(json['mem_alloc']),
-      freq: _num(json['freq']),
       tagName: _text(json['pu_tag_version']),
-      statvfs: [
-        for (final item in json['statvfs'] as List<Object?>? ?? const [])
-          if (item is num) item,
-      ],
-      ifconfig: [
-        for (final item in json['ifconfig'] as List<Object?>? ?? const [])
-          if (item != null) '$item',
-      ],
+      uptimeMs: _measurement(time?['uptime']),
+      currentDatetime:
+          unixMillis is int && unixMillis >= 0 && unixMillis <= 8640000000000000
+          ? DateTime.fromMillisecondsSinceEpoch(unixMillis, isUtc: true)
+          : null,
+      ramFree: _measurement(memory?['ram_free']),
+      ramSize: _measurement(memory?['ram_size']),
+      flashFree: _measurement(memory?['flash_free']),
+      flashSize: _measurement(memory?['flash_size']),
+      ip: _text(network?['ip']),
+      netmask: _text(network?['netmask']),
+      gateway: _text(network?['gateway']),
+      frequency: _measurement(cpu?['frequency']),
+      cores: cores is int && cores > 0 ? cores : null,
     );
   }
 }
@@ -481,4 +497,8 @@ String? _text(Object? value) {
   return value;
 }
 
-num? _num(Object? value) => value is num ? value : null;
+num? _measurement(Object? value) =>
+    value is num && value.isFinite && value >= 0 ? value : null;
+
+Map<String, Object?>? _object(Object? value) =>
+    value is Map ? value.cast<String, Object?>() : null;

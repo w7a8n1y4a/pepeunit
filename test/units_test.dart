@@ -244,7 +244,14 @@ void main() {
 
     expect(unitCommandLabel('ru', 'EnvUpdate'), 'Обновить окружение');
     expect(unitCommandLabel('ru', 'LogSync'), 'Синхронизировать логи');
-    expect(deviceTimeEdge(595925249, 'ru'), '6д 21ч');
+    final state = UnitLive.fromJson({
+      'time': {'uptime': 595925249},
+    });
+    expect(deviceTimeEdge(state, 'ru'), '6д 21ч');
+    final epoch = UnitLive.fromJson({
+      'time': {'current_datetime': 0},
+    });
+    expect(deviceTimeEdge(epoch, 'ru'), '00:00 UTC');
 
     const unit = Unit(
       uuid: 'u',
@@ -258,11 +265,12 @@ void main() {
       creatorUuid: 'me',
       repoUuid: 'r',
       state: UnitLive(
-        millis: 595925249,
-        memFree: 12368,
-        memAlloc: 25648,
-        freq: 80000000,
-        statvfs: [4096, 4096, 763, 716, 716, 0, 0, 0, 0, 255],
+        uptimeMs: 595925249,
+        ramFree: 12368,
+        ramSize: 38016,
+        flashFree: 2932736,
+        flashSize: 3125248,
+        frequency: 80000000,
       ),
     );
     expect(unitGlance(unit, 'ru'), ['RAM 12 КБ', 'Flash 2.8 МБ', '80 МГц']);

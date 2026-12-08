@@ -33,6 +33,11 @@ void main() {
 
     expect(find.text('Устройство v0'), findsOneWidget);
     expect(find.text('80 МГц'), findsOneWidget);
+    expect(find.text('Ядра 2'), findsOneWidget);
+    expect(find.text('2026.01.15 12:00:00 UTC'), findsOneWidget);
+    expect(find.text('с запуска'), findsOneWidget);
+    expect(find.text('Занято 16 КБ (40%)'), findsOneWidget);
+    expect(find.text('Шлюз 192.0.2.1'), findsOneWidget);
     expect(find.text('Выбрано —'), findsOneWidget);
     final scene = tester.widget<HexScene>(find.byType(HexScene));
     expect(scene.slots.any((slot) => slot.id == 'error'), isFalse);
@@ -79,7 +84,13 @@ Future<List<String>> openInfo(
                 : 'v1',
             'target_branch': 'main',
             'current_tag_name': 'v0',
-            'unit_state': {'freq': 80000000},
+            'unit_state': {
+              'pu_tag_version': 'v0',
+              'time': {'uptime': 15000, 'current_datetime': 1768478400000},
+              'memory': {'ram_free': 24576, 'ram_size': 40960},
+              'network': {'gateway': '192.0.2.1'},
+              'cpu': {'frequency': 80000000, 'cores': 2},
+            },
           }),
           200,
         );

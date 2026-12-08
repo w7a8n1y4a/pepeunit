@@ -9,15 +9,41 @@ Publish state after startup and periodically at `PU_STATE_SEND_INTERVAL` from th
 ```json
 {
   "pu_tag_version": "v1.6.1",
-  "millis": 15000,
-  "mem_free": 24576,
-  "mem_alloc": 16384,
-  "freq": 80000000,
-  "ifconfig": ["192.0.2.10", "255.255.255.0", "192.0.2.1", "192.0.2.1"]
+  "time": {
+    "uptime": 15000,
+    "current_datetime": 1768478400000
+  },
+  "memory": {
+    "ram_free": 24576,
+    "ram_size": 40960,
+    "flash_free": 1048576,
+    "flash_size": 4194304
+  },
+  "network": {
+    "ip": "192.0.2.10",
+    "netmask": "255.255.255.0",
+    "gateway": "192.0.2.1"
+  },
+  "cpu": {
+    "frequency": 80000000,
+    "cores": 2
+  }
 }
 ```
 
-The optional fields describe milliseconds, memory, frequency in hertz, and the network. `ifconfig` contains four strings for the IP, netmask, gateway, and DNS. `statvfs` contains ten nonnegative integers from the corresponding call. Send the measurements your device can provide. The client shows them in [`Information`](/user/unit/manage#information).
+Each block and each field inside it is optional. Send the measurements the device can provide and omit unavailable fields.
+
+| Field | Value |
+| -- | -- |
+| `time.uptime` | Milliseconds since the Unit client initialized. Firmware that starts at boot can report milliseconds since device startup. |
+| `time.current_datetime` | Device clock as a Unix timestamp in milliseconds since 1970-01-01 00:00:00 UTC. |
+| `memory.ram_free`, `memory.ram_size` | Available and total RAM in bytes. |
+| `memory.flash_free`, `memory.flash_size` | Available and total persistent storage in bytes, measured on the filesystem or partition used by the Unit. |
+| `network.ip`, `network.netmask`, `network.gateway` | Device IP address, subnet mask, and default gateway on the same interface. |
+| `cpu.frequency` | CPU frequency in hertz. |
+| `cpu.cores` | Number of logical CPU cores. |
+
+Numeric values are integers. The dictionary uses UCUM unit codes `ms`, `By`, and `Hz`. The client uses the reported memory totals and available bytes to calculate usage and shows the latest state in [`Information`](/user/unit/manage#information).
 
 ## log
 

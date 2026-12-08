@@ -4,34 +4,6 @@ import '../locale/languages.dart';
 import 'code_format.dart';
 import 'unit.dart';
 
-/// Free, used and total flash bytes from a `statvfs` block.
-class FlashUse {
-  const FlashUse({required this.total, required this.free, required this.used});
-
-  final double total;
-  final double free;
-  final double used;
-}
-
-/// Fragment size, block count, free blocks, blocks available to the unit.
-FlashUse? flashUse(List<num> statvfs) {
-  if (statvfs.length < 5) return null;
-  final frsize = statvfs[1].toDouble();
-  final blocks = statvfs[2].toDouble();
-  final bfree = statvfs[3].toDouble();
-  final bavail = statvfs[4].toDouble();
-  if (frsize <= 0 || blocks < 0) return null;
-  final total = blocks * frsize;
-  final free = bavail * frsize;
-  final used = (blocks - bfree) * frsize;
-  if (total <= 0 && free <= 0) return null;
-  return FlashUse(
-    total: total,
-    free: free < 0 ? 0 : free,
-    used: used < 0 ? 0 : used,
-  );
-}
-
 String byteText(num? value, String language) {
   if (value == null) return '—';
   var n = value.toDouble();
@@ -70,63 +42,63 @@ String _compact(double value) {
   return shown;
 }
 
-/// Clock `HH:MM UTC` when [millis] is a unix stamp, otherwise uptime.
-String? deviceTimeEdge(num? millis, String language) {
-  if (millis == null) return null;
-  final ms = millis.round();
-  if (ms >= 1000000000000) {
-    final dt = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
-    final hh = dt.hour.toString().padLeft(2, '0');
-    final mm = dt.minute.toString().padLeft(2, '0');
-    return '$hh:$mm UTC';
-  }
-  if (ms < 0) return null;
-  final total = ms ~/ 1000;
+String? deviceTimeEdge(UnitLive? live, String language) {
+  final clock = live?.currentDatetime;
+  final uptime = live?.uptimeMs;
+  if (clock != null) return '${_clock(clock)} UTC';
+  return uptime == null ? null : _uptime(uptime, language, compact: true);
+}
+
+List<String> deviceTimeLines(UnitLive? live, String language) {
+  final clock = live?.currentDatetime;
+  final uptime = live?.uptimeMs;
+  return [
+    if (clock == null && uptime == null) '—',
+    if (clock != null)
+      '${clock.year}.${_twoDigits(clock.month)}.${_twoDigits(clock.day)} '
+          '${_clock(clock)}:${_twoDigits(clock.second)} UTC',
+    if (uptime != null) ...[
+      _uptime(uptime, language, compact: false),
+      localized(language, 'с запуска', 'since start'),
+    ],
+  ];
+}
+
+String _twoDigits(int value) => value.toString().padLeft(2, '0');
+
+String _clock(DateTime clock) =>
+    '${_twoDigits(clock.hour)}:${_twoDigits(clock.minute)}';
+
+String _uptime(num millis, String language, {required bool compact}) {
+  final total = millis ~/ 1000;
   final days = total ~/ 86400;
   final hours = (total % 86400) ~/ 3600;
   final minutes = (total % 3600) ~/ 60;
   final seconds = total % 60;
   String mark(String ru, String en) => localized(language, ru, en);
-  if (days > 0) return '$days${mark('д', 'd')} $hours${mark('ч', 'h')}';
-  if (hours > 0) return '$hours${mark('ч', 'h')} $minutes${mark('м', 'm')}';
-  if (minutes > 0) return '$minutes${mark('м', 'm')} $seconds${mark('с', 's')}';
-  return '$seconds${mark('с', 's')}';
+  final d = '$days${mark('д', 'd')}';
+  final h = '$hours${mark('ч', 'h')}';
+  final m = '$minutes${mark('м', 'm')}';
+  final s = '$seconds${mark('с', 's')}';
+  if (!compact) return '$d $h $m $s';
+  if (days > 0) return '$d $h';
+  if (hours > 0) return '$h $m';
+  if (minutes > 0) return '$m $s';
+  return s;
 }
 
-List<String> deviceTimeLines(num? millis, String language) {
-  final edge = deviceTimeEdge(millis, language);
-  if (millis == null || edge == null) return const ['—'];
-  final ms = millis.round();
-  if (ms >= 1000000000000) {
-    final dt = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
-    final date =
-        '${dt.year}.${dt.month.toString().padLeft(2, '0')}.${dt.day.toString().padLeft(2, '0')}';
-    final clock =
-        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}:${dt.second.toString().padLeft(2, '0')}';
-    return ['$date $clock UTC'];
-  }
-  final total = ms ~/ 1000;
-  final days = total ~/ 86400;
-  final hours = (total % 86400) ~/ 3600;
-  final minutes = (total % 3600) ~/ 60;
-  final seconds = total % 60;
-  String mark(String ru, String en) => localized(language, ru, en);
-  final clock =
-      '$days${mark('д', 'd')} $hours${mark('ч', 'h')} $minutes${mark('м', 'm')} $seconds${mark('с', 's')}';
-  return [clock, localized(language, 'с запуска', 'since start')];
-}
-
-/// Free RAM, free flash (or used RAM when flash is absent) and the crystal.
+/// Free RAM, free flash (or used RAM when flash is absent) and CPU frequency.
 List<String> unitGlance(Unit unit, String language) {
   final live = unit.state;
-  final flash = flashUse(live?.statvfs ?? const []);
-  final second = flash == null
-      ? '${localized(language, 'Занято', 'Used')} ${byteText(live?.memAlloc, language)}'
-      : 'Flash ${byteText(flash.free, language)}';
+  final flashFree = live?.flashFree;
+  final second = flashFree == null
+      ? '${localized(language, 'Занято', 'Used')} '
+            '${byteText(_usedBytes(live?.ramSize, live?.ramFree), language)}'
+      : 'Flash ${byteText(flashFree, language)}';
   return [
-    'RAM ${byteText(live?.memFree, language)}',
+    'RAM ${byteText(live?.ramFree, language)}',
     second,
-    freqText(live?.freq, language),
+    freqText(live?.frequency, language),
   ];
 }
 
@@ -160,35 +132,51 @@ String updateCopy(Unit unit) {
 }
 
 List<String> networkLines(Unit unit, String language) {
-  final rows = unit.state?.ifconfig ?? const <String>[];
-  if (rows.isEmpty) return const ['—'];
-  final labels = [
-    'IP',
-    localized(language, 'Маска', 'Mask'),
-    localized(language, 'Шлюз', 'Gateway'),
-    'DNS',
-  ];
-  return [
-    for (var i = 0; i < rows.length; i++)
-      '${i < labels.length ? labels[i] : '${i + 1}'} ${rows[i]}',
-  ];
-}
-
-List<String> ramLines(Unit unit, String language) {
   final live = unit.state;
+  final entries = {
+    'IP': live?.ip,
+    localized(language, 'Маска', 'Mask'): live?.netmask,
+    localized(language, 'Шлюз', 'Gateway'): live?.gateway,
+  };
+  final lines = [
+    for (final entry in entries.entries)
+      if (entry.value != null) '${entry.key} ${entry.value}',
+  ];
+  return lines.isEmpty ? const ['—'] : lines;
+}
+
+List<String> ramLines(Unit unit, String language) =>
+    _memoryLines(unit.state?.ramSize, unit.state?.ramFree, language);
+
+List<String> flashLines(Unit unit, String language) =>
+    _memoryLines(unit.state?.flashSize, unit.state?.flashFree, language);
+
+num? _usedBytes(num? size, num? free) =>
+    size == null || free == null || free > size ? null : size - free;
+
+List<String> _memoryLines(num? size, num? free, String language) {
+  if (size == null && free == null) return const ['—'];
+  final used = _usedBytes(size, free);
+  final percent = used != null && size != null && size > 0
+      ? ' (${(used / size * 100).round()}%)'
+      : '';
   return [
-    '${localized(language, 'Свободно', 'Free')} ${byteText(live?.memFree, language)}',
-    '${localized(language, 'Занято', 'Used')} ${byteText(live?.memAlloc, language)}',
+    if (size != null)
+      '${localized(language, 'Всего', 'Total')} ${byteText(size, language)}',
+    if (free != null)
+      '${localized(language, 'Свободно', 'Free')} ${byteText(free, language)}',
+    if (used != null)
+      '${localized(language, 'Занято', 'Used')} ${byteText(used, language)}$percent',
   ];
 }
 
-List<String> flashLines(Unit unit, String language) {
-  final flash = flashUse(unit.state?.statvfs ?? const []);
-  if (flash == null) return const ['—'];
+List<String> cpuLines(UnitLive? live, String language) {
+  final frequency = live?.frequency;
+  final cores = live?.cores;
   return [
-    '${localized(language, 'Всего', 'Total')} ${byteText(flash.total, language)}',
-    '${localized(language, 'Свободно', 'Free')} ${byteText(flash.free, language)}',
-    '${localized(language, 'Занято', 'Used')} ${byteText(flash.used, language)}',
+    if (frequency == null && cores == null) '—',
+    if (frequency != null) freqText(frequency, language),
+    if (cores != null) '${localized(language, 'Ядра', 'Cores')} $cores',
   ];
 }
 

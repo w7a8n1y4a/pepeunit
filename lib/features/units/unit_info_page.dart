@@ -95,14 +95,16 @@ class _UnitInfoPageState extends State<UnitInfoPage> {
           language,
           'Время',
           'Time',
-          unit == null
-              ? const ['—']
-              : deviceTimeLines(unit.state?.millis, language),
+          deviceTimeLines(unit?.state, language),
         );
       case 'freq':
-        return _facts(slot, language, 'Частота', 'Frequency', [
-          freqText(unit?.state?.freq, language),
-        ]);
+        return _facts(
+          slot,
+          language,
+          'Процессор',
+          'CPU',
+          cpuLines(unit?.state, language),
+        );
       default:
         return HexSlot(
           id: slot.id,

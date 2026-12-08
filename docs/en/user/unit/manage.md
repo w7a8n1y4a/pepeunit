@@ -15,7 +15,7 @@ Cell | What it does | Who can use it
 
 ## Information
 
-`Updates` shows the installed tag, the last update status, and its error. The creator also sees the tag selected by the server from the Unit settings. Network, memory, flash, time, and CPU frequency come from the latest [state message](/developer/mqtt/state-mqtt-send).
+`Updates` shows the installed tag, the last update status, and its error. The creator also sees the tag selected by the server from the Unit settings. Network settings, RAM and flash usage, device time and uptime, and CPU metrics come from the latest [state message](/developer/mqtt/state-mqtt-send).
 
 ## Settings
 

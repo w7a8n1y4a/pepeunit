@@ -144,9 +144,7 @@ class _UnitPageState extends State<UnitPage> {
         return HexSlot(
           id: 'info',
           title: localized(language, 'Информация', 'Information'),
-          footer: unit == null
-              ? null
-              : deviceTimeEdge(unit.state?.millis, language),
+          footer: deviceTimeEdge(unit?.state, language),
           center:
               (unit == null
                       ? const ['—', '—', '—']

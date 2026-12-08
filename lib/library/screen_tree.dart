@@ -384,7 +384,7 @@ const screenTree = <ScreenNode>[
   ScreenNode('/units/:uuid/info#ram', ScreenKind.cell, 'ОЗУ', 'RAM'),
   ScreenNode('/units/:uuid/info#flash', ScreenKind.cell, 'Флеш', 'Flash'),
   ScreenNode('/units/:uuid/info#time', ScreenKind.cell, 'Время', 'Time'),
-  ScreenNode('/units/:uuid/info#freq', ScreenKind.cell, 'Частота', 'Frequency'),
+  ScreenNode('/units/:uuid/info#freq', ScreenKind.cell, 'Процессор', 'CPU'),
   ScreenNode(
     '/units/:uuid/work',
     ScreenKind.menu,

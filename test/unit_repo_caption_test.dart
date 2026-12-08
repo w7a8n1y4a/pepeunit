@@ -154,7 +154,10 @@ class _UnitRepoModel extends AppModel {
     'repo_uuid': 'r-$uuid',
     'creator_uuid': 'me',
     'visibility_level': 'Public',
-    'unit_state': {'millis': 595925249},
+    'unit_state': {
+      'pu_tag_version': 'v1',
+      'time': {'uptime': 595925249},
+    },
   });
 
   @override

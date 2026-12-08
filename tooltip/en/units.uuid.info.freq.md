@@ -1,1 +1,1 @@
-Shows the current processor frequency of the Unit.
+Shows the Unit's CPU frequency and logical core count.
