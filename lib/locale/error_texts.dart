@@ -289,7 +289,7 @@ const _ru = <String, String>{
   'PEER_URL_QUERY': 'В адресе пира не должно быть параметров после «?» и «#».',
   'PEER_URL_CREDENTIALS': 'В адресе пира не должно быть логина и пароля.',
   'PEER_URL_ENDPOINT':
-      'Адрес пира должен вести на /api/v1/instances/current его сервера.',
+      'Адрес пира должен вести на /api/v1/instance его сервера.',
   'PEER_TRUST_STATUS_INVALID': 'Пира можно только доверить или заблокировать.',
   'PEER_COLLECTION_TRUST':
       'Данные собираются только с доверенных пиров. Сначала доверьте этот.',
@@ -692,7 +692,7 @@ const _en = <String, String>{
   'PEER_URL_QUERY': 'The peer address must have no parameters after ? and #.',
   'PEER_URL_CREDENTIALS': 'The peer address must have no login and password.',
   'PEER_URL_ENDPOINT':
-      'The peer address must lead to /api/v1/instances/current of its server.',
+      'The peer address must lead to /api/v1/instance of its server.',
   'PEER_TRUST_STATUS_INVALID': 'A peer can only be trusted or blocked.',
   'PEER_COLLECTION_TRUST':
       'Data is collected from trusted peers only. Trust this one first.',

@@ -4,11 +4,11 @@
 
 ## Установка
 
-Добавьте в `Cargo.toml` ревизию с поддержкой протокола 1.6.
+Добавьте Rust SDK в `Cargo.toml`. Чтобы закрепить ревизию исходников, укажите тег релиза или хеш коммита.
 
 ```toml
 [dependencies]
-pepeunit-client = { git = "https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_rust_client.git", rev = "6b6bd809855da61d58c95539da4d941f9a3313ef" }
+pepeunit-client = { git = "https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_rust_client.git" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 

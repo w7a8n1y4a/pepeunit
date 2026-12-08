@@ -199,8 +199,6 @@ deploy_dev:image:master:
     - docker login -u $CI_REGISTRY_USER_MAIN -p $CI_ACCESS_TOKEN $CI_REGISTRY
   script:
     - docker pull $DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG
-    - docker stop pu-spa-dev || echo $?
-    - docker rm pu-spa-dev || echo $?
     - docker stop $PROJ || echo $?
     - docker rm $PROJ || echo $?
     - docker run -d --name=$PROJ -p 5501:80 --restart=always $DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG

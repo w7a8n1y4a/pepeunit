@@ -617,8 +617,7 @@ List<String> _cells(String line) {
   return cells;
 }
 
-/// Anchor of a heading as the old documentation site wrote it: lower case,
-/// words joined by `-`, punctuation dropped.
+/// Anchor of a heading with lower-case words joined by hyphens.
 String slugOf(String text) {
   final lower = text.toLowerCase().trim();
   final out = StringBuffer();
@@ -633,25 +632,6 @@ String slugOf(String text) {
     } else if (char == ' ' || char == '-') {
       dash = true;
     }
-  }
-  return out.toString();
-}
-
-/// The letters of an anchor and nothing else. The old documentation site
-/// wrote anchors without the breve and the diaeresis (`фаиловои`, `еще`) and
-/// links kept that spelling, so `й` and `и`, `ё` and `е` count the same here.
-/// Two anchors that differ only in dashes, underscores, or those pairs point
-/// at one heading.
-String anchorKey(String anchor) {
-  final out = StringBuffer();
-  for (final rune in anchor.toLowerCase().runes) {
-    final char = String.fromCharCode(rune);
-    if (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(char)) continue;
-    out.write(switch (char) {
-      'й' => 'и',
-      'ё' => 'е',
-      _ => char,
-    });
   }
   return out.toString();
 }

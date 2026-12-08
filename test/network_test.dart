@@ -18,8 +18,8 @@ import 'package:pepeunit_client/instances/session.dart';
 import 'package:pepeunit_client/instances/settings_catalog.dart';
 import 'package:pepeunit_client/main.dart';
 
-const _unit = 'https://unit.pepeunit.com$instanceCurrentPath';
-const _dc = 'https://dcunit.pepeunit.com$instanceCurrentPath';
+const _unit = 'https://unit.pepeunit.com$instancePath';
+const _dc = 'https://dcunit.pepeunit.com$instancePath';
 
 void main() {
   test('allow list narrows the directory and deny wins', () {
@@ -147,7 +147,7 @@ void main() {
     );
 
     final many = [
-      for (var i = 0; i < 40; i++) 'https://h$i.example$instanceCurrentPath',
+      for (var i = 0; i < 40; i++) 'https://h$i.example$instancePath',
     ];
     final aimed = networkBoard(target: devInstanceUrl);
     expect(
@@ -485,7 +485,7 @@ void main() {
         for (final field in category.fields) field.key,
     ];
     expect(keys.toSet().length, keys.length);
-    expect(keys.length, 65);
+    expect(keys.length, 64);
     for (final category in settingCategories) {
       expect(category.fields.length, lessThanOrEqualTo(6));
       if (category.id != 'instance') {
@@ -690,7 +690,7 @@ void main() {
     final store = MemoryVaultStore();
     store.vault = Vault.fromJson({
       'instances': [
-        {'url': 'http://localhost:1234$instanceCurrentPath', 'active': true},
+        {'url': 'http://localhost:1234$instancePath', 'active': true},
       ],
     });
     final model = AppModel(
@@ -754,7 +754,7 @@ void main() {
     expect(api.portraits - before, 1);
     expect(api.created, isEmpty);
     expect(model.vault.pinned, [_unit]);
-    expect(model.portraitOf(_unit)?.version, '1.5.0');
+    expect(model.portraitOf(_unit)?.version, '1.6.0');
     expect(model.visibleInstances(), contains(_unit));
   });
 
@@ -906,7 +906,7 @@ void main() {
     );
     model.portraits[_unit] = const InstancePortrait(
       url: _unit,
-      version: '1.5.0',
+      version: '1.6.0',
     );
     await tester.pumpWidget(
       AppScope(
@@ -918,7 +918,7 @@ void main() {
     final open = tester.getSemantics(
       find.bySemanticsLabel('unit.pepeunit.com'),
     );
-    expect(open.value, '1.5.0');
+    expect(open.value, '1.6.0');
     expect(open.flagsCollection.isEnabled, Tristate.isTrue);
 
     await tester.tap(find.bySemanticsLabel('unit.pepeunit.com'));
@@ -950,7 +950,7 @@ void main() {
     final ready = tester.getSemantics(
       find.bySemanticsLabel('unit.pepeunit.com'),
     );
-    expect(ready.value, '1.5.0');
+    expect(ready.value, '1.6.0');
     expect(ready.flagsCollection.isEnabled, Tristate.isTrue);
   });
 
@@ -1310,10 +1310,10 @@ class _DirectoryApi extends PepeunitApi {
   _DirectoryApi(super.origin);
 
   @override
-  Future<InstancePortrait> portrait({bool forPeer = false}) async {
+  Future<InstancePortrait> portrait() async {
     return InstancePortrait(
-      url: '$origin$instanceCurrentPath',
-      version: '1.5.0',
+      url: '$origin$instancePath',
+      version: '1.6.0',
       notifications: origin != 'https://devunit.pepeunit.com',
       grafana: false,
       telegram: origin == 'https://unit.pepeunit.com',
@@ -1353,9 +1353,9 @@ class _QuietApi extends _DirectoryApi {
   final created = <String>[];
 
   @override
-  Future<InstancePortrait> portrait({bool forPeer = false}) async {
+  Future<InstancePortrait> portrait() async {
     portraits++;
-    return super.portrait(forPeer: forPeer);
+    return super.portrait();
   }
 
   @override
@@ -1378,7 +1378,7 @@ class _SessionApi extends PepeunitApi {
   @override
   Future<String> challenge(String hashPublicKey) async {
     challenges++;
-    if (challenges == 1) throw ApiException(404, 'user does not exist');
+    if (challenges == 1) throw ApiException(422, '{"error_code":933100}');
     return 'challenge';
   }
 

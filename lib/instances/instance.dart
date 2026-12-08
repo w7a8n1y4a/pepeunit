@@ -68,11 +68,11 @@ class InstanceRecord {
 }
 
 const apiV1Path = '/api/v1';
-const instanceCurrentPath = '$apiV1Path/instances/current';
+const instancePath = '$apiV1Path/instance';
 
-const mainInstanceUrl = 'https://pepeunit.com$instanceCurrentPath';
+const mainInstanceUrl = 'https://pepeunit.com$instancePath';
 
-const devInstanceUrl = 'https://devunit.pepeunit.com$instanceCurrentPath';
+const devInstanceUrl = 'https://devunit.pepeunit.com$instancePath';
 
 /// Instances the client knows out of the box. They are listed in the instance
 /// search even when no favorite is set, so a native client can pick one and
@@ -119,20 +119,17 @@ String canonicalInstanceUrl(String raw) {
   if (path.length > 1 && path.endsWith('/')) {
     path = path.substring(0, path.length - 1);
   }
-  if (path.isNotEmpty &&
-      path != '/' &&
-      path != '$apiV1Path/instance' &&
-      path != instanceCurrentPath) {
+  if (path.isNotEmpty && path != '/' && path != instancePath) {
     throw const LocalFailure(
-      'Нужна ссылка $instanceCurrentPath',
-      'The $instanceCurrentPath link is needed',
+      'Нужна ссылка $instancePath',
+      'The $instancePath link is needed',
     );
   }
   return Uri(
     scheme: uri.scheme,
     host: uri.host,
     port: uri.hasPort ? uri.port : null,
-    path: instanceCurrentPath,
+    path: instancePath,
   ).toString();
 }
 

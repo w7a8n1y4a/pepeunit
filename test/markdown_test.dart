@@ -19,7 +19,7 @@ void main() {
     expect(markdownTitle('no headings'), isNull);
   });
 
-  test('headings get unique anchors the old site would give', () {
+  test('headings get unique anchors', () {
     final doc = parseMarkdown(
       '# Один\n## Заполнение Первичного .env\n## Один\n',
     );

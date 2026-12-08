@@ -51,7 +51,7 @@ class _NetworkAddPageState extends State<NetworkAddPage> {
         r: url.$2,
         body: LineInput(
           controller: _address,
-          hint: instanceCurrentPath,
+          hint: instancePath,
           color: color,
           issue: '',
           onChanged: (_) => setState(() {}),

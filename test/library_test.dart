@@ -271,8 +271,8 @@ void main() {
                 continue;
               }
               if (hash >= 0) {
-                final key = anchorKey(url.substring(hash + 1));
-                if (!to.headings.any((h) => anchorKey(h.slug) == key)) {
+                final anchor = url.substring(hash + 1);
+                if (!to.headings.any((h) => h.slug == anchor)) {
                   broken.add('${article.path}: $url');
                 }
               }
@@ -989,6 +989,8 @@ void main() {
     testWidgets('Library: check updates shows the notes and downloads', (
       tester,
     ) async {
+      const package = 'pepeunit-9.9.9-android-arm64-v8a.apk';
+      const download = 'https://dl.test/$package';
       final files = MemoryKeyFilePort();
       final requests = <String>[];
       final client = MockClient((request) async {
@@ -1004,10 +1006,7 @@ void main() {
                     'name': 'UPGRADE.md',
                     'browser_download_url': 'https://dl.test/UPGRADE.md',
                   },
-                  {
-                    'name': 'pepeunit-9.9.9-android.apk',
-                    'browser_download_url': 'https://dl.test/9.9.9.apk',
-                  },
+                  {'name': package, 'browser_download_url': download},
                 ],
               },
             ]),
@@ -1034,8 +1033,8 @@ void main() {
       expect(find.textContaining('Добавили чудо'), findsOneWidget);
       await tester.tap(find.text('Обновиться до 9.9.9'));
       await tester.pumpAndSettle();
-      expect(requests.last, 'https://dl.test/9.9.9.apk');
-      expect(files.savedName, 'pepeunit-9.9.9-android.apk');
+      expect(requests.last, download);
+      expect(files.savedName, package);
       expect(files.saved, [7, 7]);
       await tester.tap(find.bySemanticsLabel('Закрыть'));
       await tester.pumpAndSettle();
@@ -1485,7 +1484,7 @@ void main() {
       expect(find.text('Статья'), findsOneWidget);
     });
 
-    testWidgets('a link finds a heading the old site spelled with и for й', (
+    testWidgets('a link scrolls to the heading of another article', (
       tester,
     ) async {
       final filler = [for (var i = 0; i < 60; i++) 'Строка $i\n'].join('\n');
@@ -1495,7 +1494,7 @@ void main() {
       });
       await open(
         tester,
-        source: '# Старт\n\n[туда](/a/two#фаиловои-структуры)\n',
+        source: '# Старт\n\n[туда](/a/two#файловой-структуры)\n',
         docs: tree,
       );
       TapGestureRecognizer? found;
@@ -1526,7 +1525,7 @@ void main() {
     ) async {
       final filler = [for (var i = 0; i < 60; i++) 'Строка $i\n'].join('\n');
       final source =
-          '# Статья\n\n:::tip\n1. [Один](/a/one#первыи-раздел)\n:::\n\n'
+          '# Статья\n\n:::tip\n1. [Один](/a/one#первый-раздел)\n:::\n\n'
           '$filler\n## Первый раздел\n\n$filler\n';
       final tree = _tree({'docs/ru/a/one.md': source});
       await open(tester, source: source, docs: tree, path: 'a/one');

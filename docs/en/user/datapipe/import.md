@@ -1,6 +1,6 @@
 # Import data into DataPipe
 
-Open `UnitIO` → `DataPipe` → `Upload data` and choose a CSV file. A successful import replaces the IO's history for its current policy. To save records first, use `Download data` to create a ZIP containing a CSV. With `LastValue`, you can view the [latest sample](/user/datapipe/datapipe#processing-policy).
+Open `UnitIO` → `DataPipe` → `Upload data` and choose a CSV file. A successful import replaces the IO's history for its current policy. To save records first, use `Download data` to create a ZIP containing a CSV. With `LastValue`, you can view the [latest sample](/user/datapipe/datapipe#processing_policy).
 
 The server validates the rows before replacing the history. Sort rows by ascending `create_datetime`. Each date must fit the `active_period` and each `state` must pass the filters. Put the final values to be stored in the CSV. Use ISO 8601 dates with an explicit time zone, for example `2026-12-04T11:23:44Z`.
 

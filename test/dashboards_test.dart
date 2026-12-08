@@ -351,7 +351,7 @@ class _DashApi extends PepeunitApi {
     return Dashboard(
       uuid: uuid,
       name: 'meter',
-      created: '2026-01-01T00:00:00',
+      created: '2026-01-01T00:00:00Z',
       creatorUuid: 'me',
       syncStatus: syncError == null ? 'Success' : 'Error',
       syncError: syncError,
@@ -399,7 +399,7 @@ class _DashApi extends PepeunitApi {
   Dashboard _dashboard() => const Dashboard(
     uuid: 'd1',
     name: 'meter',
-    created: '2026-01-01T00:00:00',
+    created: '2026-01-01T00:00:00Z',
     creatorUuid: 'me',
   );
 }

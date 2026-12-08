@@ -61,10 +61,7 @@ String formatUtcOffset(int minutes) {
   return '$sign$hours:${rest.toString().padLeft(2, '0')}';
 }
 
-int zoneMinutes(String stored) {
-  if (stored == 'UTC' || stored.isEmpty) return 0;
-  return int.tryParse(stored) ?? 0;
-}
+int zoneMinutes(String stored) => int.tryParse(stored) ?? 0;
 
 String zoneLabel(String stored, String language) {
   final minutes = zoneMinutes(stored);

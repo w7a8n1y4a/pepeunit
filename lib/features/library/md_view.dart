@@ -301,22 +301,9 @@ class _MdViewState extends State<MdView> {
     });
   }
 
-  /// A heading by its anchor, as the text spells it. Links write the same
-  /// anchor in different ways (`env-json`, `envjson`, `фаиловои`), so a miss
-  /// falls back to [anchorKey].
-  String? _slugOf(String slug) {
-    if (_keys.containsKey(slug)) return slug;
-    final plain = anchorKey(slug);
-    for (final key in _keys.keys) {
-      if (anchorKey(key) == plain) return key;
-    }
-    return null;
-  }
-
   bool _jump(String slug) {
-    final found = _slugOf(slug);
-    if (found == null) return false;
-    _reach(found);
+    if (!_keys.containsKey(slug)) return false;
+    _reach(slug);
     return true;
   }
 

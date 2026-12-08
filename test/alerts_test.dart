@@ -46,7 +46,7 @@ void main() {
 
   test('notice time is month.day hour:minute in the client zone', () {
     expect(noticeWhen('2026-10-30T12:04:00Z', '180'), '10.30 15:04');
-    expect(noticeWhen('2026-10-30T12:04:00', '0'), '10.30 12:04');
+    expect(noticeWhen('2026-10-30T14:04:00+02:00', '0'), '10.30 12:04');
     expect(noticeWhen('2026-01-02T23:30:00Z', '-120'), '01.02 21:30');
     expect(noticeWhen('', '0'), '');
   });
@@ -310,9 +310,7 @@ void main() {
 
 /// The read enum stays on the rule, and the rule keeps a gap inside the hex.
 void _expectReadEnumOnRule(WidgetTester tester) {
-  final rule = tester.getRect(
-    find.byKey(const ValueKey('notice-filter-rule')),
-  );
+  final rule = tester.getRect(find.byKey(const ValueKey('notice-filter-rule')));
   for (final label in ['К прочтению', 'Прочитанные', 'Все']) {
     final word = tester.getRect(find.bySemanticsLabel(label));
     expect(word.left, greaterThanOrEqualTo(rule.left - 1));
@@ -355,12 +353,7 @@ Future<AppModel> _signedIn(_NoticeApi api) async {
   final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
   await model.load();
   model.vault.instances.add(
-    InstanceRecord(
-      url: devInstanceUrl,
-      token: 't',
-      role: 'User',
-      active: true,
-    ),
+    InstanceRecord(url: devInstanceUrl, token: 't', role: 'User', active: true),
   );
   return model;
 }

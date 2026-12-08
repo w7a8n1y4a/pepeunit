@@ -4,15 +4,13 @@ Open `/docs` on your instance for Swagger or request `GET /api/v1/openapi.json` 
 
 ## Requests
 
-Unauthenticated `GET /instance` returns the local instance profile with version, flags, and limits. Peer addresses use `/api/v1/instances/current`. `GET /api/v1` returns the server version. Applications send the agent token in the `x-auth-token` header. [Registration and tokens](/development-pepeunit/mechanics/authentication).
+Unauthenticated `GET /instance` returns the local instance profile with version, flags, and limits. Peer addresses use `/api/v1/instance`. `GET /api/v1` returns the server version. Applications send the agent token in the `x-auth-token` header. [Registration and tokens](/development-pepeunit/mechanics/authentication).
 
 Use `Content-Type: application/json` for JSON bodies. Lists with `offset` and `limit` return a named array and the total in `count` or `total_count`. `pu_instance_max_pagination_size` caps `limit`. Use the paths as shown in Swagger.
 
 ## Resources
 
 `/instance` covers the local server, and `/peers` covers its neighbors. `/units` covers the devices and their firmware, environment, state storage, and MQTT topic map. `/unit-io`, `/io-links`, `/data-pipes`, and `/unit-logs` give direct access to ports, links, telemetry, and logs. Repository and access operations live under `/repos` and `/permissions`.
-
-Previous endpoint names are available as aliases under `/api/v1`. Update the server and its reverse proxy together, then use clients and firmware that send requests to this base path.
 
 | Methods | Purpose |
 | --- | --- |

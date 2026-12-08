@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:crypto/crypto.dart';
-
 import '../locale/languages.dart';
 import 'unit.dart';
 
@@ -64,12 +62,8 @@ class UnitSignal {
 
   static final _random = Random.secure();
 
-  static final _id = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
-
-  static String newId() =>
-      _uuid(List.generate(16, (_) => _random.nextInt(256)));
-
-  static String _uuid(List<int> bytes) {
+  static String newId() {
+    final bytes = List.generate(16, (_) => _random.nextInt(256));
     bytes[6] = 0x40 | (bytes[6] & 0x0f);
     bytes[8] = 0x80 | (bytes[8] & 0x3f);
     final hex = bytes
@@ -88,16 +82,6 @@ class UnitSignal {
 
   bool get isPreset => id == input.presetId;
   bool get firmware => isPreset && input.firmware;
-
-  String storageId(String scope) => _id.hasMatch(id)
-      ? id
-      : _uuid(
-          sha256
-              .convert(utf8.encode(jsonEncode([scope, input.uuid, id])))
-              .bytes
-              .take(16)
-              .toList(),
-        );
 
   UnitSignal withShortcut(String? value, {bool binding = false}) => UnitSignal(
     id: id,
@@ -145,7 +129,7 @@ class UnitSignal {
       return null;
     }
     final shortcut = value['shortcut'];
-    return UnitSignal(
+    final signal = UnitSignal(
       id: value['id'] as String,
       input: SignalInput(
         value['unit'] as String,
@@ -158,6 +142,7 @@ class UnitSignal {
       shortcut: shortcut is String ? normalizeShortcut(shortcut) : null,
       stored: value['stored'] == true,
     );
+    return signal.stored || signal.isPreset ? signal : null;
   }
 }
 

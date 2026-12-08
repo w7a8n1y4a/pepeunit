@@ -126,10 +126,9 @@ class Notice {
 }
 
 /// `MM.DD HH:MM` in the client zone. [zoneMinutes] is the stored UTC offset.
-/// A timestamp without a zone is UTC, which is how the backend writes it.
 String noticeWhen(String raw, String zoneMinutes) {
-  final instant = _utc(raw);
-  if (instant == null) return '';
+  final instant = DateTime.tryParse(raw);
+  if (instant == null || !instant.isUtc) return '';
   final shift = int.tryParse(zoneMinutes) ?? 0;
   final local = instant.add(Duration(minutes: shift));
   final month = local.month.toString().padLeft(2, '0');
@@ -137,29 +136,6 @@ String noticeWhen(String raw, String zoneMinutes) {
   final hour = local.hour.toString().padLeft(2, '0');
   final minute = local.minute.toString().padLeft(2, '0');
   return '$month.$day $hour:$minute';
-}
-
-DateTime? _utc(String raw) {
-  final trimmed = raw.trim();
-  if (trimmed.isEmpty) return null;
-  final parsed = DateTime.tryParse(trimmed);
-  if (parsed == null) return null;
-  if (parsed.isUtc) return parsed;
-  final zoned =
-      trimmed.endsWith('Z') ||
-      trimmed.contains('+') ||
-      RegExp(r'-\d\d:\d\d$').hasMatch(trimmed);
-  if (zoned) return parsed.toUtc();
-  return DateTime.utc(
-    parsed.year,
-    parsed.month,
-    parsed.day,
-    parsed.hour,
-    parsed.minute,
-    parsed.second,
-    parsed.millisecond,
-    parsed.microsecond,
-  );
 }
 
 /// Back, filter, type menu, then notice cards. The tick caps the disk.

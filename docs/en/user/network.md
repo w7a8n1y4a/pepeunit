@@ -27,7 +27,7 @@ Cell | What it shows or does
 
 `Search instances` → `Settings`. The lists are stored only in the app and affect the search:
 
-- `Add locally` - adds the address of an instance the search does not know yet. Enter its origin or full `/api/v1/instances/current` link
+- `Add locally` - adds the address of an instance the search does not know yet. Enter its origin or full `/api/v1/instance` link
 - `Allowed` - if the list is not empty, the search shows only it
 - `Denied` - instances the search hides
 
@@ -47,4 +47,4 @@ See [Roles](/development-pepeunit/mechanics/roles).
 - `Settings`: instance parameters, instance avatar. See [Instance settings](/deployment/instance-settings)
 - `Resources` shows usage for the last 1, 6, or 24 hours, estimated monthly traffic, and the share of the limit used. Tap a usage or traffic cell for details. Use `Limits` to configure disk and network limits. [Monitoring](/deployment/monitoring).
 - `Commands`: `Tests`, `Poll neighbors`, `Update repositories`, `Update all`, `Reboot`. The result arrives as a [notification](/user/alerts), and what each command does: [Operations and notifications](/development-pepeunit/mechanics/operations)
-- `Add instance`: registers a neighbor by its `/api/v1/instances/current` address on the favorite instance
+- `Add instance`: registers a neighbor by its `/api/v1/instance` address on the favorite instance

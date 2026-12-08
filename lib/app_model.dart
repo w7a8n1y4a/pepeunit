@@ -1227,32 +1227,8 @@ class AppModel extends ChangeNotifier {
       },
     );
     _signalTarget(scope);
-    final items = {for (final signal in saved) signal.id: signal};
-    final local = signals
-        .where(
-          (signal) =>
-              signal.input.uuid == input.uuid &&
-              !signal.isPreset &&
-              !signal.stored,
-        )
-        .toList();
-    for (final signal in local) {
-      try {
-        final id = signal.storageId(scope);
-        final existing = items[id];
-        if (existing != null) {
-          await _rememberSignal(scope, signal.id, existing, signal.shortcut);
-        } else {
-          final stored = await saveSignal(scope, signal);
-          items[stored.id] = stored;
-        }
-      } on ApiException catch (error) {
-        if (error.status != 400 && error.status != 422) rethrow;
-        items[signal.id] = signal;
-      }
-    }
-    _signalTarget(scope);
-    return items.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+    final byId = {for (final signal in saved) signal.id: signal};
+    return byId.values.toList()..sort((a, b) => a.name.compareTo(b.name));
   }
 
   Future<UnitSignal> saveSignal(String scope, UnitSignal signal) async {
@@ -1261,29 +1237,20 @@ class AppModel extends ChangeNotifier {
     _checkSignalShortcut(signal.id, shortcut);
     final saved = signal.isPreset
         ? signal.input.preset(vault.language)!
-        : await _clientFor(current.url)
-              .saveInputSignal(current.token!, signal, signal.storageId(scope));
-    await _rememberSignal(scope, signal.id, saved, shortcut);
-    return saved;
-  }
-
-  Future<void> _rememberSignal(
-    String scope,
-    String previousId,
-    UnitSignal saved,
-    String? shortcut,
-  ) async {
+        : await _clientFor(current.url).saveInputSignal(current.token!, signal);
     _signalTarget(scope);
-    _checkSignalShortcut(previousId, shortcut, replacementId: saved.id);
+    _checkSignalShortcut(saved.id, shortcut);
     final items = [
       for (final item in signals)
-        if (item.id != previousId && item.id != saved.id) item,
+        if (item.id != saved.id) item,
     ];
-    if (shortcut == null && items.length == signals.length) return;
     if (shortcut != null) {
       items.add(saved.withShortcut(shortcut, binding: true));
     }
-    await _writeSignalBindings(scope, items);
+    if (shortcut != null || items.length != signals.length) {
+      await _writeSignalBindings(scope, items);
+    }
+    return saved;
   }
 
   Future<void> deleteSignal(String scope, UnitSignal signal) async {
@@ -1311,10 +1278,8 @@ class AppModel extends ChangeNotifier {
     final current = _signalTarget(scope);
     final signal = binding.isPreset
         ? binding.input.preset(vault.language)!
-        : binding.stored
-        ? await _clientFor(current.url)
-              .readInputSignal(current.token!, binding.input, binding.id)
-        : binding;
+        : await _clientFor(current.url)
+              .readInputSignal(current.token!, binding.input, binding.id);
     _signalTarget(scope);
     if (signalShortcut(binding.id) != binding.shortcut) return;
     await fireSignal(scope, signal);
@@ -1360,18 +1325,11 @@ class AppModel extends ChangeNotifier {
     'This shortcut is already assigned in the client.',
   );
 
-  void _checkSignalShortcut(
-    String id,
-    String? shortcut, {
-    String? replacementId,
-  }) {
+  void _checkSignalShortcut(String id, String? shortcut) {
     if (shortcut != null &&
         (vault.controlShortcut == shortcut ||
             signals.any(
-              (item) =>
-                  item.id != id &&
-                  item.id != replacementId &&
-                  item.shortcut == shortcut,
+              (item) => item.id != id && item.shortcut == shortcut,
             ))) {
       throw _duplicateShortcut;
     }
@@ -1819,7 +1777,7 @@ class AppModel extends ChangeNotifier {
   Future<void> rememberInstance(String raw) async {
     final url = canonicalInstanceUrl(raw);
     final client = _clientFor(url);
-    final portrait = await client.portrait(forPeer: true);
+    final portrait = await client.portrait();
     portraits[url] = portrait;
     final uuid = portrait.iconUuid;
     if (uuid != null && uuid.isNotEmpty) {
@@ -2173,7 +2131,7 @@ class AppModel extends ChangeNotifier {
       if (ticket != _ticket) return false;
       final url = pending[index];
       try {
-        final portrait = await _clientFor(url).portrait(forPeer: true);
+        final portrait = await _clientFor(url).portrait();
         if (ticket != _ticket) return false;
         portraits[url] = portrait;
         take(url, portrait.iconUuid);

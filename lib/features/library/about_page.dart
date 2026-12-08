@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../api/self_update.dart';
 import '../../app_scope.dart';
 import '../../client_version.dart';
 import '../../hive/hex_motion.dart';
@@ -263,13 +262,10 @@ class _AboutPageState extends State<AboutPage> {
     }
   }
 
-  /// Downloads the file of this platform and puts it in place of the running
-  /// client when the platform allows. Otherwise the person saves it.
+  /// Downloads the package of this platform for installation.
   Future<void> _update(ReleaseAsset binary, String language) async {
     if (_updating) return;
     final model = AppScope.of(context);
-    final platform = nativePlatform();
-    if (platform == null) return;
     setState(() {
       _updating = true;
       _note = null;
@@ -281,15 +277,7 @@ class _AboutPageState extends State<AboutPage> {
           .downloadFile(Uri.parse(binary.url))
           .timeout(const Duration(minutes: 10));
       if (!mounted) return;
-      if (binary.name.endsWith('.AppImage') &&
-          await replaceRunningApp(bytes, platform)) {
-        ok = true;
-        note = localized(
-          language,
-          'Обновлено. Перезапустите приложение, чтобы начать с новой версии.',
-          'Updated. Restart the app to start the new version.',
-        );
-      } else if (await model.saveBytes(binary.name, bytes)) {
+      if (await model.saveBytes(binary.name, bytes)) {
         ok = true;
         note = localized(
           language,

@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pepeunit_client/navigation/pick.dart';
+import 'package:pepeunit_client/account/vault.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
@@ -50,24 +51,15 @@ http.Response _json(Object data) => http.Response(
 );
 
 void main() {
-  test(
-    'the local profile and peer discovery use their respective URLs',
-    () async {
-      const origin = 'https://instance.example';
-      const discoveryUrl = '$origin$instanceCurrentPath';
-      final requests = <String>[];
-      final api = _api((request) async {
-        expect(request.method, 'GET');
-        requests.add(request.url.toString());
-        return _json({'version': '1.6.0'});
-      });
-
-      expect((await api.portrait()).url, '$origin$instanceCurrentPath');
-      final peer = await api.portrait(forPeer: true);
-      expect(peer.url, discoveryUrl);
-      expect(requests, ['$origin$_root/instance', discoveryUrl]);
-    },
-  );
+  test('the instance profile uses the public peer address', () async {
+    const path = '/api/v1/instance';
+    final api = _api((request) async {
+      expect(request.method, 'GET');
+      expect(request.url.path, path);
+      return _json({'version': '1.6.0'});
+    });
+    expect((await api.portrait()).url, 'https://instance.example$path');
+  });
 
   test(
     'manifest tools upload unit.yml and read validation paths and UTF-8',
@@ -362,7 +354,8 @@ void main() {
       expect(model.signals, isEmpty);
 
       await model.saveSignal(scope, signal(' {"action":"start"} '));
-      final binding = (await store.read()).signals[scope]!.single;
+      final restored = Vault.decode((await store.read()).encode());
+      final binding = restored.signals[scope]!.single;
       expect(binding.shortcut, 'Ctrl+Alt+K');
       expect(binding.payload, isEmpty);
       await expectLater(
@@ -399,57 +392,6 @@ void main() {
       await model.deleteSignal(scope, saved);
       expect(stored, isNull);
       expect((await store.read()).signals, isEmpty);
-    },
-  );
-
-  test(
-    'an old local command moves to the server once and keeps its binding',
-    () async {
-      const input = SignalInput('unit-a', 'pump', 'io-a', 'control');
-      const legacy = UnitSignal(
-        id: 'legacy-id',
-        input: input,
-        name: 'Start pump',
-        payload: 'start',
-        shortcut: 'Ctrl+Alt+K',
-      );
-      Map<String, Object?>? saved;
-      var imports = 0;
-      final api = _api((request) async {
-        expect(request.url.path, '$_root/unit-io/io-a/signals');
-        if (request.method == 'GET') {
-          return _json({
-            'count': saved == null ? 0 : 1,
-            'signals': [?saved],
-          });
-        }
-        expect(request.method, 'POST');
-        imports++;
-        saved = (jsonDecode(request.body) as Map).cast<String, Object?>();
-        return _json(saved!);
-      });
-      final store = MemoryVaultStore();
-      final model = AppModel(store: store, api: (_) => api);
-      addTearDown(model.dispose);
-      model.vault.instances.add(
-        InstanceRecord(
-          url: devInstanceUrl,
-          token: 't',
-          userUuid: 'me',
-          active: true,
-        ),
-      );
-      final scope = model.signalScope!;
-      model.vault.signals[scope] = [legacy];
-      final commands = await model.loadSignals(scope, input);
-      expect(commands.single.id, legacy.storageId(scope));
-      expect(commands.single.payload, 'start');
-      final binding = (await store.read()).signals[scope]!.single;
-      expect(binding.id, commands.single.id);
-      expect(binding.shortcut, legacy.shortcut);
-      expect(binding.payload, isEmpty);
-      expect((await model.loadSignals(scope, input)).single.id, binding.id);
-      expect(imports, 1);
     },
   );
 

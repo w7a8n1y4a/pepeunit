@@ -114,7 +114,7 @@ void main() {
   test('a restarted model reads the icon from disk', () async {
     final disk = _MemoryDisk();
     final api = _IconApi();
-    const url = 'https://unit.pepeunit.com$instanceCurrentPath';
+    const url = 'https://unit.pepeunit.com$instancePath';
 
     Future<AppModel> open() async {
       final model = AppModel(
@@ -162,8 +162,7 @@ class _IconApi extends PepeunitApi {
   var calls = 0;
 
   @override
-  Future<InstancePortrait> portrait({bool forPeer = false}) async =>
-      throw ApiException(404, '');
+  Future<InstancePortrait> portrait() async => throw ApiException(404, '');
 
   @override
   Future<Uint8List> icon(String uuid) async {

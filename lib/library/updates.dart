@@ -85,7 +85,7 @@ String? nativePlatform() {
   };
 }
 
-/// `1.5.0` and `v1.5.0` as numbers. Null for any other tag, such as a
+/// `1.6.0` and `v1.6.0` as numbers. Null for any other tag, such as a
 /// pre-release.
 List<int>? parseVersion(String tag) {
   final match = RegExp(r'^[vV]?(\d+)\.(\d+)\.(\d+)$').firstMatch(tag.trim());
@@ -114,18 +114,6 @@ class ReleaseAsset {
 
   /// A link the API serves the same bytes from, when the host has one.
   final String? apiUrl;
-
-  /// The `<platform>` block of `pepeunit-<version>-<platform>.<extension>`.
-  String? get platform {
-    for (final entry in nativePackageSuffixes.entries) {
-      if (name.startsWith('pepeunit-') && name.endsWith('-${entry.value}')) {
-        return entry.key;
-      }
-    }
-    final blocks = name.split('-');
-    if (blocks.length < 3 || blocks.first != 'pepeunit') return null;
-    return blocks.last.split('.').first;
-  }
 }
 
 class Release {
@@ -141,13 +129,11 @@ class Release {
     return null;
   }
 
-  /// The ready link for a platform: the asset that has it as its block.
+  /// The package published for this release and platform.
   ReleaseAsset? assetFor(String platform) {
+    final name = assetName(tag, platform);
     for (final asset in assets) {
-      if (asset.name == assetName(tag, platform)) return asset;
-    }
-    for (final asset in assets) {
-      if (asset.platform == platform) return asset;
+      if (asset.name == name) return asset;
     }
     return null;
   }

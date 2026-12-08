@@ -179,9 +179,7 @@ class Vault {
       pinned: _urls(json['pinned']),
       instances: [
         for (final item in rawInstances)
-          _migrateInstance(
-            InstanceRecord.fromJson((item as Map).cast<String, Object?>()),
-          ),
+          InstanceRecord.fromJson((item as Map).cast<String, Object?>()),
       ],
     );
   }
@@ -210,33 +208,5 @@ String _timeZone(String? raw) => zoneMinutes(raw ?? '0').toString();
 
 List<String> _urls(Object? raw) {
   if (raw is! List) return [];
-  final urls = <String>[];
-  for (final item in raw) {
-    if (item is! String || item.isEmpty) continue;
-    try {
-      urls.add(_migrateUrl(item));
-    } catch (_) {}
-  }
-  return urls;
-}
-
-InstanceRecord _migrateInstance(InstanceRecord instance) {
-  return InstanceRecord(
-    url: _migrateUrl(instance.url),
-    token: instance.token,
-    userUuid: instance.userUuid,
-    role: instance.role,
-    notifications: instance.notifications,
-    grafana: instance.grafana,
-    telegram: instance.telegram,
-    active: instance.active,
-  );
-}
-
-String _migrateUrl(String url) {
-  try {
-    return canonicalInstanceUrl(url);
-  } catch (_) {
-    return url;
-  }
+  return raw.whereType<String>().where((url) => url.isNotEmpty).toList();
 }

@@ -12,9 +12,10 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
+VERSION = "1.6.0"
 FILES = {
-    "linux": ["pepeunit-1.5.0-linux-amd64.tar.gz"],
-    "android": ["pepeunit-1.5.0-android-arm64-v8a.apk"],
+    "linux": [f"pepeunit-{VERSION}-linux-amd64.tar.gz"],
+    "android": [f"pepeunit-{VERSION}-android-arm64-v8a.apk"],
 }
 
 
@@ -83,7 +84,7 @@ class ReleaseTests(unittest.TestCase):
         self.thread.start()
         self.environment = patch.dict(os.environ, {
             "CI_API_V4_URL": f"http://127.0.0.1:{self.server.server_port}/api/v4",
-            "CI_PROJECT_ID": "212", "CI_COMMIT_TAG": "1.5.0", "CI_ACCESS_TOKEN": "test-token",
+            "CI_PROJECT_ID": "212", "CI_COMMIT_TAG": VERSION, "CI_ACCESS_TOKEN": "test-token",
             "HUB_IMAGE": "example/client", "CI_JOB_ID": "987654321",
             "CI_PROJECT_DIR": str(ROOT), "CI_PIPELINE_IID": "42",
         })
@@ -117,7 +118,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.state["uploads"], ["SHA256SUMS"])
         self.assertEqual(len(self.state["links"]), 3)
         for link in self.state["links"]:
-            self.assertIn("/packages/generic/pepeunit-client/1.5.0/", link["url"])
+            self.assertIn(f"/packages/generic/pepeunit-client/{VERSION}/", link["url"])
             self.assertEqual(link["link_type"], "package")
         for line in self.state["files"]["SHA256SUMS"].decode().splitlines():
             digest, name = line.split("  ")
@@ -130,7 +131,8 @@ class ReleaseTests(unittest.TestCase):
         self.publish()
         self.assertEqual(len(self.state["links"]), 3)
         self.assertEqual(self.state["links"][0]["id"], 12)
-        self.assertTrue(all(link["url"].startswith(f"{os.environ['CI_API_V4_URL']}/projects/212/packages/generic/pepeunit-client/1.5.0") for link in self.state["links"]))
+        package_url = f"{os.environ['CI_API_V4_URL']}/projects/212/packages/generic/pepeunit-client/{VERSION}/"
+        self.assertTrue(all(link["url"].startswith(package_url) for link in self.state["links"]))
 
     def test_missing_platform_prevents_release(self):
         self.seed()

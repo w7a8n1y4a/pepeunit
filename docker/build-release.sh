@@ -42,7 +42,7 @@ trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-version=${CLIENT_VERSION:-1.5.0}
+version=${CLIENT_VERSION:-1.6.0}
 build_args=(--platform linux/amd64 --force-rm -t "$image")
 if [[ "$target" == web ]]; then
   DOCKER_BUILDKIT=0 "$DOCKER" build "${build_args[@]}" --target builder \

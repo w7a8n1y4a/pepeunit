@@ -1,1 +1,1 @@
-Shows technical details and statistics of the instance. The arrows switch pages. Select text to copy it. On the first page, Address copies the full /api/v1/instances/current URL of the selected instance to the clipboard.
+Shows technical details and statistics of the instance. The arrows switch pages. Select text to copy it. On the first page, Address copies the full /api/v1/instance URL of the selected instance to the clipboard.

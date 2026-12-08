@@ -4,11 +4,11 @@ The asynchronous client requires Rust 1.89 or later and runs on Tokio. Building 
 
 ## Installation
 
-Add the revision that supports the 1.6 protocol to `Cargo.toml`.
+Add the Rust SDK to `Cargo.toml`. Use a release tag or commit hash to pin the source revision.
 
 ```toml
 [dependencies]
-pepeunit-client = { git = "https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_rust_client.git", rev = "6b6bd809855da61d58c95539da4d941f9a3313ef" }
+pepeunit-client = { git = "https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_rust_client.git" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 

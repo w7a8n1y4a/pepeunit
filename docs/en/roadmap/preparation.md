@@ -1,9 +1,5 @@
 # 1.6.0 release preparation
 
-## Server
-
-1. Change the structure of `state`.
-
 ## Client
 
 1. Add `AGENTS.md` guides to the documentation for creating Units and client libraries.

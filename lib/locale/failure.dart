@@ -72,7 +72,7 @@ String describeFailure(String raw, String language, {Map<int, String>? names}) {
   final reply = _httpReply.firstMatch(text);
   if (reply != null) {
     final status = int.parse(reply.group(1)!);
-    final code = _codeOf(reply.group(2) ?? '');
+    final code = backendErrorCode(reply.group(2) ?? '');
     final name = code == null ? null : (names ?? ErrorCatalog._names)[code];
     final line = name == null ? null : _codeLine(name, language);
     if (line != null) return line;
@@ -120,15 +120,13 @@ final _technical = RegExp(
   r'is not a subtype of type|Null check operator',
 );
 
-final _wireCode = RegExp(r'^\d{3}: (\d{6}): ');
-
 final _validationType = RegExp(r'^error\.(\d{6})$');
 
 /// The backend code in an error body, or null when the body has none.
 ///
-/// A domain error carries `error_code`. A failed pydantic validator carries it
+/// A domain error carries `error_code`. A request validation issue carries it
 /// as `error.<code>` in the type of a row of `detail`.
-int? _codeOf(String body) {
+int? backendErrorCode(String body) {
   final Object? json;
   try {
     json = jsonDecode(body);
@@ -139,10 +137,6 @@ int? _codeOf(String body) {
   final direct = json['error_code'];
   if (direct is int) return direct;
   final detail = json['detail'];
-  if (detail is String) {
-    final match = _wireCode.firstMatch(detail);
-    return match == null ? null : int.parse(match.group(1)!);
-  }
   if (detail is List) {
     for (final row in detail) {
       if (row is! Map) continue;

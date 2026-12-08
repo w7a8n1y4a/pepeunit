@@ -64,8 +64,7 @@ Future<List<String>> openInfo(
 }) async {
   final requests = <String>[];
   final client = MockClient((request) async {
-    if (request.url.path == '/api/v1/instance' ||
-        request.url.path == instanceCurrentPath) {
+    if (request.url.path == instancePath) {
       return http.Response('{}', 200);
     }
     requests.add(request.url.path);

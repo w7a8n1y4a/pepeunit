@@ -38,7 +38,7 @@ COPY --chown=flutter:flutter tooltip/ tooltip/
 COPY --chown=flutter:flutter web/ web/
 COPY --chown=flutter:flutter docker/stamp-main-js.sh docker/stamp-main-js.sh
 
-ARG CLIENT_VERSION=1.5.0
+ARG CLIENT_VERSION=1.6.0
 RUN flutter build web --release --dart-define="CLIENT_VERSION=${CLIENT_VERSION}" --base-href / \
     && ./docker/stamp-main-js.sh
 

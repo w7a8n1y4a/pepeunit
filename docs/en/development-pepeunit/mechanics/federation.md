@@ -4,13 +4,13 @@ Instances exchange public profiles, addresses, and public Repo catalogs. Account
 
 ## Peer
 
-A `Peer` stores the `/api/v1/instances/current` URL, trust status, the last polling result, and the saved profile. Its URL uses HTTP or HTTPS and the full profile path. `Trust` allows polling, `Pending` awaits an administrator decision, and `Blocking` excludes the peer from polling.
+A `Peer` stores the `/api/v1/instance` URL, trust status, the last polling result, and the saved profile. Its URL uses HTTP or HTTPS and the full profile path. `Trust` allows polling, `Pending` awaits an administrator decision, and `Blocking` excludes the peer from polling.
 
 ## What each instance exposes
 
 | Path under `/api/v1` | Response |
 | --- | --- |
-| `/instances/current` | Version, status, flags, public settings, links, and contacts |
+| `/instance` | Version, status, flags, public settings, links, and contacts |
 | `/peers` | Known peers and their state |
 | `/peers/addresses` | Known instance addresses |
 | `/peers/repositories` | Public Repo URLs and hosting platforms |

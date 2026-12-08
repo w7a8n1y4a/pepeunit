@@ -28,7 +28,9 @@ class ApiException implements Exception {
   final int status;
   final String body;
 
-  bool get missingUser => status == 404 || body.contains('does not exist');
+  static const _userNotFound = 933100;
+
+  bool get missingUser => backendErrorCode(body) == _userNotFound;
 
   /// `HTTP <status> <body>`, which `describeFailure` turns into a message by
   /// the backend code in the body. A local failure is its own text.
@@ -165,10 +167,9 @@ class PepeunitApi {
     return (count: raw is num ? raw.round() : rows.length, rows: rows);
   }
 
-  Future<InstancePortrait> portrait({bool forPeer = false}) async {
-    final profileUrl = '$origin$instanceCurrentPath';
-    final uri = forPeer ? Uri.parse(profileUrl) : _uri('/instance');
-    final response = await _client.get(uri).timeout(_timeout);
+  Future<InstancePortrait> portrait() async {
+    final profileUrl = '$origin$instancePath';
+    final response = await _client.get(Uri.parse(profileUrl)).timeout(_timeout);
     _ensureOk(response);
     final json = _object(response);
     final version = json['version'] as String? ?? '';
@@ -500,39 +501,13 @@ class PepeunitApi {
   }
 
   Future<DirectoryUser> blockUser(String token, String uuid) async {
-    final response = await _send('PUT', '/users/$uuid/block', token: token);
-    return _userOrFetch(response, token, uuid);
-  }
-
-  Future<DirectoryUser> unblockUser(String token, String uuid) async {
-    final response = await _send('DELETE', '/users/$uuid/block', token: token);
-    return _userOrFetch(response, token, uuid);
-  }
-
-  /// Block and unblock sometimes return the user and sometimes an empty body.
-  /// A parsed user skips the follow-up read.
-  Future<DirectoryUser> _userOrFetch(
-    http.Response response,
-    String token,
-    String uuid,
-  ) async {
-    final parsed = _maybeUser(response);
-    if (parsed != null) return parsed;
+    await _send('PUT', '/users/$uuid/block', token: token);
     return readDirectoryUser(token, uuid);
   }
 
-  DirectoryUser? _maybeUser(http.Response response) {
-    try {
-      final trimmed = response.body.trim();
-      if (trimmed.isEmpty || trimmed == 'null') return null;
-      final decoded = jsonDecode(trimmed);
-      if (decoded is! Map) return null;
-      final user = DirectoryUser.fromJson(decoded.cast<String, Object?>());
-      if (user.uuid.isEmpty) return null;
-      return user;
-    } catch (_) {
-      return null;
-    }
+  Future<DirectoryUser> unblockUser(String token, String uuid) async {
+    await _send('DELETE', '/users/$uuid/block', token: token);
+    return readDirectoryUser(token, uuid);
   }
 
   Future<DirectoryUser> _changeUserAdmin(
@@ -615,7 +590,6 @@ class PepeunitApi {
       '/repos/$uuid/credentials',
       token: token,
     );
-    if (response.body.trim().isEmpty) return null;
     final decoded = jsonDecode(response.body);
     if (decoded == null) return null;
     if (decoded is! Map) {
@@ -863,8 +837,7 @@ class PepeunitApi {
 
   Future<String> unitStateStorage(String token, String uuid) async {
     final response = await _send('GET', '/units/$uuid/storage', token: token);
-    final decoded = jsonDecode(response.body);
-    return decoded is String ? decoded : response.body;
+    return jsonDecode(response.body) as String;
   }
 
   Future<void> requestFirmwareUpdate(
@@ -1049,20 +1022,16 @@ class PepeunitApi {
     ),
   );
 
-  Future<UnitSignal> saveInputSignal(
-    String token,
-    UnitSignal signal,
-    String uuid,
-  ) async {
+  Future<UnitSignal> saveInputSignal(String token, UnitSignal signal) async {
     final resource = '/unit-io/${signal.input.uuid}/signals';
     final response = await _send(
       signal.stored ? 'PUT' : 'POST',
-      signal.stored ? '$resource/$uuid' : resource,
+      signal.stored ? '$resource/${signal.id}' : resource,
       token: token,
       body: {
         'name': signal.name,
         'payload': signal.payload,
-        if (!signal.stored) 'uuid': uuid,
+        if (!signal.stored) 'uuid': signal.id,
       },
     );
     return UnitSignal.fromApi(signal.input, _object(response));
