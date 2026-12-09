@@ -175,59 +175,42 @@ class UnitReleaseFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final branchLabel = localized(language, 'Ветка', 'Branch');
+    final chooseBranch = localized(language, 'Выбрать ветку', 'Choose branch');
     final names = {...branches, if (fields.branch.isNotEmpty) fields.branch};
     final branch = fields.branch;
     final available = enabled && branch.isNotEmpty && repoUuid.isNotEmpty;
-    final selectVersion = localized(
-      language,
-      'Выбрать версию',
-      'Choose version',
-    );
-    final selectAsset = localized(
-      language,
-      'Выбрать asset релиза',
-      'Choose release asset',
-    );
-    final branchField = branches.isEmpty
-        ? _choice(
-            label: branchLabel,
-            value: branch.isEmpty ? null : branch,
-            icon: Icons.account_tree_outlined,
-            hint: 'branch',
-            onPressed: enabled && repoUuid.isNotEmpty
-                ? () => _pickBranch(context)
-                : null,
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 6,
-            children: [
-              Text(branchLabel),
-              HintTarget(
-                id: 'branch',
-                title: branchLabel,
-                color: workspaceSecondary,
-                child: WorkspaceSelect<String>(
-                  label: branchLabel,
-                  value: branch.isEmpty ? null : branch,
-                  placeholder: localized(
-                    language,
-                    'Выбрать ветку',
-                    'Choose branch',
-                  ),
-                  options: [
-                    for (final name in names) WorkspaceSelectOption(name, name),
-                  ],
-                  onChanged: enabled
-                      ? (name) {
-                          fields.takeBranch(name);
-                          onChange();
-                        }
-                      : null,
-                ),
+    final branchField = _field(
+      context,
+      label: branchLabel,
+      control: branches.isEmpty
+          ? _choice(
+              label: branch.isEmpty ? chooseBranch : branch,
+              icon: Icons.account_tree_outlined,
+              hint: 'branch',
+              onPressed: enabled && repoUuid.isNotEmpty
+                  ? () => _pickBranch(context)
+                  : null,
+            )
+          : HintTarget(
+              id: 'branch',
+              title: branchLabel,
+              color: workspaceSecondary,
+              child: WorkspaceSelect<String>(
+                label: branchLabel,
+                value: branch.isEmpty ? null : branch,
+                placeholder: chooseBranch,
+                options: [
+                  for (final name in names) WorkspaceSelectOption(name, name),
+                ],
+                onChanged: enabled
+                    ? (name) {
+                        fields.takeBranch(name);
+                        onChange();
+                      }
+                    : null,
               ),
-            ],
-          );
+            ),
+    );
     final mode = SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(localized(language, 'Автообновление', 'Auto-update')),
@@ -253,70 +236,121 @@ class UnitReleaseFields extends StatelessWidget {
               onChange();
             },
     );
-    final version = _choice(
-      label: selectVersion,
-      value: fields.tagUuid == null ? null : fields.tag,
-      icon: Icons.sell_outlined,
-      hint: 'versions',
-      onPressed: available ? () => _pickTag(context) : null,
+    final version = _field(
+      context,
+      label: localized(language, 'Версия', 'Version'),
+      control: _choice(
+        label: fields.tagUuid != null && (fields.tag?.isNotEmpty ?? false)
+            ? fields.tag!
+            : localized(language, 'Выбрать версию', 'Choose version'),
+        icon: Icons.sell_outlined,
+        hint: 'versions',
+        onPressed: available ? () => _pickTag(context) : null,
+      ),
     );
-    final asset = _choice(
-      label: selectAsset,
-      value: fields.asset,
-      icon: Icons.insert_drive_file_outlined,
-      hint: 'asset',
-      onPressed: available && (fields.auto || fields.tagUuid != null)
-          ? () => _pickAsset(context)
-          : null,
+    final asset = _field(
+      context,
+      label: localized(language, 'Файл релиза', 'Release asset'),
+      control: _choice(
+        label: fields.asset?.isNotEmpty == true
+            ? fields.asset!
+            : localized(
+                language,
+                'Выбрать файл релиза',
+                'Choose release asset',
+              ),
+        icon: Icons.insert_drive_file_outlined,
+        hint: 'asset',
+        onPressed: available && (fields.auto || fields.tagUuid != null)
+            ? () => _pickAsset(context)
+            : null,
+      ),
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final updateChoices = [if (!fields.auto) version, asset];
-        if (constraints.maxWidth < 560) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
-            children: [branchField, mode, ...updateChoices],
-          );
-        }
+        final wide = constraints.maxWidth >= 560;
+        const gap = 16.0;
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 14,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 18,
           children: [
-            Row(
-              spacing: 24,
-              children: [
-                Expanded(child: branchField),
-                Expanded(child: mode),
-              ],
-            ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 24,
-              children: [
-                for (final choice in updateChoices) Expanded(child: choice),
-              ],
-            ),
+            if (wide)
+              Row(
+                spacing: gap,
+                children: [
+                  Expanded(child: branchField),
+                  Expanded(
+                    child: DecoratedBox(
+                      decoration: const BoxDecoration(
+                        border: BorderDirectional(
+                          start: BorderSide(color: workspaceBorder),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(start: gap),
+                        child: mode,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  branchField,
+                  const Divider(height: 1, color: workspaceBorder),
+                  mode,
+                ],
+              ),
+            if (fields.auto)
+              asset
+            else if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: gap,
+                children: [
+                  Expanded(child: version),
+                  Expanded(child: asset),
+                ],
+              )
+            else ...[
+              version,
+              asset,
+            ],
           ],
         );
       },
     );
   }
 
+  Widget _field(
+    BuildContext context, {
+    required String label,
+    required Widget control,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 6,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.titleSmall),
+      control,
+    ],
+  );
+
   Widget _choice({
     required String label,
-    required String? value,
     required IconData icon,
     required String hint,
     required VoidCallback? onPressed,
-  }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 5,
-    children: [
-      CatalogButton(label: label, icon: icon, hint: hint, onPressed: onPressed),
-      if (value != null)
-        Text(value, style: const TextStyle(color: workspaceSecondary)),
-    ],
+  }) => WorkspaceSurface(
+    opacity: .60,
+    child: DetailLink(
+      label: label,
+      icon: icon,
+      hint: hint,
+      onPressed: onPressed,
+    ),
   );
 
   Future<void> _pickBranch(BuildContext context) async {

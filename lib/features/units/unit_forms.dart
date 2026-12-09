@@ -204,8 +204,8 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
       DetailSection(
         title: localized(language, 'Обновления', 'Updates'),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 14,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
           children: [
             UnitReleaseFields(
               repoUuid: unit.repoUuid,
@@ -215,27 +215,42 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
               enabled: enabled,
               onChange: () => setState(() => _saved = null),
             ),
-            CatalogButton(
-              label: localized(
-                language,
-                'Сохранить параметры обновления',
-                'Save update settings',
-              ),
-              icon: Icons.check,
-              hint: 'save',
-              primary: true,
-              onPressed: enabled && _form.hasUpdateChanges(unit)
-                  ? _saveUpdates
-                  : null,
-            ),
-            if (_saved == _UnitSettingsSave.updates)
-              _savedLine(
-                localized(
-                  language,
-                  'Параметры обновления сохранены.',
-                  'Update settings saved.',
+            const Divider(height: 1, color: workspaceBorder),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                CatalogButton(
+                  label: localized(
+                    language,
+                    'Сохранить параметры',
+                    'Save settings',
+                  ),
+                  semanticLabel: localized(
+                    language,
+                    'Сохранить параметры обновления',
+                    'Save update settings',
+                  ),
+                  icon: Icons.check,
+                  hint: 'save',
+                  primary: true,
+                  onPressed: enabled && _form.hasUpdateChanges(unit)
+                      ? _saveUpdates
+                      : null,
                 ),
-              ),
+                if (_saved == _UnitSettingsSave.updates)
+                  WorkspaceStatus(
+                    label: localized(
+                      language,
+                      'Параметры обновления сохранены.',
+                      'Update settings saved.',
+                    ),
+                    tone: WorkspaceStatusTone.success,
+                    live: true,
+                  ),
+              ],
+            ),
           ],
         ),
       );

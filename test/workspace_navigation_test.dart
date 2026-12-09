@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +16,7 @@ import 'package:pepeunit_client/features/network/network_search_page.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/entity_search_page.dart';
 import 'package:pepeunit_client/hive/background.dart';
+import 'package:pepeunit_client/hive/hex_scene.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/main.dart';
@@ -21,6 +24,73 @@ import 'package:pepeunit_client/units/unit.dart';
 import 'package:pepeunit_client/units/unit_view.dart';
 
 void main() {
+  testWidgets('workspace text copies with mouse and touch selection', (
+    tester,
+  ) async {
+    _size(tester, const Size(1440, 900));
+    final model = _SearchModel();
+    addTearDown(model.dispose);
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+
+    final home = find.byType(HomePage);
+    RenderParagraph paragraph(String text) => tester.renderObject(
+      find.descendant(
+        of: find.descendant(of: home, matching: find.text(text)),
+        matching: find.byType(RichText),
+      ),
+    );
+    const heading = 'Главная';
+    final title = paragraph(heading);
+    final bounds = title
+        .getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: heading.length),
+        )
+        .single
+        .toRect();
+    final mouse = await tester.startGesture(
+      title.localToGlobal(bounds.centerLeft + const Offset(1, 0)),
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveTo(title.localToGlobal(bounds.centerRight));
+    await mouse.up();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(copied, heading);
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    final brandText = paragraph('Pepeunit');
+    final word = brandText
+        .getBoxesForSelection(
+          const TextSelection(baseOffset: 0, extentOffset: 8),
+        )
+        .first
+        .toRect();
+    await tester.longPressAt(brandText.localToGlobal(word.center));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Копировать'));
+    await tester.pumpAndSettle();
+    expect(copied, 'Pepeunit');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('documentation shows the background without running its timer', (
     tester,
   ) async {
@@ -159,6 +229,67 @@ void main() {
       find.byKey(const ValueKey('shell-instance')).hitTestable(),
       findsOneWidget,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the navigation marks unread alerts with a red circle', (
+    tester,
+  ) async {
+    _size(tester, const Size(760, 844));
+    final model = _SearchModel();
+    addTearDown(model.dispose);
+    model.vault.instances.add(
+      InstanceRecord(url: devInstanceUrl, active: true, token: 'session'),
+    );
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+
+    final alerts = find.widgetWithText(TextButton, 'Уведомления');
+    final badge = find.descendant(
+      of: alerts,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration ==
+                const BoxDecoration(color: errorColor, shape: BoxShape.circle),
+      ),
+    );
+    expect(alerts, findsOneWidget);
+    expect(badge, findsNothing);
+
+    Future<void> unread(int count) async {
+      model.unreadCount = count;
+      model.notifyListeners();
+      await tester.pumpAndSettle();
+    }
+
+    await unread(3);
+    expect(
+      find.descendant(of: badge, matching: find.text('3')),
+      findsOneWidget,
+    );
+    final desktopBadge = tester.getSize(badge);
+    expect(desktopBadge.width, desktopBadge.height);
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('shell-navigation')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: badge, matching: find.text('3')),
+      findsOneWidget,
+    );
+    await unread(172);
+    expect(
+      find.descendant(of: badge, matching: find.text('172')),
+      findsOneWidget,
+    );
+    expect(tester.getSize(badge), desktopBadge);
+
+    await unread(0);
+    expect(badge, findsNothing);
     expect(tester.takeException(), isNull);
   });
 

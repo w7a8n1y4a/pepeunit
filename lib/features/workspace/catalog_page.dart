@@ -799,7 +799,13 @@ class CatalogButton extends StatelessWidget {
         : button;
     return hint == null
         ? control
-        : HintTarget(id: hint!, title: label, color: border, child: control);
+        : HintTarget(
+            id: hint!,
+            title: label,
+            color: border,
+            preferHintOnText: true,
+            child: control,
+          );
   }
 }
 

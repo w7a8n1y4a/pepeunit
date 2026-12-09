@@ -14,6 +14,7 @@ import '../../hive/marks.dart';
 import '../../locale/languages.dart';
 import '../../navigation/escape.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_selection.dart';
 import 'code_highlight.dart';
 import 'code_view.dart';
 
@@ -262,7 +263,7 @@ class CodeModal extends StatelessWidget {
             ],
           ],
         );
-        final panel = Stack(
+        final content = Stack(
           children: [
             if (!workspace)
               Positioned.fill(
@@ -355,6 +356,7 @@ class CodeModal extends StatelessWidget {
             ),
           ],
         );
+        final panel = WorkspaceSelection(content);
         if (!fullPage || embedded) return panel;
         return PopScope(
           canPop: false,
@@ -437,6 +439,7 @@ class CodeWordButton extends StatelessWidget {
       id: hint,
       title: label,
       color: destructive ? errorColor : color,
+      preferHintOnText: true,
       child: HoverPop(
         enabled: enabled,
         child: Semantics(

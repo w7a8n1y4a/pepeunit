@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
@@ -53,6 +54,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<String?> copySelection(WidgetTester tester, Finder view) async {
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final selection = tester.state<SelectableRegionState>(
+      find.descendant(of: view, matching: find.byType(SelectableRegion)),
+    );
+    selection.selectAll(SelectionChangedCause.keyboard);
+    await tester.pump();
+    selection.contextMenuButtonItems
+        .firstWhere((item) => item.type == ContextMenuButtonType.copy)
+        .onPressed!();
+    await tester.pump();
+    return copied;
+  }
+
   testWidgets('one frame: title, tools in a fixed order, numbered rows, note', (
     tester,
   ) async {
@@ -92,7 +117,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final text = 'short\n${'x' * 400}\nlast';
+    final text = 'short\n\n${'x' * 400}\nlast';
     await open(
       tester,
       home: (context) => CodeModal(
@@ -107,15 +132,17 @@ void main() {
     expect(find.text('1'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
-    expect(find.text('4'), findsNothing);
+    expect(find.text('4'), findsOneWidget);
+    expect(find.text('5'), findsNothing);
     final wrapped = tester.getSize(find.text('x' * 400)).height;
     final one = tester.getSize(find.text('short')).height;
     expect(wrapped, greaterThan(one * 1.5));
     expect(
       tester.getTopLeft(find.text('last')).dy -
-          tester.getTopLeft(find.text('3')).dy,
+          tester.getTopLeft(find.text('4')).dy,
       closeTo(0, 1),
     );
+    expect(await copySelection(tester, find.byType(CodeView)), text);
   });
 
   testWidgets('a log keeps the newest row at the bottom and asks for more', (
@@ -141,6 +168,10 @@ void main() {
     );
     // Three rows do not fill the panel, so the older page is asked for.
     expect(asked, greaterThan(0));
+    expect(
+      await copySelection(tester, find.byType(LogView)),
+      'row 2\nrow 1\nrow 0',
+    );
   });
 
   test(

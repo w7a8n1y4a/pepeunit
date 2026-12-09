@@ -10,6 +10,7 @@ import '../../library/library.dart';
 import '../../locale/languages.dart';
 import '../code/code_modal.dart';
 import '../code/code_view.dart';
+import '../workspace/workspace_selection.dart';
 import 'doc_reader.dart';
 import 'md_view.dart';
 
@@ -121,7 +122,7 @@ class _TipModalState extends State<TipModal> {
         final wanted =
             _textHeight(page.source, docFont, textWidth) + font * 0.6;
         final height = (chrome + wanted).clamp(chrome + font * 4, maxH);
-        return Stack(
+        final panel = Stack(
           children: [
             Positioned.fill(
               child: GestureDetector(
@@ -199,6 +200,7 @@ class _TipModalState extends State<TipModal> {
             ),
           ],
         );
+        return WorkspaceSelection(panel);
       },
     );
   }

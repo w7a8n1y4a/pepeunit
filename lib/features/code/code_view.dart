@@ -1,8 +1,10 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ViewportOffset;
 
 import '../../hive/hex_scene.dart';
+import '../line_selection.dart';
 import 'code_highlight.dart';
 
 /// Monospace for code and logs. OpenGost has no mono face.
@@ -170,6 +172,30 @@ class CodeScrollbar extends StatelessWidget {
   }
 }
 
+class _CodeLineList extends ListView {
+  _CodeLineList({
+    required super.controller,
+    required super.padding,
+    required super.itemCount,
+    required super.itemBuilder,
+    super.itemExtentBuilder,
+    super.reverse,
+  }) : super.builder();
+
+  @override
+  Widget buildViewport(
+    BuildContext context,
+    ViewportOffset offset,
+    AxisDirection axisDirection,
+    List<Widget> slivers,
+  ) {
+    // Inside the scrollable, the delegate sees each row separately.
+    return LineSelection(
+      child: super.buildViewport(context, offset, axisDirection, slivers),
+    );
+  }
+}
+
 /// Line number column cell of one row.
 Widget _number(int line, CodeLayout layout, {Color ink = hexMuted}) {
   return SizedBox(
@@ -236,7 +262,7 @@ class _CodeViewState extends State<CodeView> {
     return CodeScrollbar(
       controller: _scroll,
       child: SelectionArea(
-        child: ListView.builder(
+        child: _CodeLineList(
           controller: _scroll,
           padding: const EdgeInsets.only(right: codeBarRoom),
           itemCount: layout.lines.length,
@@ -251,7 +277,10 @@ class _CodeViewState extends State<CodeView> {
                   child: Text.rich(
                     TextSpan(
                       style: style,
-                      children: codeLineSpans(_tokens[index], style),
+                      children:
+                          layout.lines.length > 1 && layout.lines[index].isEmpty
+                          ? const [TextSpan(text: LineSelection.blankLine)]
+                          : codeLineSpans(_tokens[index], style),
                     ),
                     strutStyle: strut,
                   ),
@@ -430,7 +459,7 @@ class _LogViewState extends State<LogView> {
     return CodeScrollbar(
       controller: _scroll,
       child: SelectionArea(
-        child: ListView.builder(
+        child: _CodeLineList(
           controller: _scroll,
           reverse: true,
           padding: EdgeInsets.only(

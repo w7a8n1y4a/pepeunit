@@ -20,6 +20,7 @@ import '../code/code_view.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_selection.dart';
 import 'doc_find_bar.dart';
 import 'doc_reader.dart';
 import 'doc_search_panel.dart';
@@ -392,76 +393,80 @@ class _DocsPageState extends State<DocsPage> {
         child: EscapeTarget(
           kind: EscapeKind.close,
           onEscape: () => popOrHome(context),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              SafeArea(
-                top: false,
-                left: false,
-                right: false,
-                minimum: const EdgeInsets.all(12),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    final wide = width >= detailSideMinWidth;
-                    final outlined = width >= _docsOutlineMinWidth;
-                    final sideWidth = width >= 1050 ? 248.0 : 200.0;
-                    final sideCount = outlined ? 2 : (wide ? 1 : 0);
-                    return Center(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth:
-                              _docsArticleWidth +
-                              sideCount * (sideWidth + _docsGap),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: _docsGap,
-                          children: [
-                            if (wide)
-                              SizedBox(
-                                width: sideWidth,
-                                child: RepaintBoundary(
-                                  child: _sidebar(language, wide: true),
+          child: WorkspaceSelection(
+            Stack(
+              fit: StackFit.expand,
+              children: [
+                SafeArea(
+                  top: false,
+                  left: false,
+                  right: false,
+                  minimum: const EdgeInsets.all(12),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      final wide = width >= detailSideMinWidth;
+                      final outlined = width >= _docsOutlineMinWidth;
+                      final sideWidth = width >= 1050 ? 248.0 : 200.0;
+                      final sideCount = outlined ? 2 : (wide ? 1 : 0);
+                      return Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth:
+                                _docsArticleWidth +
+                                sideCount * (sideWidth + _docsGap),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: _docsGap,
+                            children: [
+                              if (wide)
+                                SizedBox(
+                                  width: sideWidth,
+                                  child: RepaintBoundary(
+                                    child: _sidebar(language, wide: true),
+                                  ),
                                 ),
-                              ),
-                            Expanded(
-                              child: RepaintBoundary(
-                                child: ValueListenableBuilder<_ArticleFind>(
-                                  valueListenable: _find,
-                                  builder: (context, find, _) => _readerPanel(
-                                    model,
-                                    language,
-                                    find,
-                                    wide: wide,
+                              Expanded(
+                                child: RepaintBoundary(
+                                  child: ValueListenableBuilder<_ArticleFind>(
+                                    valueListenable: _find,
+                                    builder: (context, find, _) => _readerPanel(
+                                      model,
+                                      language,
+                                      find,
+                                      wide: wide,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            if (outlined)
-                              SizedBox(
-                                width: sideWidth,
-                                child: Align(
-                                  alignment: Alignment.topCenter,
-                                  child: _outline(language),
+                              if (outlined)
+                                SizedBox(
+                                  width: sideWidth,
+                                  child: Align(
+                                    alignment: Alignment.topCenter,
+                                    child: _outline(language),
+                                  ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
-              ),
-              if (_searching && tree != null)
-                DocSearchPanel(
-                  tree: tree,
-                  language: language,
-                  font: 16,
-                  onOpen: _pick,
-                  onClose: _closeSearch,
-                ),
-            ],
+                if (_searching && tree != null)
+                  WorkspaceSelection(
+                    DocSearchPanel(
+                      tree: tree,
+                      language: language,
+                      font: 16,
+                      onOpen: _pick,
+                      onClose: _closeSearch,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -712,16 +717,14 @@ class _DocsPageState extends State<DocsPage> {
             hint: 'doc-copy-title',
           ),
         Expanded(
-          child: SelectionArea(
-            child: Semantics(
-              header: true,
-              child: Text(
-                title ?? '',
-                key: const ValueKey('docs-article-title'),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title ?? '',
+              key: const ValueKey('docs-article-title'),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
         ),

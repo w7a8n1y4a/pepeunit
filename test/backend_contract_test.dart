@@ -20,6 +20,7 @@ import 'package:pepeunit_client/features/units/unit_io_pages.dart';
 import 'package:pepeunit_client/features/units/unit_signals_page.dart';
 import 'package:pepeunit_client/features/units/unit_forms.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/features/workspace/detail_layout.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/settings_catalog.dart';
 import 'package:pepeunit_client/locale/failure.dart';
@@ -267,13 +268,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final version = find.text('Выбрать версию');
+      Finder releaseChoice(String label) =>
+          find.widgetWithText(DetailLink, label);
+
+      final version = releaseChoice('old');
       await tester.ensureVisible(version);
       await tester.tap(version);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Select tag'));
       await tester.pumpAndSettle();
-      final asset = find.text('Выбрать asset релиза');
+      final asset = releaseChoice('Выбрать файл релиза');
       await tester.ensureVisible(asset);
       await tester.tap(asset);
       await tester.pumpAndSettle();
@@ -295,21 +299,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(visibilitySaved, 1);
       expect(find.text('Видимость сохранена.'), findsOneWidget);
-      expect(find.text('launch.zip'), findsOneWidget);
+      expect(
+        tester.widget<DetailLink>(releaseChoice('launch.zip')).onPressed,
+        isNotNull,
+      );
       expect(tester.widget<TextField>(nameInput).controller!.text, 'pump-new');
 
       await tester.ensureVisible(saveName);
       await tester.tap(saveName);
       await tester.pumpAndSettle();
       expect(find.text('Имя сохранено.'), findsOneWidget);
-      expect(find.text('new'), findsOneWidget);
+      expect(
+        tester.widget<DetailLink>(releaseChoice('new')).onPressed,
+        isNotNull,
+      );
       expect(renamed, 1);
       expect(saved, 0);
 
       await tester.ensureVisible(nameInput);
       await tester.enterText(nameInput, 'pump-draft');
       await tester.pump();
-      final save = find.text('Сохранить параметры обновления');
+      final save = find.bySemanticsLabel('Сохранить параметры обновления');
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();

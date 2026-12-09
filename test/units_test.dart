@@ -491,7 +491,7 @@ void main() {
     expect(find.text('Обновления'), findsOneWidget);
     expect(button('Выбрать репозиторий').onPressed, isNotNull);
     expect(button('Создать').onPressed, isNull);
-    expect(button('Ветка').onPressed, isNull);
+    expect(button('Выбрать ветку').onPressed, isNull);
     expect(button('Выбрать версию').onPressed, isNull);
     for (final visibility in ['Публичный', 'Внутренний', 'Приватный']) {
       final control = find.widgetWithText(CatalogButton, visibility);

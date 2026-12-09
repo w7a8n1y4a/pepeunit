@@ -66,7 +66,6 @@ class HomePage extends StatelessWidget {
             target: target,
             portrait: portrait,
             image: target == null ? null : model.iconOf(target.url),
-            accent: network.color,
           ),
           if (operations.isNotEmpty)
             _HomeSection(
@@ -161,14 +160,12 @@ class _HomeWelcome extends StatelessWidget {
     required this.target,
     required this.portrait,
     required this.image,
-    required this.accent,
   });
 
   final String language;
   final InstanceRecord? target;
   final InstancePortrait? portrait;
   final Uint8List? image;
-  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -268,12 +265,11 @@ class _HomeWelcome extends StatelessWidget {
       ],
     );
     return WorkspaceSurface(
-      color: accent.withValues(alpha: .44),
       opacity: .94,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 640;
-          final picture = _HomeEmblem(accent: accent, image: image);
+          final picture = _HomeEmblem(image: image);
           final content = Padding(
             padding: EdgeInsets.all(wide ? 26 : 16),
             child: Column(
@@ -324,9 +320,8 @@ class _HomeWelcome extends StatelessWidget {
 }
 
 class _HomeEmblem extends StatelessWidget {
-  const _HomeEmblem({required this.accent, required this.image});
+  const _HomeEmblem({required this.image});
 
-  final Color accent;
   final Uint8List? image;
 
   @override
@@ -341,12 +336,11 @@ class _HomeEmblem extends StatelessWidget {
           );
           final avatar = image;
           return CustomPaint(
-            painter: _EmblemRings(accent),
+            painter: const _EmblemRings(),
             child: Center(
               child: SizedBox.square(
                 dimension: side * .62,
                 child: WorkspaceSurface(
-                  color: accent.withValues(alpha: .48),
                   child: avatar == null
                       ? logo
                       : Image.memory(
@@ -366,9 +360,7 @@ class _HomeEmblem extends StatelessWidget {
 }
 
 class _EmblemRings extends CustomPainter {
-  const _EmblemRings(this.accent);
-
-  final Color accent;
+  const _EmblemRings();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -376,7 +368,10 @@ class _EmblemRings extends CustomPainter {
     final radius = size.shortestSide / 2;
     final glow = Paint()
       ..shader = RadialGradient(
-        colors: [accent.withValues(alpha: .17), accent.withValues(alpha: 0)],
+        colors: [
+          workspaceSecondary.withValues(alpha: .12),
+          workspaceSecondary.withValues(alpha: 0),
+        ],
       ).createShader(Rect.fromCircle(center: center, radius: radius));
     canvas.drawCircle(center, radius, glow);
     final outline = Paint()
@@ -396,10 +391,10 @@ class _EmblemRings extends CustomPainter {
       }
       canvas.drawPath(
         ring..close(),
-        outline..color = accent.withValues(alpha: opacity),
+        outline..color = workspaceSecondary.withValues(alpha: opacity),
       );
     }
-    final node = Paint()..color = accent.withValues(alpha: .72);
+    final node = Paint()..color = workspaceSecondary.withValues(alpha: .72);
     for (final index in [0, 2, 4]) {
       canvas.drawCircle(
         center +
@@ -411,7 +406,7 @@ class _EmblemRings extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_EmblemRings oldDelegate) => oldDelegate.accent != accent;
+  bool shouldRepaint(_EmblemRings oldDelegate) => false;
 }
 
 class _HomeSection extends StatelessWidget {

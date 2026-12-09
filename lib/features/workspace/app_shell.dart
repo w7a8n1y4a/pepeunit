@@ -17,6 +17,7 @@ import '../../locale/languages.dart';
 import '../../navigation/escape.dart';
 import '../../navigation/sections.dart';
 import 'workspace_page.dart';
+import 'workspace_selection.dart';
 
 const workspaceSearchPath = '/search';
 const _navigationIconSize = 24.0;
@@ -117,10 +118,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                       minimum: const EdgeInsets.all(12),
                       child: SizedBox(
                         width: sidebarWidth,
-                        child: _WorkspaceSidebar(
-                          location: _location,
-                          onOpen: (next) => _open(model, next),
-                          onSearch: openSearch,
+                        child: WorkspaceSelection(
+                          _WorkspaceSidebar(
+                            location: _location,
+                            onOpen: (next) => _open(model, next),
+                            onSearch: openSearch,
+                          ),
                         ),
                       ),
                     ),
@@ -130,10 +133,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                         if (mobile && !fullScreen)
                           IgnorePointer(
                             ignoring: _drawerOpen,
-                            child: _MobileBar(
-                              onMenu: () => _drawer(model),
-                              onSearch: openSearch,
-                              onOpen: (next) => _open(model, next),
+                            child: WorkspaceSelection(
+                              _MobileBar(
+                                onMenu: () => _drawer(model),
+                                onSearch: openSearch,
+                                onOpen: (next) => _open(model, next),
+                              ),
                             ),
                           ),
                         Expanded(
@@ -160,14 +165,19 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         );
       },
     );
-    if (!widget.background) return workspace;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        HiveBackground(animated: !readingDocs),
-        workspace,
-      ],
-    );
+    final content = widget.background
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              HiveBackground(animated: !readingDocs),
+              workspace,
+            ],
+          )
+        : workspace;
+    // The persistent navigation is outside the router's overlay.
+    return Overlay.maybeOf(context) == null
+        ? Overlay.wrap(child: content)
+        : content;
   }
 
   void _open(AppModel model, String next) {
@@ -216,18 +226,20 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                 width: 292,
                 child: Material(
                   type: MaterialType.transparency,
-                  child: _WorkspaceSidebar(
-                    location: _location,
-                    onClose: close,
-                    onOpen: (next) {
-                      close();
-                      _open(model, next);
-                    },
-                    onSearch: () {
-                      close();
-                      _drawerOpen = false;
-                      _search(model);
-                    },
+                  child: WorkspaceSelection(
+                    _WorkspaceSidebar(
+                      location: _location,
+                      onClose: close,
+                      onOpen: (next) {
+                        close();
+                        _open(model, next);
+                      },
+                      onSearch: () {
+                        close();
+                        _drawerOpen = false;
+                        _search(model);
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -382,10 +394,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                               section == item.id &&
                               (item.id != 'peers' || !favoriteOpen),
                           trailing: item.id == 'alerts' && model.unreadCount > 0
-                              ? Text(
-                                  '${model.unreadCount}',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                )
+                              ? _UnreadBadge(model.unreadCount)
                               : null,
                           onPressed:
                               menuSectionEnabled(
@@ -631,6 +640,38 @@ class _SvgIcon extends StatelessWidget {
   );
 }
 
+class _UnreadBadge extends StatelessWidget {
+  const _UnreadBadge(this.count);
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: _navigationIconSize,
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
+        color: errorColor,
+        shape: BoxShape.circle,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '$count',
+            style: const TextStyle(
+              color: sceneBackground,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              height: 1,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class _NavButton extends StatelessWidget {
   const _NavButton({
     required this.title,
@@ -664,6 +705,7 @@ class _NavButton extends StatelessWidget {
         id: hint,
         title: title,
         color: accent,
+        preferHintOnText: true,
         child: Semantics(
           selected: selected,
           label: semanticLabel,

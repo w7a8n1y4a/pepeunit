@@ -46,6 +46,7 @@ class HintTarget extends StatefulWidget {
     required this.title,
     required this.color,
     required this.child,
+    this.preferHintOnText = false,
     super.key,
   });
 
@@ -53,6 +54,9 @@ class HintTarget extends StatefulWidget {
   final String title;
   final Color color;
   final Widget child;
+
+  /// Keeps the hold gesture on an action label available for its tip.
+  final bool preferHintOnText;
 
   @override
   State<HintTarget> createState() => _HintTargetState();
@@ -95,7 +99,8 @@ class _HintTargetState extends State<HintTarget> {
             GestureRecognizerFactoryWithHandlers<_HintLongPressRecognizer>(
               () => _HintLongPressRecognizer(
                 duration: _hold,
-                overSelectableText: _overSelectableText,
+                overSelectableText: (event) =>
+                    !widget.preferHintOnText && _overSelectableText(event),
               ),
               (recognizer) => recognizer.onLongPress = () => _open(held: true),
             ),

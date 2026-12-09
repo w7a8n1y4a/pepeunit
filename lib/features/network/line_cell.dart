@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/link.dart';
 
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../hive/marks.dart';
+import '../line_selection.dart';
 
 class SummaryPage {
   const SummaryPage({
@@ -127,7 +127,7 @@ class _MetricsCellState extends State<MetricsCell> {
                           minHeight: bodyConstraints.maxHeight,
                           minWidth: bodyConstraints.maxWidth,
                         ),
-                        child: _SummarySelection(
+                        child: LineSelection(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -271,42 +271,6 @@ class _MetricsCellState extends State<MetricsCell> {
       },
     );
   }
-}
-
-/// Each text widget is a summary row, so copying across rows keeps newlines.
-class _SummarySelectionDelegate extends StaticSelectionContainerDelegate {
-  @override
-  SelectedContent? getSelectedContent() {
-    final rows = [
-      for (final selectable in selectables)
-        if (selectable.getSelectedContent() case final content?)
-          content.plainText,
-    ];
-    return rows.isEmpty ? null : SelectedContent(plainText: rows.join('\n'));
-  }
-}
-
-class _SummarySelection extends StatefulWidget {
-  const _SummarySelection({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_SummarySelection> createState() => _SummarySelectionState();
-}
-
-class _SummarySelectionState extends State<_SummarySelection> {
-  final _delegate = _SummarySelectionDelegate();
-
-  @override
-  void dispose() {
-    _delegate.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      SelectionContainer(delegate: _delegate, child: widget.child);
 }
 
 /// The same plain colored text and hover motion as the alerts' Read all action.

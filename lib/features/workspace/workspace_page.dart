@@ -8,6 +8,7 @@ import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../locale/languages.dart';
 import '../../navigation/escape.dart';
+import 'workspace_selection.dart';
 
 const workspaceBorder = Color(0xFF414149);
 const workspaceSecondary = Color(0xFFC0C0C9);
@@ -185,7 +186,7 @@ class WorkspacePage extends StatelessWidget {
             ?.copyWith(fontWeight: FontWeight.w700, height: 1.12),
       ),
     );
-    return EscapeTarget(
+    final page = EscapeTarget(
       kind: EscapeKind.back,
       onEscape: onBack,
       child: Theme(
@@ -310,6 +311,7 @@ class WorkspacePage extends StatelessWidget {
         ),
       ),
     );
+    return WorkspaceSelection(page);
   }
 }
 
