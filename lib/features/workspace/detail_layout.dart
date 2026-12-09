@@ -1,11 +1,11 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../account/icon_file.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import 'workspace_page.dart';
+
+const detailSideMinWidth = 680.0;
 
 class DetailLayout extends StatelessWidget {
   const DetailLayout({required this.side, required this.content, super.key});
@@ -16,7 +16,7 @@ class DetailLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      if (constraints.maxWidth < 740) {
+      if (constraints.maxWidth < detailSideMinWidth) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 16,
@@ -60,56 +60,43 @@ class DetailSection extends StatelessWidget {
 
 class DetailPortrait extends StatelessWidget {
   const DetailPortrait({
-    required this.image,
-    required this.icon,
+    required this.portrait,
     required this.child,
-    this.extent = 156,
     super.key,
   });
 
-  final Uint8List? image;
-  final String icon;
+  final Widget portrait;
   final Widget child;
-  final double extent;
 
   @override
   Widget build(BuildContext context) => WorkspaceSurface(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.all(14),
     child: LayoutBuilder(
       builder: (context, constraints) {
-        final bytes = image;
-        final horizontal = constraints.maxWidth >= 270;
-        final side = horizontal ? 92.0 : extent;
-        final mark = SvgPicture.asset(icon, width: side * 0.48);
-        final art = SizedBox.square(
-          dimension: side,
-          child: Center(
-            child: bytes == null
-                ? mark
-                : Image.memory(
-                    bytes,
-                    fit: BoxFit.contain,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => mark,
-                  ),
-          ),
+        final portraitColumn = SizedBox(
+          width: iconSide.toDouble(),
+          child: portrait,
         );
-        if (horizontal) {
+        if (constraints.maxWidth >= 290) {
           return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 14,
             children: [
-              art,
-              const SizedBox(width: 16),
+              portraitColumn,
               Expanded(child: child),
             ],
           );
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            Center(child: art),
-            child,
-          ],
+        return Center(
+          heightFactor: 1,
+          child: SizedBox(
+            width: iconSide.toDouble(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [portrait, child],
+            ),
+          ),
         );
       },
     ),
@@ -155,7 +142,7 @@ class DetailLink extends StatelessWidget {
         child: Row(
           spacing: 8,
           children: [
-            Icon(icon, size: 18, color: workspaceSecondary),
+            Icon(icon, size: 22, color: workspaceSecondary),
             Expanded(child: Text(label)),
             if (trailing case final caption?)
               Text(caption, style: const TextStyle(color: workspaceSecondary)),

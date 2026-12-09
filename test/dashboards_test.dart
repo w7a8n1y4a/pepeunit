@@ -11,6 +11,7 @@ import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
+import 'package:pepeunit_client/features/workspace/workspace_select.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
 import 'package:pepeunit_client/features/units/name_pick_page.dart';
 import 'package:pepeunit_client/hive/hex_order.dart';
@@ -221,7 +222,7 @@ void main() {
     expect(find.textContaining('Stat'), findsOneWidget);
     await tester.tap(find.text('Добавить визуализацию'));
     await tester.pumpAndSettle();
-    expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+    expect(find.byType(WorkspaceSelect<String>), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('panel-title')), 'wind');
     await tester.tap(find.text('Создать'));
     await tester.pumpAndSettle();

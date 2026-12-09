@@ -41,23 +41,22 @@ class _RegistryPageState extends State<RegistryPage>
           ? localized(language, 'Выбор репозитория', 'Choose a repository')
           : localized(language, 'Репозитории', 'Repositories'),
       onBack: widget.forUnit ? () => givePick(context, null) : null,
-      actions: [
-        if (!widget.forUnit && model.signedIn)
-          CatalogButton(
-            label: localized(
-              language,
-              'Добавить репозиторий',
-              'Add repository',
-            ),
-            icon: Icons.add,
-            hint: 'catalog-create',
-            primary: true,
-            onPressed: () async {
-              await context.push('/registry/new');
-              if (mounted) retune();
-            },
-          ),
-      ],
+      primaryAction: !widget.forUnit && model.signedIn
+          ? CatalogButton(
+              label: localized(
+                language,
+                'Добавить репозиторий',
+                'Add repository',
+              ),
+              icon: Icons.add,
+              hint: 'catalog-create',
+              primary: true,
+              onPressed: () async {
+                await context.push('/registry/new');
+                if (mounted) retune();
+              },
+            )
+          : null,
       search: CatalogSearchField(
         label: localized(
           language,

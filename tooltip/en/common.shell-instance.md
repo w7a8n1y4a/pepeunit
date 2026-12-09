@@ -1,1 +1,1 @@
-See the current instance. Select it to choose another one.
+Open the favorite instance. If you have not chosen one yet, open the instance search.

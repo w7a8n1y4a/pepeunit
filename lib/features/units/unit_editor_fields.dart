@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../hive/hint.dart';
 import '../../locale/languages.dart';
 import '../../navigation/pick.dart';
 import '../../units/unit.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_select.dart';
 import 'unit_form_parts.dart';
 
 class UnitIdentityFields extends StatelessWidget {
@@ -123,33 +125,27 @@ class UnitReleaseFields extends StatelessWidget {
             spacing: 6,
             children: [
               Text(branchLabel),
-              WorkspaceSurface(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: DropdownButton<String>(
+              HintTarget(
+                id: 'branch',
+                title: branchLabel,
+                color: workspaceSecondary,
+                child: WorkspaceSelect<String>(
+                  label: branchLabel,
                   value: branch.isEmpty ? null : branch,
-                  hint: Text(
-                    localized(language, 'Выбрать ветку', 'Choose branch'),
+                  placeholder: localized(
+                    language,
+                    'Выбрать ветку',
+                    'Choose branch',
                   ),
-                  underline: const SizedBox.shrink(),
-                  isExpanded: true,
-                  items: [
-                    for (final name in names)
-                      DropdownMenuItem(
-                        value: name,
-                        child: Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
+                  options: [
+                    for (final name in names) WorkspaceSelectOption(name, name),
                   ],
-                  onChanged: !enabled
-                      ? null
-                      : (name) {
-                          if (name == null) return;
+                  onChanged: enabled
+                      ? (name) {
                           fields.takeBranch(name);
                           onChange();
-                        },
+                        }
+                      : null,
                 ),
               ),
             ],

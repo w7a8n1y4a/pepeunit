@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../account/icon_file.dart';
 import '../../hive/bevel.dart';
 import '../../hive/grain.dart';
 import '../../hive/hex_scene.dart';
@@ -14,6 +15,7 @@ import 'workspace_page.dart';
 const catalogPageSize = 12;
 const _controlHeight = 44.0;
 final _primaryButtonGrain = GrainTile(addColor, 5, seed: 23);
+final _dangerButtonGrain = GrainTile(errorColor, 5, seed: 23);
 
 class CatalogPage extends StatefulWidget {
   const CatalogPage({
@@ -24,6 +26,8 @@ class CatalogPage extends StatefulWidget {
     this.filters = const [],
     this.pagination,
     this.actions = const [],
+    this.primaryAction,
+    this.beforeResults,
     this.onBack,
     this.busy = false,
     this.failure,
@@ -38,6 +42,8 @@ class CatalogPage extends StatefulWidget {
   final List<Widget> filters;
   final CatalogPagination? pagination;
   final List<Widget> actions;
+  final Widget? primaryAction;
+  final Widget? beforeResults;
   final VoidCallback? onBack;
   final bool busy;
   final String? failure;
@@ -60,6 +66,7 @@ class _CatalogPageState extends State<CatalogPage> {
       title: widget.title,
       onBack: widget.onBack,
       actions: widget.actions,
+      primaryAction: widget.primaryAction,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -86,6 +93,10 @@ class _CatalogPageState extends State<CatalogPage> {
               padding: const EdgeInsets.all(14),
               child: Wrap(spacing: 24, runSpacing: 12, children: filters),
             ),
+          ],
+          if (widget.beforeResults case final panel?) ...[
+            const SizedBox(height: 12),
+            panel,
           ],
           const SizedBox(height: 16),
           if (widget.busy) ...[
@@ -150,6 +161,7 @@ class CatalogToolbar extends StatelessWidget {
           ],
         );
       }
+      final searchShare = controls.length > 1 && pagination != null ? .36 : .42;
       return Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -161,7 +173,10 @@ class CatalogToolbar extends StatelessWidget {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              SizedBox(width: (width * .42).clamp(180.0, 560.0), child: field),
+              SizedBox(
+                width: (width * searchShare).clamp(180.0, 560.0),
+                child: field,
+              ),
               ...controls,
             ],
           ),
@@ -221,18 +236,32 @@ class CatalogCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bytes = image;
-    final itemIcon = icon;
     final secondary = detail;
     final summary = description;
-    final fallback = itemIcon == null
-        ? const SizedBox.shrink()
-        : SvgPicture.asset(
-            itemIcon,
-            width: 74,
-            height: 74,
-            colorFilter: const ColorFilter.mode(hexMuted, BlendMode.srcIn),
-          );
+    Widget buildArt(BuildContext context, BoxConstraints bounds) {
+      final space = bounds.biggest.shortestSide;
+      final iconSize = (space * .58).clamp(0.0, 112.0).toDouble();
+      final fallback = switch (icon) {
+        final asset? => SvgPicture.asset(
+          asset,
+          width: iconSize,
+          height: iconSize,
+          colorFilter: const ColorFilter.mode(hexMuted, BlendMode.srcIn),
+        ),
+        null => const SizedBox.shrink(),
+      };
+      final bytes = image;
+      if (bytes == null) return fallback;
+      final extent = space.clamp(0.0, iconSide.toDouble()).toDouble();
+      return Image.memory(
+        bytes,
+        width: extent,
+        height: extent,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+
     final activate = busy ? null : onTap;
     final card = Semantics(
       label: title,
@@ -253,19 +282,9 @@ class CatalogCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-                          child: bytes == null
-                              ? fallback
-                              : Image.memory(
-                                  bytes,
-                                  width: 192,
-                                  height: 192,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, _, _) => fallback,
-                                ),
-                        ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                        child: Center(child: LayoutBuilder(builder: buildArt)),
                       ),
                     ),
                     Padding(
@@ -539,8 +558,7 @@ class CatalogButton extends StatelessWidget {
     this.busy = false,
     this.semanticLabel,
     super.key,
-  }) : assert(!iconOnly || icon != null),
-       assert(!primary || !danger);
+  }) : assert(!iconOnly || icon != null);
 
   final String label;
   final IconData? icon;
@@ -560,7 +578,7 @@ class CatalogButton extends StatelessWidget {
     final destructive = danger && enabled;
     final active = selected == true;
     final border = highlight
-        ? addColor
+        ? (danger ? errorColor : addColor)
         : destructive
         ? errorColor.withValues(alpha: .58)
         : active
@@ -598,8 +616,10 @@ class CatalogButton extends StatelessWidget {
           children: [
             Positioned.fill(
               child: GrainBox(
-                key: ValueKey(highlight),
-                tile: highlight ? _primaryButtonGrain : cellGrain,
+                key: ValueKey((highlight, danger)),
+                tile: highlight
+                    ? (danger ? _dangerButtonGrain : _primaryButtonGrain)
+                    : cellGrain,
                 opacity: highlight ? .94 : .84,
               ),
             ),

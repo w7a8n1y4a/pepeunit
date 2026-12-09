@@ -4,7 +4,7 @@ Open Pepeunit in a browser at the instance address. Find installers in About. Th
 
 ## Choosing an instance
 
-The web build picks an instance automatically when the deployment sets `INSTANCE_URL`. To switch to a known instance, use the switcher above the sections in the sidebar. On a phone, the switcher is in the top bar. Open `Network` to find a new instance. The workspace uses the selected instance. [Choosing an instance](/user/network#favorite-instance).
+The web build picks an instance automatically when the deployment sets `INSTANCE_URL`. The button above the account opens the favorite instance. If you have not chosen one yet, the button opens `Network`. On a phone, the button is also in the top bar. To switch instances, find the instance in `Network`, open its card, and select `Make favorite`. [Choosing an instance](/user/network#favorite-instance).
 
 ## Account
 

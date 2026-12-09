@@ -19,7 +19,7 @@ Your profile opens after you sign in with a saved key. The client automatically 
 
 Open `Account`. Click the avatar or drop a 192 × 192 PNG on it. To change the login, edit the field and select `Save`. The login appears in user search.
 
-`Send to …` sends the saved login, avatar, and notification preferences to the named instance. You can send the profile again after a minute. `Load from …` loads the profile and notification preferences from that instance.
+`Send to …` sends the saved login, avatar, and notification preferences to the named instance. You can send the profile again after a minute. `Load from …` loads the profile and notification preferences from that instance. `Download key` is next to those actions.
 
 ## Application
 

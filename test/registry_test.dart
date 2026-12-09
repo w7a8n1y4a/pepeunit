@@ -8,6 +8,7 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/workspace/workspace_select.dart';
 import 'package:pepeunit_client/features/registry/registry_chrome.dart';
 import 'package:pepeunit_client/features/registry/registry_create_page.dart';
 import 'package:pepeunit_client/features/registry/registry_creds_page.dart';
@@ -449,7 +450,7 @@ void main() {
       expect(find.text('gitlab.com/pepe/unit'), findsOneWidget);
       expect(find.text('v1.2'), findsOneWidget);
 
-      final branch = find.byType(DropdownButton<String>);
+      final branch = find.byType(WorkspaceSelect<String>);
       await tester.ensureVisible(branch);
       await tester.tap(branch);
       await tester.pumpAndSettle();
@@ -565,7 +566,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<DropdownButton<String>>(find.byType(DropdownButton<String>))
+          .widget<WorkspaceSelect<String>>(find.byType(WorkspaceSelect<String>))
           .value,
       'main',
     );

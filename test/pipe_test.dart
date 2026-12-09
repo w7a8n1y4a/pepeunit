@@ -207,6 +207,10 @@ list:
             path: '/destination',
             builder: (_, _) => const Text('Destination'),
           ),
+          GoRoute(
+            path: '/peers/instance',
+            builder: (_, _) => const Text('Favorite instance'),
+          ),
           GoRoute(path: '/', builder: (_, _) => const Text('Home')),
         ],
       );
@@ -219,7 +223,6 @@ list:
             builder: shell
                 ? (_, child) => WorkspaceShell(
                     router: router,
-                    confirmInstanceChange: exit.confirmInstanceChange,
                     replaceSearch: () => exit.isOpen,
                     child: child!,
                   )
@@ -337,7 +340,7 @@ list:
       final field = find.byType(TextField);
       await tester.enterText(field, 'filters: {}\n');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Назад'));
+      await tester.tap(find.bySemanticsLabel('Назад'));
       await tester.pumpAndSettle();
       expect(find.text('Есть несохранённые изменения.'), findsOneWidget);
       await tester.tap(find.text('Продолжить правки'));
@@ -416,7 +419,7 @@ list:
       expect(find.text('Destination'), findsOneWidget);
     });
 
-    testWidgets('the phone waits for confirmation before switching instance', (
+    testWidgets('opening the favorite from a phone protects a DataPipe draft', (
       tester,
     ) async {
       final (model, _, _) = await open(
@@ -432,25 +435,23 @@ list:
       await tester.enterText(field, draft);
       await tester.pumpAndSettle();
 
-      Future<void> switchInstance() async {
-        await tester.tap(find.text('devunit.pepeunit.com'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('pepeunit.com'));
+      Future<void> openFavorite() async {
+        await tester.tap(find.byKey(const ValueKey('shell-instance')));
         await tester.pumpAndSettle();
       }
 
-      await switchInstance();
+      await openFavorite();
       expect(model.target?.url, devInstanceUrl);
       expect(find.text('Есть несохранённые изменения.'), findsOneWidget);
       await tester.tap(find.text('Продолжить правки'));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(field).controller!.text, draft);
 
-      await switchInstance();
+      await openFavorite();
       await tester.tap(find.text('Выйти без сохранения'));
       await tester.pumpAndSettle();
-      expect(model.target?.url, mainInstanceUrl);
-      expect(find.text('Home'), findsOneWidget);
+      expect(model.target?.url, devInstanceUrl);
+      expect(find.text('Favorite instance'), findsOneWidget);
     });
 
     testWidgets('a broken text shows its error under the editor', (

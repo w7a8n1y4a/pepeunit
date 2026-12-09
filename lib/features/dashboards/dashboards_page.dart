@@ -41,19 +41,18 @@ class _DashboardsPageState extends State<DashboardsPage>
     return CatalogPage(
       language: language,
       title: localized(language, 'Панели', 'Dashboards'),
-      actions: [
-        if (model.signedIn && model.target?.grafana != false)
-          CatalogButton(
-            label: localized(language, 'Добавить панель', 'Add dashboard'),
-            icon: Icons.add,
-            hint: 'catalog-create',
-            primary: true,
-            onPressed: () async {
-              await context.push('/dashboards/new');
-              if (mounted) retune();
-            },
-          ),
-      ],
+      primaryAction: model.signedIn && model.target?.grafana != false
+          ? CatalogButton(
+              label: localized(language, 'Добавить панель', 'Add dashboard'),
+              icon: Icons.add,
+              hint: 'catalog-create',
+              primary: true,
+              onPressed: () async {
+                await context.push('/dashboards/new');
+                if (mounted) retune();
+              },
+            )
+          : null,
       search: CatalogSearchField(
         label: localized(language, 'Поиск по названию', 'Search by name'),
         value: _search,

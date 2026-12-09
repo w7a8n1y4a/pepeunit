@@ -32,7 +32,6 @@ import 'features/network/instance_settings_page.dart';
 import 'features/network/member_page.dart';
 import 'features/network/setting_category_page.dart';
 import 'features/network/network_add_page.dart';
-import 'features/network/network_lists_page.dart';
 import 'features/network/network_page.dart';
 import 'features/network/network_search_page.dart';
 import 'features/network/users_page.dart';
@@ -54,6 +53,7 @@ import 'features/units/units_menu_page.dart';
 import 'features/units/units_page.dart';
 import 'features/workspace/app_shell.dart';
 import 'features/workspace/entity_search_page.dart';
+import 'features/workspace/workspace_page.dart';
 import 'dashboards/dashboard.dart';
 import 'hive/background.dart';
 import 'hive/grain.dart';
@@ -210,24 +210,24 @@ class _PepeunitAppState extends State<PepeunitApp> {
         routes: [
           GoRoute(
             path: 'search',
-            builder: (context, state) =>
-                NetworkSearchPage(scope: workspaceListScope),
+            builder: (context, state) => NetworkSearchPage(
+              scope: workspaceListScope,
+              initialSettings: state.uri.queryParameters['settings'],
+            ),
             routes: [
               GoRoute(
                 path: 'settings',
-                builder: (context, state) => const NetworkSearchSettingsPage(),
+                redirect: (_, _) => '/peers/search?settings=1',
               ),
             ],
           ),
           GoRoute(
             path: 'allow',
-            builder: (context, state) =>
-                NetworkListPage(deny: false, scope: workspaceListScope),
+            redirect: (_, _) => '/peers/search?settings=allow',
           ),
           GoRoute(
             path: 'deny',
-            builder: (context, state) =>
-                NetworkListPage(deny: true, scope: workspaceListScope),
+            redirect: (_, _) => '/peers/search?settings=deny',
           ),
           GoRoute(
             path: 'add',
@@ -521,10 +521,9 @@ class _PepeunitAppState extends State<PepeunitApp> {
               ),
               GoRoute(
                 path: 'info',
-                builder: (context, state) => UnitPage(
-                  uuid: state.pathParameters['uuid']!,
-                  initialView: UnitView.information,
-                ),
+                redirect: (_, state) => state.uri
+                    .replace(path: '/units/${state.pathParameters['uuid']}')
+                    .toString(),
               ),
               GoRoute(
                 path: 'work',
@@ -851,10 +850,20 @@ class _PepeunitAppState extends State<PepeunitApp> {
           onSurface: Color(0xFFFFFFFF),
         ),
         textTheme: const TextTheme(
-          bodyMedium: TextStyle(color: Color(0xFFFFFFFF), fontSize: 16),
-          titleMedium: TextStyle(color: Color(0xFFFFFFFF), fontSize: 18),
-          headlineSmall: TextStyle(color: Color(0xFFFFFFFF), fontSize: 28),
+          bodyLarge: TextStyle(fontSize: 18),
+          bodyMedium: TextStyle(color: Color(0xFFFFFFFF), fontSize: 17),
+          bodySmall: TextStyle(fontSize: 14),
+          labelLarge: TextStyle(fontSize: 16),
+          titleSmall: TextStyle(fontSize: 16),
+          titleMedium: TextStyle(color: Color(0xFFFFFFFF), fontSize: 20),
+          headlineSmall: TextStyle(color: Color(0xFFFFFFFF), fontSize: 30),
         ),
+        textSelectionTheme: const TextSelectionThemeData(
+          cursorColor: Color(0xFF78D1EF),
+          selectionColor: Color(0x665AC7EF),
+          selectionHandleColor: Color(0xFF78D1EF),
+        ),
+        dividerTheme: const DividerThemeData(color: workspaceBorder),
         inputDecorationTheme: const InputDecorationTheme(
           filled: false,
           isDense: true,
@@ -882,7 +891,6 @@ class _PepeunitAppState extends State<PepeunitApp> {
               if (child != null)
                 WorkspaceShell(
                   router: _router,
-                  confirmInstanceChange: _pipeEditorExit.confirmInstanceChange,
                   replaceSearch: () => _pipeEditorExit.isOpen,
                   child: child,
                 ),

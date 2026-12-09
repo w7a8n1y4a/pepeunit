@@ -7,6 +7,7 @@ import '../../hive/hint.dart';
 import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_select.dart';
 import 'dashboards_chrome.dart';
 
 class PanelCreationForm extends StatefulWidget {
@@ -80,35 +81,28 @@ class _PanelCreationFormState extends State<PanelCreationForm> {
               textInputAction: TextInputAction.done,
             ),
           ),
-          HintTarget(
-            id: 'type',
-            title: type,
-            color: dashboardsColor,
-            child: DropdownButtonFormField<String>(
-              initialValue: _type,
-              isExpanded: true,
-              decoration: InputDecoration(
-                isCollapsed: false,
-                labelText: type,
-                contentPadding: const EdgeInsets.all(12),
-                border: const OutlineInputBorder(),
-                enabledBorder: const OutlineInputBorder(
-                  borderSide: BorderSide(color: workspaceBorder),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [
+              Text(type),
+              HintTarget(
+                id: 'type',
+                title: type,
+                color: dashboardsColor,
+                child: WorkspaceSelect<String>(
+                  label: type,
+                  value: _type,
+                  options: [
+                    for (final item in panelTypes)
+                      WorkspaceSelectOption(item.value, item.label),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (value) => setState(() => _type = value),
                 ),
               ),
-              items: [
-                for (final item in panelTypes)
-                  DropdownMenuItem(
-                    value: item.value,
-                    child: Text(item.label, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: _busy
-                  ? null
-                  : (value) {
-                      if (value != null) setState(() => _type = value);
-                    },
-            ),
+            ],
           ),
           if (_busy) const LinearProgressIndicator(minHeight: 2),
           Wrap(

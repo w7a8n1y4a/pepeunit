@@ -89,7 +89,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Вход'), findsOneWidget);
     expect(find.bySemanticsLabel('Регистрация'), findsOneWidget);
-    await tester.tap(find.text('Назад'));
+    await tester.tap(find.bySemanticsLabel('Назад'));
     await tester.pumpAndSettle();
     expect(find.text('Инстанс не выбран'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -220,12 +220,16 @@ void main() {
     final secret = base64.decode(model.vault.secretKey!);
     final publicKey = model.vault.publicKey;
 
-    await tester.tap(find.bySemanticsLabel('Скачать ключ'));
+    final download = find.bySemanticsLabel('Скачать ключ');
+    await tester.ensureVisible(download);
+    await tester.tap(download);
     await _until(tester, () => files.saved != null);
     expect(files.savedName, secretKeyFileName);
     expect(decodeSecretKeyFile(files.saved!), secret);
 
-    await tester.tap(find.bySemanticsLabel('Выход'));
+    final signOut = find.bySemanticsLabel('Выход');
+    await tester.ensureVisible(signOut);
+    await tester.tap(signOut);
     await _waitFor(tester, 'Вход');
     expect(model.vault.hasKey, isFalse);
     final locked = tester.getSemantics(find.bySemanticsLabel('Регистрация'));

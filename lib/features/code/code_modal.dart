@@ -516,6 +516,38 @@ class _Mark extends StatelessWidget {
   }
 }
 
+class CodeBackMark extends StatelessWidget {
+  const CodeBackMark({
+    required this.label,
+    required this.extent,
+    required this.onTap,
+    this.iconExtent,
+    this.hint = 'button-doc-back',
+    super.key,
+  });
+
+  final String label;
+  final double extent;
+  final double? iconExtent;
+  final String hint;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => _Mark(
+    label: label,
+    extent: extent,
+    onTap: onTap,
+    hint: hint,
+    child: Center(
+      child: SvgPicture.asset(
+        'assets/icons/actions/back.svg',
+        width: iconExtent ?? extent,
+        height: iconExtent ?? extent,
+      ),
+    ),
+  );
+}
+
 /// The close mark of a panel bar.
 class CodeCloseMark extends StatelessWidget {
   const CodeCloseMark({
@@ -538,21 +570,27 @@ class CodeCloseMark extends StatelessWidget {
     return EscapeTarget(
       kind: EscapeKind.close,
       onEscape: onTap,
-      child: _Mark(
-        label: label,
-        extent: extent,
-        onTap: onTap,
-        hint: 'button-close',
-        child: Center(
-          child: SvgPicture.asset(
-            back
-                ? 'assets/icons/actions/back.svg'
-                : 'assets/icons/actions/close.svg',
-            width: iconExtent ?? extent,
-            height: iconExtent ?? extent,
-          ),
-        ),
-      ),
+      child: back
+          ? CodeBackMark(
+              label: label,
+              extent: extent,
+              onTap: onTap,
+              iconExtent: iconExtent,
+              hint: 'button-close',
+            )
+          : _Mark(
+              label: label,
+              extent: extent,
+              onTap: onTap,
+              hint: 'button-close',
+              child: Center(
+                child: SvgPicture.asset(
+                  'assets/icons/actions/close.svg',
+                  width: iconExtent ?? extent,
+                  height: iconExtent ?? extent,
+                ),
+              ),
+            ),
     );
   }
 }

@@ -43,7 +43,7 @@ Each block and each field inside it is optional. Send the measurements the devic
 | `cpu.frequency` | CPU frequency in hertz. |
 | `cpu.cores` | Number of logical CPU cores. |
 
-Numeric values are integers. The dictionary uses UCUM unit codes `ms`, `By`, and `Hz`. The client uses the reported memory totals and available bytes to calculate usage and shows the latest state in [`Information`](/user/unit/manage#information).
+Numeric values are integers. The dictionary uses UCUM unit codes `ms`, `By`, and `Hz`. The client uses the reported memory totals and available bytes to calculate usage and shows the latest data in [`Unit status`](/user/unit/manage#unit-status) on the overview.
 
 ## log
 

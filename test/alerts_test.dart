@@ -254,7 +254,7 @@ void main() {
     expect(find.text('unit | 1'), findsOneWidget);
     expect(api.marked, ['n-1']);
     expect(model.unreadCount, 0);
-    await tester.tap(find.text('Назад'));
+    await tester.tap(find.bySemanticsLabel('Назад'));
     await tester.pumpAndSettle();
     expect(find.text('unit | 1'), findsNothing);
   });
@@ -334,7 +334,7 @@ void main() {
     await tester.tap(find.text('unit | 1'));
     await tester.pumpAndSettle();
     expect(find.text('unit | 1'), findsOneWidget);
-    await tester.tap(find.text('Назад'));
+    await tester.tap(find.bySemanticsLabel('Назад'));
     await tester.pumpAndSettle();
     expect(find.text('unit | 1'), findsNothing);
   });
@@ -389,11 +389,11 @@ void main() {
     expect(find.text('Результаты тестов'), findsOneWidget);
     expect(find.text('alpha'), findsOneWidget);
     expect(find.text('beta'), findsOneWidget);
-    expect(find.text('Назад'), findsOneWidget);
+    expect(find.bySemanticsLabel('Назад'), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
     expect(find.text('Скопировать'), findsOneWidget);
-    await tester.tap(find.text('Назад'));
+    await tester.tap(find.bySemanticsLabel('Назад'));
     await tester.pumpAndSettle();
     expect(find.text('alpha'), findsNothing);
     expect(api.marked, ['n-1']);

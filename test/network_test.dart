@@ -3,6 +3,7 @@ import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/identity.dart';
 import 'package:pepeunit_client/account/vault.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
@@ -1027,6 +1028,21 @@ void main() {
     expect(unitCard, findsOneWidget);
     expect(dcCard, findsOneWidget);
     expect(find.text('Фильтры'), findsNothing);
+    expect(find.text('Пользователи'), findsNothing);
+    final settingsButton = find.text('Настройки поиска');
+    final createButton = find.text('Добавить инстанс');
+    final createBounds = tester.getRect(
+      find.widgetWithText(CatalogButton, 'Добавить инстанс'),
+    );
+    final settingsBounds = tester.getRect(
+      find.widgetWithText(CatalogButton, 'Настройки поиска'),
+    );
+    expect(createBounds.right, closeTo(1400 - 28, 1));
+    expect(
+      settingsBounds.right <= createBounds.left ||
+          settingsBounds.bottom <= createBounds.top,
+      isTrue,
+    );
 
     model.target!.role = 'Admin';
     model.notifyListeners();
@@ -1044,15 +1060,62 @@ void main() {
       expect(chip.selected, selected);
     }
 
-    await tester.tap(find.text('Настройки поиска'));
+    final search = find.byKey(const ValueKey('network-search'));
+    final router = GoRouter.of(tester.element(search));
+    await tester.tap(settingsButton);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Добавить локально'), findsOneWidget);
-    expect(find.bySemanticsLabel('Белый список'), findsOneWidget);
-    expect(find.bySemanticsLabel('Чёрный список'), findsOneWidget);
-    await tester.tap(find.text('Назад'));
+    expect(router.state.uri.toString(), '/peers/search');
+    expect(search, findsOneWidget);
+    expect(unitCard, findsOneWidget);
+    final allow = find.text('Белый список · все');
+    final deny = find.text('Чёрный список · 0');
+    expect(allow, findsOneWidget);
+    expect(deny, findsOneWidget);
+    expect(createButton, findsOneWidget);
+    await tester.tap(allow);
     await tester.pumpAndSettle();
 
-    final search = find.byKey(const ValueKey('network-search'));
+    final unitInList = find.widgetWithText(CatalogButton, 'unit.pepeunit.com');
+    await tester.tap(unitInList);
+    await tester.pumpAndSettle();
+    expect(model.vault.allow, [_unit]);
+    expect(unitCard, findsOneWidget);
+    expect(dcCard, findsNothing);
+    await tester.tap(unitInList);
+    await tester.pumpAndSettle();
+    expect(model.vault.allow, isEmpty);
+    expect(dcCard, findsOneWidget);
+
+    await tester.tap(deny);
+    await tester.pumpAndSettle();
+    await tester.tap(unitInList);
+    await tester.pumpAndSettle();
+    expect(model.vault.deny, [_unit]);
+    expect(unitCard, findsNothing);
+    await tester.tap(unitInList);
+    await tester.pumpAndSettle();
+    expect(model.vault.deny, isEmpty);
+
+    await tester.tap(settingsButton);
+    await tester.pumpAndSettle();
+    expect(unitInList, findsNothing);
+    expect(allow, findsNothing);
+    expect(router.state.uri.toString(), '/peers/search');
+
+    for (final (oldLocation, settings) in [
+      ('/peers/search/settings', '1'),
+      ('/peers/allow', 'allow'),
+      ('/peers/deny', 'deny'),
+    ]) {
+      router.go(oldLocation);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.toString(), '/peers/search?settings=$settings');
+      expect(search, findsOneWidget);
+      expect(allow, findsOneWidget);
+      expect(unitInList, settings == '1' ? findsNothing : findsOneWidget);
+    }
+    router.go('/peers/search');
+    await tester.pumpAndSettle();
     await tester.enterText(search, 'dcunit');
     await tester.pumpAndSettle();
     expect(unitCard, findsNothing);
@@ -1064,6 +1127,10 @@ void main() {
     await tester.tap(unitCard);
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Сделать избранным'), findsOneWidget);
+    final usersDirectory = find.byKey(
+      const ValueKey('instance-section-users-directory'),
+    );
+    expect(usersDirectory, findsNothing);
     expect(
       find.byKey(const ValueKey('instance-section-moderation')),
       findsOneWidget,
@@ -1074,7 +1141,7 @@ void main() {
     for (final action in ['Доверять', 'Блокировать', 'Удалить']) {
       expect(find.bySemanticsLabel(action), findsOneWidget);
     }
-    await tester.tap(find.text('Назад'));
+    await tester.tap(find.byKey(const ValueKey('workspace-back')));
     await tester.pumpAndSettle();
 
     model.target!.role = 'Owner';
@@ -1085,6 +1152,7 @@ void main() {
     await tester.tap(current);
     await tester.pumpAndSettle();
     expect(find.text('Обзор инстанса'), findsOneWidget);
+    expect(usersDirectory, findsOneWidget);
     final settings = find.byKey(const ValueKey('instance-section-instance'));
     final operations = find.byKey(const ValueKey('instance-section-ops'));
     expect(settings, findsOneWidget);
@@ -1101,6 +1169,19 @@ void main() {
     ]) {
       expect(find.text(command), findsOneWidget);
     }
+
+    final overview = find.byKey(const ValueKey('instance-section-overview'));
+    await tester.ensureVisible(overview);
+    await tester.tap(overview);
+    await tester.pumpAndSettle();
+    final remove = find.widgetWithText(CatalogButton, 'Убрать из избранного');
+    expect(tester.widget<CatalogButton>(remove).danger, isTrue);
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(model.target, isNull);
+    final make = find.widgetWithText(CatalogButton, 'Сделать избранным');
+    expect(tester.widget<CatalogButton>(make).primary, isTrue);
     expect(tester.takeException(), isNull);
   });
 }

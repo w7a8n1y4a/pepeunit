@@ -8,7 +8,7 @@ import '../workspace/workspace_page.dart';
 import 'doc_reader.dart';
 import 'library_theme.dart';
 
-/// Rich release notes and project rules embedded in the About page.
+/// Rich release notes embedded in the About page.
 class AboutText extends StatefulWidget {
   const AboutText({required this.title, required this.source, super.key});
 

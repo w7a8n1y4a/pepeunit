@@ -3,17 +3,20 @@ import 'package:flutter/services.dart';
 
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
+import '../../library/library.dart';
+import '../../library/markdown.dart';
 import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
-import 'about_text.dart';
+import 'doc_reader.dart';
+import 'library_theme.dart';
+import 'md_view.dart';
 
 const _bitcoinAddress = 'bc1q537kletr80tg9s3cc47920cd5qcef0dwly08qr';
 const _ethereumAddress = '0xF7BF1e2C10c562679A88DB8DC73b67cc8469Ca19';
 const _reportUrl = 'https://minio.pepemoss.com/public-data/csv/detail.csv';
 
-const _spendingRules = '''
-:::info
+final _spendingRules = parseMarkdown('''
 Монеты будут расходоваться на улучшение проекта:
 1. Привлечение профильных разработчиков для повышения качества кодовой базы или разработку новых фич
 2. Оплату дополнительной инфраструктуры, если такая потребуется
@@ -23,11 +26,9 @@ const _spendingRules = '''
 В случае расходования значительных средств будет объявлено голосование в https://t.me/pepeunit, по результатам которого средства будут направлены на наиболее привлекательный для сообщества вариант.
 
 В голосовании всегда будет вариант "Никакой из предложенных", чтобы у сообщества была возможность отменить голосование и предложить другие варианты
-:::
-''';
+''');
 
-const _spendingRulesEn = '''
-:::info
+final _spendingRulesEn = parseMarkdown('''
 The coins will be spent on improving the project:
 1. Hiring specialist developers to raise the quality of the code base or to build new features
 2. Paying for additional infrastructure, if it is needed
@@ -37,8 +38,7 @@ The coins will be spent on improving the project:
 If a significant amount is spent, a vote will be announced in https://t.me/pepeunit, and the funds will go to the option the community finds most appealing.
 
 The vote will always include the option "None of the above", so the community can cancel the vote and propose other options
-:::
-''';
+''');
 
 class ProjectSupport extends StatefulWidget {
   const ProjectSupport({
@@ -106,7 +106,7 @@ class _ProjectSupportState extends State<ProjectSupport> {
                   'Правила расходов',
                   'Spending rules',
                 ),
-                icon: Icons.description_outlined,
+                icon: _rulesOpen ? Icons.expand_less : Icons.expand_more,
                 hint: 'rules',
                 selected: _rulesOpen,
                 onPressed: () => setState(() => _rulesOpen = !_rulesOpen),
@@ -132,9 +132,16 @@ class _ProjectSupportState extends State<ProjectSupport> {
               child: Text(failure, style: const TextStyle(color: errorColor)),
             ),
           if (_rulesOpen)
-            AboutText(
-              title: localized(language, 'Правила расходов', 'Spending rules'),
-              source: language == 'en' ? _spendingRulesEn : _spendingRules,
+            MdView(
+              doc: language == 'en' ? _spendingRulesEn : _spendingRules,
+              font: docFontOf(13),
+              accent: libraryColor,
+              inline: true,
+              canOpen: (url) => resolveDocLink(url)?.outside != null,
+              onOpen: (url) {
+                final outside = resolveDocLink(url)?.outside;
+                if (outside != null) AppScope.of(context).openExternal(outside);
+              },
             ),
         ],
       ],

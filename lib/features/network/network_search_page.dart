@@ -8,11 +8,17 @@ import '../../instances/portrait.dart';
 import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
 import 'network_chrome.dart';
+import 'network_lists_page.dart';
 
 class NetworkSearchPage extends StatefulWidget {
-  const NetworkSearchPage({required this.scope, super.key});
+  const NetworkSearchPage({
+    required this.scope,
+    this.initialSettings,
+    super.key,
+  });
 
   final int scope;
+  final String? initialSettings;
 
   @override
   State<NetworkSearchPage> createState() => _NetworkSearchPageState();
@@ -20,6 +26,20 @@ class NetworkSearchPage extends StatefulWidget {
 
 class _NetworkSearchPageState extends State<NetworkSearchPage> {
   var _offset = 0;
+  late var _showSettings = _opensSettings;
+
+  bool get _opensSettings => switch (widget.initialSettings) {
+    '1' || 'allow' || 'deny' => true,
+    _ => false,
+  };
+
+  @override
+  void didUpdateWidget(NetworkSearchPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialSettings != oldWidget.initialSettings) {
+      _showSettings = _opensSettings;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,26 +53,20 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
     return CatalogPage(
       language: language,
       title: localized(language, 'Инстансы', 'Instances'),
+      primaryAction: CatalogButton(
+        label: localized(language, 'Добавить инстанс', 'Add instance'),
+        icon: Icons.add,
+        hint: 'catalog-create',
+        primary: true,
+        onPressed: () => context.push('/peers/add'),
+      ),
       actions: [
-        CatalogButton(
-          label: localized(language, 'Добавить инстанс', 'Add instance'),
-          icon: Icons.add,
-          hint: 'catalog-create',
-          primary: true,
-          onPressed: () => context.push('/peers/add'),
-        ),
-        if (model.signedIn)
-          CatalogButton(
-            label: localized(language, 'Пользователи', 'Users'),
-            icon: Icons.group_outlined,
-            hint: 'users',
-            onPressed: () => context.push('/peers/users'),
-          ),
         CatalogButton(
           label: localized(language, 'Настройки поиска', 'Search settings'),
           icon: Icons.settings_outlined,
           hint: 'settings',
-          onPressed: () => context.push('/peers/search/settings'),
+          selected: _showSettings,
+          onPressed: () => setState(() => _showSettings = !_showSettings),
         ),
       ],
       search: CatalogSearchField(
@@ -81,6 +95,16 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
             ],
           ),
       ],
+      beforeResults: _showSettings
+          ? NetworkSearchSettings(
+              key: ValueKey(widget.initialSettings),
+              initialDeny: switch (widget.initialSettings) {
+                'allow' => false,
+                'deny' => true,
+                _ => null,
+              },
+            )
+          : null,
       pagination: CatalogPagination(
         language: language,
         offset: offset,

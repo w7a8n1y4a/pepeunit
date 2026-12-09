@@ -106,11 +106,10 @@ class _LibraryModalState extends State<LibraryModal> {
       rows: 100000,
       actions: (font) => [
         if (_reader.canBack)
-          CodeWordButton(
+          CodeBackMark(
             label: localized(language, 'Назад', 'Back'),
-            font: font,
+            extent: font * 2.2,
             onTap: _reader.back,
-            hint: 'button-doc-back',
           ),
         ...?widget.actions?.call(font),
         CodeChip(

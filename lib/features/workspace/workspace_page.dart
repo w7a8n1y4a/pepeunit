@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../app_scope.dart';
 import '../../hive/bevel.dart';
@@ -13,7 +14,8 @@ const workspaceSecondary = Color(0xFFC0C0C9);
 
 int workspaceGridColumns(double width) => switch (width) {
   < 480 => 1,
-  < 1024 => 2,
+  < 660 => 2,
+  < 1024 => 3,
   _ => 4,
 };
 
@@ -57,7 +59,9 @@ class WorkspacePage extends StatelessWidget {
     required this.title,
     required this.child,
     this.subtitle,
+    this.subtitleContent,
     this.actions = const [],
+    this.primaryAction,
     this.onBack,
     this.maxWidth = 1280,
     this.scrollable = true,
@@ -66,7 +70,9 @@ class WorkspacePage extends StatelessWidget {
 
   final String title;
   final String? subtitle;
+  final Widget? subtitleContent;
   final List<Widget> actions;
+  final Widget? primaryAction;
   final VoidCallback? onBack;
   final Widget child;
   final double maxWidth;
@@ -80,6 +86,10 @@ class WorkspacePage extends StatelessWidget {
         ?.vault
         .language;
     final backLabel = localized(language ?? 'en', 'Назад', 'Back');
+    final headerActions = [...actions, ?primaryAction];
+    final back = onBack == null
+        ? null
+        : _WorkspaceBackButton(label: backLabel, onPressed: onBack!);
     final header = Semantics(
       header: true,
       child: Text(
@@ -106,35 +116,37 @@ class WorkspacePage extends StatelessWidget {
                 gap + 12 + MediaQuery.paddingOf(context).bottom,
               );
               final inlineActions =
-                  actions.isNotEmpty &&
+                  headerActions.isNotEmpty &&
                   constraints.maxWidth.clamp(0, maxWidth) >= 740;
               final actionRow = Wrap(
                 alignment: WrapAlignment.end,
                 spacing: 8,
                 runSpacing: 8,
-                children: actions,
+                children: headerActions,
               );
+              final controls = back == null
+                  ? actionRow
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      spacing: 8,
+                      children: [
+                        Flexible(child: actionRow),
+                        back,
+                      ],
+                    );
+              final description =
+                  subtitleContent ??
+                  (subtitle == null
+                      ? null
+                      : Text(
+                          subtitle!,
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(color: workspaceSecondary),
+                        ));
               final content = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (onBack != null)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: HintTarget(
-                        id: 'back',
-                        title: backLabel,
-                        color: hexMuted,
-                        child: TextButton.icon(
-                          onPressed: onBack,
-                          icon: const Icon(Icons.arrow_back, size: 17),
-                          label: Text(backLabel),
-                          style: TextButton.styleFrom(
-                            foregroundColor: workspaceSecondary,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                        ),
-                      ),
-                    ),
                   if (inlineActions)
                     Row(
                       children: [
@@ -144,26 +156,33 @@ class WorkspacePage extends StatelessWidget {
                           flex: 3,
                           child: Align(
                             alignment: AlignmentDirectional.centerEnd,
-                            child: actionRow,
+                            child: controls,
                           ),
                         ),
                       ],
                     )
+                  else if (back != null && headerActions.isEmpty)
+                    Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(child: header),
+                        back,
+                      ],
+                    )
                   else
                     header,
-                  if (subtitle case final description?)
+                  if (description != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        description,
-                        style: Theme.of(context).textTheme.bodyLarge
-                            ?.copyWith(color: workspaceSecondary),
-                      ),
+                      child: description,
                     ),
-                  if (!inlineActions && actions.isNotEmpty)
+                  if (!inlineActions && headerActions.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 14),
-                      child: actionRow,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: controls,
+                      ),
                     ),
                   const SizedBox(height: 22),
                   if (scrollable) child else Expanded(child: child),
@@ -184,4 +203,48 @@ class WorkspacePage extends StatelessWidget {
       ),
     );
   }
+}
+
+class _WorkspaceBackButton extends StatelessWidget {
+  const _WorkspaceBackButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => HintTarget(
+    id: 'back',
+    title: label,
+    color: hexMuted,
+    child: Semantics(
+      label: label,
+      button: true,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: WorkspaceSurface(
+          child: Material(
+            type: MaterialType.transparency,
+            child: TextButton(
+              key: const ValueKey('workspace-back'),
+              onPressed: onPressed,
+              style: TextButton.styleFrom(
+                minimumSize: const Size.square(44),
+                padding: EdgeInsets.zero,
+                shape: const RoundedRectangleBorder(),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: SvgPicture.asset(
+                'assets/icons/actions/back.svg',
+                width: 25,
+                height: 25,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

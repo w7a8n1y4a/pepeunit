@@ -162,15 +162,18 @@ class _TipModalState extends State<TipModal> {
                                   ),
                                 ),
                                 if (_reader.canBack)
-                                  CodeWordButton(
+                                  CodeBackMark(
                                     label: localized(language, 'Назад', 'Back'),
-                                    font: font,
+                                    extent: font * 2.2,
                                     onTap: _reader.back,
-                                    hint: 'button-doc-back',
                                   ),
                                 ...?widget.actions?.call(font),
                                 CodeCloseMark(
-                                  label: localized(language, 'Закрыть', 'Close'),
+                                  label: localized(
+                                    language,
+                                    'Закрыть',
+                                    'Close',
+                                  ),
                                   extent: font * 2.2,
                                   onTap: widget.onClose,
                                 ),

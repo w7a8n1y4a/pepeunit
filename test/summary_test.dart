@@ -300,6 +300,16 @@ void main() {
     expect(find.text('78'), findsNothing);
 
     final copy = find.bySemanticsLabel('Скопировать адрес');
+    final address = find.widgetWithText(SelectableText, devInstanceUrl);
+    expect(copy, findsOneWidget);
+    expect(
+      tester.getRect(copy).left,
+      greaterThan(tester.getRect(address).right),
+    );
+    expect(
+      tester.getRect(copy).center.dy,
+      closeTo(tester.getRect(address).center.dy, 1),
+    );
     await tester.ensureVisible(copy);
     await tester.tap(copy);
     await tester.pumpAndSettle();

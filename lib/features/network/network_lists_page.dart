@@ -1,231 +1,156 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
 import '../../app_scope.dart';
-import '../../hive/hex_scene.dart';
 import '../../instances/instance.dart';
-import '../../instances/network_view.dart';
-import '../../navigation/back.dart';
-import '../hex_page.dart';
-import 'network_chrome.dart';
 import '../../locale/languages.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
 
-/// Search settings: allow list, deny list, then local add.
-///
-/// Back stays in the center. Local add is available to every role.
-class NetworkSearchSettingsPage extends StatelessWidget {
-  const NetworkSearchSettingsPage({super.key});
+class NetworkSearchSettings extends StatefulWidget {
+  const NetworkSearchSettings({this.initialDeny, super.key});
 
-  @override
-  Widget build(BuildContext context) {
-    final model = AppScope.of(context);
-    final language = model.vault.language;
-    final color = networkColor;
-    final allow = model.vault.allow.length;
-    final deny = model.vault.deny.length;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final ids = <String>['allow', 'deny', 'add'];
-    final frame = hexFrame(count: ids.length, back: HexBack.center, wide: wide);
-    final back = frame.back!;
-    final slots = <HexSlot>[
-      for (var i = 0; i < ids.length; i++)
-        _slot(ids[i], frame.cells[i], language, color, allow, deny),
-      backSlot(language, q: back.$1, r: back.$2),
-    ];
-    return HexPage(
-      slots: slots,
-      onTap: (id) {
-        switch (id) {
-          case 'back':
-            popOrHome(context);
-          case 'add':
-            context.push('/peers/add');
-          case 'allow':
-            context.push('/peers/allow');
-          case 'deny':
-            context.push('/peers/deny');
-        }
-      },
-    );
-  }
-
-  HexSlot _slot(
-    String id,
-    (int, int) at,
-    String language,
-    Color color,
-    int allow,
-    int deny,
-  ) {
-    switch (id) {
-      case 'add':
-        return HexSlot(
-          id: 'add',
-          title: localized(language, 'Добавить локально', 'Add locally'),
-          color: addColor,
-          q: at.$1,
-          r: at.$2,
-          icon: 'assets/icons/actions/plus.svg',
-        );
-      case 'allow':
-        return HexSlot(
-          id: 'allow',
-          title: localized(language, 'Белый список', 'Allow list'),
-          footer: allow == 0 ? localized(language, 'все', 'all') : '$allow',
-          color: color,
-          q: at.$1,
-          r: at.$2,
-          icon: 'assets/icons/actions/check.svg',
-        );
-      case 'deny':
-        return HexSlot(
-          id: 'deny',
-          title: localized(language, 'Чёрный список', 'Deny list'),
-          footer: '$deny',
-          color: color,
-          q: at.$1,
-          r: at.$2,
-          icon: 'assets/icons/actions/ban.svg',
-        );
-      default:
-        return HexSlot(id: id, title: id, color: color, q: at.$1, r: at.$2);
-    }
-  }
-}
-
-class NetworkListPage extends StatefulWidget {
-  const NetworkListPage({required this.deny, required this.scope, super.key});
-
-  final bool deny;
-  final int scope;
+  final bool? initialDeny;
 
   @override
-  State<NetworkListPage> createState() => _NetworkListPageState();
+  State<NetworkSearchSettings> createState() => _NetworkSearchSettingsState();
 }
 
-class _NetworkListPageState extends State<NetworkListPage> {
-  var _page = 0;
+class _NetworkSearchSettingsState extends State<NetworkSearchSettings> {
+  late bool? _deny = widget.initialDeny;
+  var _offset = 0;
+  String? _pending;
   String? _failure;
-  var _open = false;
 
   @override
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
-    final color = networkColor;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final board = catalogBoard(
-      tick: widget.scope,
-      urls: model.catalog(),
-      page: _page,
-      wide: wide,
+    final allowLabel = localized(language, 'Белый список', 'Allow list');
+    final denyLabel = localized(language, 'Чёрный список', 'Deny list');
+    final deny = _deny;
+    final urls = deny == null ? const <String>[] : model.catalog();
+    final offset = urls.isEmpty
+        ? 0
+        : _offset.clamp(
+            0,
+            ((urls.length - 1) ~/ catalogPageSize) * catalogPageSize,
+          );
+    return WorkspaceSurface(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              CatalogButton(
+                label: model.vault.allow.isEmpty
+                    ? '$allowLabel · ${localized(language, 'все', 'all')}'
+                    : '$allowLabel · ${model.vault.allow.length}',
+                icon: Icons.check_outlined,
+                hint: 'allow',
+                selected: deny == false,
+                onPressed: _pending == null
+                    ? () => _select(deny == false ? null : false)
+                    : null,
+              ),
+              CatalogButton(
+                label: '$denyLabel · ${model.vault.deny.length}',
+                icon: Icons.block_outlined,
+                hint: 'deny',
+                selected: deny == true,
+                onPressed: _pending == null
+                    ? () => _select(deny == true ? null : true)
+                    : null,
+              ),
+            ],
+          ),
+          if (deny != null)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final url in urls.skip(offset).take(catalogPageSize))
+                  _instance(
+                    model,
+                    url,
+                    deny: deny,
+                    listed: (deny ? model.vault.deny : model.vault.allow)
+                        .contains(url),
+                  ),
+              ],
+            ),
+          if (urls.length > catalogPageSize)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: CatalogPagination(
+                language: language,
+                offset: offset,
+                limit: catalogPageSize,
+                count: urls.length,
+                busy: _pending != null,
+                onStep: (direction) => setState(() {
+                  _offset = offset + direction * catalogPageSize;
+                }),
+              ),
+            ),
+          if (_failure case final failure?)
+            CatalogError(language: language, error: failure),
+        ],
+      ),
     );
-    final slots = <HexSlot>[
-      for (final slot in board.slots)
-        _slot(slot, model, language, color, board),
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(slots: slots, onTap: (id) => _tap(id, board), list: true);
   }
 
-  HexSlot _slot(
-    BoardSlot slot,
+  Widget _instance(
     AppModel model,
-    String language,
-    Color color,
-    NetworkBoard board,
-  ) {
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      case 'prev':
-        return pageStepSlot(
-          id: 'prev',
-          left: true,
-          language: language,
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          page: board.page,
-          pages: board.pages,
-          enabled: board.page > 0,
-          onTap: () => setState(() => _page = board.page - 1),
-        );
-      case 'next':
-        return pageStepSlot(
-          id: 'next',
-          left: false,
-          language: language,
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          page: board.page,
-          pages: board.pages,
-          enabled: board.page + 1 < board.pages,
-          onTap: () => setState(() => _page = board.page + 1),
-        );
-      default:
-        final url = slot.url!;
-        final listed = widget.deny
-            ? model.vault.deny.contains(url)
-            : model.vault.allow.contains(url);
-        return HexSlot(
-          id: 'url:$url',
-          title: instanceHost(url),
-          footer: listed ? localized(language, 'в списке', 'listed') : null,
-          color: listed ? const Color(0xFFFFFFFF) : color,
-          q: slot.q,
-          r: slot.r,
-          icon: model.iconOf(url) == null
-              ? 'assets/icons/objects/instance.svg'
-              : null,
-          image: model.iconOf(url),
-        );
-    }
+    String url, {
+    required bool deny,
+    required bool listed,
+  }) => CatalogButton(
+    label: instanceHost(url),
+    hint: deny ? 'deny-instance' : 'allow-instance',
+    icon: listed ? Icons.check : Icons.circle_outlined,
+    selected: listed,
+    busy: _pending == url,
+    onPressed: _pending == null
+        ? () => _toggle(model, url, deny: deny, listed: listed)
+        : null,
+  );
+
+  void _select(bool? deny) {
+    setState(() {
+      _deny = deny;
+      _offset = 0;
+      _failure = null;
+    });
   }
 
-  Future<void> _tap(String id, NetworkBoard board) async {
-    final model = AppScope.of(context);
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-        return;
-      case 'error':
-        setState(() => _open = true);
-        return;
-      case 'prev':
-        setState(() => _page = board.page - 1);
-        return;
-      case 'next':
-        setState(() => _page = board.page + 1);
-        return;
-    }
-    if (!id.startsWith('url:')) return;
-    final url = id.substring(4);
+  Future<void> _toggle(
+    AppModel model,
+    String url, {
+    required bool deny,
+    required bool listed,
+  }) async {
+    if (_pending != null) return;
+    setState(() {
+      _pending = url;
+      _failure = null;
+    });
     try {
-      final listed = widget.deny
-          ? model.vault.deny.contains(url)
-          : model.vault.allow.contains(url);
       if (listed) {
-        await model.forgetList(url, deny: widget.deny);
-      } else if (widget.deny) {
+        await model.forgetList(url, deny: deny);
+      } else if (deny) {
         await model.denyInstance(url);
       } else {
         await model.allowInstance(url);
       }
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _failure = '$error';
-        _open = false;
-      });
+      if (mounted) setState(() => _failure = '$error');
+    } finally {
+      if (mounted) setState(() => _pending = null);
     }
   }
 }

@@ -167,9 +167,15 @@ void main() {
     expect(find.bySemanticsLabel('pump'), findsOneWidget);
   });
 
-  testWidgets('the unit catalog shows square cards across three widths', (
+  testWidgets('the unit catalog fits three square cards in a half window', (
     tester,
   ) async {
+    final platform = tester.binding.platformDispatcher;
+    platform.defaultRouteNameTestValue = '/units/search';
+    addTearDown(platform.clearDefaultRouteNameTestValue);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     final api = _UnitsApi(unitCount: 6);
     final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
     await model.load();
@@ -182,15 +188,16 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      AppScope(
-        model: model,
-        child: const MaterialApp(home: UnitsPage(scope: searchScaleTick)),
-      ),
+      AppScope(model: model, child: const PepeunitApp(background: false)),
     );
-    addTearDown(() => tester.binding.setSurfaceSize(null));
     final card = find.byKey(const ValueKey('unit:u1'));
-    for (final (width, columns) in [(390.0, 1), (760.0, 2), (1280.0, 4)]) {
-      await tester.binding.setSurfaceSize(Size(width, 820));
+    for (final (width, columns) in [
+      (390.0, 1),
+      (760.0, 2),
+      (960.0, 3),
+      (1440.0, 4),
+    ]) {
+      tester.view.physicalSize = Size(width, 820);
       await tester.pumpAndSettle();
       final grid = tester.widget<GridView>(find.byType(GridView));
       final layout =

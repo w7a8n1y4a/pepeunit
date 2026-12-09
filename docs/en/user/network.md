@@ -1,22 +1,26 @@
 # Network
 
-The `Network` section: Pepeunit instances, users, and instance management. How instances learn about each other: [Federation](/development-pepeunit/mechanics/federation).
+Use `Network` to find Pepeunit instances and open their cards. How instances learn about each other: [Federation](/development-pepeunit/mechanics/federation).
 
 ## Favorite instance
 
 The favorite instance is the one the app works with. It holds your account, `Unit`, `Repo`, and `Dashboard`. A web deployment can set the initial address with `INSTANCE_URL`. The card shows the server version. This client works with 1.6.x.
 
+The button above your account in the menu shows the favorite instance's address and opens its card. If you haven't chosen one yet, `Choose instance` opens the search.
+
 1. Open `Network` and search by address. The card shows the version and trust status when available
 1. Open the card of the instance you need
 1. `Make favorite`. If you have no account on it, the client registers one with the same key
 
-`Clear selection` in the card clears the choice. Data on the server is not deleted.
+`Remove from favorites` clears the instance choice in the app.
 
 ## Instance card
 
 Section or action | Purpose
 -- | --
-`Overview` | Version, status, and counts of users, units, and repositories. Copy the address or refresh the session with `Sign in again`.
+`Overview` | Status and counts of users, units, and repositories. The version and role appear below the avatar
+`Copy address` | The button next to the full API address below the instance name
+`Sign in again` | Refreshes the session in the instance management section
 `Telegram Bot` | Opens the instance bot to link [notifications](/user/alerts#settings)
 `Instance users` | Directory of users on the favorite instance
 `Settings` | Configuration groups available to the [Owner](/development-pepeunit/mechanics/roles#owner)
@@ -25,11 +29,12 @@ Section or action | Purpose
 
 ## Your own instance lists
 
-`Network` → `Search settings`. The lists are stored only in the app and affect the search:
+Open `Search settings` in `Network`. The lists expand above the results and are stored only in the app.
 
-- `Add locally` - adds the address of an instance the search does not know yet. Enter its origin or full `/api/v1/instance` link
-- `Allowed` - if the list is not empty, the search shows only it
-- `Denied` - instances the search hides
+- `Allow list` shows only the listed instances when the list has entries
+- `Deny list` hides the listed instances
+
+Open a list and select an address to add or remove it. Select `Add instance` in the upper right to save an address the app doesn't know yet. Enter its origin or its full `/api/v1/instance` link.
 
 ## Users
 

@@ -60,19 +60,18 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
           ? localized(language, 'Выбор аппарата', 'Choose a unit')
           : localized(language, 'Аппараты', 'Units'),
       onBack: widget.pick ? () => givePick(context, null) : null,
-      actions: [
-        if (!widget.pick && model.signedIn)
-          CatalogButton(
-            label: localized(language, 'Создать аппарат', 'Create unit'),
-            icon: Icons.add,
-            hint: 'catalog-create',
-            primary: true,
-            onPressed: () async {
-              await context.push('/units/new');
-              if (mounted) retune();
-            },
-          ),
-      ],
+      primaryAction: !widget.pick && model.signedIn
+          ? CatalogButton(
+              label: localized(language, 'Создать аппарат', 'Create unit'),
+              icon: Icons.add,
+              hint: 'catalog-create',
+              primary: true,
+              onPressed: () async {
+                await context.push('/units/new');
+                if (mounted) retune();
+              },
+            )
+          : null,
       search: CatalogSearchField(
         label: localized(language, 'Поиск по названию', 'Search by name'),
         value: query.text,

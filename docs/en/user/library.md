@@ -21,4 +21,4 @@ Select [`unit.yml`](/developer/files/struct-unit-yml) or drop it on the tool car
 
 The Pepeunit card displays the installed version. Select `Check updates` to see the result and read the release notes. The native app can download the update package for the current platform when one is published.
 
-The card also links to client installers, source code, and communities. The project support section has wallet addresses to copy, spending rules, and a CSV report to download.
+The card also links to client installers, source code, and communities. The project support section has wallet addresses to copy and a CSV report to download. Select `Spending rules` to expand the text on the page.

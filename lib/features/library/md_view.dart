@@ -169,6 +169,7 @@ class MdView extends StatefulWidget {
     this.sides = 0,
     this.lead = 0,
     this.trail = 0,
+    this.inline = false,
     super.key,
   });
 
@@ -207,6 +208,9 @@ class MdView extends StatefulWidget {
   /// of it, and its scroll bar is still at the edge of the view, so the panel
   /// leaves the last [codeBarRoom] free.
   final double trail;
+
+  /// Draw every block so the enclosing page can scroll the whole text.
+  final bool inline;
 
   @override
   State<MdView> createState() => _MdViewState();
@@ -337,12 +341,13 @@ class _MdViewState extends State<MdView> {
   }) async {
     final ticket = ++_ticket;
     for (var step = 0; step < 40; step++) {
-      if (!mounted || ticket != _ticket || !_scroll.hasClients) return;
+      if (!mounted || ticket != _ticket) return;
       final heading = widgetOf();
       if (heading != null && heading.mounted) {
         Scrollable.ensureVisible(heading, alignment: alignment);
         return;
       }
+      if (!_scroll.hasClients) return;
       final position = _scroll.position;
       final list = _list.currentContext?.findRenderObject();
       if (list is! RenderSliverMultiBoxAdaptor) return;
@@ -410,6 +415,20 @@ class _MdViewState extends State<MdView> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.inline) {
+      return SelectionArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, block) in _blocks.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: i > 0 ? _gap(i) : 0),
+                child: block,
+              ),
+          ],
+        ),
+      );
+    }
     final font = widget.font;
     final column = font * (mdWidth + (widget.linkOf == null ? 0 : mdGutter));
     final sides = widget.sides;

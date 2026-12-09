@@ -8,6 +8,7 @@ import '../../instances/settings_catalog.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_select.dart';
 
 class InstanceSettingsContent extends StatefulWidget {
   const InstanceSettingsContent({required this.categoryId, super.key});
@@ -166,7 +167,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < category.fields.length; i++) ...[
-            if (i > 0) const Divider(height: 1),
+            if (i > 0) const Divider(height: 1, color: workspaceBorder),
             _field(
               category.fields[i],
               category,
@@ -244,20 +245,18 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
             : null,
       );
     } else if (field.kind == 'enum') {
-      input = DropdownButton<String>(
+      input = WorkspaceSelect<String>(
+        label: label,
         value: field.options.contains(server) ? server : null,
-        isExpanded: true,
+        options: [
+          for (final option in field.options)
+            WorkspaceSelectOption(option, option),
+        ],
         onChanged: enabled
             ? (next) {
-                if (next != null && next != server) {
-                  _patch(field.key, {field.key: next});
-                }
+                if (next != server) _patch(field.key, {field.key: next});
               }
             : null,
-        items: [
-          for (final option in field.options)
-            DropdownMenuItem(value: option, child: Text(option)),
-        ],
       );
     } else {
       input = Row(
@@ -334,11 +333,13 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
           ),
       ],
     );
-    final control = Semantics(
-      label: label,
-      enabled: enabled && (field.kind != 'bool' || ready),
-      child: input,
-    );
+    final control = field.kind == 'enum'
+        ? input
+        : Semantics(
+            label: label,
+            enabled: enabled && (field.kind != 'bool' || ready),
+            child: input,
+          );
     return HintTarget(
       id: hint,
       title: label,

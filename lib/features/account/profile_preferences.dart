@@ -9,6 +9,7 @@ import '../../locale/languages.dart';
 import '../../locale/time_zones.dart';
 import '../../units/unit_signal.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_select.dart';
 
 InputDecoration profileInputDecoration(BuildContext context, {String? hint}) {
   final normal = BeveledRectangleBorder(
@@ -273,33 +274,13 @@ Widget _select<T extends Object>({
   id: hint,
   title: label,
   color: workspaceSecondary,
-  child: WorkspaceSurface(
-    padding: const EdgeInsets.symmetric(horizontal: 8),
-    opacity: 0.55,
-    child: Semantics(
-      label: label,
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          isExpanded: true,
-          borderRadius: const BorderRadius.all(Radius.circular(5)),
-          menuMaxHeight: 340,
-          iconSize: 18,
-          value: value,
-          items: [
-            for (final (value, text) in items)
-              DropdownMenuItem(
-                value: value,
-                child: Text(text, overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: onChanged == null
-              ? null
-              : (value) {
-                  if (value != null) onChanged(value);
-                },
-        ),
-      ),
-    ),
+  child: WorkspaceSelect<T>(
+    label: label,
+    value: value,
+    options: [
+      for (final (value, text) in items) WorkspaceSelectOption(value, text),
+    ],
+    onChanged: onChanged,
   ),
 );
 

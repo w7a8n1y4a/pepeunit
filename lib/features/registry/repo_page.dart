@@ -14,11 +14,11 @@ import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../registry/repo.dart';
 import '../units/repository_tags_page.dart';
+import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'credentials_page.dart';
-import 'registry_chrome.dart';
 
 class RepoPage extends StatefulWidget {
   const RepoPage({
@@ -120,20 +120,21 @@ class _RepoPageState extends State<RepoPage> {
           hint: 'card',
           onPressed: _loading || _pending != null ? null : _refresh,
         ),
-        if (repo != null)
-          CatalogButton(
-            label: localized(language, 'Создать аппарат', 'Create unit'),
-            icon: Icons.add,
-            hint: 'unit',
-            primary: true,
-            onPressed: !model.signedIn
-                ? null
-                : () => context.push(
-                    '/units/new?repo=${widget.uuid}',
-                    extra: repo,
-                  ),
-          ),
       ],
+      primaryAction: repo != null
+          ? CatalogButton(
+              label: localized(language, 'Создать аппарат', 'Create unit'),
+              icon: Icons.add,
+              hint: 'unit',
+              primary: true,
+              onPressed: !model.signedIn
+                  ? null
+                  : () => context.push(
+                      '/units/new?repo=${widget.uuid}',
+                      extra: repo,
+                    ),
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
@@ -148,7 +149,7 @@ class _RepoPageState extends State<RepoPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 12,
                 children: [
-                  _summary(repo, language, status),
+                  _portrait(repo, language),
                   if (private)
                     WorkspaceSurface(
                       padding: const EdgeInsets.all(6),
@@ -180,6 +181,7 @@ class _RepoPageState extends State<RepoPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 16,
                 children: [
+                  _details(repo, language, status),
                   if (credentials)
                     DetailSection(
                       title: credentialsTitle,
@@ -207,58 +209,80 @@ class _RepoPageState extends State<RepoPage> {
     );
   }
 
-  Widget _summary(RegistryRepo repo, String language, String? status) {
+  Widget _portrait(RegistryRepo repo, String language) {
     final model = AppScope.of(context);
-    final summaries = repoSummaries(repo, language);
-    final source = Uri.tryParse(repo.repositoryUrl);
     return DetailPortrait(
-      image: model.cachedIcon(repo.iconUuid),
-      icon: 'assets/icons/objects/repo.svg',
+      portrait: AvatarEditor(
+        image: model.cachedIcon(repo.iconUuid),
+        icon: 'assets/icons/objects/repo.svg',
+        language: language,
+        hint: 'card',
+        editable: false,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
+        spacing: 5,
         children: [
+          Text(repoAccessLabel(language, repo.public)),
           Text(
-            repoAccessLabel(language, repo.public),
+            localized(
+              language,
+              'Аппараты · ${repo.childUnitCount}',
+              'Units · ${repo.childUnitCount}',
+            ),
             style: const TextStyle(color: workspaceSecondary),
           ),
+          if (repo.latestRelease case final latest?)
+            Text(
+              localized(
+                language,
+                'Последний релиз · ${latest.tag}',
+                'Latest release · ${latest.tag}',
+              ),
+              style: const TextStyle(color: workspaceSecondary),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _details(RegistryRepo repo, String language, String? status) {
+    final summaries = repoSummaries(repo, language);
+    final url = repo.repositoryUrl.trim();
+    final source = Uri.tryParse(url);
+    final copy = localized(language, 'Копировать адрес', 'Copy address');
+    return DetailSection(
+      title: localized(language, 'Сведения', 'Details'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          if (url.isNotEmpty)
+            Row(
+              spacing: 8,
+              children: [
+                Expanded(child: SelectableText(url)),
+                CatalogButton(
+                  label: copy,
+                  icon: Icons.copy_outlined,
+                  iconOnly: true,
+                  hint: 'button-copy',
+                  onPressed: () => Clipboard.setData(ClipboardData(text: url)),
+                ),
+              ],
+            ),
           if (source != null &&
               (source.isScheme('https') || source.isScheme('http')))
-            Link(
-              uri: source,
-              target: LinkTarget.blank,
-              builder: (context, follow) => TextButton(
-                onPressed: follow,
-                style: TextButton.styleFrom(
-                  alignment: AlignmentDirectional.centerStart,
-                  foregroundColor: Color.lerp(
-                    registryColor,
-                    Colors.white,
-                    0.46,
-                  ),
-                  padding: EdgeInsets.zero,
-                ),
-                child: Text(
-                  localized(language, 'Открыть в Git', 'Open in Git'),
-                  softWrap: true,
-                ),
-              ),
-            ),
-          if (repo.repositoryUrl.isNotEmpty)
-            HintTarget(
-              id: 'button-copy',
-              title: localized(language, 'Копировать адрес', 'Copy address'),
-              color: hexMuted,
-              child: TextButton.icon(
-                onPressed: () =>
-                    Clipboard.setData(ClipboardData(text: repo.repositoryUrl)),
-                icon: const Icon(Icons.copy_outlined, size: 15),
-                label: Text(
-                  localized(language, 'Копировать адрес', 'Copy address'),
-                ),
-                style: TextButton.styleFrom(
-                  foregroundColor: workspaceSecondary,
-                  padding: EdgeInsets.zero,
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Link(
+                uri: source,
+                target: LinkTarget.blank,
+                builder: (context, follow) => CatalogButton(
+                  label: localized(language, 'Открыть в Git', 'Open in Git'),
+                  icon: Icons.open_in_new,
+                  hint: 'repository-link',
+                  onPressed: follow,
                 ),
               ),
             ),
@@ -270,21 +294,6 @@ class _RepoPageState extends State<RepoPage> {
                 color: repo.syncStatus == 'Error'
                     ? errorColor
                     : workspaceSecondary,
-              ),
-            ),
-          Text(
-            localized(
-              language,
-              'Аппараты · ${repo.childUnitCount}',
-              'Units · ${repo.childUnitCount}',
-            ),
-          ),
-          if (repo.latestRelease case final latest?)
-            Text(
-              localized(
-                language,
-                'Последний релиз · ${latest.tag}',
-                'Latest release · ${latest.tag}',
               ),
             ),
           for (final summary in summaries.skip(1))

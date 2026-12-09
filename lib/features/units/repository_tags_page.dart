@@ -12,6 +12,7 @@ import '../../units/unit.dart';
 import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_select.dart';
 
 /// Browse releases in a repository or return a tag to a unit form.
 class RepositoryTagsPage extends StatefulWidget {
@@ -86,41 +87,28 @@ class _RepositoryTagsPageState extends State<RepositoryTagsPage>
           ),
           controls: [
             if (widget.branches.isNotEmpty)
-              WorkspaceSurface(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                child: DropdownButton<String>(
-                  value: _branch ?? '',
-                  isDense: true,
-                  underline: const SizedBox.shrink(),
-                  selectedItemBuilder: (context) => [
-                    Center(
-                      child: Text(
+              SizedBox(
+                width: 168,
+                child: HintTarget(
+                  id: 'choice',
+                  title: branchLabel,
+                  color: workspaceSecondary,
+                  child: WorkspaceSelect<String>(
+                    label: branchLabel,
+                    value: _branch ?? '',
+                    options: [
+                      WorkspaceSelectOption(
+                        '',
                         localized(language, 'Все ветки', 'All branches'),
                       ),
-                    ),
-                    for (final branch in branches)
-                      Center(child: Text(tailText(branch, 24))),
-                  ],
-                  items: [
-                    DropdownMenuItem(
-                      value: '',
-                      child: Text(
-                        localized(language, 'Все ветки', 'All branches'),
-                      ),
-                    ),
-                    for (final branch in branches)
-                      DropdownMenuItem(
-                        value: branch,
-                        child: Text(tailText(branch, 32)),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    _branch = value == '' ? null : value;
-                    retune();
-                  },
+                      for (final branch in branches)
+                        WorkspaceSelectOption(branch, branch),
+                    ],
+                    onChanged: (value) {
+                      _branch = value.isEmpty ? null : value;
+                      retune();
+                    },
+                  ),
                 ),
               )
             else if (_branch case final branch?)

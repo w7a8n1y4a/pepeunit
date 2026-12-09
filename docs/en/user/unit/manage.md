@@ -4,8 +4,7 @@ Open the `Units` catalog and select a Unit. Search by name and filter your Units
 
 Section or action | What it does | Who can use it
 -- | -- | --
-`Overview` | Name, visibility, tag, status, and nodes. Select `Refresh` to reload | Anyone who can see the Unit
-`Information` | Version, device state, and update result | Anyone who can see the Unit
+`Overview` | Version, device state, update result, and nodes. Select `Refresh` to reload | Anyone who can see the Unit
 `Repository` | The link below the avatar opens the parent repository | Subject to repository access
 `Avatar` | Click the image to upload a 192 × 192 PNG | Creator
 `Inputs and outputs` | Shows [UnitIO](/user/unit/io) on the overview. Topic search, direction filters, and page controls are above the list | Anyone who can see the Unit
@@ -14,9 +13,9 @@ Section or action | What it does | Who can use it
 `Environment variables` | [JSON editor for the device environment](/user/unit/create-physic-unit#environment-variables) | Creator
 `Access` | [Grants access](/development-pepeunit/mechanics/permission) to a private Unit | Creator
 
-## Information
+## Unit status
 
-`Updates` shows the installed tag, the last update status, and its error. The creator also sees the tag selected by the server from the Unit settings. Network settings, RAM and flash usage, device time and uptime, and CPU metrics come from the latest [state message](/developer/mqtt/state-mqtt-send).
+The `Updates` tile in `Overview` shows the installed tag, the last update status, and its error. The creator also sees the tag selected by the server from the Unit settings. The other tiles show network, memory, clock, and CPU data from the latest [state message](/developer/mqtt/state-mqtt-send).
 
 ## Settings
 

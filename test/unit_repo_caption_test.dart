@@ -139,6 +139,8 @@ void main() {
     Uint8List shownBytes() =>
         (tester.widget<Image>(photo).image as MemoryImage).bytes;
     expect(tester.widget<UnitAvatar>(editor).unit.iconUuid, 'old-icon');
+    expect(tester.getSize(picker), const Size.square(192));
+    expect(find.text('PNG · 192 × 192'), findsOneWidget);
     expect(shownBytes(), original);
 
     await tester.ensureVisible(picker);
@@ -152,6 +154,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<UnitAvatar>(editor).editable, isFalse);
     expect(picker, findsNothing);
+    expect(find.text('PNG · 192 × 192'), findsNothing);
     expect(shownBytes(), original);
     expect(tester.takeException(), isNull);
   });

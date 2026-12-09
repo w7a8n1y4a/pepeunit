@@ -1097,16 +1097,20 @@ void main() {
         await tester.ensureVisible(rules);
         await tester.tap(rules);
         await tester.pumpAndSettle();
-        expect(find.byType(AboutText), findsOneWidget);
+        final rulesText = find.byType(MdView);
+        expect(rulesText, findsOneWidget);
         expect(
-          find.textContaining(
-            'Монеты будут расходоваться на улучшение проекта',
-          ),
-          findsOneWidget,
+          find.descendant(of: rulesText, matching: find.byType(Scrollable)),
+          findsNothing,
         );
+        final lastRule = find.textContaining('В голосовании всегда');
+        await tester.ensureVisible(lastRule);
+        await tester.pumpAndSettle();
+        expect(lastRule.hitTestable(), findsOneWidget);
+        await tester.ensureVisible(rules);
         await tester.tap(rules);
         await tester.pumpAndSettle();
-        expect(find.byType(AboutText), findsNothing);
+        expect(rulesText, findsNothing);
 
         final report = find.text('Скачать отчёт CSV');
         await tester.ensureVisible(report);
@@ -1391,16 +1395,16 @@ void main() {
       linkOf('первая')!.onTap!();
       await tester.pumpAndSettle();
       expect(find.text('Первая'), findsWidgets);
-      expect(find.text('Назад'), findsOneWidget);
+      expect(find.bySemanticsLabel('Назад'), findsOneWidget);
       linkOf('вторая')!.onTap!();
       await tester.pumpAndSettle();
       expect(find.text('Конец'), findsOneWidget);
-      await tester.tap(find.text('Назад'));
+      await tester.tap(find.bySemanticsLabel('Назад'));
       await tester.pumpAndSettle();
       expect(find.text('Ещё '), findsNothing);
-      await tester.tap(find.text('Назад'));
+      await tester.tap(find.bySemanticsLabel('Назад'));
       await tester.pumpAndSettle();
-      expect(find.text('Назад'), findsNothing);
+      expect(find.bySemanticsLabel('Назад'), findsNothing);
       expect(find.text('Старт'), findsWidgets);
     });
 

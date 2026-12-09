@@ -138,22 +138,23 @@ class _PanelPageState extends State<PanelPage> {
           hint: 'card',
           onPressed: busy || _loading ? null : _load,
         ),
-        if (panel != null)
-          CatalogButton(
-            label: addLabel,
-            icon: Icons.add,
-            hint: 'add',
-            primary: true,
-            onPressed:
-                busy ||
-                    _draft != null ||
-                    _loading ||
-                    full ||
-                    GoRouter.maybeOf(context) == null
-                ? null
-                : _chooseNode,
-          ),
       ],
+      primaryAction: panel != null
+          ? CatalogButton(
+              label: addLabel,
+              icon: Icons.add,
+              hint: 'add',
+              primary: true,
+              onPressed:
+                  busy ||
+                      _draft != null ||
+                      _loading ||
+                      full ||
+                      GoRouter.maybeOf(context) == null
+                  ? null
+                  : _chooseNode,
+            )
+          : null,
       child: Column(
         spacing: 14,
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -155,7 +155,9 @@ void main() {
     final sections = find.byKey(const ValueKey('instance-sections'));
     await tester.tap(sections);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('DataPipe').last);
+    final dataPipe = find.text('DataPipe').last;
+    await tester.ensureVisible(dataPipe);
+    await tester.tap(dataPipe);
     await tester.pumpAndSettle();
     expect(find.text('Базовые'), findsOneWidget);
     expect(find.text('DataPipe Вкл ?'), findsOneWidget);

@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/network/instance_page.dart';
+import 'package:pepeunit_client/features/network/network_search_page.dart';
 import 'package:pepeunit_client/features/workspace/entity_search_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/main.dart';
@@ -36,12 +38,84 @@ void main() {
 
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Выбрать инстанс').first);
+    final shortcut = find.byKey(const ValueKey('shell-instance'));
+    await tester.tap(shortcut);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('devunit.pepeunit.com').last);
+    expect(find.byType(NetworkSearchPage), findsOneWidget);
+    expect(find.byType(EntitySearchPage), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('open:$devInstanceUrl')));
+    await tester.pumpAndSettle();
+    final favorite = find.text('Сделать избранным');
+    await tester.ensureVisible(favorite);
+    await tester.tap(favorite);
     await tester.pumpAndSettle();
     expect(model.target?.url, devInstanceUrl);
-    expect(find.byType(EntitySearchPage), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('shell-account')));
+    await tester.pumpAndSettle();
+    expect(find.byType(InstancePage), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('shell-navigation')));
+    await tester.pumpAndSettle();
+    final drawerFavorite = shortcut.hitTestable();
+    expect(drawerFavorite, findsOneWidget);
+    expect(tester.getRect(drawerFavorite).bottom, greaterThan(650));
+    await tester.tap(drawerFavorite);
+    await tester.pumpAndSettle();
+    expect(find.byType(InstancePage), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('shell-instance')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the sidebar opens search or the favorite above the account', (
+    tester,
+  ) async {
+    _size(tester, const Size(1440, 900));
+    final model = _SearchModel();
+    addTearDown(model.dispose);
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+
+    final shortcut = find.byKey(const ValueKey('shell-instance'));
+    final account = find.text('Аккаунт');
+    final network = find.widgetWithText(TextButton, 'Сеть');
+    expect(
+      tester.getRect(shortcut).top,
+      greaterThan(tester.getRect(network).bottom),
+    );
+    expect(
+      tester.getRect(shortcut).bottom,
+      lessThan(tester.getRect(account).top),
+    );
+    await tester.tap(shortcut);
+    await tester.pumpAndSettle();
+
+    final page = find.byType(NetworkSearchPage);
+    expect(page, findsOneWidget);
+    final router = GoRouter.of(tester.element(page));
+    final add = find.widgetWithText(TextButton, 'Добавить инстанс');
+    final settings = find.widgetWithText(TextButton, 'Настройки поиска');
+    final addRect = tester.getRect(add);
+    final settingsRect = tester.getRect(settings);
+    expect(addRect.right, 1440 - 28);
+    expect(
+      settingsRect.right < addRect.left || settingsRect.bottom < addRect.top,
+      isTrue,
+    );
+
+    await model.selectTarget(devInstanceUrl);
+    await tester.pumpAndSettle();
+    await tester.tap(shortcut);
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/peers/instance');
+    expect(router.state.uri.queryParameters['url'], devInstanceUrl);
+    expect(find.byType(InstancePage), findsOneWidget);
+    expect(network, findsOneWidget);
+    expect(model.target?.url, devInstanceUrl);
     expect(tester.takeException(), isNull);
   });
 

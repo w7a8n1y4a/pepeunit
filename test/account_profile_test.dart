@@ -22,6 +22,8 @@ import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/locale/languages.dart';
 import 'package:pepeunit_client/locale/time_zones.dart';
+import 'package:pepeunit_client/features/workspace/workspace_select.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/features/account/account_profile_page.dart';
 import 'package:pepeunit_client/features/account/profile_preferences.dart';
@@ -469,6 +471,25 @@ void main() {
       expect(profile, findsOneWidget);
       expect(tester.getSize(avatar), const Size(192, 192));
       expect(find.text(keyMark(publicKey)), findsOneWidget);
+      final portrait = find.byKey(const ValueKey('profile-portrait'));
+      final identityPanel = find.byKey(const ValueKey('profile-identity'));
+      expect(tester.getRect(portrait).top, tester.getRect(identityPanel).top);
+      expect(
+        tester.getSize(portrait).height,
+        tester.getSize(identityPanel).height,
+      );
+      expect(
+        find.descendant(of: identityPanel, matching: find.text('Скачать ключ')),
+        findsOneWidget,
+      );
+      final signOut = find.widgetWithText(CatalogButton, 'Выход');
+      final back = find.byKey(const ValueKey('workspace-back'));
+      expect(tester.widget<CatalogButton>(signOut).danger, isTrue);
+      expect(
+        tester.getRect(signOut).right,
+        lessThan(tester.getRect(back).left),
+      );
+      expect(tester.getCenter(signOut).dy, tester.getCenter(back).dy);
       expect(
         tester
             .widget<TextButton>(
@@ -514,7 +535,7 @@ void main() {
 
       final zone = find.descendant(
         of: preferences,
-        matching: find.byType(DropdownButton<int>),
+        matching: find.byType(WorkspaceSelect<int>),
       );
       await select(zone, 'Лагос +1');
       expect((await store.read()).timeZone, '60');
@@ -526,15 +547,15 @@ void main() {
       final hour = find
           .descendant(
             of: notifications,
-            matching: find.byType(DropdownButton<int>),
+            matching: find.byType(WorkspaceSelect<int>),
           )
           .first;
       await select(hour, '17');
       expect((await store.read()).alerts.time, '17:00');
 
-      await select(find.byType(DropdownButton<String>), 'English');
+      await select(find.byType(WorkspaceSelect<String>), 'English');
       expect((await store.read()).language, 'en');
-      expect(tester.widget<DropdownButton<int>>(zone).value, 60);
+      expect(tester.widget<WorkspaceSelect<int>>(zone).value, 60);
       expect(find.text('Lagos +1').hitTestable(), findsOneWidget);
       expect(profile, findsOneWidget);
 

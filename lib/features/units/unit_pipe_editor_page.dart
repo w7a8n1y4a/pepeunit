@@ -21,7 +21,7 @@ import '../library/docs_page.dart';
 import '../workspace/workspace_page.dart';
 import 'units_chrome.dart' show unitPipeColor;
 
-/// Coordinates route exits and instance changes with the current editor.
+/// Coordinates route exits with the current editor.
 class PipeEditorExit {
   final _editors = <ValueKey<String>, _PipeEditorState>{};
 
@@ -29,9 +29,6 @@ class PipeEditorExit {
 
   FutureOr<bool> confirmRoute(ValueKey<String> routeKey) =>
       _editors[routeKey]?._requestExit() ?? true;
-
-  FutureOr<bool> confirmInstanceChange() =>
-      _editors.values.lastOrNull?._requestExit() ?? true;
 }
 
 class UnitPipeEditorPage extends StatelessWidget {
@@ -139,16 +136,16 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
           _idle ? _checkTap : null,
           operation: 'check',
         ),
-        _tool(
-          language,
-          'Сохранить',
-          'Save',
-          'button-pipe-save',
-          _idle && !_flawed ? _save : null,
-          operation: 'save',
-          primary: true,
-        ),
       ],
+      primaryAction: _tool(
+        language,
+        'Сохранить',
+        'Save',
+        'button-pipe-save',
+        _idle && !_flawed ? _save : null,
+        operation: 'save',
+        primary: true,
+      ),
       child: loading
           ? const Center(child: CircularProgressIndicator())
           : Column(

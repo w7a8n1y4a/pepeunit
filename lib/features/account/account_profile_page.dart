@@ -91,8 +91,6 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     final png = iconBytes(model.vault.iconPng);
     final target = model.target;
     final host = target == null ? null : instanceHost(target.url);
-    final account = _avatar(language, png, key);
-    final identity = _identityPanel(language, host);
     final notifications = ProfileNotifications(
       enabled: !_busy,
       key: widget.section == ProfileSection.notifications
@@ -108,40 +106,52 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
       title: localized(language, 'Профиль', 'Profile'),
       onBack: () => popOrHome(context),
       maxWidth: 1050,
-      actions: [
-        _button(
-          localized(language, 'Скачать ключ', 'Download key'),
-          'key',
-          !_busy ? _download : null,
-          icon: Icons.download_outlined,
-        ),
-        _button(
-          localized(language, 'Выход', 'Sign out'),
-          'signout',
-          !_busy ? () => _run(_ProfileAction.signOut, model.signOut) : null,
-          icon: Icons.logout,
-        ),
-      ],
+      primaryAction: _button(
+        localized(language, 'Выход', 'Sign out'),
+        'signout',
+        !_busy ? () => _run(_ProfileAction.signOut, model.signOut) : null,
+        icon: Icons.logout,
+        primary: true,
+        danger: true,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
         children: [
           LayoutBuilder(
             builder: (context, constraints) {
-              if (constraints.maxWidth < 590) {
+              const portraitWidth = 224.0;
+              const gap = 16.0;
+              final width = constraints.maxWidth;
+              final stacked = width < 590;
+              final account = _avatar(
+                language,
+                png,
+                key,
+                horizontal: stacked && width >= 318,
+              );
+              final identity = _identityPanel(
+                language,
+                host,
+                inlineSave:
+                    (stacked ? width : width - portraitWidth - gap) >= 396,
+              );
+              if (stacked) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
                   children: [account, identity],
                 );
               }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 16,
-                children: [
-                  SizedBox(width: 224, child: account),
-                  Expanded(child: identity),
-                ],
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: gap,
+                  children: [
+                    SizedBox(width: portraitWidth, child: account),
+                    Expanded(child: identity),
+                  ],
+                ),
               );
             },
           ),
@@ -169,7 +179,12 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     );
   }
 
-  Widget _avatar(String language, Uint8List? bytes, String? key) {
+  Widget _avatar(
+    String language,
+    Uint8List? bytes,
+    String? key, {
+    required bool horizontal,
+  }) {
     final picture = AvatarEditor(
       image: bytes,
       icon: 'assets/icons/sections/account.svg',
@@ -204,30 +219,30 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
       ],
     );
     return WorkspaceSurface(
+      key: const ValueKey('profile-portrait'),
       padding: const EdgeInsets.all(14),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth >= 290) {
-            return Row(
+      child: horizontal
+          ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 14,
               children: [
                 SizedBox(width: iconSide * 1.0, child: picture),
                 Expanded(child: details),
               ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [picture, details],
-          );
-        },
-      ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [picture, details],
+            ),
     );
   }
 
-  Widget _identityPanel(String language, String? host) {
+  Widget _identityPanel(
+    String language,
+    String? host, {
+    required bool inlineSave,
+  }) {
     final model = AppScope.of(context);
     final title = localized(language, 'Логин', 'Login');
     final save = localized(language, 'Сохранить', 'Save');
@@ -278,30 +293,33 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
       icon: _pending == _ProfileAction.login ? Icons.sync : Icons.check,
     );
     return WorkspaceSurface(
+      key: const ValueKey('profile-identity'),
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 10,
         children: [
           Text(title, style: Theme.of(context).textTheme.titleLarge),
-          LayoutBuilder(
-            builder: (context, constraints) => constraints.maxWidth < 360
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 8,
-                    children: [
-                      input,
-                      Align(alignment: Alignment.centerLeft, child: saveButton),
-                    ],
-                  )
-                : Row(
-                    spacing: 10,
-                    children: [
-                      Expanded(child: input),
-                      saveButton,
-                    ],
-                  ),
-          ),
+          if (inlineSave)
+            Row(
+              spacing: 10,
+              children: [
+                Expanded(child: input),
+                saveButton,
+              ],
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                input,
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: saveButton,
+                ),
+              ],
+            ),
           if (invalid)
             Text(
               localized(
@@ -340,6 +358,12 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                 'profile-receive',
                 canTransfer ? () => _transfer(false, host) : null,
                 icon: Icons.download_outlined,
+              ),
+              _button(
+                localized(language, 'Скачать ключ', 'Download key'),
+                'key',
+                !_busy ? _download : null,
+                icon: Icons.key_outlined,
               ),
             ],
           ),
@@ -403,11 +427,13 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     VoidCallback? onPressed, {
     IconData? icon,
     bool primary = false,
+    bool danger = false,
   }) => CatalogButton(
     label: label,
     hint: hint,
     icon: icon,
     primary: primary,
+    danger: danger,
     onPressed: onPressed,
   );
 

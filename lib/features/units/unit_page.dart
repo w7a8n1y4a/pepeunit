@@ -3,22 +3,22 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../account/icon_file.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_order.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../registry/repo.dart';
 import '../../units/unit.dart';
-import '../../units/unit_read.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
+import 'unit_facts.dart';
 import 'unit_forms.dart';
-import 'unit_info_page.dart';
 import 'unit_io_pages.dart';
 import 'unit_panels.dart';
 
-enum UnitView { overview, information, settings, operations }
+enum UnitView { overview, settings, operations }
 
 class UnitPage extends StatefulWidget {
   const UnitPage({
@@ -88,7 +88,6 @@ class _UnitPageState extends State<UnitPage> {
     final owned =
         unit != null && unitOwnedBy(unit.creatorUuid, model.target?.userUuid);
     final path = '/units/${widget.uuid}';
-    final information = localized(language, 'Информация', 'Information');
     if (_reader case final reader?) {
       void close() => setState(() => _reader = null);
       return switch (reader) {
@@ -123,28 +122,15 @@ class _UnitPageState extends State<UnitPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 12,
                 children: [
-                  WorkspaceSurface(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 8,
-                      children: [
-                        UnitAvatar(
-                          key: ValueKey(unit.uuid),
-                          unit: unit,
-                          editable: owned,
-                          enabled: !_loading,
-                          onSaved: (updated) => setState(() => _unit = updated),
-                        ),
-                        Text(unitVisibilityLabel(language, unit.visibility)),
-                        if (unit.currentTag ?? unit.branch case final tag
-                            when tag.isNotEmpty)
-                          Text(
-                            tag,
-                            style: const TextStyle(color: workspaceSecondary),
-                          ),
-                      ],
+                  DetailPortrait(
+                    portrait: UnitAvatar(
+                      key: ValueKey(unit.uuid),
+                      unit: unit,
+                      editable: owned,
+                      enabled: !_loading,
+                      onSaved: (updated) => setState(() => _unit = updated),
                     ),
+                    child: _portraitDetails(unit, language, owned),
                   ),
                   if (unit.repoUuid.isNotEmpty)
                     WorkspaceSurface(
@@ -197,12 +183,6 @@ class _UnitPageState extends State<UnitPage> {
                           Icons.dashboard_outlined,
                           'overview',
                         ),
-                        _tab(
-                          UnitView.information,
-                          information,
-                          Icons.monitor_heart_outlined,
-                          'info',
-                        ),
                         if (owned)
                           _tab(
                             UnitView.settings,
@@ -224,10 +204,6 @@ class _UnitPageState extends State<UnitPage> {
                 ],
               ),
               content: switch (_view) {
-                UnitView.information => UnitFacts(
-                  unit: unit,
-                  language: language,
-                ),
                 UnitView.settings when owned => UnitSettingsPage(
                   uuid: widget.uuid,
                   embedded: true,
@@ -264,6 +240,21 @@ class _UnitPageState extends State<UnitPage> {
     );
   }
 
+  Widget _portraitDetails(Unit unit, String language, bool owned) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 5,
+    children: [
+      if (owned)
+        const Text(
+          'PNG · $iconSide × $iconSide',
+          style: TextStyle(color: workspaceSecondary),
+        ),
+      Text(unitVisibilityLabel(language, unit.visibility)),
+      if (unit.currentTag ?? unit.branch case final tag when tag.isNotEmpty)
+        Text(tag, style: const TextStyle(color: workspaceSecondary)),
+    ],
+  );
+
   Widget _tab(UnitView view, String title, IconData icon, String hint) =>
       DetailLink(
         label: title,
@@ -275,15 +266,7 @@ class _UnitPageState extends State<UnitPage> {
 
   Widget _overview(Unit unit, String language) => DetailSection(
     title: localized(language, 'Состояние аппарата', 'Unit status'),
-    child: Wrap(
-      spacing: 16,
-      runSpacing: 8,
-      children: [
-        for (final line in unitGlance(unit, language)) Text(line),
-        if (deviceTimeEdge(unit.state, language) case final uptime?)
-          Text(uptime),
-      ],
-    ),
+    child: UnitFacts(unit: unit, language: language),
   );
 
   Widget _operations(String path, String language) => DetailSection(

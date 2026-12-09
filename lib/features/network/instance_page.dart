@@ -21,7 +21,10 @@ import '../../locale/roles.dart';
 import '../../navigation/back.dart';
 import '../account/error_reader.dart';
 import '../workspace/avatar_editor.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_select.dart';
 import 'instance_operations.dart';
 import 'instance_resources_page.dart';
 import 'instance_settings_content.dart';
@@ -156,11 +159,24 @@ class _InstancePageState extends State<InstancePage> {
         portrait,
         peer,
         current: current,
-        signedIn: signedIn,
-        owner: owner,
       ),
       _ => InstanceSettingsContent(key: ValueKey(session), categoryId: active),
     };
+    final image = url.isEmpty
+        ? null
+        : _portrait(
+            model,
+            language,
+            portrait,
+            peer,
+            current: current,
+            role: signedIn ? target?.role : null,
+            owner: owner,
+          );
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [..._feedback(language), content],
+    );
 
     return LayoutBuilder(
       builder: (context, viewport) {
@@ -169,41 +185,122 @@ class _InstancePageState extends State<InstancePage> {
           title: url.isEmpty
               ? localized(language, 'Инстанс', 'Instance')
               : instanceHost(url),
-          subtitle: url.isEmpty || short ? null : url,
+          subtitleContent: url.isEmpty || short
+              ? null
+              : _address(url, language),
           onBack: short ? null : () => popOrHome(context),
           scrollable: false,
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final panel = Scrollbar(
-                controller: _contentScroll,
-                child: SingleChildScrollView(
-                  controller: _contentScroll,
-                  child: content,
-                ),
-              );
-              if (constraints.maxHeight < 70) return panel;
-              if (constraints.maxWidth < 750) {
+              if (constraints.maxHeight < 70) return _scroll(body);
+              if (constraints.maxWidth < detailSideMinWidth) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
                   children: [
                     _compactNavigation(language, options, active),
-                    const SizedBox(height: 12),
-                    Expanded(child: panel),
+                    Expanded(
+                      child: _scroll(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 14,
+                          children: [if (active == 'overview') ?image, body],
+                        ),
+                      ),
+                    ),
                   ],
                 );
               }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(width: 218, child: _sideNavigation(options, active)),
-                  const SizedBox(width: 20),
-                  Expanded(child: panel),
-                ],
+              return _scroll(
+                DetailLayout(
+                  side: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [?image, _sideNavigation(options, active)],
+                  ),
+                  content: body,
+                ),
               );
             },
           ),
         );
       },
+    );
+  }
+
+  Widget _scroll(Widget content) => Scrollbar(
+    controller: _contentScroll,
+    child: SingleChildScrollView(controller: _contentScroll, child: content),
+  );
+
+  Widget _address(String url, String language) => Row(
+    spacing: 8,
+    children: [
+      Flexible(
+        child: SelectableText(
+          url,
+          style: const TextStyle(color: workspaceSecondary),
+        ),
+      ),
+      CatalogButton(
+        key: const ValueKey('instance-copy-address'),
+        label: localized(language, 'Скопировать адрес', 'Copy address'),
+        hint: 'button-copy',
+        icon: Icons.copy_outlined,
+        iconOnly: true,
+        busy: _pending == 'copy-address',
+        onPressed: _pending == null
+            ? () => _run(
+                'copy-address',
+                () => Clipboard.setData(ClipboardData(text: url)),
+                message: localized(
+                  language,
+                  'Адрес скопирован',
+                  'Address copied',
+                ),
+              )
+            : null,
+      ),
+    ],
+  );
+
+  Widget _portrait(
+    AppModel model,
+    String language,
+    InstancePortrait? portrait,
+    PeerHead? peer, {
+    required bool current,
+    required String? role,
+    required bool owner,
+  }) {
+    final version = portrait?.version;
+    final tag = current
+        ? localized(language, 'Избранный инстанс', 'Favorite instance')
+        : peer == null
+        ? null
+        : trustLabel(language, peer.trust);
+    return DetailPortrait(
+      portrait: _avatar(model, language, owner),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          if (owner)
+            const Text(
+              'PNG · $iconSide × $iconSide',
+              style: TextStyle(color: workspaceSecondary),
+            ),
+          if (tag != null) Text(tag),
+          if (role != null || version != null)
+            Text(
+              [
+                if (role != null) roleLabel(language, role),
+                if (version != null) 'v$version',
+              ].join(' · '),
+              style: const TextStyle(color: workspaceSecondary),
+            ),
+        ],
+      ),
     );
   }
 
@@ -309,40 +406,20 @@ class _InstancePageState extends State<InstancePage> {
       id: 'instance-sections',
       title: label,
       color: networkColor,
-      child: WorkspaceSurface(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: Semantics(
-          label: label,
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              key: const ValueKey('instance-sections'),
-              isExpanded: true,
-              value: active,
-              onChanged: (id) {
-                if (id != null && id.isNotEmpty) _select(id);
-              },
-              items: [
-                for (final option in options)
-                  DropdownMenuItem(
-                    value: option.id,
-                    enabled: !option.heading,
-                    child: Padding(
-                      padding: EdgeInsets.only(left: option.child ? 16 : 0),
-                      child: Text(
-                        option.label,
-                        style: option.heading
-                            ? const TextStyle(
-                                color: workspaceSecondary,
-                                fontWeight: FontWeight.w700,
-                              )
-                            : null,
-                      ),
-                    ),
-                  ),
-              ],
+      child: WorkspaceSelect<String>(
+        key: const ValueKey('instance-sections'),
+        label: label,
+        value: active,
+        options: [
+          for (final option in options)
+            WorkspaceSelectOption(
+              option.id,
+              option.label,
+              enabled: !option.heading,
+              indented: option.child,
             ),
-          ),
-        ),
+        ],
+        onChanged: _select,
       ),
     );
   }
@@ -350,9 +427,8 @@ class _InstancePageState extends State<InstancePage> {
   Widget _sideNavigation(List<_Section> options, String active) =>
       WorkspaceSurface(
         padding: const EdgeInsets.all(6),
-        child: ListView(
-          primary: false,
-          padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final option in options)
               if (option.heading)
@@ -405,8 +481,8 @@ class _InstancePageState extends State<InstancePage> {
                             if (option.icon case final icon?) ...[
                               SvgPicture.asset(
                                 icon,
-                                width: 18,
-                                height: 18,
+                                width: 22,
+                                height: 22,
                                 colorFilter: ColorFilter.mode(
                                   active == option.id ? networkColor : hexMuted,
                                   BlendMode.srcIn,
@@ -431,8 +507,6 @@ class _InstancePageState extends State<InstancePage> {
     InstancePortrait? portrait,
     PeerHead? peer, {
     required bool current,
-    required bool signedIn,
-    required bool owner,
   }) {
     final url = widget.url;
     if (url.isEmpty) {
@@ -444,211 +518,128 @@ class _InstancePageState extends State<InstancePage> {
       );
     }
     final cooling = current ? model.resignCooldownLeft(url) : Duration.zero;
-    final version = portrait?.version;
-    final role = signedIn ? model.target?.role : null;
-    final tag = current
-        ? localized(language, 'Текущий инстанс', 'Current instance')
-        : peer == null
-        ? null
-        : trustLabel(language, peer.trust);
-    final identity = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          localized(language, 'Обзор инстанса', 'Instance overview'),
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-        ),
-        if (version != null || tag != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            [?tag, if (version != null) 'v$version'].join(' · '),
-            style: const TextStyle(color: workspaceSecondary),
-          ),
-        ],
-        if (role != null) ...[
-          const SizedBox(height: 5),
-          Text(roleLabel(language, role)),
-        ],
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (!current)
-              _action(
-                'target',
-                localized(language, 'Сделать избранным', 'Make favorite'),
-                () => _run('target', () => model.selectTarget(url)),
-                primary: true,
-              ),
-            if (current && !model.vault.hasKey)
-              _action(
-                'identity',
-                localized(language, 'Войти в аккаунт', 'Sign in'),
-                () => context.push('/people'),
-                primary: true,
-              ),
-            if (current && model.vault.hasKey)
-              _action(
-                'identity',
-                cooling > Duration.zero
-                    ? '${localized(language, 'Перезайти', 'Sign in again')} (${cooldownClock(cooling)})'
-                    : localized(language, 'Перезайти', 'Sign in again'),
-                cooling > Duration.zero ? null : () => _resign(model),
-              ),
-            if (portrait?.telegram == true)
-              _action(
-                'telegram',
-                localized(language, 'Телеграм бот', 'Telegram Bot'),
-                () => _telegram(language, model),
-              ),
-            _action(
-              'button-copy',
-              localized(language, 'Скопировать адрес', 'Copy address'),
-              () async {
-                await Clipboard.setData(ClipboardData(text: url));
-                if (mounted && widget.url == url) {
-                  setState(
-                    () => _message = localized(
-                      language,
-                      'Адрес скопирован',
-                      'Address copied',
-                    ),
-                  );
-                }
-              },
-            ),
-            if (current)
-              _action(
-                'clear',
-                localized(language, 'Снять выбор', 'Clear selection'),
-                () => _run('clear', model.clearTarget),
-              ),
-          ],
-        ),
-      ],
-    );
-    final metrics = <({String label, int? count})>[
-      (
-        label: localized(language, 'Пользователи', 'Users'),
-        count: portrait?.users,
-      ),
-      (label: localized(language, 'Аппараты', 'Units'), count: portrait?.units),
-      (
-        label: localized(language, 'Репозитории', 'Repositories'),
-        count: portrait?.repos,
-      ),
+    final metrics = [
+      (localized(language, 'Пользователи', 'Users'), portrait?.users),
+      (localized(language, 'Аппараты', 'Units'), portrait?.units),
+      (localized(language, 'Репозитории', 'Repositories'), portrait?.repos),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
       children: [
-        ..._feedback(language),
-        WorkspaceSurface(
-          padding: const EdgeInsets.all(18),
-          color: networkColor.withValues(alpha: .45),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final avatar = _avatar(model, language, owner);
-              if (box.maxWidth < 580) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [avatar, const SizedBox(height: 16), identity],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  avatar,
-                  const SizedBox(width: 22),
-                  Expanded(child: identity),
-                ],
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 14),
-        WorkspaceSurface(
-          padding: const EdgeInsets.all(18),
+        DetailSection(
+          title: localized(language, 'Обзор инстанса', 'Instance overview'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
             children: [
-              Text(
-                localized(language, 'Сводка', 'Summary'),
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
               Wrap(
                 spacing: 28,
                 runSpacing: 12,
                 children: [
-                  for (final metric in metrics)
+                  for (final (label, count) in metrics)
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${metric.count ?? '—'}',
+                          '${count ?? '—'}',
                           style: const TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         Text(
-                          metric.label,
+                          label,
                           style: const TextStyle(color: workspaceSecondary),
                         ),
                       ],
                     ),
                 ],
               ),
-              if (portrait?.testsStatus != null || peer?.lastPing != null) ...[
-                const SizedBox(height: 12),
-                if (portrait?.testsStatus case final status?)
-                  Text(
-                    '${localized(language, 'Тесты', 'Tests')}: $status'
-                    '${portrait?.testsPercent == null ? '' : ' · ${portrait!.testsPercent!.round()}%'}',
-                  ),
-                if (peer?.lastPing case final ping?)
-                  Text(
-                    '${localized(language, 'Пинг', 'Ping')}: ${ping.round()} ${localized(language, 'мс', 'ms')}',
-                  ),
-                if (peer != null && peer.consecutiveSuccessCount > 0)
-                  Text(
-                    '${localized(language, 'Успешные опросы подряд', 'Consecutive successful polls')}: ${peer.consecutiveSuccessCount}',
-                  ),
-                if (peer?.collectionStatus case final status?)
-                  Text(
-                    '${localized(language, 'Статус опроса', 'Polling status')}: $status',
-                  ),
-              ],
+              if (portrait?.testsStatus case final status?)
+                Text(
+                  '${localized(language, 'Тесты', 'Tests')}: $status'
+                  '${portrait!.testsPercent == null ? '' : ' · ${portrait.testsPercent!.round()}%'}',
+                ),
+              if (peer?.lastPing case final ping?)
+                Text(
+                  '${localized(language, 'Пинг', 'Ping')}: ${ping.round()} ${localized(language, 'мс', 'ms')}',
+                ),
+              if (peer != null && peer.consecutiveSuccessCount > 0)
+                Text(
+                  '${localized(language, 'Успешные опросы подряд', 'Consecutive successful polls')}: ${peer.consecutiveSuccessCount}',
+                ),
+              if (peer?.collectionStatus case final status?)
+                Text(
+                  '${localized(language, 'Статус опроса', 'Polling status')}: $status',
+                ),
               if (portrait != null) _instanceFeatures(language, portrait),
+            ],
+          ),
+        ),
+        DetailSection(
+          title: localized(language, 'Управление инстансом', 'Manage instance'),
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (current && model.vault.hasKey)
+                _action(
+                  'identity',
+                  cooling > Duration.zero
+                      ? '${localized(language, 'Перезайти', 'Sign in again')} (${cooldownClock(cooling)})'
+                      : localized(language, 'Перезайти', 'Sign in again'),
+                  cooling > Duration.zero ? null : () => _resign(model),
+                ),
+              if (portrait?.telegram == true)
+                _action(
+                  'telegram',
+                  localized(language, 'Телеграм бот', 'Telegram Bot'),
+                  () => _telegram(language, model),
+                ),
+              if (current)
+                _action(
+                  'clear',
+                  localized(
+                    language,
+                    'Убрать из избранного',
+                    'Remove from favorites',
+                  ),
+                  () => _run('clear', model.clearTarget),
+                  danger: true,
+                ),
+              if (!current)
+                _action(
+                  'target',
+                  localized(language, 'Сделать избранным', 'Make favorite'),
+                  () => _run('target', () => model.selectTarget(url)),
+                  primary: true,
+                ),
+              if (current && !model.vault.hasKey)
+                _action(
+                  'identity',
+                  localized(language, 'Войти в аккаунт', 'Sign in'),
+                  () => context.push('/people'),
+                  primary: true,
+                ),
             ],
           ),
         ),
         if (portrait != null &&
             (portrait.email.isNotEmpty ||
                 portrait.telegramContact.isNotEmpty ||
-                portrait.license.isNotEmpty)) ...[
-          const SizedBox(height: 14),
-          WorkspaceSurface(
-            padding: const EdgeInsets.all(18),
+                portrait.license.isNotEmpty))
+          DetailSection(
+            title: localized(
+              language,
+              'Контакты и лицензия',
+              'Contact and license',
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
               children: [
-                Text(
-                  localized(
-                    language,
-                    'Контакты и лицензия',
-                    'Contact and license',
-                  ),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
                 if (portrait.email.isNotEmpty) SelectableText(portrait.email),
                 if (portrait.telegramContact.isNotEmpty)
                   SelectableText(portrait.telegramContact),
@@ -657,7 +648,6 @@ class _InstancePageState extends State<InstancePage> {
               ],
             ),
           ),
-        ],
       ],
     );
   }
@@ -754,7 +744,6 @@ class _InstancePageState extends State<InstancePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ..._feedback(language),
         WorkspaceSurface(
           padding: const EdgeInsets.all(18),
           child: Column(
