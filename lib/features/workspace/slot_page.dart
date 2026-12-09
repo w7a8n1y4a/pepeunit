@@ -156,6 +156,12 @@ class SlotPageContent extends StatelessWidget {
       'ban',
     }.contains(slot.id);
     final primary = slot.color == addColor;
+    final destructive =
+        activate != null &&
+        (slot.id == 'delete' ||
+            slot.id == 'remove' ||
+            (slot.color == errorColor &&
+                slot.icon == 'assets/icons/actions/trash.svg'));
     final accent = danger
         ? errorColor
         : primary
@@ -171,7 +177,8 @@ class SlotPageContent extends StatelessWidget {
       if (slot.footerLeft case final text? when text.isNotEmpty) text,
       if (slot.footer case final text? when text.isNotEmpty) text,
     ];
-    final text = _text(slot, summary ? null : title, values, accent);
+    final textColor = destructive ? sceneBackground : accent;
+    final text = _text(slot, summary ? null : title, values, textColor);
     final content = slot.body != null
         ? _withBody(slot, title, accent)
         : card
@@ -196,7 +203,7 @@ class SlotPageContent extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  _text(slot, title, values, accent, compact: true),
+                  _text(slot, title, values, textColor, compact: true),
                 ],
               ),
             ),
@@ -222,7 +229,7 @@ class SlotPageContent extends StatelessWidget {
                         label: Text(localized(language, 'Обновить', 'Refresh')),
                       ),
                     )
-                  else if (interactive && !primary && !danger)
+                  else if (interactive && !primary && !danger && !destructive)
                     const Padding(
                       padding: EdgeInsets.only(left: 8),
                       child: Icon(
@@ -249,7 +256,13 @@ class SlotPageContent extends StatelessWidget {
         explicitChildNodes: slot.body != null,
         onTap: interactive && !summary ? activate : null,
         child: WorkspaceSurface(
-          color: primary || danger ? accent.withValues(alpha: 0.56) : null,
+          color: destructive
+              ? errorColor
+              : primary || danger
+              ? accent.withValues(alpha: 0.56)
+              : null,
+          grain: destructive ? workspaceDangerButtonGrain : null,
+          opacity: destructive ? .94 : .84,
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
@@ -343,10 +356,12 @@ class SlotPageContent extends StatelessWidget {
             values.join(compact ? '  ·  ' : '\n'),
             maxLines: compact ? 2 : null,
             overflow: compact ? TextOverflow.ellipsis : null,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               height: 1.25,
-              color: workspaceSecondary,
+              color: accent == sceneBackground
+                  ? sceneBackground
+                  : workspaceSecondary,
             ),
           ),
         ),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
@@ -122,16 +121,6 @@ class _InstanceOperationsState extends State<InstanceOperations> {
             ],
           ),
         ),
-        if (owner)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: InstanceAction(
-              hint: 'track',
-              label: localized(language, 'Добавить инстанс', 'Add instance'),
-              primary: true,
-              onPressed: () => context.push('/peers/track'),
-            ),
-          ),
       ],
     );
   }

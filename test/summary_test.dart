@@ -318,6 +318,8 @@ void main() {
     expect(launches, isEmpty);
 
     final bot = find.bySemanticsLabel('Телеграм бот');
+    final manage = find.text('Управление инстансом');
+    expect(tester.getRect(bot).left, closeTo(tester.getRect(manage).left, 1));
     await tester.ensureVisible(bot);
     await tester.tap(bot);
     await tester.pumpAndSettle();

@@ -12,17 +12,17 @@ The button above your account in the menu shows the favorite instance's address 
 1. Open the card of the instance you need
 1. `Make favorite`. If you have no account on it, the client registers one with the same key
 
-`Remove from favorites` clears the instance choice in the app.
+`Make favorite` and `Remove from favorites` appear next to the instance name. Use the latter to clear the instance choice.
 
 ## Instance card
 
 Section or action | Purpose
 -- | --
 `Overview` | Status and counts of users, units, and repositories. The version and role appear below the avatar
-`Copy address` | The button next to the full API address below the instance name
+`Copy address` | The button next to the full API address in the overview
 `Sign in again` | Refreshes the session in the instance management section
 `Telegram Bot` | Opens the instance bot to link [notifications](/user/alerts#settings)
-`Instance users` | Directory of users on the favorite instance
+`Instance users` | User directory and cards in the right pane
 `Settings` | Configuration groups available to the [Owner](/development-pepeunit/mechanics/roles#owner)
 `Commands` | Operations available to administrators and owners
 `Moderation` | For a neighboring instance: `Trust`, `Block`, `Scan`, `Delete`. [Admin](/development-pepeunit/mechanics/roles#admin) and `Owner` only
@@ -38,7 +38,7 @@ Open a list and select an address to add or remove it. Select `Add instance` in 
 
 ## Users
 
-`Instance users` in the card of the favorite instance: search by login and a user card with the role and status.
+`Instance users` opens login search and user cards with their roles and statuses. The instance portrait and menu stay on the left on wide screens.
 
 - `Owner` assigns and removes the `Admin` role: `Grant admin`, `Revoke admin`
 - `Admin` and `Owner` block and unblock: `Block`, `Unblock`
@@ -50,7 +50,6 @@ See [Roles](/development-pepeunit/mechanics/roles).
 Open the favorite instance and choose a section on the left. On a phone, use the section list above the content.
 
 - Owners can update the avatar in the overview. Click the picture or drop a 192 × 192 PNG onto it.
-- Edit values directly in the corresponding group under `Settings`. See [Instance settings](/deployment/instance-settings).
+- Open `Settings` in the left menu and choose a category above its fields. See [Instance settings](/deployment/instance-settings).
 - `Resources` shows usage for the last 1, 6, or 24 hours, estimated monthly traffic, and the share of the limit used. The measurements table and monthly traffic estimate are shown in this section. Use `Limits` to configure disk and network limits. [Monitoring](/deployment/monitoring).
 - `Commands`: `Tests`, `Poll neighbors`, `Update repositories`, `Update all units`, `Reboot`. The result arrives as a [notification](/user/alerts), and what each command does: [Operations and notifications](/development-pepeunit/mechanics/operations)
-- `Add instance` in the commands section registers a neighbor by its `/api/v1/instance` address on the favorite instance

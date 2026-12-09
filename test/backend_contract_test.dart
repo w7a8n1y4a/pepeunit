@@ -148,14 +148,28 @@ void main() {
         'target_firmware_asset': 'linux.zip',
       };
       var saved = 0;
+      var name = 'pump';
+      var renamed = 0;
       final api = _api((request) async {
         if (request.method == 'GET' && request.url.path == '$_root/units/u1') {
-          return _json(unit);
+          return _json({...unit, 'name': name});
         }
-        expect(
-          (jsonDecode(request.body) as Map)['repository_tag_uuid'],
-          'tag-new',
-        );
+        if (request.method == 'GET' && request.url.path == '$_root/repos/r1') {
+          return _json({
+            'uuid': 'r1',
+            'branches': ['main'],
+          });
+        }
+        final body = jsonDecode(request.body) as Map;
+        if (body.containsKey('name')) {
+          expect(request.method, 'PATCH');
+          expect(request.url.path, '$_root/units/u1');
+          expect(body, {'name': 'pump-new'});
+          name = body['name'] as String;
+          renamed++;
+          return _json({...unit, 'name': name});
+        }
+        expect(body['repository_tag_uuid'], 'tag-new');
         if (request.method == 'POST') {
           expect(request.url.path, '$_root/units/u1/firmware/preview');
           return _json({
@@ -174,6 +188,7 @@ void main() {
         saved++;
         return _json({
           ...unit,
+          'name': name,
           'selected_tag_name': 'new',
           'target_repository_tag_uuid': 'tag-new',
           'selected_repository_tag_uuid': 'tag-new',
@@ -230,7 +245,23 @@ void main() {
       await tester.tap(find.text('Select tag'));
       await tester.pumpAndSettle();
 
-      final save = find.text('Сохранить');
+      final nameInput = find.byKey(const ValueKey('unit-name'));
+      await tester.ensureVisible(nameInput);
+      await tester.enterText(nameInput, 'pump-new');
+      await tester.pump();
+      final saveName = find.text('Сохранить имя');
+      await tester.ensureVisible(saveName);
+      await tester.tap(saveName);
+      await tester.pumpAndSettle();
+      expect(find.text('Имя сохранено.'), findsOneWidget);
+      expect(find.text('new'), findsOneWidget);
+      expect(renamed, 1);
+      expect(saved, 0);
+
+      await tester.ensureVisible(nameInput);
+      await tester.enterText(nameInput, 'pump-draft');
+      await tester.pump();
+      final save = find.text('Сохранить настройки');
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();
@@ -250,6 +281,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(saved, 1);
+      expect(name, 'pump-new');
+      expect(
+        tester.widget<TextField>(nameInput).controller!.text,
+        'pump-draft',
+      );
     },
   );
 

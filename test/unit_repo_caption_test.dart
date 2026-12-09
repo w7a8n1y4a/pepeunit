@@ -193,7 +193,7 @@ void main() {
       }),
     );
     await tester.pumpAndSettle();
-    expect(find.text(repoCaption(url)), findsOneWidget);
+    expect(find.text('long_repository_name'), findsOneWidget);
     expect(find.text(pieceCount('ru', 3)), findsOneWidget);
     expect(find.text(repoAccessLabel('ru', true)), findsWidgets);
     expect(find.textContaining('6д 21ч'), findsOneWidget);
@@ -205,7 +205,7 @@ void main() {
       }),
     );
     await tester.pumpAndSettle();
-    expect(find.text(repoCaption(url)), findsOneWidget);
+    expect(find.text('long_repository_name'), findsOneWidget);
 
     await open('u3');
     expect(find.text('Репозиторий'), findsOneWidget);
@@ -268,11 +268,7 @@ void main() {
         );
       }
       await tester.pumpAndSettle();
-      final repo = find.text(
-        available
-            ? repoCaption('https://example.com/parent.git')
-            : 'Репозиторий',
-      );
+      final repo = find.text(available ? 'parent' : 'Репозиторий');
       await tester.ensureVisible(repo);
       await tester.tap(repo);
       await tester.pumpAndSettle();

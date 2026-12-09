@@ -29,14 +29,9 @@ import 'instance_operations.dart';
 import 'instance_resources_page.dart';
 import 'instance_settings_content.dart';
 import 'network_chrome.dart';
+import 'users_page.dart';
 
-typedef _Section = ({
-  String id,
-  String label,
-  String? icon,
-  bool child,
-  bool heading,
-});
+typedef _Section = ({String id, String label, String icon});
 
 class InstancePage extends StatefulWidget {
   const InstancePage({
@@ -96,10 +91,6 @@ class _InstancePageState extends State<InstancePage> {
   }
 
   void _select(String id) {
-    if (id == 'users-directory') {
-      context.push('/peers/users');
-      return;
-    }
     if (_section == id) return;
     setState(() {
       _section = id;
@@ -129,6 +120,7 @@ class _InstancePageState extends State<InstancePage> {
     final active = switch (_section) {
       'overview' || 'icon' => 'overview',
       'resources' when owner => 'resources',
+      'users-directory' when signedIn => 'users-directory',
       'ops' when commands => 'ops',
       'settings' when owner => 'instance',
       'settings' when commands => 'ops',
@@ -137,9 +129,14 @@ class _InstancePageState extends State<InstancePage> {
         category,
       _ => 'overview',
     };
+    final settingsCategory = settingCategory(active);
+    final navigationActive = active == 'resource-limits'
+        ? 'resources'
+        : settingsCategory == null
+        ? active
+        : 'settings';
     final options = _navigation(
       language,
-      active,
       signedIn: signedIn,
       owner: owner,
       commands: commands,
@@ -147,6 +144,12 @@ class _InstancePageState extends State<InstancePage> {
     );
     final session = (target?.url, target?.userUuid);
     final content = switch (active) {
+      'users-directory' => UsersPage(
+        key: ValueKey(session),
+        scope: scaleTickMax,
+        embedded: true,
+        onDirectoryNavigation: _resetScroll,
+      ),
       'resources' => InstanceResourcesContent(
         key: ValueKey(session),
         onLimits: () => _select('resource-limits'),
@@ -160,7 +163,7 @@ class _InstancePageState extends State<InstancePage> {
         peer,
         current: current,
       ),
-      _ => InstanceSettingsContent(key: ValueKey(session), categoryId: active),
+      _ => _settingsPanel(language, active, session),
     };
     final image = url.isEmpty
         ? null
@@ -185,9 +188,13 @@ class _InstancePageState extends State<InstancePage> {
           title: url.isEmpty
               ? localized(language, 'Инстанс', 'Instance')
               : instanceHost(url),
-          subtitleContent: url.isEmpty || short
+          primaryAction: url.isEmpty
               ? null
-              : _address(url, language),
+              : _favorite(model, language, current),
+          compactActions: [
+            if (url.isNotEmpty)
+              _favorite(model, language, current, iconOnly: true),
+          ],
           onBack: short ? null : () => popOrHome(context),
           scrollable: false,
           child: LayoutBuilder(
@@ -198,7 +205,7 @@ class _InstancePageState extends State<InstancePage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
                   children: [
-                    _compactNavigation(language, options, active),
+                    _compactNavigation(language, options, navigationActive),
                     Expanded(
                       child: _scroll(
                         Column(
@@ -216,7 +223,10 @@ class _InstancePageState extends State<InstancePage> {
                   side: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 12,
-                    children: [?image, _sideNavigation(options, active)],
+                    children: [
+                      ?image,
+                      _sideNavigation(options, navigationActive),
+                    ],
                   ),
                   content: body,
                 ),
@@ -233,7 +243,37 @@ class _InstancePageState extends State<InstancePage> {
     child: SingleChildScrollView(controller: _contentScroll, child: content),
   );
 
+  Widget _favorite(
+    AppModel model,
+    String language,
+    bool current, {
+    bool iconOnly = false,
+  }) {
+    final operation = current ? 'clear' : 'target';
+    return CatalogButton(
+      key: const ValueKey('instance-favorite'),
+      label: current
+          ? localized(language, 'Убрать из избранного', 'Remove from favorites')
+          : localized(language, 'Сделать избранным', 'Make favorite'),
+      hint: operation,
+      icon: current ? Icons.star_rounded : Icons.star_border_rounded,
+      iconOnly: iconOnly,
+      primary: true,
+      danger: current,
+      busy: _pending == operation,
+      onPressed: _pending == null
+          ? () => _run(
+              operation,
+              current
+                  ? model.clearTarget
+                  : () => model.selectTarget(widget.url),
+            )
+          : null,
+    );
+  }
+
   Widget _address(String url, String language) => Row(
+    mainAxisSize: MainAxisSize.min,
     spacing: 8,
     children: [
       Flexible(
@@ -305,96 +345,126 @@ class _InstancePageState extends State<InstancePage> {
   }
 
   List<_Section> _navigation(
-    String language,
-    String active, {
+    String language, {
     required bool signedIn,
     required bool owner,
     required bool commands,
     required bool canModerate,
-  }) {
-    final settings = AppScope.of(context).targetSettings;
-    final selectedGroup = _rootCategory(active);
-    return [
+  }) => [
+    (
+      id: 'overview',
+      label: localized(language, 'Обзор', 'Overview'),
+      icon: 'assets/icons/objects/instance.svg',
+    ),
+    if (signedIn)
       (
-        id: 'overview',
-        label: localized(language, 'Обзор', 'Overview'),
-        icon: 'assets/icons/objects/instance.svg',
-        child: false,
-        heading: false,
+        id: 'users-directory',
+        label: localized(language, 'Пользователи инстанса', 'Instance users'),
+        icon: 'assets/icons/objects/users.svg',
       ),
-      if (signedIn)
-        (
-          id: 'users-directory',
-          label: localized(language, 'Пользователи инстанса', 'Instance users'),
-          icon: 'assets/icons/objects/users.svg',
-          child: false,
-          heading: false,
-        ),
-      if (commands)
-        (
-          id: 'ops',
-          label: localized(language, 'Команды', 'Commands'),
-          icon: 'assets/icons/objects/terminal.svg',
-          child: false,
-          heading: false,
-        ),
-      if (owner)
-        (
-          id: 'resources',
-          label: localized(language, 'Ресурсы', 'Resources'),
-          icon: 'assets/icons/status/info.svg',
-          child: false,
-          heading: false,
-        ),
-      if (canModerate)
-        (
-          id: 'moderation',
-          label: localized(language, 'Модерация', 'Moderation'),
-          icon: 'assets/icons/actions/admin.svg',
-          child: false,
-          heading: false,
-        ),
-      if (owner) ...[
-        (
-          id: '',
-          label: localized(language, 'Настройки', 'Settings'),
-          icon: null,
-          child: false,
-          heading: true,
-        ),
-        for (final id in ownerSettingSections)
-          if (settingCategory(id) case final group?) ...[
-            (
-              id: group.id,
-              label: phrase(language, group.titles),
-              icon: group.icon,
-              child: false,
-              heading: false,
-            ),
-            if (selectedGroup == group.id)
-              for (final link in group.links)
-                if (settingCategory(link) case final child?)
-                  if (link == active ||
-                      (settings != null && settingSectionOpen(child, settings)))
-                    (
-                      id: child.id,
-                      label: phrase(language, child.titles),
-                      icon: null,
-                      child: true,
-                      heading: false,
-                    ),
-          ],
-        if (active == 'resource-limits')
-          (
-            id: 'resource-limits',
-            label: phrase(language, settingCategory(active)!.titles),
-            icon: 'assets/icons/status/flag.svg',
-            child: false,
-            heading: false,
-          ),
-      ],
+    if (commands)
+      (
+        id: 'ops',
+        label: localized(language, 'Команды', 'Commands'),
+        icon: 'assets/icons/objects/terminal.svg',
+      ),
+    if (owner)
+      (
+        id: 'resources',
+        label: localized(language, 'Ресурсы', 'Resources'),
+        icon: 'assets/icons/status/info.svg',
+      ),
+    if (canModerate)
+      (
+        id: 'moderation',
+        label: localized(language, 'Модерация', 'Moderation'),
+        icon: 'assets/icons/actions/admin.svg',
+      ),
+    if (owner)
+      (
+        id: 'settings',
+        label: localized(language, 'Настройки', 'Settings'),
+        icon: 'assets/icons/actions/settings.svg',
+      ),
+  ];
+
+  Widget _settingsPanel(
+    String language,
+    String active,
+    (String?, String?) session,
+  ) {
+    final content = InstanceSettingsContent(
+      key: ValueKey(session),
+      categoryId: active,
+    );
+    final groupId = _rootCategory(active);
+    if (groupId == null) return content;
+    final group = settingCategory(groupId)!;
+    final settings = AppScope.of(context).targetSettings;
+    final subcategories = [
+      for (final id in group.links)
+        if (settingCategory(id) case final category?)
+          if (id == active ||
+              (settings != null && settingSectionOpen(category, settings)))
+            category,
     ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        WorkspaceSurface(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final id in ownerSettingSections)
+                    if (settingCategory(id) case final category?)
+                      _categoryButton(
+                        category,
+                        language,
+                        selected: id == groupId,
+                      ),
+                ],
+              ),
+              if (subcategories.isNotEmpty) ...[
+                const Divider(height: 1, color: workspaceBorder),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final category in subcategories)
+                      _categoryButton(
+                        category,
+                        language,
+                        selected: category.id == active,
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+        content,
+      ],
+    );
   }
+
+  Widget _categoryButton(
+    SettingCategory category,
+    String language, {
+    required bool selected,
+  }) => CatalogButton(
+    key: ValueKey('instance-setting-${category.id}'),
+    label: phrase(language, category.titles),
+    hint: 'instance-sections',
+    selected: selected,
+    onPressed: () => _select(category.id),
+  );
 
   Widget _compactNavigation(
     String language,
@@ -412,12 +482,7 @@ class _InstancePageState extends State<InstancePage> {
         value: active,
         options: [
           for (final option in options)
-            WorkspaceSelectOption(
-              option.id,
-              option.label,
-              enabled: !option.heading,
-              indented: option.child,
-            ),
+            WorkspaceSelectOption(option.id, option.label),
         ],
         onChanged: _select,
       ),
@@ -429,74 +494,52 @@ class _InstancePageState extends State<InstancePage> {
         padding: const EdgeInsets.all(6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 3,
           children: [
             for (final option in options)
-              if (option.heading)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 14, 12, 7),
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      option.label,
-                      style: const TextStyle(
-                        color: workspaceSecondary,
-                        fontWeight: FontWeight.w700,
+              HintTarget(
+                id: 'instance-sections',
+                title: option.label,
+                color: networkColor,
+                child: Semantics(
+                  selected: active == option.id,
+                  child: TextButton(
+                    key: ValueKey('instance-section-${option.id}'),
+                    onPressed: () => _select(option.id),
+                    style: TextButton.styleFrom(
+                      alignment: AlignmentDirectional.centerStart,
+                      foregroundColor: active == option.id
+                          ? networkColor
+                          : workspaceSecondary,
+                      backgroundColor: active == option.id
+                          ? networkColor.withValues(alpha: .13)
+                          : null,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      shape: const BeveledRectangleBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(5)),
                       ),
                     ),
-                  ),
-                )
-              else
-                HintTarget(
-                  id: 'instance-sections',
-                  title: option.label,
-                  color: networkColor,
-                  child: Semantics(
-                    selected: active == option.id,
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        bottom: 3,
-                        left: option.child ? 21 : 0,
-                      ),
-                      child: TextButton(
-                        key: ValueKey('instance-section-${option.id}'),
-                        onPressed: () => _select(option.id),
-                        style: TextButton.styleFrom(
-                          alignment: AlignmentDirectional.centerStart,
-                          foregroundColor: active == option.id
-                              ? networkColor
-                              : workspaceSecondary,
-                          backgroundColor: active == option.id
-                              ? networkColor.withValues(alpha: .13)
-                              : null,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
-                          ),
-                          shape: const BeveledRectangleBorder(
-                            borderRadius: BorderRadius.all(Radius.circular(5)),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        SvgPicture.asset(
+                          option.icon,
+                          width: 22,
+                          height: 22,
+                          colorFilter: ColorFilter.mode(
+                            active == option.id ? networkColor : hexMuted,
+                            BlendMode.srcIn,
                           ),
                         ),
-                        child: Row(
-                          children: [
-                            if (option.icon case final icon?) ...[
-                              SvgPicture.asset(
-                                icon,
-                                width: 22,
-                                height: 22,
-                                colorFilter: ColorFilter.mode(
-                                  active == option.id ? networkColor : hexMuted,
-                                  BlendMode.srcIn,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                            ],
-                            Expanded(child: Text(option.label)),
-                          ],
-                        ),
-                      ),
+                        Expanded(child: Text(option.label)),
+                      ],
                     ),
                   ),
                 ),
+              ),
           ],
         ),
       );
@@ -533,6 +576,10 @@ class _InstancePageState extends State<InstancePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 10,
             children: [
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: _address(url, language),
+              ),
               Wrap(
                 spacing: 28,
                 runSpacing: 12,
@@ -577,55 +624,41 @@ class _InstancePageState extends State<InstancePage> {
             ],
           ),
         ),
-        DetailSection(
-          title: localized(language, 'Управление инстансом', 'Manage instance'),
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (current && model.vault.hasKey)
-                _action(
-                  'identity',
-                  cooling > Duration.zero
-                      ? '${localized(language, 'Перезайти', 'Sign in again')} (${cooldownClock(cooling)})'
-                      : localized(language, 'Перезайти', 'Sign in again'),
-                  cooling > Duration.zero ? null : () => _resign(model),
-                ),
-              if (portrait?.telegram == true)
-                _action(
-                  'telegram',
-                  localized(language, 'Телеграм бот', 'Telegram Bot'),
-                  () => _telegram(language, model),
-                ),
-              if (current)
-                _action(
-                  'clear',
-                  localized(
-                    language,
-                    'Убрать из избранного',
-                    'Remove from favorites',
+        if (current || portrait?.telegram == true)
+          DetailSection(
+            title: localized(
+              language,
+              'Управление инстансом',
+              'Manage instance',
+            ),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (current && model.vault.hasKey)
+                  _action(
+                    'identity',
+                    cooling > Duration.zero
+                        ? '${localized(language, 'Перезайти', 'Sign in again')} (${cooldownClock(cooling)})'
+                        : localized(language, 'Перезайти', 'Sign in again'),
+                    cooling > Duration.zero ? null : () => _resign(model),
                   ),
-                  () => _run('clear', model.clearTarget),
-                  danger: true,
-                ),
-              if (!current)
-                _action(
-                  'target',
-                  localized(language, 'Сделать избранным', 'Make favorite'),
-                  () => _run('target', () => model.selectTarget(url)),
-                  primary: true,
-                ),
-              if (current && !model.vault.hasKey)
-                _action(
-                  'identity',
-                  localized(language, 'Войти в аккаунт', 'Sign in'),
-                  () => context.push('/people'),
-                  primary: true,
-                ),
-            ],
+                if (current && !model.vault.hasKey)
+                  _action(
+                    'identity',
+                    localized(language, 'Войти в аккаунт', 'Sign in'),
+                    () => context.push('/people'),
+                    primary: true,
+                  ),
+                if (portrait?.telegram == true)
+                  _action(
+                    'telegram',
+                    localized(language, 'Телеграм бот', 'Telegram Bot'),
+                    () => _telegram(language, model),
+                  ),
+              ],
+            ),
           ),
-        ),
         if (portrait != null &&
             (portrait.email.isNotEmpty ||
                 portrait.telegramContact.isNotEmpty ||
@@ -796,6 +829,7 @@ class _InstancePageState extends State<InstancePage> {
                         localized(language, 'Удалить', 'Delete'),
                         () => setState(() => _confirmDelete = true),
                         danger: true,
+                        primary: true,
                       ),
                       _ => const SizedBox.shrink(),
                     },
@@ -833,6 +867,7 @@ class _InstancePageState extends State<InstancePage> {
                         if (ok && mounted) popOrHome(context);
                       },
                       danger: true,
+                      primary: true,
                     ),
                   ],
                 ),

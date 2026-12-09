@@ -6,10 +6,10 @@ import 'package:go_router/go_router.dart';
 import '../../account/alerts.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
-import '../../hive/hint.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../workspace/workspace_page.dart';
+import 'account_action_card.dart';
 import 'account_profile_page.dart';
 
 class AccountMenuPage extends StatelessWidget {
@@ -78,77 +78,55 @@ class _AccountEntryState extends State<_AccountEntry> {
       }
     }
 
-    final shape = BeveledRectangleBorder(
-      borderRadius: BorderRadius.circular(5),
+    final loginCard = AccountActionCard(
+      title: signIn,
+      description: localized(
+        language,
+        'Войдите с сохранённым файлом приватного ключа.',
+        'Sign in with your saved private key file.',
+      ),
+      icon: 'assets/icons/actions/signin.svg',
+      hint: 'login',
+      accent: accessColor,
+      onPressed: () => context.push('/people/login'),
+    );
+    final registrationCard = AccountActionCard(
+      title: register,
+      description: localized(
+        language,
+        'Создайте аккаунт и сохраните новый ключ.',
+        'Create an account and save your new key.',
+      ),
+      icon: 'assets/icons/actions/key_gen.svg',
+      hint: 'registration',
+      accent: addColor,
+      onPressed: locked ? null : openRegistration,
+      cooldown: locked ? cooldownClock(cooling) : null,
     );
     return WorkspacePage(
       title: localized(language, 'Аккаунт', 'Account'),
       onBack: () => popOrHome(context),
-      maxWidth: 700,
-      child: WorkspaceSurface(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 14,
-          children: [
-            Text(
-              localized(
-                language,
-                'Войдите с файлом ключа или создайте аккаунт.',
-                'Sign in with a key file or create an account.',
-              ),
-            ),
-            Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
+      maxWidth: 920,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 560) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 14,
+              children: [loginCard, registrationCard],
+            );
+          }
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 16,
               children: [
-                HintTarget(
-                  id: 'login',
-                  title: signIn,
-                  color: workspaceSecondary,
-                  child: FilledButton.icon(
-                    onPressed: () => context.push('/people/login'),
-                    style: FilledButton.styleFrom(shape: shape),
-                    icon: const Icon(Icons.login),
-                    label: Text(signIn),
-                  ),
-                ),
-                HintTarget(
-                  id: 'registration',
-                  title: register,
-                  color: addColor,
-                  child: Semantics(
-                    button: true,
-                    enabled: !locked,
-                    label: register,
-                    value: locked ? cooldownClock(cooling) : null,
-                    onTap: locked ? null : openRegistration,
-                    excludeSemantics: true,
-                    child: OutlinedButton(
-                      onPressed: locked ? null : openRegistration,
-                      style: OutlinedButton.styleFrom(
-                        shape: shape,
-                        foregroundColor: addColor,
-                        side: BorderSide(
-                          color: locked ? workspaceBorder : addColor,
-                        ),
-                      ),
-                      child: Text(register),
-                    ),
-                  ),
-                ),
-                if (locked)
-                  ExcludeSemantics(
-                    child: Text(
-                      cooldownClock(cooling),
-                      style: const TextStyle(color: workspaceSecondary),
-                    ),
-                  ),
+                Expanded(child: loginCard),
+                Expanded(child: registrationCard),
               ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

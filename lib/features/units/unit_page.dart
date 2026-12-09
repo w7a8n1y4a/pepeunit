@@ -140,7 +140,9 @@ class _UnitPageState extends State<UnitPage> {
                         children: [
                           DetailLink(
                             label: switch (_repo) {
-                              final repo? => repoCaption(repo.repositoryUrl),
+                              final repo? => _repositoryName(
+                                repo.repositoryUrl,
+                              ),
                               null => localized(
                                 language,
                                 'Репозиторий',
@@ -149,23 +151,28 @@ class _UnitPageState extends State<UnitPage> {
                             },
                             icon: Icons.code,
                             hint: 'repo',
-                            trailing: switch (_repo) {
-                              final repo? => pieceCount(
-                                language,
-                                repo.childUnitCount,
-                              ),
-                              null => null,
-                            },
+                            labelMaxLines: 1,
                             onPressed: () =>
                                 context.push('/registry/repo/${unit.repoUuid}'),
                           ),
                           if (_repo case final repo?)
                             Padding(
                               padding: const EdgeInsets.fromLTRB(36, 0, 10, 4),
-                              child: Text(
-                                repoAccessLabel(language, repo.public),
+                              child: DefaultTextStyle.merge(
                                 style: const TextStyle(
                                   color: workspaceSecondary,
+                                ),
+                                child: Wrap(
+                                  spacing: 6,
+                                  children: [
+                                    Text(
+                                      repoAccessLabel(language, repo.public),
+                                    ),
+                                    const Text('·'),
+                                    Text(
+                                      pieceCount(language, repo.childUnitCount),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -205,11 +212,17 @@ class _UnitPageState extends State<UnitPage> {
               ),
               content: switch (_view) {
                 UnitView.settings when owned => UnitSettingsPage(
+                  key: ValueKey(unit.uuid),
                   uuid: widget.uuid,
                   embedded: true,
                   initialUnit: unit,
                   branches: _repo?.branches ?? const [],
-                  onSaved: (updated) => setState(() => _unit = updated),
+                  onSaved: (updated) {
+                    setState(() => _unit = updated);
+                    if (updated.visibility != unit.visibility) {
+                      unawaited(_loadAccess(updated));
+                    }
+                  },
                 ),
                 _ => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -255,6 +268,12 @@ class _UnitPageState extends State<UnitPage> {
     ],
   );
 
+  String _repositoryName(String url) {
+    final path = Uri.tryParse(url)?.pathSegments;
+    final name = path?.where((part) => part.isNotEmpty).lastOrNull;
+    return repoCaption(name ?? url, maxLength: null);
+  }
+
   Widget _tab(UnitView view, String title, IconData icon, String hint) =>
       DetailLink(
         label: title,
@@ -276,12 +295,6 @@ class _UnitPageState extends State<UnitPage> {
       runSpacing: 8,
       children: [
         CatalogButton(
-          label: localized(language, 'Логи', 'Logs'),
-          icon: Icons.terminal,
-          hint: 'logs',
-          onPressed: () => setState(() => _reader = 'logs'),
-        ),
-        CatalogButton(
           label: localized(
             language,
             'Переменные окружения',
@@ -289,7 +302,14 @@ class _UnitPageState extends State<UnitPage> {
           ),
           icon: Icons.tune,
           hint: 'env',
+          primary: true,
           onPressed: () => setState(() => _reader = 'env'),
+        ),
+        CatalogButton(
+          label: localized(language, 'Логи', 'Logs'),
+          icon: Icons.terminal,
+          hint: 'logs',
+          onPressed: () => setState(() => _reader = 'logs'),
         ),
         CatalogButton(
           label: localized(language, 'Хранилище', 'Storage'),
@@ -307,6 +327,8 @@ class _UnitPageState extends State<UnitPage> {
           label: localized(language, 'Удалить аппарат', 'Delete unit'),
           icon: Icons.delete_outline,
           hint: 'delete',
+          primary: true,
+          danger: true,
           onPressed: () => context.push('$path/work/delete'),
         ),
       ],

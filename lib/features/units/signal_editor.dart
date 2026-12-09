@@ -116,6 +116,7 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
             label: localized(language, 'Удалить', 'Delete'),
             font: font,
             color: errorColor,
+            destructive: true,
             enabled: !working,
             busy: pending == 'delete',
             onTap: () => _delete(language),
@@ -241,6 +242,7 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
       text: widget.signal.name,
       color: errorColor,
       confirmLabel: localized(language, 'Удалить', 'Delete'),
+      destructive: true,
     );
     if (!mounted || !confirmed) return;
     if (await work(

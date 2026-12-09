@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../../account/icon_file.dart';
 import '../../hive/bevel.dart';
 import '../../hive/grain.dart';
 import '../../hive/hex_scene.dart';
@@ -15,7 +14,6 @@ import 'workspace_page.dart';
 const catalogPageSize = 12;
 const _controlHeight = 44.0;
 final _primaryButtonGrain = GrainTile(addColor, 5, seed: 23);
-final _dangerButtonGrain = GrainTile(errorColor, 5, seed: 23);
 
 class CatalogPage extends StatefulWidget {
   const CatalogPage({
@@ -29,6 +27,7 @@ class CatalogPage extends StatefulWidget {
     this.primaryAction,
     this.beforeResults,
     this.onBack,
+    this.embedded = false,
     this.busy = false,
     this.failure,
     this.retry,
@@ -45,6 +44,7 @@ class CatalogPage extends StatefulWidget {
   final Widget? primaryAction;
   final Widget? beforeResults;
   final VoidCallback? onBack;
+  final bool embedded;
   final bool busy;
   final String? failure;
   final VoidCallback? retry;
@@ -62,67 +62,65 @@ class _CatalogPageState extends State<CatalogPage> {
     final filters = widget.filters;
     final pagination = widget.pagination;
     final failure = widget.failure;
+    final catalog = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.search != null || filters.isNotEmpty || pagination != null)
+          CatalogToolbar(
+            search: widget.search,
+            controls: [
+              if (filters.isNotEmpty)
+                CatalogButton(
+                  label: localized(language, 'Фильтры', 'Filters'),
+                  icon: Icons.tune,
+                  hint: 'catalog-filters',
+                  selected: _showFilters,
+                  onPressed: () => setState(() {
+                    _showFilters = !_showFilters;
+                  }),
+                ),
+            ],
+            pagination: pagination,
+          ),
+        if (_showFilters && filters.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          WorkspaceSurface(
+            padding: const EdgeInsets.all(14),
+            child: Wrap(spacing: 24, runSpacing: 12, children: filters),
+          ),
+        ],
+        if (widget.beforeResults case final panel?) ...[
+          const SizedBox(height: 12),
+          panel,
+        ],
+        const SizedBox(height: 16),
+        if (widget.busy) ...[
+          const LinearProgressIndicator(minHeight: 2),
+          const SizedBox(height: 12),
+        ],
+        if (failure != null) ...[
+          CatalogError(language: language, error: failure, retry: widget.retry),
+          const SizedBox(height: 14),
+        ],
+        if (widget.items.isNotEmpty)
+          CatalogGrid(items: widget.items)
+        else if (!widget.busy && failure == null)
+          WorkspaceSurface(
+            padding: const EdgeInsets.all(20),
+            child: Text(
+              localized(language, 'Ничего не найдено', 'No results found'),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+      ],
+    );
+    if (widget.embedded) return catalog;
     return WorkspacePage(
       title: widget.title,
       onBack: widget.onBack,
       actions: widget.actions,
       primaryAction: widget.primaryAction,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (widget.search != null || filters.isNotEmpty || pagination != null)
-            CatalogToolbar(
-              search: widget.search,
-              controls: [
-                if (filters.isNotEmpty)
-                  CatalogButton(
-                    label: localized(language, 'Фильтры', 'Filters'),
-                    icon: Icons.tune,
-                    hint: 'catalog-filters',
-                    selected: _showFilters,
-                    onPressed: () => setState(() {
-                      _showFilters = !_showFilters;
-                    }),
-                  ),
-              ],
-              pagination: pagination,
-            ),
-          if (_showFilters && filters.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            WorkspaceSurface(
-              padding: const EdgeInsets.all(14),
-              child: Wrap(spacing: 24, runSpacing: 12, children: filters),
-            ),
-          ],
-          if (widget.beforeResults case final panel?) ...[
-            const SizedBox(height: 12),
-            panel,
-          ],
-          const SizedBox(height: 16),
-          if (widget.busy) ...[
-            const LinearProgressIndicator(minHeight: 2),
-            const SizedBox(height: 12),
-          ],
-          if (failure != null) ...[
-            CatalogError(
-              language: language,
-              error: failure,
-              retry: widget.retry,
-            ),
-            const SizedBox(height: 14),
-          ],
-          if (widget.items.isNotEmpty)
-            CatalogGrid(items: widget.items)
-          else if (!widget.busy && failure == null)
-            WorkspaceSurface(
-              padding: const EdgeInsets.all(20),
-              child: Text(
-                localized(language, 'Ничего не найдено', 'No results found'),
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-        ],
-      ),
+      child: catalog,
     );
   }
 }
@@ -187,24 +185,73 @@ class CatalogToolbar extends StatelessWidget {
   );
 }
 
+const _cardInset = 12.0;
+const _cardArtworkGap = 10.0;
+const _cardCaptionGap = 3.0;
+const _cardTitleHeight = 1.25;
+const _cardDetailHeight = 1.3;
+
 class CatalogGrid extends StatelessWidget {
-  const CatalogGrid({required this.items, super.key});
+  const CatalogGrid({required this.items, this.compact = false, super.key});
 
   final List<CatalogCard> items;
+  final bool compact;
+
+  static const maxCompactColumns = 8;
+  static const _compactGap = 10.0;
+
+  static int compactColumns(double width) =>
+      ((width + _compactGap) ~/ (120 + _compactGap))
+          .clamp(1, maxCompactColumns)
+          .toInt();
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = workspaceGridColumns(constraints.maxWidth);
-      return GridView.count(
+      final width = constraints.maxWidth;
+      final gap = compact ? _compactGap : 14.0;
+      final columns = compact
+          ? compactColumns(width)
+          : workspaceGridColumns(width);
+      final cardWidth = (width - gap * (columns - 1)) / columns;
+      final theme = Theme.of(context);
+      final title = compact
+          ? theme.textTheme.titleSmall
+          : theme.textTheme.titleMedium;
+      final scaler = MediaQuery.textScalerOf(context);
+      final titleHeight =
+          scaler.scale(title?.fontSize ?? 16) * _cardTitleHeight;
+      final detailHeight =
+          scaler.scale(theme.textTheme.bodySmall?.fontSize ?? 14) *
+          _cardDetailHeight;
+      final description = items.any(
+        (item) => item.description?.isNotEmpty ?? false,
+      );
+      final grid = GridView.count(
         crossAxisCount: columns,
-        crossAxisSpacing: 14,
-        mainAxisSpacing: 14,
+        crossAxisSpacing: gap,
+        mainAxisSpacing: gap,
+        mainAxisExtent:
+            cardWidth +
+            _cardArtworkGap +
+            titleHeight +
+            _cardCaptionGap +
+            detailHeight +
+            (description ? 2 * detailHeight + _cardCaptionGap : 0) +
+            2,
         primary: false,
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         children: items,
       );
+      return compact
+          ? Theme(
+              data: theme.copyWith(
+                textTheme: theme.textTheme.copyWith(titleMedium: title),
+              ),
+              child: grid,
+            )
+          : grid;
     },
   );
 }
@@ -238,30 +285,45 @@ class CatalogCard extends StatelessWidget {
     final theme = Theme.of(context);
     final secondary = detail;
     final summary = description;
-    Widget buildArt(BuildContext context, BoxConstraints bounds) {
-      final space = bounds.biggest.shortestSide;
-      final iconSize = (space * .58).clamp(0.0, 112.0).toDouble();
-      final fallback = switch (icon) {
-        final asset? => SvgPicture.asset(
-          asset,
-          width: iconSize,
-          height: iconSize,
-          colorFilter: const ColorFilter.mode(hexMuted, BlendMode.srcIn),
-        ),
-        null => const SizedBox.shrink(),
-      };
-      final bytes = image;
-      if (bytes == null) return fallback;
-      final extent = space.clamp(0.0, iconSide.toDouble()).toDouble();
-      return Image.memory(
-        bytes,
-        width: extent,
-        height: extent,
-        fit: BoxFit.contain,
-        errorBuilder: (_, _, _) => fallback,
-      );
-    }
-
+    final titleStyle =
+        (theme.textTheme.titleMedium ?? const TextStyle(fontSize: 16)).copyWith(
+          height: _cardTitleHeight,
+          fontWeight: FontWeight.w700,
+        );
+    final detailStyle =
+        (theme.textTheme.bodySmall ?? const TextStyle(fontSize: 14)).copyWith(
+          height: _cardDetailHeight,
+        );
+    final fallback = LayoutBuilder(
+      builder: (context, bounds) {
+        final asset = icon;
+        if (asset == null) return const SizedBox.shrink();
+        final size = (bounds.maxWidth * .56).clamp(0.0, 112.0).toDouble();
+        return Center(
+          child: SvgPicture.asset(
+            asset,
+            width: size,
+            height: size,
+            colorFilter: const ColorFilter.mode(hexMuted, BlendMode.srcIn),
+          ),
+        );
+      },
+    );
+    final bytes = image;
+    final artwork = WorkspaceSurface(
+      opacity: .48,
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: bytes == null
+            ? fallback
+            : Image.memory(
+                bytes,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => fallback,
+              ),
+      ),
+    );
     final activate = busy ? null : onTap;
     final card = Semantics(
       label: title,
@@ -278,57 +340,46 @@ class CatalogCard extends StatelessWidget {
             onTap: activate,
             child: Stack(
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-                        child: Center(child: LayoutBuilder(builder: buildArt)),
+                Padding(
+                  padding: const EdgeInsets.all(_cardInset),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      artwork,
+                      const SizedBox(height: _cardArtworkGap),
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: titleStyle,
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 8, 14, 13),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                      if (summary != null && summary.isNotEmpty) ...[
+                        const SizedBox(height: _cardCaptionGap),
+                        Text(
+                          summary,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: detailStyle,
+                        ),
+                      ],
+                      if (secondary != null && secondary.isNotEmpty) ...[
+                        const SizedBox(height: _cardCaptionGap),
+                        Text(
+                          secondary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: detailStyle.copyWith(
+                            color: detailColor ?? workspaceSecondary,
                           ),
-                          if (summary != null && summary.isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              summary,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ],
-                          if (secondary != null && secondary.isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              secondary,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: detailColor ?? hexMuted,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
                 if (busy)
-                  const Positioned(
-                    top: 12,
-                    right: 12,
+                  const PositionedDirectional(
+                    top: _cardInset + 8,
+                    end: _cardInset + 8,
                     child: SizedBox.square(
                       dimension: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
@@ -618,7 +669,9 @@ class CatalogButton extends StatelessWidget {
               child: GrainBox(
                 key: ValueKey((highlight, danger)),
                 tile: highlight
-                    ? (danger ? _dangerButtonGrain : _primaryButtonGrain)
+                    ? (danger
+                          ? workspaceDangerButtonGrain
+                          : _primaryButtonGrain)
                     : cellGrain,
                 opacity: highlight ? .94 : .84,
               ),

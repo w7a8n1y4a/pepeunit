@@ -33,46 +33,107 @@ class UnitIdentityFields extends StatelessWidget {
   Widget build(BuildContext context) => DetailSection(
     title: localized(language, 'Основное', 'General'),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        TextField(
-          key: const ValueKey('unit-name'),
-          controller: name,
+        UnitNameField(
+          name: name,
           enabled: enabled,
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_.-]')),
-            LengthLimitingTextInputFormatter(20),
-          ],
-          decoration: InputDecoration(
-            labelText: localized(language, 'Имя', 'Name'),
-            errorText: issue,
-            isCollapsed: false,
-            contentPadding: const EdgeInsets.all(12),
-            enabledBorder: const OutlineInputBorder(
-              borderSide: BorderSide(color: workspaceBorder),
-            ),
-            border: const OutlineInputBorder(),
-          ),
+          language: language,
+          issue: issue,
         ),
-        Text(localized(language, 'Видимость', 'Visibility')),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            for (final level in unitVisibilities)
-              ChoiceChip(
-                selected: fields.visibility == level,
-                label: Text(unitVisibilityLabel(language, level)),
-                onSelected: enabled ? (_) => onVisibility(level) : null,
-                shape: const BeveledRectangleBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(5)),
-                ),
-              ),
-          ],
+        UnitVisibilityField(
+          visibility: fields.visibility,
+          language: language,
+          onChanged: enabled ? onVisibility : null,
         ),
       ],
     ),
+  );
+}
+
+class UnitNameField extends StatelessWidget {
+  const UnitNameField({
+    required this.name,
+    required this.enabled,
+    required this.language,
+    this.issue,
+    this.onChanged,
+    this.onSave,
+    super.key,
+  });
+
+  final TextEditingController name;
+  final bool enabled;
+  final String language;
+  final String? issue;
+  final ValueChanged<String>? onChanged;
+  final VoidCallback? onSave;
+
+  @override
+  Widget build(BuildContext context) => HintTarget(
+    id: 'name',
+    title: localized(language, 'Имя', 'Name'),
+    color: workspaceSecondary,
+    child: WorkspaceSurface(
+      child: TextField(
+        key: const ValueKey('unit-name'),
+        controller: name,
+        enabled: enabled,
+        onChanged: onChanged,
+        onSubmitted: onSave == null ? null : (_) => onSave!(),
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_.-]')),
+          LengthLimitingTextInputFormatter(20),
+        ],
+        decoration: InputDecoration(
+          labelText: localized(language, 'Имя', 'Name'),
+          errorText: issue,
+          isCollapsed: false,
+          contentPadding: const EdgeInsets.all(12),
+          border: InputBorder.none,
+        ),
+      ),
+    ),
+  );
+}
+
+class UnitVisibilityField extends StatelessWidget {
+  const UnitVisibilityField({
+    required this.visibility,
+    required this.language,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String visibility;
+  final String language;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 6,
+    children: [
+      Text(
+        localized(language, 'Видимость', 'Visibility'),
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          for (final level in unitVisibilities)
+            CatalogButton(
+              hint: 'visibility',
+              label: unitVisibilityLabel(language, level),
+              icon: visibility == level ? Icons.check : Icons.circle_outlined,
+              selected: visibility == level,
+              onPressed: onChanged == null ? null : () => onChanged!(level),
+            ),
+        ],
+      ),
+    ],
   );
 }
 
@@ -150,36 +211,34 @@ class UnitReleaseFields extends StatelessWidget {
               ),
             ],
           );
-    final mode = WorkspaceSurface(
-      child: SwitchListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-        title: Text(localized(language, 'Автообновление', 'Auto-update')),
-        subtitle: Text(
-          fields.auto
-              ? localized(
-                  language,
-                  'Последняя версия из ветки',
-                  'Latest version from branch',
-                )
-              : localized(
-                  language,
-                  'Версию выбираете вы',
-                  'Choose the version manually',
-                ),
-        ),
-        value: fields.auto,
-        onChanged: !available
-            ? null
-            : (auto) {
-                fields.auto = auto;
-                fields.asset = null;
-                onChange();
-              },
+    final mode = SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(localized(language, 'Автообновление', 'Auto-update')),
+      subtitle: Text(
+        fields.auto
+            ? localized(
+                language,
+                'Последний релиз с выбранным файлом',
+                'Latest release with the chosen file',
+              )
+            : localized(
+                language,
+                'Выбор версии вручную',
+                'Manual version selection',
+              ),
       ),
+      value: fields.auto,
+      onChanged: !available
+          ? null
+          : (auto) {
+              fields.auto = auto;
+              fields.asset = null;
+              onChange();
+            },
     );
     final version = _choice(
       label: selectVersion,
-      value: fields.tag,
+      value: fields.tagUuid == null ? null : fields.tag,
       icon: Icons.sell_outlined,
       hint: 'versions',
       onPressed: available ? () => _pickTag(context) : null,
@@ -193,40 +252,37 @@ class UnitReleaseFields extends StatelessWidget {
           ? () => _pickAsset(context)
           : null,
     );
-    return DetailSection(
-      title: localized(language, 'Обновления', 'Updates'),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 560) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 14,
-              children: [branchField, mode, if (!fields.auto) version, asset],
-            );
-          }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final updateChoices = [if (!fields.auto) version, asset];
+        if (constraints.maxWidth < 560) {
           return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 12,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                spacing: 12,
-                children: [
-                  Expanded(child: branchField),
-                  Expanded(child: mode),
-                ],
-              ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 12,
-                children: [
-                  if (!fields.auto) Expanded(child: version),
-                  Expanded(child: asset),
-                ],
-              ),
-            ],
+            children: [branchField, mode, ...updateChoices],
           );
-        },
-      ),
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 14,
+          children: [
+            Row(
+              spacing: 24,
+              children: [
+                Expanded(child: branchField),
+                Expanded(child: mode),
+              ],
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 24,
+              children: [
+                for (final choice in updateChoices) Expanded(child: choice),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -236,23 +292,14 @@ class UnitReleaseFields extends StatelessWidget {
     required IconData icon,
     required String hint,
     required VoidCallback? onPressed,
-  }) => WorkspaceSurface(
-    padding: const EdgeInsets.all(10),
-    child: Wrap(
-      spacing: 12,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        CatalogButton(
-          label: label,
-          icon: icon,
-          hint: hint,
-          onPressed: onPressed,
-        ),
-        if (value != null)
-          Text(value, style: const TextStyle(color: workspaceSecondary)),
-      ],
-    ),
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 5,
+    children: [
+      CatalogButton(label: label, icon: icon, hint: hint, onPressed: onPressed),
+      if (value != null)
+        Text(value, style: const TextStyle(color: workspaceSecondary)),
+    ],
   );
 
   Future<void> _pickBranch(BuildContext context) async {

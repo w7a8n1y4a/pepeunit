@@ -43,6 +43,45 @@ class RegistryRepo {
   final String updated;
   final List<String> branches;
 
+  Uri? get gitPage {
+    final remote = Uri.tryParse(repositoryUrl.trim());
+    if (remote == null ||
+        (!remote.isScheme('https') && !remote.isScheme('http')) ||
+        remote.host.isEmpty) {
+      return null;
+    }
+    final path = remote.pathSegments.toList();
+    while (path.isNotEmpty && path.last.isEmpty) {
+      path.removeLast();
+    }
+    if (path.isEmpty) return null;
+    final project = path.last;
+    if (project.toLowerCase().endsWith('.git')) {
+      path[path.length - 1] = project.substring(0, project.length - 4);
+    }
+    if (path.last.isEmpty) return null;
+    return Uri(
+      scheme: remote.scheme,
+      host: remote.host,
+      port: remote.hasPort ? remote.port : null,
+      pathSegments: path,
+    );
+  }
+
+  Uri? tagPage(String tag, {required bool released}) {
+    final project = gitPage;
+    if (project == null || tag.isEmpty) return null;
+    final page = switch (platform.toLowerCase()) {
+      'github' => released ? ['releases', 'tag'] : ['tree'],
+      'gitlab' => ['-', released ? 'releases' : 'tags'],
+      _ => null,
+    };
+    if (page == null) return null;
+    return project.replace(
+      pathSegments: [...project.pathSegments, ...page, tag],
+    );
+  }
+
   factory RegistryRepo.fromJson(Map<String, Object?> json) {
     final units = json['child_unit_count'];
     final icon = json['icon_uuid'];

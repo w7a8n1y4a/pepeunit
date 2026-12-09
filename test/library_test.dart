@@ -21,6 +21,7 @@ import 'package:pepeunit_client/features/library/doc_search_panel.dart';
 import 'package:pepeunit_client/features/library/docs_page.dart';
 import 'package:pepeunit_client/features/library/library_modal.dart';
 import 'package:pepeunit_client/features/library/tip_modal.dart';
+import 'package:pepeunit_client/features/workspace/detail_layout.dart';
 import 'package:pepeunit_client/hive/bevel.dart';
 import 'package:pepeunit_client/hive/hex_motion.dart';
 import 'package:pepeunit_client/features/library/md_view.dart';
@@ -908,10 +909,26 @@ void main() {
       await tester.tap(find.text('О приложении'));
       await tester.pumpAndSettle();
       expect(find.byType(LibraryModal), findsNothing);
-      expect(find.text(clientVersion), findsOneWidget);
+      final portrait = find.byType(DetailPortrait);
+      expect(
+        find.descendant(of: portrait, matching: find.text(clientVersion)),
+        findsOneWidget,
+      );
+      final image = find.descendant(of: portrait, matching: find.byType(Image));
+      expect(tester.getSize(image), const Size(192, 192));
+      final sections = find.byType(DetailSection);
+      expect(sections, findsNWidgets(5));
+      expect(
+        tester.getTopRight(portrait).dx,
+        lessThan(tester.getTopLeft(sections.first).dx),
+      );
       expect(find.text('Проверить обновления'), findsOneWidget);
       expect(find.text('Нативные приложения'), findsOneWidget);
-      expect(find.text('Репозитории и сообщества'), findsOneWidget);
+      expect(
+        find.descendant(of: sections, matching: find.text('Репозитории')),
+        findsOneWidget,
+      );
+      expect(find.text('Сообщества'), findsOneWidget);
       expect(find.text('Поддержать проект'), findsOneWidget);
 
       const apps = {
@@ -1075,10 +1092,6 @@ void main() {
         );
         await start(tester, files: files, client: client);
         await tester.tap(find.text('О приложении'));
-        await tester.pumpAndSettle();
-        final details = find.bySemanticsLabel('Подробнее');
-        await tester.ensureVisible(details);
-        await tester.tap(details);
         await tester.pumpAndSettle();
 
         expect(find.text(bitcoin), findsOneWidget);

@@ -13,6 +13,7 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/backend_version.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/client_version.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/locale/failure.dart';
 import 'package:pepeunit_client/main.dart';
@@ -76,9 +77,19 @@ void main() {
     }
 
     expect(find.text('Библиотека'), findsNothing);
-    expect(find.text('Документация'), findsOneWidget);
-    expect(find.text('Инструменты'), findsOneWidget);
-    await tester.tap(find.text('О приложении'));
+    final docs = find.text('Документация');
+    final tools = find.text('Инструменты');
+    expect(tester.getCenter(tools).dy, lessThan(tester.getCenter(docs).dy));
+    final version = find.byKey(const ValueKey('shell-version'));
+    expect(
+      find.descendant(of: version, matching: find.text(clientVersion)),
+      findsOneWidget,
+    );
+    expect(
+      tester.getRect(version).right,
+      tester.getRect(find.byKey(const ValueKey('shell-instance'))).right,
+    );
+    await tester.tap(version);
     await tester.pumpAndSettle();
     expect(find.text('О приложении'), findsAtLeastNWidgets(2));
     await tester.tap(find.text('Главная'));
@@ -192,6 +203,50 @@ void main() {
         DateTime.now().millisecondsSinceEpoch -
         const Duration(minutes: 2).inMilliseconds;
     expect(model.registrationCooldownLeft, Duration.zero);
+  });
+
+  testWidgets('account actions fill two columns or stack on a phone', (
+    tester,
+  ) async {
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      hostedUrl: () async => null,
+    );
+    addTearDown(model.dispose);
+    await model.load();
+    final platform = tester.binding.platformDispatcher;
+    platform.defaultRouteNameTestValue = '/people';
+    addTearDown(platform.clearDefaultRouteNameTestValue);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+
+    final login = find.bySemanticsLabel('Вход');
+    final registration = find.bySemanticsLabel('Регистрация');
+    final wideLogin = tester.getRect(login);
+    final wideRegistration = tester.getRect(registration);
+    expect(wideLogin.width, greaterThan(300));
+    expect(wideLogin.size, wideRegistration.size);
+    expect(wideLogin.top, wideRegistration.top);
+    expect(wideLogin.right, lessThan(wideRegistration.left));
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    final narrowLogin = tester.getRect(login);
+    final narrowRegistration = tester.getRect(registration);
+    expect(narrowLogin.width, greaterThan(320));
+    expect(narrowLogin.width, narrowRegistration.width);
+    expect(narrowLogin.left, narrowRegistration.left);
+    expect(narrowLogin.bottom, lessThan(narrowRegistration.top));
+    await tester.tapAt(narrowLogin.topLeft + const Offset(14, 14));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Загрузка ключа'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('registration and key login stay on the client', (tester) async {

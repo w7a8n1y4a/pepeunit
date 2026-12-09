@@ -25,11 +25,12 @@ In **Repositories**, search, filters, and page controls are above the cards. Sea
 
 Action | What it does
 -- | --
-`Details` | Git link, sync status, Unit count, and indexed `unit.yml` details when available
+`Open in Git` | Below the repository card, opens the project on GitHub or GitLab
+`unit.yml` | Name, type, platforms, and description from the manifest
 `Create unit` | Opens [Unit creation](/user/unit/create-unit) from this `Repo`
 `Synchronize repo` | Updates the local copy from Git
 `Credentials` | Your own name and token, only for a private `Repo`
-`Branches and versions` | Choose a branch, search for a tag, or turn on `Releases only`
+`Branches and versions` | Choose a branch, search for a tag, or turn on `Releases only`. Select a version to open its release or tag in Git
 `Delete` | Only the creator, and only if the `Repo` has no `Unit`
 
 If a new branch or tag is not in the list, tap `Synchronize repo`: the sync status is visible on the repository page. The `Repo` itself is updated every hour at `:30`, see the [Update system](/development-pepeunit/mechanics/update-system#repo-synchronization).

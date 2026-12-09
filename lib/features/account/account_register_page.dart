@@ -7,12 +7,12 @@ import 'package:go_router/go_router.dart';
 import '../../account/alerts.dart';
 import '../../account/identity.dart';
 import '../../app_scope.dart';
-import '../../hive/hex_order.dart';
 import '../../hive/hex_scene.dart';
-import '../../navigation/sections.dart';
-import '../hex_page.dart';
-import '../../navigation/back.dart';
 import '../../locale/languages.dart';
+import '../../navigation/back.dart';
+import '../workspace/workspace_page.dart';
+import 'account_action_card.dart';
+import 'error_reader.dart';
 
 class AccountRegisterPage extends StatefulWidget {
   const AccountRegisterPage({super.key});
@@ -23,7 +23,6 @@ class AccountRegisterPage extends StatefulWidget {
 
 class _AccountRegisterPageState extends State<AccountRegisterPage> {
   String? _failure;
-  var _failureOpen = false;
   var _busy = false;
   Timer? _clock;
 
@@ -47,49 +46,42 @@ class _AccountRegisterPageState extends State<AccountRegisterPage> {
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
-    final color = peopleColor;
     final cooling = model.registrationCooldownLeft;
     final locked = cooling > Duration.zero;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final frame = hexFrame(count: 1, back: HexBack.center, wide: wide);
-    final generate = frame.cells.first;
-    final backAt = frame.back!;
-    final slots = <HexSlot>[
-      HexSlot(
-        id: 'generate',
-        title: localized(language, 'Генерация ключа', 'Generate key'),
-        footer: locked ? cooldownClock(cooling) : null,
-        color: locked ? hexMuted : color,
-        enabled: !locked,
-        busy: _busy,
-        q: generate.$1,
-        r: generate.$2,
-        icon: 'assets/icons/actions/key_gen.svg',
+    return WorkspacePage(
+      title: localized(language, 'Регистрация', 'Registration'),
+      onBack: () => popOrHome(context),
+      maxWidth: 620,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          AccountActionCard(
+            title: localized(language, 'Генерация ключа', 'Generate key'),
+            description: localized(
+              language,
+              'Создайте ключ на этом устройстве. После регистрации скачайте его в профиле.',
+              'Create a key on this device. Download it from your profile after registration.',
+            ),
+            icon: 'assets/icons/actions/key_gen.svg',
+            hint: 'generate',
+            accent: addColor,
+            onPressed: locked || _busy ? null : () => _generate(language),
+            cooldown: locked && !_busy ? cooldownClock(cooling) : null,
+            busy: _busy,
+          ),
+          if (_failure case final failure?)
+            WorkspaceSurface(
+              padding: const EdgeInsets.all(12),
+              color: errorColor.withValues(alpha: .44),
+              child: ErrorCell(
+                message: failure,
+                copyLabel: localized(language, 'Скопировать', 'Copy'),
+              ),
+            ),
+        ],
       ),
-      backSlot(language, q: backAt.$1, r: backAt.$2),
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _failureOpen,
-      language: language,
-      wide: wide,
     );
-    return HexPage(slots: slots, onTap: (id) => _tap(id, language));
-  }
-
-  Future<void> _tap(String id, String language) async {
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-      case 'error':
-        setState(() => _failureOpen = true);
-      case 'generate':
-        if (AppScope.of(context).registrationCooldownLeft != Duration.zero) {
-          return;
-        }
-        await _generate(language);
-    }
   }
 
   void _watchRegistration() {
@@ -113,11 +105,14 @@ class _AccountRegisterPageState extends State<AccountRegisterPage> {
     if (_busy) return;
     final model = AppScope.of(context);
     if (model.registrationCooldownLeft != Duration.zero) return;
-    await model.holdRegistration();
-    if (!mounted) return;
-    setState(() => _busy = true);
-    _watchRegistration();
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
     try {
+      await model.holdRegistration();
+      if (!mounted) return;
+      _watchRegistration();
       final (publicKey, secretKey) = await compute(generateMlDsa87KeyPair, 0);
       if (!mounted) return;
       await model.adoptIdentity(
@@ -134,7 +129,6 @@ class _AccountRegisterPageState extends State<AccountRegisterPage> {
           'Не удалось создать ключ',
           'The key could not be created',
         );
-        _failureOpen = false;
       });
     }
   }

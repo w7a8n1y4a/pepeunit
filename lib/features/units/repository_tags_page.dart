@@ -24,6 +24,7 @@ class RepositoryTagsPage extends StatefulWidget {
     required this.path,
     this.branches = const [],
     this.embedded = false,
+    this.repository,
     super.key,
   });
 
@@ -34,6 +35,7 @@ class RepositoryTagsPage extends StatefulWidget {
   final String path;
   final int scope;
   final bool embedded;
+  final RegistryRepo? repository;
 
   @override
   State<RepositoryTagsPage> createState() => _RepositoryTagsPageState();
@@ -179,15 +181,21 @@ class _RepositoryTagsPageState extends State<RepositoryTagsPage>
       if (row.hasRelease) pieceCount(language, row.assetCount),
       if (row.hasRelease && date != null) date,
     ].join(' · ');
-    final onTap = widget.pick && !loading ? () => givePick(context, row) : null;
+    final git = widget.repository?.tagPage(row.tag, released: row.hasRelease);
+    final VoidCallback? onTap = widget.pick
+        ? (!loading ? () => givePick(context, row) : null)
+        : git == null
+        ? null
+        : () => AppScope.of(context).openExternal(git);
     return HintTarget(
       id: 'tag',
       title: row.tag,
       color: hexMuted,
       child: Semantics(
         label: row.tag,
-        value: metadata,
+        value: widget.pick ? metadata : status,
         button: widget.pick,
+        link: !widget.pick && git != null,
         excludeSemantics: true,
         onTap: onTap,
         child: ListTile(
@@ -196,8 +204,12 @@ class _RepositoryTagsPageState extends State<RepositoryTagsPage>
             color: row.hasRelease ? addColor : hexMuted,
           ),
           title: Text(row.tag),
-          subtitle: Text(metadata),
-          trailing: widget.pick ? const Icon(Icons.chevron_right) : null,
+          subtitle: widget.pick ? Text(metadata) : null,
+          trailing: widget.pick
+              ? const Icon(Icons.chevron_right)
+              : git == null
+              ? null
+              : const Icon(Icons.open_in_new, size: 18),
           onTap: onTap,
         ),
       ),

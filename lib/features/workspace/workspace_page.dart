@@ -11,6 +11,7 @@ import '../../navigation/escape.dart';
 
 const workspaceBorder = Color(0xFF414149);
 const workspaceSecondary = Color(0xFFC0C0C9);
+final workspaceDangerButtonGrain = GrainTile(errorColor, 5, seed: 23);
 
 int workspaceGridColumns(double width) => switch (width) {
   < 480 => 1,
@@ -28,6 +29,7 @@ class WorkspaceSurface extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.color,
     this.opacity = 0.84,
+    this.grain,
     super.key,
   });
 
@@ -35,6 +37,7 @@ class WorkspaceSurface extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final Color? color;
   final double opacity;
+  final GrainTile? grain;
 
   @override
   Widget build(BuildContext context) => BevelFrame(
@@ -45,7 +48,11 @@ class WorkspaceSurface extends StatelessWidget {
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            child: GrainBox(tile: cellGrain, opacity: opacity),
+            child: GrainBox(
+              key: ValueKey(grain),
+              tile: grain ?? cellGrain,
+              opacity: opacity,
+            ),
           ),
         ),
         Padding(padding: padding, child: child),
@@ -62,6 +69,7 @@ class WorkspacePage extends StatelessWidget {
     this.subtitleContent,
     this.actions = const [],
     this.primaryAction,
+    this.compactActions,
     this.onBack,
     this.maxWidth = 1280,
     this.scrollable = true,
@@ -73,6 +81,7 @@ class WorkspacePage extends StatelessWidget {
   final Widget? subtitleContent;
   final List<Widget> actions;
   final Widget? primaryAction;
+  final List<Widget>? compactActions;
   final VoidCallback? onBack;
   final Widget child;
   final double maxWidth;
@@ -118,6 +127,7 @@ class WorkspacePage extends StatelessWidget {
               final inlineActions =
                   headerActions.isNotEmpty &&
                   constraints.maxWidth.clamp(0, maxWidth) >= 740;
+              final compact = inlineActions ? null : compactActions;
               final actionRow = Wrap(
                 alignment: WrapAlignment.end,
                 spacing: 8,
@@ -161,6 +171,15 @@ class WorkspacePage extends StatelessWidget {
                         ),
                       ],
                     )
+                  else if (compact != null)
+                    Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(child: header),
+                        ...compact,
+                        ?back,
+                      ],
+                    )
                   else if (back != null && headerActions.isEmpty)
                     Row(
                       spacing: 8,
@@ -176,7 +195,9 @@ class WorkspacePage extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 8),
                       child: description,
                     ),
-                  if (!inlineActions && headerActions.isNotEmpty)
+                  if (!inlineActions &&
+                      compact == null &&
+                      headerActions.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 14),
                       child: Align(

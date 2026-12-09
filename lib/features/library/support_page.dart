@@ -7,6 +7,7 @@ import '../../library/library.dart';
 import '../../library/markdown.dart';
 import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'doc_reader.dart';
 import 'library_theme.dart';
@@ -41,59 +42,28 @@ The vote will always include the option "None of the above", so the community ca
 ''');
 
 class ProjectSupport extends StatefulWidget {
-  const ProjectSupport({
-    required this.language,
-    this.initiallyOpen = false,
-    super.key,
-  });
+  const ProjectSupport({required this.language, super.key});
 
   final String language;
-  final bool initiallyOpen;
 
   @override
   State<ProjectSupport> createState() => _ProjectSupportState();
 }
 
 class _ProjectSupportState extends State<ProjectSupport> {
-  late var _expanded = widget.initiallyOpen;
   var _rulesOpen = false;
   var _downloading = false;
   String? _failure;
 
   @override
-  void didUpdateWidget(ProjectSupport oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.initiallyOpen && !oldWidget.initiallyOpen) _expanded = true;
-  }
-
-  @override
   Widget build(BuildContext context) {
     final language = widget.language;
-    final label = localized(
-      language,
-      'Поддержать проект',
-      'Support the project',
-    );
-    final theme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 12,
-      children: [
-        Row(
-          children: [
-            Expanded(child: Text(label, style: theme.titleMedium)),
-            CatalogButton(
-              label: _expanded
-                  ? localized(language, 'Свернуть', 'Collapse')
-                  : localized(language, 'Подробнее', 'Details'),
-              icon: _expanded ? Icons.expand_less : Icons.expand_more,
-              iconOnly: true,
-              hint: 'support',
-              onPressed: () => setState(() => _expanded = !_expanded),
-            ),
-          ],
-        ),
-        if (_expanded) ...[
+    return DetailSection(
+      title: localized(language, 'Поддержать проект', 'Support the project'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
           _wallet('Bitcoin', _bitcoinAddress, language),
           _wallet('Ethereum', _ethereumAddress, language),
           Wrap(
@@ -144,7 +114,7 @@ class _ProjectSupportState extends State<ProjectSupport> {
               },
             ),
         ],
-      ],
+      ),
     );
   }
 

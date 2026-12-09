@@ -473,6 +473,13 @@ const screenTree = <ScreenNode>[
   ),
   ScreenNode('/units/:uuid/settings#name', ScreenKind.cell, 'Имя', 'Name'),
   ScreenNode(
+    '/units/:uuid/settings#unit-name-save',
+    ScreenKind.cell,
+    'Сохранить имя',
+    'Save name',
+    tone: 'add',
+  ),
+  ScreenNode(
     '/units/:uuid/settings#visibility',
     ScreenKind.cell,
     'Видимость',
@@ -481,8 +488,8 @@ const screenTree = <ScreenNode>[
   ScreenNode(
     '/units/:uuid/settings#save',
     ScreenKind.cell,
-    'Сохранить',
-    'Save',
+    'Сохранить настройки',
+    'Save settings',
     tone: 'add',
   ),
   ScreenNode(

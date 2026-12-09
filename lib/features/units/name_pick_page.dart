@@ -1,22 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
+import '../../hive/hint.dart';
 import '../../instances/network_view.dart';
 import '../../navigation/pick.dart';
-import '../../units/unit_view.dart';
+import '../../units/unit_view.dart' show tailBoard;
 import '../hex_page.dart';
 import '../network/network_chrome.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
 
 /// A short named list. A tap gives the id to the opener through [givePick];
 /// the opener awaits it with [openPick].
-///
-/// With [paged] a page window cell stands right after Back and the items
-/// follow it, so a long list shows its range and the arrows instead of
-/// leaving the person to find the zoom.
+/// Long lists use the standard catalogue pagination.
 class NamePickPage extends StatefulWidget {
   const NamePickPage({
     required this.title,
@@ -49,9 +50,6 @@ class _NamePickPageState extends State<NamePickPage> {
   var _page = 0;
   var _offset = 0;
 
-  /// Cell ahead of the items in a paged list: the page window.
-  static const _head = 1;
-
   @override
   void initState() {
     super.initState();
@@ -68,24 +66,14 @@ class _NamePickPageState extends State<NamePickPage> {
 
   @override
   Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    if (widget.paged) {
+      return _catalog(language, model.cappedLimit(catalogPageSize));
+    }
     final wide = hexWide(MediaQuery.sizeOf(context));
-    final limit = headPageLimit(widget.scope, head: _head);
-    final capacity = headPageLimit(scaleTickMax, head: _head);
-    final shown = widget.paged
-        ? _items.skip(_offset).take(limit).toList()
-        : _items;
     final board = _items.isEmpty
         ? null
-        : widget.paged
-        ? listBoard(
-            tick: widget.scope,
-            head: const ['window'],
-            ids: [for (final item in shown) item.id],
-            prefix: _prefix,
-            total: _items.length,
-            wide: wide,
-          )
         : tailBoard(
             tick: widget.scope,
             page: _page,
@@ -113,24 +101,6 @@ class _NamePickPageState extends State<NamePickPage> {
       for (final slot in board.slots) {
         if (slot.id == 'back') {
           slots.add(backSlot(language, q: slot.q, r: slot.r));
-        } else if (slot.id == 'window') {
-          slots.add(
-            HexSlot(
-              id: 'window',
-              title: localized(language, 'Страница', 'Page'),
-              color: widget.color ?? unitsColor,
-              q: slot.q,
-              r: slot.r,
-              body: UnitWindow(
-                language: language,
-                offset: _offset,
-                limit: limit,
-                count: _items.length,
-                capacity: capacity,
-                onStep: (direction) => _step(direction, limit, capacity),
-              ),
-            ),
-          );
         } else if (slot.id == 'prev' || slot.id == 'next') {
           final forward = slot.id == 'next';
           slots.add(
@@ -149,9 +119,8 @@ class _NamePickPageState extends State<NamePickPage> {
             ),
           );
         } else {
-          final id = slot.id.substring(_prefix.length);
           final item = _items.cast<PickItem?>().firstWhere(
-            (row) => row!.id == id,
+            (row) => row!.id == slot.id,
             orElse: () => null,
           );
           slots.add(
@@ -182,28 +151,89 @@ class _NamePickPageState extends State<NamePickPage> {
           givePick(context, null);
         } else if (id == 'error') {
           setState(() => _open = true);
-        } else if (id.startsWith(_prefix) &&
-            _items.any((item) => item.id == id.substring(_prefix.length))) {
-          givePick(context, id.substring(_prefix.length));
+        } else if (_items.any((item) => item.id == id)) {
+          givePick(context, id);
         }
       },
       list: true,
     );
   }
 
-  String get _prefix => widget.paged ? 'item:' : '';
-
-  void _step(int direction, int limit, int capacity) {
-    final next = pageShift(
-      direction: direction,
-      offset: _offset,
-      limit: limit,
-      count: _items.length,
-      capacity: capacity,
+  Widget _catalog(String language, int limit) {
+    final lastOffset = _items.isEmpty
+        ? 0
+        : (_items.length - 1) ~/ limit * limit;
+    final offset = (_offset ~/ limit * limit).clamp(0, lastOffset).toInt();
+    final shown = _items.skip(offset).take(limit).toList();
+    return WorkspacePage(
+      title: widget.title,
+      maxWidth: 820,
+      onBack: () => givePick(context, null),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          if (_loading) const LinearProgressIndicator(minHeight: 2),
+          if (_failure case final failure?)
+            CatalogError(language: language, error: failure, retry: _load),
+          if (_items.length > limit)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: CatalogPagination(
+                language: language,
+                offset: offset,
+                limit: limit,
+                count: _items.length,
+                onStep: (step) =>
+                    setState(() => _offset = offset + step * limit),
+              ),
+            ),
+          if (shown.isNotEmpty)
+            WorkspaceSurface(
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (index, item) in shown.indexed) ...[
+                      if (index > 0)
+                        const Divider(height: 1, color: workspaceBorder),
+                      _choice(item),
+                    ],
+                  ],
+                ),
+              ),
+            )
+          else if (!_loading && _failure == null)
+            Text(localized(language, 'Пусто', 'Empty')),
+        ],
+      ),
     );
-    if (next == null) return;
-    setState(() => _offset = next);
   }
+
+  Widget _choice(PickItem item) => HintTarget(
+    id: 'item',
+    title: item.label,
+    color: hexMuted,
+    child: TextButton(
+      onPressed: () => givePick(context, item.id),
+      style: TextButton.styleFrom(
+        alignment: AlignmentDirectional.centerStart,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        shape: const RoundedRectangleBorder(),
+      ),
+      child: Row(
+        spacing: 12,
+        children: [
+          if (widget.icon case final icon?)
+            SvgPicture.asset(icon, width: 21, height: 21),
+          Expanded(child: Text(item.label)),
+          const Icon(Icons.chevron_right, size: 19, color: workspaceSecondary),
+        ],
+      ),
+    ),
+  );
 
   Future<void> _load() async {
     final model = AppScope.of(context);
@@ -214,6 +244,10 @@ class _NamePickPageState extends State<NamePickPage> {
       });
       return;
     }
+    setState(() {
+      _loading = true;
+      _failure = null;
+    });
     try {
       final items = model.pickItems ?? await widget.load();
       if (!mounted) return;

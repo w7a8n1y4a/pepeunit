@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../../alerts/notice.dart';
 import '../../app_scope.dart';
 import '../../dashboards/dashboard.dart';
-import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
@@ -145,24 +144,17 @@ class _DashboardPageState extends State<DashboardPage> {
             if (GoRouter.maybeOf(context) != null)
               Align(
                 alignment: Alignment.centerRight,
-                child: HintTarget(
-                  id: 'delete',
-                  title: localized(
+                child: CatalogButton(
+                  hint: 'delete',
+                  label: localized(
                     language,
                     'Удалить панель',
                     'Delete dashboard',
                   ),
-                  color: errorColor,
-                  child: TextButton.icon(
-                    onPressed: busy
-                        ? null
-                        : () => context.push('$_path/delete'),
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    label: Text(
-                      localized(language, 'Удалить панель', 'Delete dashboard'),
-                    ),
-                    style: TextButton.styleFrom(foregroundColor: errorColor),
-                  ),
+                  onPressed: busy ? null : () => context.push('$_path/delete'),
+                  icon: Icons.delete_outline,
+                  primary: true,
+                  danger: true,
                 ),
               ),
           ],
@@ -395,15 +387,13 @@ class _DashboardDeletePageState extends State<DashboardDeletePage> {
             if (_failure case final failure?)
               CatalogError(language: language, error: failure),
             if (_busy) const LinearProgressIndicator(minHeight: 2),
-            HintTarget(
-              id: 'confirm',
-              title: label,
-              color: errorColor,
-              child: OutlinedButton(
-                onPressed: _busy ? null : _delete,
-                style: OutlinedButton.styleFrom(foregroundColor: errorColor),
-                child: Text(label),
-              ),
+            CatalogButton(
+              hint: 'confirm',
+              label: label,
+              icon: Icons.delete_outline,
+              primary: true,
+              danger: true,
+              onPressed: _busy ? null : _delete,
             ),
           ],
         ),

@@ -25,12 +25,22 @@ class UnitFormFields {
   String? tagUuid;
   String? asset;
 
+  static String visibilityOf(Unit unit) =>
+      unit.visibility.isEmpty ? 'Internal' : unit.visibility;
+
+  static String? _targetTagOf(Unit unit) =>
+      unit.selectedTagUuid == null ? null : unit.targetTagUuid;
+
   void takeUnit(Unit unit) {
-    visibility = unit.visibility.isEmpty ? 'Internal' : unit.visibility;
+    visibility = visibilityOf(unit);
+    takeUpdates(unit);
+  }
+
+  void takeUpdates(Unit unit) {
     auto = unit.auto;
     branch = unit.branch;
     tag = unit.tag;
-    tagUuid = unit.selectedTagUuid == null ? null : unit.targetTagUuid;
+    tagUuid = _targetTagOf(unit);
     asset = unit.asset;
   }
 
@@ -45,37 +55,51 @@ class UnitFormFields {
   bool needsManualPreview(Unit unit) =>
       !auto && tagUuid != unit.selectedTagUuid;
 
-  UnitFormProblem? problem(String language, String name) {
-    if (!unitNameOk(name)) {
-      return (
-        issue: localized(
+  bool hasUpdateChanges(Unit unit) =>
+      auto != unit.auto ||
+      branch != unit.branch ||
+      asset != unit.asset ||
+      (!auto && tagUuid != _targetTagOf(unit));
+
+  static String? nameIssue(String language, String name) => unitNameOk(name)
+      ? null
+      : localized(
           language,
           'От 4 до 20: буквы, цифры, _ . -',
           '4 to 20: letters, digits, _ . -',
-        ),
-        failure: null,
-      );
-    }
-    final String? failure;
+        );
+
+  UnitFormProblem? problem(String language, String name) {
+    final issue = nameIssue(language, name);
+    if (issue != null) return (issue: issue, failure: null);
+    final failure = updateProblem(language);
+    return failure == null ? null : (issue: null, failure: failure);
+  }
+
+  String? updateProblem(String language) {
     if (branch.isEmpty) {
-      failure = localized(language, 'Нужна ветка', 'A branch is required');
-    } else if (!auto && (tagUuid == null || tagUuid!.isEmpty)) {
-      failure = localized(language, 'Выберите версию', 'Choose a version');
-    } else if (auto && (asset == null || asset!.isEmpty)) {
-      failure = localized(
+      return localized(language, 'Нужна ветка', 'A branch is required');
+    }
+    if (!auto && (tagUuid == null || tagUuid!.isEmpty)) {
+      return localized(language, 'Выберите версию', 'Choose a version');
+    }
+    if (auto && (asset == null || asset!.isEmpty)) {
+      return localized(
         language,
         'Выберите файл релиза',
         'Choose a release asset',
       );
-    } else {
-      return null;
     }
-    return (issue: null, failure: failure);
+    return null;
   }
 
   Map<String, Object?> body(String name) => {
     'name': name,
     'visibility_level': visibility,
+    ...updateBody(),
+  };
+
+  Map<String, Object?> updateBody() => {
     'target_branch': branch,
     'is_auto_update_unit': auto,
     if (!auto) 'repository_tag_uuid': tagUuid,

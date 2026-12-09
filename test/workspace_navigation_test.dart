@@ -9,6 +9,7 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/features/network/network_search_page.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/entity_search_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/main.dart';
@@ -45,7 +46,7 @@ void main() {
     expect(find.byType(EntitySearchPage), findsNothing);
     await tester.tap(find.byKey(const ValueKey('open:$devInstanceUrl')));
     await tester.pumpAndSettle();
-    final favorite = find.text('Сделать избранным');
+    final favorite = find.bySemanticsLabel('Сделать избранным');
     await tester.ensureVisible(favorite);
     await tester.tap(favorite);
     await tester.pumpAndSettle();
@@ -56,6 +57,10 @@ void main() {
     expect(find.byType(InstancePage), findsNothing);
     await tester.tap(find.byKey(const ValueKey('shell-navigation')));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('shell-version')).hitTestable(),
+      findsOneWidget,
+    );
     final drawerFavorite = shortcut.hitTestable();
     expect(drawerFavorite, findsOneWidget);
     expect(tester.getRect(drawerFavorite).bottom, greaterThan(650));
@@ -160,10 +165,64 @@ void main() {
 
     expect(find.text('latest'), findsWidgets);
     expect(find.text('old'), findsNothing);
+    expect(
+      tester.widget<CatalogGrid>(find.byType(CatalogGrid)).compact,
+      isTrue,
+    );
     expect(model.requests.keys, ['old', 'latest']);
     expect(model.unitQuery.text, isEmpty);
     expect(model.unitQuery.owner, 'mine');
     expect(GoRouter.of(tester.element(search)).state.uri.path, '/search');
+  });
+
+  testWidgets('global search groups compact cards and opens them by keyboard', (
+    tester,
+  ) async {
+    _size(tester, const Size(390, 844));
+    final model = _SearchModel()
+      ..discovered.addAll([
+        for (var index = 0; index < 8; index++)
+          'https://test-$index.pepeunit.test$instancePath',
+      ]);
+    addTearDown(model.dispose);
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('shell-search')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('entity-search-field')),
+      'pepeunit',
+    );
+    await tester.pumpAndSettle();
+
+    final grid = find.byType(CatalogGrid);
+    final cards = find.descendant(of: grid, matching: find.byType(CatalogCard));
+    expect(tester.widget<CatalogGrid>(grid).compact, isTrue);
+    expect(cards, findsNWidgets(4));
+    expect(tester.getRect(cards.at(0)).top, tester.getRect(cards.at(1)).top);
+    expect(
+      tester.getSize(cards.first).height,
+      greaterThan(tester.getSize(cards.first).width),
+    );
+
+    tester.view.physicalSize = const Size(1440, 900);
+    await tester.pumpAndSettle();
+    expect(cards, findsNWidgets(8));
+    expect(tester.getRect(cards.first).top, tester.getRect(cards.last).top);
+
+    final title = find.descendant(
+      of: grid,
+      matching: find.text('devunit.pepeunit.com'),
+    );
+    await tester.ensureVisible(title);
+    Focus.of(tester.element(title)).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final instance = find.byType(InstancePage);
+    expect(tester.widget<InstancePage>(instance).url, devInstanceUrl);
   });
 }
 

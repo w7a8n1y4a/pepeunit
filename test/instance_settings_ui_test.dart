@@ -153,12 +153,20 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
 
     final sections = find.byKey(const ValueKey('instance-sections'));
-    await tester.tap(sections);
-    await tester.pumpAndSettle();
-    final dataPipe = find.text('DataPipe').last;
+    expect(
+      find.descendant(of: sections, matching: find.text('Настройки')),
+      findsOneWidget,
+    );
+    final dataPipe = find.byKey(const ValueKey('instance-setting-datapipe'));
     await tester.ensureVisible(dataPipe);
     await tester.tap(dataPipe);
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: sections, matching: find.text('Настройки')),
+      findsOneWidget,
+    );
+    final basic = find.byKey(const ValueKey('instance-setting-datapipe-basic'));
+    expect(basic, findsNothing);
     expect(find.text('Базовые'), findsOneWidget);
     expect(find.text('DataPipe Вкл ?'), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
@@ -166,7 +174,7 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(api.lastPatch, {'pu_ff_datapipe_enable': true});
-    expect(find.text('Базовые'), findsOneWidget);
+    expect(basic, findsOneWidget);
     expect(find.byType(TextFormField), findsWidgets);
   });
 }

@@ -1,21 +1,28 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../account/key_mark.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
 import '../../instances/directory_user.dart';
 import '../../instances/network_view.dart';
+import '../../locale/roles.dart';
 import '../../navigation/back.dart';
+import '../../navigation/escape.dart';
 import '../hex_page.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
 import 'network_chrome.dart';
 import '../../locale/languages.dart';
 
 class MemberPage extends StatefulWidget {
-  const MemberPage({required this.uuid, super.key});
+  const MemberPage({required this.uuid, this.onBackToDirectory, super.key});
 
   final String uuid;
+  final VoidCallback? onBackToDirectory;
 
   @override
   State<MemberPage> createState() => _MemberPageState();
@@ -31,7 +38,9 @@ class _MemberPageState extends State<MemberPage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   @override
@@ -49,6 +58,9 @@ class _MemberPageState extends State<MemberPage> {
             role: user.role,
             status: user.status,
           );
+    if (widget.onBackToDirectory case final onBack?) {
+      return _embedded(model, language, user, actions, onBack);
+    }
     final wide = hexWide(MediaQuery.sizeOf(context));
     final placed = cardBoard(actions, wide: wide);
     final slots = <HexSlot>[
@@ -63,6 +75,134 @@ class _MemberPageState extends State<MemberPage> {
       wide: wide,
     );
     return HexPage(slots: slots, onTap: (id) => _tap(id, language));
+  }
+
+  Widget _embedded(
+    AppModel model,
+    String language,
+    DirectoryUser? user,
+    List<String> actions,
+    VoidCallback onBack,
+  ) {
+    final image = model.cachedIcon(user?.iconUuid);
+    const icon = 'assets/icons/sections/account.svg';
+    final login = user?.login?.trim() ?? '';
+    return EscapeTarget(
+      kind: EscapeKind.back,
+      onEscape: onBack,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: CatalogButton(
+              key: const ValueKey('instance-back-to-users'),
+              label: localized(
+                language,
+                'К списку пользователей',
+                'Back to users',
+              ),
+              icon: Icons.arrow_back,
+              hint: 'back',
+              onPressed: onBack,
+            ),
+          ),
+          if (_loading) const LinearProgressIndicator(),
+          if (_failure case final failure?)
+            CatalogError(
+              language: language,
+              error: failure,
+              retry: user == null && !_loading ? _load : null,
+            ),
+          if (user != null)
+            DetailSection(
+              title: login.isNotEmpty
+                  ? login
+                  : localized(language, 'Пользователь', 'User'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 14,
+                children: [
+                  Row(
+                    spacing: 14,
+                    children: [
+                      SizedBox.square(
+                        dimension: 60,
+                        child: image == null
+                            ? SvgPicture.asset(icon)
+                            : Image.memory(
+                                image,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, _, _) =>
+                                    SvgPicture.asset(icon),
+                              ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 4,
+                          children: [
+                            Text(roleLabel(language, user.role)),
+                            Text(memberStatusLabel(language, user.status)),
+                            if (keyMarkFromBase64(user.publicKey)
+                                case final fingerprint?)
+                              SelectableText(fingerprint),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (actions.length > 1)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (id, label, icon) in [
+                          (
+                            'grant',
+                            localized(
+                              language,
+                              'Назначить админом',
+                              'Make admin',
+                            ),
+                            Icons.admin_panel_settings_outlined,
+                          ),
+                          (
+                            'revoke',
+                            localized(language, 'Снять админа', 'Remove admin'),
+                            Icons.person_remove_outlined,
+                          ),
+                          (
+                            'block',
+                            localized(language, 'Заблокировать', 'Block'),
+                            Icons.block,
+                          ),
+                          (
+                            'unblock',
+                            localized(language, 'Разблокировать', 'Unblock'),
+                            Icons.check,
+                          ),
+                        ])
+                          if (actions.contains(id))
+                            CatalogButton(
+                              label: label,
+                              icon: icon,
+                              hint: 'member-$id',
+                              busy: _pending == id,
+                              danger: id == 'revoke' || id == 'block',
+                              onPressed: _pending == null
+                                  ? () => _tap(id, language)
+                                  : null,
+                            ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   HexSlot _slot(

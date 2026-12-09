@@ -25,6 +25,34 @@ import 'package:pepeunit_client/registry/repo.dart';
 import 'package:pepeunit_client/units/unit.dart';
 
 void main() {
+  test('Git links preserve the project path and encode a complete tag', () {
+    final github = RegistryRepo.fromJson({
+      'platform': 'Github',
+      'repository_url': 'https://github.com/pepe/unit.git',
+    });
+    final gitlab = RegistryRepo.fromJson({
+      'platform': 'Gitlab',
+      'repository_url': 'https://git.example.test:8443/group/pepe/unit.git',
+    });
+    expect(github.gitPage.toString(), 'https://github.com/pepe/unit');
+    expect(
+      github.tagPage('v1', released: true).toString(),
+      'https://github.com/pepe/unit/releases/tag/v1',
+    );
+    expect(
+      github.tagPage('test/v2', released: false).toString(),
+      'https://github.com/pepe/unit/tree/test%2Fv2',
+    );
+    expect(
+      gitlab.tagPage('v1', released: true).toString(),
+      'https://git.example.test:8443/group/pepe/unit/-/releases/v1',
+    );
+    expect(
+      gitlab.tagPage('test/v2', released: false).toString(),
+      'https://git.example.test:8443/group/pepe/unit/-/tags/test%2Fv2',
+    );
+  });
+
   test('repository caption keeps the end of the link', () {
     expect(
       repoCaption('https://github.com/pepe/unit.git'),
@@ -365,7 +393,12 @@ void main() {
     'the repo workspace opens versions and filters by branch inline',
     (tester) async {
       final api = _RepoApi();
-      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+      final opened = <Uri>[];
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (_) => api,
+        openLink: (url) async => opened.add(url),
+      );
       await model.load();
       model.vault.instances.add(
         InstanceRecord(
@@ -449,6 +482,26 @@ void main() {
       expect(find.text('Создать аппарат'), findsOneWidget);
       expect(find.text('gitlab.com/pepe/unit'), findsOneWidget);
       expect(find.text('v1.2'), findsOneWidget);
+      expect(find.text('unit.yml'), findsOneWidget);
+      expect(find.text('Weather station'), findsOneWidget);
+      expect(find.text('sensor'), findsOneWidget);
+      expect(find.text('linux-amd64'), findsOneWidget);
+      expect(find.text('Room temperature sampling.'), findsOneWidget);
+      expect(find.textContaining('2026.01.02'), findsNothing);
+      expect(find.textContaining('2026.02.03'), findsNothing);
+      expect(find.bySemanticsLabel('Копировать адрес'), findsNothing);
+
+      for (final (label, destination) in [
+        ('Открыть в Git', 'https://gitlab.com/pepe/unit'),
+        ('v1.2', 'https://gitlab.com/pepe/unit/-/releases/v1.2'),
+        ('test/v2', 'https://gitlab.com/pepe/unit/-/tags/test%2Fv2'),
+      ]) {
+        final link = find.text(label);
+        await tester.ensureVisible(link);
+        await tester.tap(link);
+        await tester.pumpAndSettle();
+        expect(opened.last.toString(), destination);
+      }
 
       final branch = find.byType(WorkspaceSelect<String>);
       await tester.ensureVisible(branch);
@@ -592,7 +645,7 @@ class _RepoApi extends PepeunitApi {
   }) async {
     tagBranches.add(branch);
     return (
-      count: 1,
+      count: 2,
       tags: const <RepoTag>[
         RepoTag(
           uuid: 't1',
@@ -600,6 +653,13 @@ class _RepoApi extends PepeunitApi {
           branches: ['main'],
           hasRelease: true,
           assetCount: 2,
+        ),
+        RepoTag(
+          uuid: 't2',
+          tag: 'test/v2',
+          branches: ['main'],
+          hasRelease: false,
+          assetCount: 0,
         ),
       ],
     );
@@ -612,6 +672,15 @@ class _RepoApi extends PepeunitApi {
     repositoryUrl: 'https://gitlab.com/pepe/unit.git',
     public: true,
     branches: ['main'],
+    hasManifest: true,
+    manifest: RepoManifest(
+      name: 'Weather station',
+      description: 'Room temperature sampling.',
+      type: 'sensor',
+      platforms: ['linux-amd64'],
+    ),
+    created: '2026-01-02T03:04:05Z',
+    updated: '2026-02-03T04:05:06Z',
     latestRelease: RepoReleaseSummary(tag: 'v1.2', assetCount: 2),
   );
 

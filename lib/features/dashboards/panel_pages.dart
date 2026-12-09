@@ -244,6 +244,8 @@ class _PanelPageState extends State<PanelPage> {
         hint: 'remove-link',
         icon: Icons.link_off,
         iconOnly: true,
+        primary: true,
+        danger: true,
         onPressed: busy || _draft != null ? null : () => _remove(link),
       ),
     );
@@ -253,6 +255,7 @@ class _PanelPageState extends State<PanelPage> {
     label: label,
     hint: 'delete',
     icon: Icons.delete_outline,
+    primary: true,
     danger: true,
     onPressed: pressed,
   );

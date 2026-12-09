@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../account/icon_file.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
+import '../../client_version.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../instances/instance.dart';
@@ -249,6 +250,12 @@ class _WorkspaceSidebar extends StatelessWidget {
     final home = localized(language, 'Главная', 'Home');
     final search = localized(language, 'Поиск по приложению', 'Search the app');
     final close = localized(language, 'Закрыть навигацию', 'Close navigation');
+    final versionLabel = localized(
+      language,
+      'Версия клиента $clientVersion',
+      'Client version $clientVersion',
+    );
+    void openAbout() => onOpen('/library/about');
     final target = model.target;
     final account = _accountLabel(model);
     final favoriteOpen =
@@ -270,8 +277,43 @@ class _WorkspaceSidebar extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Text(
                         'Pepeunit',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleLarge
                             ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth / 2,
+                    ),
+                    child: HintTarget(
+                      id: 'shell-version',
+                      title: versionLabel,
+                      color: hexMuted,
+                      child: Semantics(
+                        label: versionLabel,
+                        button: true,
+                        onTap: openAbout,
+                        excludeSemantics: true,
+                        child: TextButton(
+                          key: const ValueKey('shell-version'),
+                          onPressed: openAbout,
+                          style: TextButton.styleFrom(
+                            foregroundColor: workspaceSecondary,
+                            textStyle: Theme.of(context).textTheme.bodySmall,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: Size(0, onClose == null ? 32 : 44),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text(
+                            clientVersion,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -346,14 +388,14 @@ class _WorkspaceSidebar extends StatelessWidget {
                         ),
                     for (final (label, icon, destination) in [
                       (
-                        localized(language, 'Документация', 'Documentation'),
-                        Icons.article_outlined,
-                        '/library/docs',
-                      ),
-                      (
                         localized(language, 'Инструменты', 'Tools'),
                         Icons.build_outlined,
                         '/library/tools',
+                      ),
+                      (
+                        localized(language, 'Документация', 'Documentation'),
+                        Icons.article_outlined,
+                        '/library/docs',
                       ),
                       (
                         localized(language, 'О приложении', 'About'),

@@ -14,6 +14,7 @@ import 'package:pepeunit_client/dashboards/dashboard.dart';
 import 'package:pepeunit_client/features/workspace/workspace_select.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
 import 'package:pepeunit_client/features/units/name_pick_page.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/hive/hex_order.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_chrome.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_menu_page.dart';
@@ -161,7 +162,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the type list pages behind its own window cell', (tester) async {
+  testWidgets('the type picker uses the catalog pager', (tester) async {
     await _show(
       tester,
       _DashApi(),
@@ -176,10 +177,12 @@ void main() {
       ),
     );
     expect(find.bySemanticsLabel('Назад'), findsOneWidget);
-    expect(find.text('Страница'), findsOneWidget);
+    final pager = find.byType(CatalogPagination);
+    expect(tester.widget<CatalogPagination>(pager).offset, 0);
     expect(find.bySemanticsLabel('Time series'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Следующие'));
+    await tester.tap(find.byTooltip('Следующие'));
     await tester.pumpAndSettle();
+    expect(tester.widget<CatalogPagination>(pager).offset, catalogPageSize);
     expect(find.bySemanticsLabel('Time series'), findsNothing);
     expect(tester.takeException(), isNull);
   });

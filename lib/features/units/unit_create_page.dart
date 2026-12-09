@@ -107,13 +107,16 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
                   onVisibility: (value) =>
                       setState(() => _form.visibility = value),
                 ),
-                UnitReleaseFields(
-                  repoUuid: repo?.uuid ?? '',
-                  branches: repo?.branches ?? const [],
-                  fields: _form,
-                  language: language,
-                  enabled: _ready && !_busy,
-                  onChange: () => setState(() {}),
+                DetailSection(
+                  title: localized(language, 'Обновления', 'Updates'),
+                  child: UnitReleaseFields(
+                    repoUuid: repo?.uuid ?? '',
+                    branches: repo?.branches ?? const [],
+                    fields: _form,
+                    language: language,
+                    enabled: _ready && !_busy,
+                    onChange: () => setState(() {}),
+                  ),
                 ),
                 Align(
                   alignment: AlignmentDirectional.centerStart,

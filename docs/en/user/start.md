@@ -22,8 +22,8 @@ Section | What it is for | When it is available
 -- | -- | --
 `Account` | Key, profile, app settings | Always
 `Network` | Choosing an instance, users, management | Always
-`Documentation` | Usage and deployment guides | Always
 `Tools` | Manifest validation, README generator | Always
+`Documentation` | Usage and deployment guides | Always
 `About` | Version, updates, client downloads | Always
 `Repositories` | [Repo](/user/repo) with programs for devices | After signing in on the favorite instance
 `Units` | [Unit](/user/unit/create-unit), their inputs, outputs, and data | After signing in on the favorite instance
@@ -43,6 +43,7 @@ What a `User` can do, and what `Admin` and `Owner` can: [Roles](/development-pep
 
 The workspace sections are in the left sidebar. On a phone, open them with the menu button. The account is at the bottom of the sidebar or on the right of the top bar on a phone.
 
+- The client version is shown to the right of Pepeunit in the menu. Select it to open About.
 - Open global search from the navigation panel or press Ctrl/Cmd+K. Find records on the selected instance and instances known to the client.
 - Search, filters, and pagination are above the cards.
 - The DataPipe editor has its own page and shows YAML errors as you work.

@@ -139,19 +139,20 @@ class _AlertsPageState extends State<AlertsPage> {
                 hint: 'settings',
                 onPressed: () => context.push('/people/settings/alerts'),
               ),
-            CatalogButton(
-              label: localized(language, 'Прочитать все', 'Read all'),
-              icon: Icons.done_all,
-              hint: 'button-read-all',
-              onPressed:
-                  _loading ||
-                      _reads.isNotEmpty ||
-                      _bulkRead != null ||
-                      !model.signedIn
-                  ? null
-                  : _readAll,
-            ),
           ],
+          primaryAction: CatalogButton(
+            label: localized(language, 'Прочитать все', 'Read all'),
+            icon: Icons.done_all,
+            hint: 'button-read-all',
+            primary: true,
+            onPressed:
+                _loading ||
+                    _reads.isNotEmpty ||
+                    _bulkRead != null ||
+                    !model.signedIn
+                ? null
+                : _readAll,
+          ),
           child: split
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

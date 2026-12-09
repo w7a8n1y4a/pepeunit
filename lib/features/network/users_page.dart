@@ -13,19 +13,30 @@ import '../../navigation/back.dart';
 import '../../navigation/pick.dart';
 import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
+import 'member_page.dart';
 import 'network_chrome.dart';
 
 class UsersPage extends StatefulWidget {
-  const UsersPage({required this.scope, this.pick = false, super.key});
+  const UsersPage({
+    required this.scope,
+    this.pick = false,
+    this.embedded = false,
+    this.onDirectoryNavigation,
+    super.key,
+  });
 
   final int scope;
   final bool pick;
+  final bool embedded;
+  final VoidCallback? onDirectoryNavigation;
 
   @override
   State<UsersPage> createState() => _UsersPageState();
 }
 
 class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
+  String? _member;
+
   @override
   int scopeOf(UsersPage widget) => widget.scope;
 
@@ -37,12 +48,28 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
     final page = model.directory;
     final count = page?.count ?? 0;
     final limit = model.cappedLimit(catalogPageSize);
-    return CatalogPage(
+    if (_member case final uuid?) {
+      return MemberPage(
+        uuid: uuid,
+        onBackToDirectory: () {
+          setState(() => _member = null);
+          widget.onDirectoryNavigation?.call();
+          load();
+        },
+      );
+    }
+    final title = widget.pick
+        ? localized(language, 'Выбор пользователя', 'Choose a user')
+        : widget.embedded
+        ? localized(language, 'Пользователи инстанса', 'Instance users')
+        : localized(language, 'Пользователи', 'Users');
+    final catalog = CatalogPage(
       language: language,
-      title: widget.pick
-          ? localized(language, 'Выбор пользователя', 'Choose a user')
-          : localized(language, 'Пользователи', 'Users'),
-      onBack: widget.pick
+      title: title,
+      embedded: widget.embedded,
+      onBack: widget.embedded
+          ? null
+          : widget.pick
           ? () => givePick(context, null)
           : () => popOrHome(context),
       search: CatalogSearchField(
@@ -120,11 +147,28 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
           ),
       ],
     );
+    if (!widget.embedded) return catalog;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+        ),
+        catalog,
+      ],
+    );
   }
 
   Future<void> _open(String uuid) async {
     if (widget.pick) {
       givePick(context, uuid);
+      return;
+    }
+    if (widget.embedded) {
+      setState(() => _member = uuid);
+      widget.onDirectoryNavigation?.call();
       return;
     }
     await context.push(

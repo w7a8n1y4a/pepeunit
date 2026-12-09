@@ -8,6 +8,7 @@ import '../../hive/hex_scene.dart';
 import '../../library/updates.dart';
 import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'about_text.dart';
 import 'support_page.dart';
@@ -57,128 +58,109 @@ class _AboutPageState extends State<AboutPage> {
     return WorkspacePage(
       title: localized(language, 'О приложении', 'About'),
       maxWidth: 1000,
-      child: WorkspaceSurface(
-        padding: const EdgeInsets.all(20),
-        child: Column(
+      child: DetailLayout(
+        side: DetailPortrait(
+          portrait: WorkspaceSurface(
+            opacity: .6,
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: Image.asset('web/icons/Icon-192.png', fit: BoxFit.contain),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              Text('Pepeunit', style: theme.titleLarge),
+              Text(
+                localized(language, 'Версия клиента', 'Client version'),
+                style: const TextStyle(color: workspaceSecondary),
+              ),
+              const SelectableText(clientVersion),
+            ],
+          ),
+        ),
+        content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
           children: [
-            Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(9),
-                  child: Image.asset('web/icons/Icon-192.png', width: 76),
+            _updates(language),
+            DetailSection(
+              title: localized(language, 'Нативные приложения', 'Native apps'),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (id, name) in _platforms)
+                    CatalogButton(
+                      label: name,
+                      icon: Icons.download_outlined,
+                      hint: id,
+                      onPressed: nativePackageSuffixes.containsKey(id)
+                          ? () => model.openExternal(
+                              assetUri(gitlabSource, clientVersion, id),
+                            )
+                          : null,
+                    ),
+                ],
+              ),
+            ),
+            for (final (title, links) in [
+              (
+                localized(language, 'Репозитории', 'Repositories'),
+                _repositories,
+              ),
+              (localized(language, 'Сообщества', 'Communities'), _communities),
+            ])
+              DetailSection(
+                title: title,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (id, name, url) in links)
+                      CatalogButton(
+                        label: name,
+                        icon: Icons.open_in_new,
+                        hint: id,
+                        onPressed: () => model.openExternal(Uri.parse(url)),
+                      ),
+                  ],
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Pepeunit',
-                        style: theme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        localized(language, 'Версия клиента', 'Client version'),
-                        style: theme.bodyMedium?.copyWith(
-                          color: workspaceSecondary,
-                        ),
-                      ),
-                      const SelectableText(clientVersion),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: CatalogButton(
-                label: _checking
-                    ? localized(language, 'Проверяем…', 'Checking…')
-                    : localized(
-                        language,
-                        'Проверить обновления',
-                        'Check updates',
-                      ),
-                icon: Icons.refresh,
-                hint: 'updates',
-                busy: _checking,
-                onPressed: _checking || _updating
-                    ? null
-                    : () => _checkUpdates(language),
               ),
-            ),
-            if (_failure case final failure?) ...[
-              const SizedBox(height: 12),
-              Semantics(
-                liveRegion: true,
-                child: Text(failure, style: const TextStyle(color: errorColor)),
-              ),
-            ],
-            if (_result case final result?) ...[
-              const SizedBox(height: 16),
-              _updateStatus(result, language),
-            ],
-            const Divider(height: 36, color: workspaceBorder),
-            Text(
-              localized(language, 'Нативные приложения', 'Native apps'),
-              style: theme.titleMedium,
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (id, name) in _platforms)
-                  CatalogButton(
-                    label: name,
-                    icon: Icons.download_outlined,
-                    hint: id,
-                    onPressed: nativePackageSuffixes.containsKey(id)
-                        ? () => model.openExternal(
-                            assetUri(gitlabSource, clientVersion, id),
-                          )
-                        : null,
-                  ),
-              ],
-            ),
-            const Divider(height: 36, color: workspaceBorder),
-            Text(
-              localized(
-                language,
-                'Репозитории и сообщества',
-                'Source and communities',
-              ),
-              style: theme.titleMedium,
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (id, name, url) in _links)
-                  CatalogButton(
-                    label: name,
-                    icon: Icons.open_in_new,
-                    hint: id,
-                    onPressed: () => model.openExternal(Uri.parse(url)),
-                  ),
-              ],
-            ),
-            const Divider(height: 36, color: workspaceBorder),
-            ProjectSupport(
-              key: _supportKey,
-              language: language,
-              initiallyOpen: widget.showSupport,
-            ),
+            ProjectSupport(key: _supportKey, language: language),
           ],
         ),
       ),
     );
   }
+
+  Widget _updates(String language) => DetailSection(
+    title: localized(language, 'Обновления', 'Updates'),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        CatalogButton(
+          label: _checking
+              ? localized(language, 'Проверяем…', 'Checking…')
+              : localized(language, 'Проверить обновления', 'Check updates'),
+          icon: Icons.refresh,
+          hint: 'updates',
+          busy: _checking,
+          onPressed: _checking || _updating
+              ? null
+              : () => _checkUpdates(language),
+        ),
+        if (_failure case final failure?)
+          Semantics(
+            liveRegion: true,
+            child: Text(failure, style: const TextStyle(color: errorColor)),
+          ),
+        if (_result case final result?) _updateStatus(result, language),
+      ],
+    ),
+  );
 
   Widget _updateStatus(UpdateCheck result, String language) {
     final binary = result.binary;
@@ -338,9 +320,12 @@ const _platforms = [
   ('windows', 'Windows'),
 ];
 
-final _links = [
+final _repositories = [
   ('gitlab', 'GitLab', gitlabSource.repository),
   ('github', 'GitHub', githubSource.repository),
+];
+
+const _communities = [
   ('discord', 'Discord', 'https://discord.gg/bTAF2mxzuN'),
   ('telegram', 'Telegram', 'https://t.me/pepeunit'),
   ('youtube', 'YouTube', 'https://www.youtube.com/@pepeunit'),

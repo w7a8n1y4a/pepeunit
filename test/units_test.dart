@@ -167,7 +167,7 @@ void main() {
     expect(find.bySemanticsLabel('pump'), findsOneWidget);
   });
 
-  testWidgets('the unit catalog fits three square cards in a half window', (
+  testWidgets('the unit catalog fits three portrait cards in a half window', (
     tester,
   ) async {
     final platform = tester.binding.platformDispatcher;
@@ -203,8 +203,15 @@ void main() {
       final layout =
           grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
       expect(layout.crossAxisCount, columns);
-      final size = tester.getSize(card);
-      expect(size.width, closeTo(size.height, 0.1));
+      final rect = tester.getRect(card);
+      final artwork = tester.getRect(
+        find.descendant(of: card, matching: find.byType(AspectRatio)),
+      );
+      final inset = artwork.left - rect.left;
+      expect(rect.height, greaterThan(rect.width));
+      expect(artwork.width, closeTo(artwork.height, .1));
+      expect(artwork.top - rect.top, closeTo(inset, .1));
+      expect(rect.right - artwork.right, closeTo(inset, .1));
       expect(
         tester.getBottomLeft(find.byType(CatalogPagination)).dy,
         lessThan(tester.getTopLeft(card).dy),
@@ -477,7 +484,11 @@ void main() {
     expect(button('Ветка').onPressed, isNull);
     expect(button('Выбрать версию').onPressed, isNull);
     for (final visibility in ['Публичный', 'Внутренний', 'Приватный']) {
-      expect(find.widgetWithText(ChoiceChip, visibility), findsOneWidget);
+      final control = find.widgetWithText(CatalogButton, visibility);
+      expect(
+        tester.widget<CatalogButton>(control).selected,
+        visibility == 'Внутренний',
+      );
     }
     expect(tester.takeException(), isNull);
   });

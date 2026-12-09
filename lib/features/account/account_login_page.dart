@@ -6,13 +6,13 @@ import 'package:go_router/go_router.dart';
 import '../../account/identity.dart';
 import '../../account/secret_key_file.dart';
 import '../../app_scope.dart';
-import '../../hive/hex_order.dart';
 import '../../hive/hex_scene.dart';
-import '../../navigation/sections.dart';
-import '../file_drop.dart';
-import '../hex_page.dart';
-import '../../navigation/back.dart';
 import '../../locale/languages.dart';
+import '../../navigation/back.dart';
+import '../file_drop.dart';
+import '../workspace/workspace_page.dart';
+import 'account_action_card.dart';
+import 'error_reader.dart';
 
 class AccountLoginPage extends StatefulWidget {
   const AccountLoginPage({super.key});
@@ -23,7 +23,6 @@ class AccountLoginPage extends StatefulWidget {
 
 class _AccountLoginPageState extends State<AccountLoginPage> {
   String? _failure;
-  var _failureOpen = false;
   var _busy = false;
   var _dragHot = false;
 
@@ -39,56 +38,46 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    final color = peopleColor;
-    final loadColor = dropColor(_dragHot, color);
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final frame = hexFrame(count: 1, back: HexBack.center, wide: wide);
-    final load = frame.cells.first;
-    final backAt = frame.back!;
-    final slots = <HexSlot>[
-      HexSlot(
-        id: 'load',
-        title: localized(language, 'Загрузка ключа', 'Load key'),
-        color: loadColor,
-        busy: _busy,
-        q: load.$1,
-        r: load.$2,
-        icon: 'assets/icons/actions/key_load.svg',
+    return WorkspacePage(
+      title: localized(language, 'Вход', 'Login'),
+      onBack: () => popOrHome(context),
+      maxWidth: 620,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          FileDrop(
+            enable: !_busy,
+            hot: _dragHot,
+            onHot: (hot) => setState(() => _dragHot = hot),
+            onDrop: (detail) => _dropped(detail, language),
+            child: AccountActionCard(
+              title: localized(language, 'Загрузка ключа', 'Load key'),
+              description: localized(
+                language,
+                'Выберите файл приватного ключа или перетащите его сюда.',
+                'Choose a private key file or drop it here.',
+              ),
+              icon: 'assets/icons/actions/key_load.svg',
+              hint: 'load',
+              accent: accessColor,
+              onPressed: _busy ? null : () => _pick(language),
+              busy: _busy,
+              highlighted: _dragHot,
+            ),
+          ),
+          if (_failure case final failure?)
+            WorkspaceSurface(
+              padding: const EdgeInsets.all(12),
+              color: errorColor.withValues(alpha: .44),
+              child: ErrorCell(
+                message: failure,
+                copyLabel: localized(language, 'Скопировать', 'Copy'),
+              ),
+            ),
+        ],
       ),
-      backSlot(language, q: backAt.$1, r: backAt.$2),
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _failureOpen,
-      language: language,
-      wide: wide,
     );
-    return HexPage(
-      slots: slots,
-      onTap: (id) => _tap(id, language),
-      wrap: (slot, child) {
-        if (slot.id != 'load') return child;
-        return FileDrop(
-          enable: !_busy,
-          hot: _dragHot,
-          onHot: (hot) => setState(() => _dragHot = hot),
-          onDrop: (detail) => _dropped(detail, language),
-          child: child,
-        );
-      },
-    );
-  }
-
-  Future<void> _tap(String id, String language) async {
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-      case 'error':
-        setState(() => _failureOpen = true);
-      case 'load':
-        await _pick(language);
-    }
   }
 
   Future<void> _pick(String language) async {
@@ -178,7 +167,6 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
     setState(() {
       _busy = false;
       _failure = message;
-      _failureOpen = false;
     });
   }
 }

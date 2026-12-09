@@ -42,7 +42,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
   String _savedLogin = '';
   String? _identity;
   _ProfileAction? _pending;
-  ({String text, bool ok, String? detail})? _feedback;
+  ({_ProfileAction action, String text, bool ok, String? detail})? _feedback;
   String? _avatarProblem;
   Timer? _cooldown;
 
@@ -102,22 +102,44 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
           ? _requestedSection
           : null,
     );
+    Widget downloadKey({bool compact = false}) => _button(
+      localized(language, 'Скачать ключ', 'Download key'),
+      'key',
+      !_busy ? _download : null,
+      icon: Icons.key_outlined,
+      primary: true,
+      iconOnly: compact,
+    );
+    Widget signOut({bool compact = false}) => _button(
+      localized(language, 'Выход', 'Sign out'),
+      'signout',
+      !_busy ? () => _run(_ProfileAction.signOut, model.signOut) : null,
+      icon: Icons.logout,
+      primary: true,
+      danger: true,
+      iconOnly: compact,
+    );
     return WorkspacePage(
       title: localized(language, 'Профиль', 'Profile'),
       onBack: () => popOrHome(context),
       maxWidth: 1050,
-      primaryAction: _button(
-        localized(language, 'Выход', 'Sign out'),
-        'signout',
-        !_busy ? () => _run(_ProfileAction.signOut, model.signOut) : null,
-        icon: Icons.logout,
-        primary: true,
-        danger: true,
-      ),
+      actions: [downloadKey()],
+      primaryAction: signOut(),
+      compactActions: [downloadKey(compact: true), signOut(compact: true)],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
         children: [
+          if (_feedbackFor(language, const {
+                _ProfileAction.download,
+                _ProfileAction.signOut,
+                _ProfileAction.avatar,
+              })
+              case final feedback?)
+            WorkspaceSurface(
+              padding: const EdgeInsets.all(14),
+              child: feedback,
+            ),
           LayoutBuilder(
             builder: (context, constraints) {
               const portraitWidth = 224.0;
@@ -132,15 +154,15 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
               );
               final identity = _identityPanel(
                 language,
-                host,
                 inlineSave:
                     (stacked ? width : width - portraitWidth - gap) >= 396,
               );
+              final transfer = _transferPanel(language, host);
               if (stacked) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
-                  children: [account, identity],
+                  children: [account, identity, transfer],
                 );
               }
               return IntrinsicHeight(
@@ -149,7 +171,16 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                   spacing: gap,
                   children: [
                     SizedBox(width: portraitWidth, child: account),
-                    Expanded(child: identity),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 12,
+                        children: [
+                          identity,
+                          Expanded(child: transfer),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               );
@@ -238,25 +269,11 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     );
   }
 
-  Widget _identityPanel(
-    String language,
-    String? host, {
-    required bool inlineSave,
-  }) {
-    final model = AppScope.of(context);
+  Widget _identityPanel(String language, {required bool inlineSave}) {
     final title = localized(language, 'Логин', 'Login');
     final save = localized(language, 'Сохранить', 'Save');
     final reset = localized(language, 'Сбросить', 'Reset');
     final invalid = !loginStorable(_login.text);
-    final send = host == null
-        ? localized(language, 'Отправить в избранный', 'Send to favorite')
-        : localized(language, 'Отправить на $host', 'Send to $host');
-    final receive = host == null
-        ? localized(language, 'Загрузить из избранного', 'Load from favorite')
-        : localized(language, 'Загрузить с $host', 'Load from $host');
-    final cooldown = model.profileCooldownLeft;
-    final canTransfer =
-        !_busy && !_dirty && !model.profileLoading && host != null;
     final input = HintTarget(
       id: 'profile-login',
       title: title,
@@ -340,7 +357,38 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                     })
                   : null,
             ),
-          const Divider(height: 17, color: workspaceBorder),
+          ?_feedbackFor(language, const {_ProfileAction.login}),
+        ],
+      ),
+    );
+  }
+
+  Widget _transferPanel(String language, String? host) {
+    final model = AppScope.of(context);
+    final send = host == null
+        ? localized(language, 'Отправить в избранный', 'Send to favorite')
+        : localized(language, 'Отправить на $host', 'Send to $host');
+    final receive = host == null
+        ? localized(language, 'Загрузить из избранного', 'Load from favorite')
+        : localized(language, 'Загрузить с $host', 'Load from $host');
+    final cooldown = model.profileCooldownLeft;
+    final canTransfer =
+        !_busy && !_dirty && !model.profileLoading && host != null;
+    final feedback = _feedbackFor(language, const {
+      _ProfileAction.send,
+      _ProfileAction.receive,
+    });
+    return WorkspaceSurface(
+      key: const ValueKey('profile-transfer'),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          Text(
+            localized(language, 'Обмен профилем', 'Profile sync'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
           Wrap(
             spacing: 8,
             runSpacing: 4,
@@ -359,33 +407,14 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                 canTransfer ? () => _transfer(false, host) : null,
                 icon: Icons.download_outlined,
               ),
-              _button(
-                localized(language, 'Скачать ключ', 'Download key'),
-                'key',
-                !_busy ? _download : null,
-                icon: Icons.key_outlined,
-              ),
             ],
           ),
           if (model.profileLoading ||
               _pending == _ProfileAction.send ||
               _pending == _ProfileAction.receive)
             const LinearProgressIndicator(),
-          if (_feedback case final feedback?)
-            feedback.ok
-                ? Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      feedback.text,
-                      style: const TextStyle(color: addColor),
-                    ),
-                  )
-                : ErrorCell(
-                    message: feedback.text,
-                    detail: feedback.detail,
-                    copyLabel: localized(language, 'Скопировать', 'Copy'),
-                  ),
-          if (_feedback == null && model.profileLoadFailure != null)
+          ?feedback,
+          if (feedback == null && model.profileLoadFailure != null)
             ErrorCell(
               message: localized(
                 language,
@@ -421,6 +450,21 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     );
   }
 
+  Widget? _feedbackFor(String language, Set<_ProfileAction> actions) {
+    final feedback = _feedback;
+    if (feedback == null || !actions.contains(feedback.action)) return null;
+    return feedback.ok
+        ? Semantics(
+            liveRegion: true,
+            child: Text(feedback.text, style: const TextStyle(color: addColor)),
+          )
+        : ErrorCell(
+            message: feedback.text,
+            detail: feedback.detail,
+            copyLabel: localized(language, 'Скопировать', 'Copy'),
+          );
+  }
+
   Widget _button(
     String label,
     String hint,
@@ -428,12 +472,14 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     IconData? icon,
     bool primary = false,
     bool danger = false,
+    bool iconOnly = false,
   }) => CatalogButton(
     label: label,
     hint: hint,
     icon: icon,
     primary: primary,
     danger: danger,
+    iconOnly: iconOnly,
     onPressed: onPressed,
   );
 
@@ -627,8 +673,11 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
   }
 
   void _showFeedback(String text, {required bool ok, String? detail}) {
-    if (mounted) {
-      setState(() => _feedback = (text: text, ok: ok, detail: detail));
+    final action = _pending;
+    if (mounted && action != null) {
+      setState(
+        () => _feedback = (action: action, text: text, ok: ok, detail: detail),
+      );
     }
   }
 }

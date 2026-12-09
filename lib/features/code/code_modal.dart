@@ -25,6 +25,7 @@ Future<bool> showCodeText(
   required String text,
   CodeLanguage language = CodeLanguage.plain,
   String? confirmLabel,
+  bool destructive = false,
 }) async {
   final model = AppScope.of(context);
   final confirmed = await showGeneralDialog<bool>(
@@ -47,6 +48,7 @@ Future<bool> showCodeText(
                   label: confirmLabel,
                   font: font,
                   color: addColor,
+                  destructive: destructive,
                   onTap: () => Navigator.of(dialog).pop(true),
                   hint: 'button-confirm',
                 ),
@@ -361,6 +363,7 @@ class CodeWordButton extends StatelessWidget {
     this.color = const Color(0xFFFFFFFF),
     this.enabled = true,
     this.busy = false,
+    this.destructive = false,
     super.key,
   });
 
@@ -371,13 +374,47 @@ class CodeWordButton extends StatelessWidget {
   final Color color;
   final bool enabled;
   final bool busy;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
+    final foreground = destructive && enabled
+        ? sceneBackground
+        : enabled || busy
+        ? color
+        : hexMuted;
+    final content = Padding(
+      padding: EdgeInsets.symmetric(horizontal: font * 0.45),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (busy) ...[
+            SizedBox(
+              width: font * scale * 0.8,
+              height: font * scale * 0.8,
+              child: CircularProgressIndicator(
+                strokeWidth: max(1.5, font * scale * 0.8 * 0.14),
+                valueColor: AlwaysStoppedAnimation<Color>(foreground),
+              ),
+            ),
+            SizedBox(width: font * 0.4),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              color: foreground,
+              fontFamily: 'OpenGost Type B',
+              fontSize: font * scale,
+              decoration: TextDecoration.none,
+            ),
+          ),
+        ],
+      ),
+    );
     return HintTarget(
       id: hint,
       title: label,
-      color: color,
+      color: destructive ? errorColor : color,
       child: HoverPop(
         enabled: enabled,
         child: Semantics(
@@ -387,34 +424,15 @@ class CodeWordButton extends StatelessWidget {
           child: GestureDetector(
             onTap: enabled ? onTap : null,
             behavior: HitTestBehavior.opaque,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: font * 0.45),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (busy) ...[
-                    SizedBox(
-                      width: font * scale * 0.8,
-                      height: font * scale * 0.8,
-                      child: CircularProgressIndicator(
-                        strokeWidth: max(1.5, font * scale * 0.8 * 0.14),
-                        valueColor: AlwaysStoppedAnimation<Color>(color),
-                      ),
-                    ),
-                    SizedBox(width: font * 0.4),
-                  ],
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: enabled || busy ? color : hexMuted,
-                      fontFamily: 'OpenGost Type B',
-                      fontSize: font * scale,
-                      decoration: TextDecoration.none,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            child: destructive && enabled
+                ? WorkspaceSurface(
+                    color: errorColor,
+                    grain: workspaceDangerButtonGrain,
+                    opacity: .94,
+                    padding: EdgeInsets.symmetric(vertical: font * 0.25),
+                    child: content,
+                  )
+                : content,
           ),
         ),
       ),

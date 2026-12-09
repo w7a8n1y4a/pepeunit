@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/alerts.dart';
 import 'package:pepeunit_client/account/icon_file.dart';
 import 'package:pepeunit_client/account/identity.dart';
@@ -473,17 +474,27 @@ void main() {
       expect(find.text(keyMark(publicKey)), findsOneWidget);
       final portrait = find.byKey(const ValueKey('profile-portrait'));
       final identityPanel = find.byKey(const ValueKey('profile-identity'));
+      final transferPanel = find.byKey(const ValueKey('profile-transfer'));
       expect(tester.getRect(portrait).top, tester.getRect(identityPanel).top);
       expect(
-        tester.getSize(portrait).height,
-        tester.getSize(identityPanel).height,
+        tester.getRect(portrait).bottom,
+        tester.getRect(transferPanel).bottom,
       );
       expect(
-        find.descendant(of: identityPanel, matching: find.text('Скачать ключ')),
+        find.descendant(
+          of: transferPanel,
+          matching: find.text('Отправить в избранный'),
+        ),
         findsOneWidget,
       );
+      final download = find.widgetWithText(CatalogButton, 'Скачать ключ');
       final signOut = find.widgetWithText(CatalogButton, 'Выход');
       final back = find.byKey(const ValueKey('workspace-back'));
+      expect(tester.widget<CatalogButton>(download).primary, isTrue);
+      expect(
+        tester.getRect(download).right,
+        lessThan(tester.getRect(signOut).left),
+      );
       expect(tester.widget<CatalogButton>(signOut).danger, isTrue);
       expect(
         tester.getRect(signOut).right,
@@ -664,6 +675,16 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('profile-avatar')), findsOneWidget);
+      final workspace = tester.element(find.byType(AccountProfilePage).first);
+      GoRouter.of(workspace).go('/people');
+      await tester.pumpAndSettle();
+      final title = find.text('Профиль');
+      final back = find.byKey(const ValueKey('workspace-back'));
+      final download = find.bySemanticsLabel('Скачать ключ');
+      final signOut = find.bySemanticsLabel('Выход');
+      expect(tester.getCenter(title).dy, tester.getCenter(back).dy);
+      expect(tester.getCenter(download).dy, tester.getCenter(back).dy);
+      expect(tester.getCenter(signOut).dy, tester.getCenter(back).dy);
       expect(tester.takeException(), isNull);
     },
   );

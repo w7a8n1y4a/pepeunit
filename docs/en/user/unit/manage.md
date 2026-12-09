@@ -19,7 +19,7 @@ The `Updates` tile in `Overview` shows the installed tag, the last update status
 
 ## Settings
 
-Change the settings and tap `Save`. Before changing a manually selected version, the server compares the contracts. If fields change, the client displays the selected tag, the proposed tag, and the warnings. Close the dialog to cancel saving. Confirm to send the settings to the server, which validates the manifest and applies the [update rules](/development-pepeunit/mechanics/update-system#when-a-unit-updates).
+Use `Save name` to rename the Unit. Use `Save settings` to save visibility and update options. Before changing a manually selected version, the server compares the contracts. If fields change, the client displays the selected tag, the proposed tag, and the warnings. Close the dialog to cancel saving. Confirm to send the settings to the server, which validates the manifest and applies the [update rules](/development-pepeunit/mechanics/update-system#when-a-unit-updates).
 
 Making a Unit more private can also change the visibility of its UnitIO. [Visibility of a Unit and its UnitIO](/development-pepeunit/mechanics/visibility#unit-and-unitio).
 

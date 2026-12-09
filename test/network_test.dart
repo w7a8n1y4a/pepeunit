@@ -12,6 +12,7 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/directory_user.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
@@ -1005,6 +1006,7 @@ void main() {
     );
     await model.load();
     model.target!.token = 't';
+    model.portraits.remove(_unit);
     await tester.pumpWidget(
       AppScope(model: model, child: const PepeunitApp(background: false)),
     );
@@ -1027,6 +1029,18 @@ void main() {
     final dcCard = find.byKey(const ValueKey('open:$_dc'));
     expect(unitCard, findsOneWidget);
     expect(dcCard, findsOneWidget);
+    final unitArtwork = find
+        .descendant(of: unitCard, matching: find.byType(WorkspaceSurface))
+        .last;
+    final dcArtwork = find
+        .descendant(of: dcCard, matching: find.byType(WorkspaceSurface))
+        .last;
+    final artworkBounds = tester.getRect(unitArtwork);
+    final cardBounds = tester.getRect(unitCard);
+    expect(tester.getSize(unitArtwork), tester.getSize(dcArtwork));
+    expect(artworkBounds.top - cardBounds.top, 12);
+    expect(artworkBounds.left - cardBounds.left, 12);
+    expect(cardBounds.right - artworkBounds.right, 12);
     expect(find.text('Фильтры'), findsNothing);
     expect(find.text('Пользователи'), findsNothing);
     final settingsButton = find.text('Настройки поиска');
@@ -1153,10 +1167,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Обзор инстанса'), findsOneWidget);
     expect(usersDirectory, findsOneWidget);
-    final settings = find.byKey(const ValueKey('instance-section-instance'));
+    final settings = find.byKey(const ValueKey('instance-section-settings'));
     final operations = find.byKey(const ValueKey('instance-section-ops'));
     expect(settings, findsOneWidget);
     expect(operations, findsOneWidget);
+    final lastLocation = router.state.uri;
+    await tester.tap(usersDirectory);
+    await tester.pumpAndSettle();
+    expect(router.state.uri, lastLocation);
+    expect(find.byKey(const ValueKey('instance-avatar')), findsOneWidget);
+    final memberSearch = find.byKey(const ValueKey('member-search'));
+    expect(memberSearch, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('user:member-1')));
+    await tester.pumpAndSettle();
+    expect(router.state.uri, lastLocation);
+    expect(find.byKey(const ValueKey('instance-avatar')), findsOneWidget);
+    expect(find.text('operator'), findsOneWidget);
+    expect(find.text('Назначить админом'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('instance-back-to-users')));
+    await tester.pumpAndSettle();
+    expect(memberSearch, findsOneWidget);
     await tester.tap(operations);
     await tester.pumpAndSettle();
     expect(find.text('Команды инстанса'), findsOneWidget);
@@ -1169,13 +1199,19 @@ void main() {
     ]) {
       expect(find.text(command), findsOneWidget);
     }
+    expect(find.text('Добавить инстанс'), findsNothing);
 
     final overview = find.byKey(const ValueKey('instance-section-overview'));
     await tester.ensureVisible(overview);
     await tester.tap(overview);
     await tester.pumpAndSettle();
     final remove = find.widgetWithText(CatalogButton, 'Убрать из избранного');
+    expect(tester.widget<CatalogButton>(remove).primary, isTrue);
     expect(tester.widget<CatalogButton>(remove).danger, isTrue);
+    expect(
+      tester.getCenter(remove).dy,
+      tester.getCenter(find.byKey(const ValueKey('workspace-back'))).dy,
+    );
     await tester.ensureVisible(remove);
     await tester.tap(remove);
     await tester.pumpAndSettle();
@@ -1188,6 +1224,29 @@ void main() {
 
 class _DirectoryApi extends PepeunitApi {
   _DirectoryApi(super.origin);
+
+  static const _member = DirectoryUser(
+    uuid: 'member-1',
+    role: 'User',
+    status: 'Active',
+    publicKey: 'AQIDBA==',
+    login: 'operator',
+  );
+
+  @override
+  Future<({int count, List<DirectoryUser> users})> directoryUsers({
+    required String token,
+    required int offset,
+    required int limit,
+    required String search,
+    required List<String> roles,
+    required List<String> statuses,
+    required String order,
+  }) async => (count: 1, users: [_member]);
+
+  @override
+  Future<DirectoryUser> readDirectoryUser(String token, String uuid) async =>
+      _member;
 
   @override
   Future<InstancePortrait> portrait() async {

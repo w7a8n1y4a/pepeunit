@@ -111,6 +111,7 @@ class DetailLink extends StatelessWidget {
     required this.hint,
     this.selected = false,
     this.trailing,
+    this.labelMaxLines,
     super.key,
   });
 
@@ -120,6 +121,7 @@ class DetailLink extends StatelessWidget {
   final String hint;
   final bool selected;
   final String? trailing;
+  final int? labelMaxLines;
 
   @override
   Widget build(BuildContext context) => HintTarget(
@@ -143,7 +145,13 @@ class DetailLink extends StatelessWidget {
           spacing: 8,
           children: [
             Icon(icon, size: 22, color: workspaceSecondary),
-            Expanded(child: Text(label)),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: labelMaxLines,
+                overflow: labelMaxLines == null ? null : TextOverflow.ellipsis,
+              ),
+            ),
             if (trailing case final caption?)
               Text(caption, style: const TextStyle(color: workspaceSecondary)),
           ],

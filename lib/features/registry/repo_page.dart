@@ -1,18 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/link.dart';
 
 import '../../account/alerts.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_order.dart';
 import '../../hive/hex_scene.dart';
-import '../../hive/hint.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../registry/repo.dart';
+import '../../units/manifest.dart';
 import '../units/repository_tags_page.dart';
 import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
@@ -150,6 +148,17 @@ class _RepoPageState extends State<RepoPage> {
                 spacing: 12,
                 children: [
                   _portrait(repo, language),
+                  if (repo.gitPage case final git?)
+                    CatalogButton(
+                      label: localized(
+                        language,
+                        'Открыть в Git',
+                        'Open in Git',
+                      ),
+                      icon: Icons.open_in_new,
+                      hint: 'repository-link',
+                      onPressed: () => model.openExternal(git),
+                    ),
                   if (private)
                     WorkspaceSurface(
                       padding: const EdgeInsets.all(6),
@@ -192,6 +201,7 @@ class _RepoPageState extends State<RepoPage> {
                       title: versionsTitle,
                       child: RepositoryTagsPage(
                         repoUuid: widget.uuid,
+                        repository: repo,
                         branch: widget.initialBranch,
                         branches: repo.branches,
                         pick: false,
@@ -247,46 +257,66 @@ class _RepoPageState extends State<RepoPage> {
   }
 
   Widget _details(RegistryRepo repo, String language, String? status) {
-    final summaries = repoSummaries(repo, language);
-    final url = repo.repositoryUrl.trim();
-    final source = Uri.tryParse(url);
-    final copy = localized(language, 'Копировать адрес', 'Copy address');
+    final manifest = repo.manifest;
+    final syncError = repo.syncError?.trim() ?? '';
     return DetailSection(
-      title: localized(language, 'Сведения', 'Details'),
+      title: unitManifestFilename,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
+        spacing: 12,
         children: [
-          if (url.isNotEmpty)
-            Row(
-              spacing: 8,
-              children: [
-                Expanded(child: SelectableText(url)),
-                CatalogButton(
-                  label: copy,
-                  icon: Icons.copy_outlined,
-                  iconOnly: true,
-                  hint: 'button-copy',
-                  onPressed: () => Clipboard.setData(ClipboardData(text: url)),
-                ),
-              ],
+          if (manifest == null)
+            Text(
+              repo.hasManifest
+                  ? localized(
+                      language,
+                      'Нет сведений для поиска',
+                      'Search information unavailable',
+                    )
+                  : localized(
+                      language,
+                      'Манифест не найден',
+                      'Manifest not found',
+                    ),
+            )
+          else ...[
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 10.0;
+                final width = constraints.maxWidth;
+                final columns = width >= 580
+                    ? 3
+                    : width >= 380
+                    ? 2
+                    : 1;
+                final tileWidth = (width - gap * (columns - 1)) / columns;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final (label, value) in [
+                      (localized(language, 'Название', 'Name'), manifest.name),
+                      (localized(language, 'Тип', 'Type'), manifest.type),
+                      (
+                        localized(language, 'Платформы', 'Platforms'),
+                        manifest.platforms.join(', '),
+                      ),
+                    ])
+                      SizedBox(
+                        width: tileWidth,
+                        child: _manifestTile(label, value),
+                      ),
+                  ],
+                );
+              },
             ),
-          if (source != null &&
-              (source.isScheme('https') || source.isScheme('http')))
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Link(
-                uri: source,
-                target: LinkTarget.blank,
-                builder: (context, follow) => CatalogButton(
-                  label: localized(language, 'Открыть в Git', 'Open in Git'),
-                  icon: Icons.open_in_new,
-                  hint: 'repository-link',
-                  onPressed: follow,
-                ),
+            if (manifest.description.trim().isNotEmpty)
+              _manifestTile(
+                localized(language, 'Описание', 'Description'),
+                manifest.description,
               ),
-            ),
-          if (status != null)
+          ],
+          if (status != null && status != '—')
             Text(
               status,
               key: const ValueKey('repo-sync-status'),
@@ -296,28 +326,36 @@ class _RepoPageState extends State<RepoPage> {
                     : workspaceSecondary,
               ),
             ),
-          for (final summary in summaries.skip(1))
-            if (summary.lines.isNotEmpty)
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(bottom: 8),
-                title: Text(summary.title),
-                children: [
-                  for (final line in summary.lines) SelectableText(line),
-                ],
-              ),
+          if (syncError.isNotEmpty)
+            SelectableText(
+              syncError,
+              style: const TextStyle(color: errorColor),
+            ),
         ],
       ),
     );
   }
 
-  Widget _deletion(String language) => WorkspaceSurface(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-    child: Wrap(
-      spacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
+  Widget _manifestTile(String label, String value) => WorkspaceSurface(
+    opacity: .48,
+    padding: const EdgeInsets.all(12),
+    child: Column(
+      spacing: 4,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (_confirmDelete) ...[
+        Text(label, style: const TextStyle(color: workspaceSecondary)),
+        SelectableText(value.isEmpty ? '—' : value),
+      ],
+    ),
+  );
+
+  Widget _deletion(String language) => WorkspaceSurface(
+    padding: const EdgeInsets.all(12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        if (_confirmDelete)
           Text(
             localized(
               language,
@@ -325,31 +363,37 @@ class _RepoPageState extends State<RepoPage> {
               'Delete this repository from Pepeunit?',
             ),
           ),
-          TextButton(
-            onPressed: _pending == null ? _delete : null,
-            style: TextButton.styleFrom(foregroundColor: errorColor),
-            child: Text(
-              localized(language, 'Подтвердить удаление', 'Confirm deletion'),
-            ),
-          ),
-        ],
-        HintTarget(
-          id: 'delete',
-          title: localized(language, 'Удалить', 'Delete'),
-          color: errorColor,
-          child: TextButton(
-            onPressed: _pending == null
-                ? () => setState(() => _confirmDelete = !_confirmDelete)
-                : null,
-            style: TextButton.styleFrom(
-              foregroundColor: _confirmDelete ? workspaceSecondary : errorColor,
-            ),
-            child: Text(
-              _confirmDelete
-                  ? localized(language, 'Отмена', 'Cancel')
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (_confirmDelete)
+              CatalogButton(
+                label: localized(language, 'Отмена', 'Cancel'),
+                hint: 'cancel',
+                onPressed: _pending == null
+                    ? () => setState(() => _confirmDelete = false)
+                    : null,
+              ),
+            CatalogButton(
+              label: _confirmDelete
+                  ? localized(
+                      language,
+                      'Подтвердить удаление',
+                      'Confirm deletion',
+                    )
                   : localized(language, 'Удалить', 'Delete'),
+              icon: Icons.delete_outline,
+              hint: 'delete',
+              primary: true,
+              danger: true,
+              onPressed: _pending != null
+                  ? null
+                  : _confirmDelete
+                  ? _delete
+                  : () => setState(() => _confirmDelete = true),
             ),
-          ),
+          ],
         ),
       ],
     ),

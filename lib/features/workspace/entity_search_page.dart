@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
@@ -25,10 +24,10 @@ import 'workspace_page.dart';
 enum _EntityKind {
   units('Аппараты', 'Units', 'sections/micro.svg'),
   nodes('Входы и выходы', 'Inputs and outputs', 'objects/io.svg'),
-  repositories('Репозитории', 'Repositories', 'sections/git.svg'),
-  users('Пользователи', 'Users', 'objects/users.svg'),
+  repositories('Репозитории', 'Repositories', 'objects/repo.svg'),
+  users('Пользователи', 'Users', 'sections/account.svg'),
   dashboards('Панели', 'Dashboards', 'sections/panel.svg'),
-  instances('Инстансы', 'Instances', 'sections/instances.svg');
+  instances('Инстансы', 'Instances', 'objects/instance.svg');
 
   const _EntityKind(this.ru, this.en, this.icon);
 
@@ -71,7 +70,7 @@ class EntitySearchPage extends StatefulWidget {
 }
 
 class _EntitySearchPageState extends State<EntitySearchPage> {
-  static const _previewLimit = 4;
+  static const _previewLimit = CatalogGrid.maxCompactColumns;
   final _query = TextEditingController();
   Timer? _timer;
   _EntityKind? _kind;
@@ -346,87 +345,64 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
         ),
       );
     }
-    if (selected != null) {
-      return CatalogGrid(
-        items: [
-          for (final hit in group.hits)
-            CatalogCard(
-              title: hit.title,
-              detail: hit.detail,
-              image: hit.image?.call(),
-              icon: hit.icon ?? group.kind.asset,
-              hint: 'search-result',
-              onTap: () => context.push(hit.path),
-            ),
-        ],
-      );
-    }
-    return WorkspaceSurface(
-      padding: const EdgeInsets.all(8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(
-                    '$title  ${group.count}',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-              ),
-              if (group.count > group.hits.length)
-                HintTarget(
-                  id: 'search-filter',
-                  title: title,
-                  color: hexMuted,
-                  child: TextButton(
-                    onPressed: () => _filter(model, group.kind),
+    if (selected != null) return _resultCards(group.kind, group.hits);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final capacity = CatalogGrid.compactColumns(constraints.maxWidth)
+            .clamp(4, _previewLimit)
+            .toInt();
+        final visible = group.hits.take(capacity).toList();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
                     child: Text(
-                      localized(language, 'Показать все', 'Show all'),
+                      '$title  ${group.count}',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
                 ),
-            ],
-          ),
-          for (final hit in group.hits)
-            HintTarget(
-              id: 'search-result',
-              title: hit.title,
-              color: hexMuted,
-              child: ListTile(
-                minTileHeight: 48,
-                leading: SvgPicture.asset(
-                  hit.icon ?? group.kind.asset,
-                  width: 21,
-                  height: 21,
-                ),
-                title: Text(
-                  hit.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: hit.detail == null
-                    ? null
-                    : Text(
-                        hit.detail!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: workspaceSecondary),
+                if (group.count > visible.length)
+                  HintTarget(
+                    id: 'search-filter',
+                    title: title,
+                    color: hexMuted,
+                    child: TextButton(
+                      onPressed: () => _filter(model, group.kind),
+                      child: Text(
+                        localized(language, 'Показать все', 'Show all'),
                       ),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                shape: BeveledRectangleBorder(
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                onTap: () => context.push(hit.path),
-              ),
+                    ),
+                  ),
+              ],
             ),
-        ],
-      ),
+            _resultCards(group.kind, visible),
+          ],
+        );
+      },
     );
   }
+
+  Widget _resultCards(_EntityKind kind, List<_Hit> hits) => CatalogGrid(
+    compact: true,
+    items: [
+      for (final hit in hits)
+        CatalogCard(
+          key: ValueKey(hit.path),
+          title: hit.title,
+          detail: hit.detail,
+          image: hit.image?.call(),
+          icon: hit.icon ?? kind.asset,
+          hint: 'search-result',
+          onTap: () => context.push(hit.path),
+        ),
+    ],
+  );
 }
 
 class _ClearSearchButton extends StatelessWidget {
@@ -553,11 +529,19 @@ Future<_Results> _remoteResults(
           hits: [
             for (final repo in page.repos)
               _hit(
-                repo.manifest?.name.isNotEmpty == true
-                    ? repo.manifest!.name
-                    : repoCaption(repo.repositoryUrl),
+                switch (repo.manifest?.name) {
+                  final name? when name.isNotEmpty => name,
+                  _ => repoCaption(
+                    Uri.tryParse(repo.repositoryUrl)?.pathSegments.lastOrNull ??
+                        repo.repositoryUrl,
+                    maxLength: null,
+                  ),
+                },
                 '/registry/repo/${Uri.encodeComponent(repo.uuid)}',
-                detail: repo.repositoryUrl,
+                detail: [
+                  repoAccessLabel(language, repo.public),
+                  pieceCount(language, repo.childUnitCount),
+                ].join(' · '),
                 image: () => model.cachedIcon(repo.iconUuid),
               ),
           ],
