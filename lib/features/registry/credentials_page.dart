@@ -66,7 +66,15 @@ class _CredentialsPageState extends State<CredentialsPage> {
         if (_loading || _saving) const LinearProgressIndicator(minHeight: 2),
         if (_failure case final error?)
           CatalogError(language: language, error: error),
-        if (status.isNotEmpty) Text(status),
+        if (status.isNotEmpty)
+          WorkspaceStatus(
+            label: status,
+            tone: switch (_status) {
+              'Valid' => WorkspaceStatusTone.success,
+              'NotVerified' => WorkspaceStatusTone.warning,
+              _ => WorkspaceStatusTone.fromResult(_status),
+            },
+          ),
         TextField(
           key: const ValueKey('repo-name'),
           controller: _name,
@@ -114,15 +122,14 @@ class _CredentialsPageState extends State<CredentialsPage> {
           onPressed: enabled ? _save : null,
         ),
         if (_saved)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              localized(
-                language,
-                'Учётные данные сохранены.',
-                'Credentials saved.',
-              ),
+          WorkspaceStatus(
+            label: localized(
+              language,
+              'Учётные данные сохранены.',
+              'Credentials saved.',
             ),
+            tone: WorkspaceStatusTone.success,
+            live: true,
           ),
       ],
     );

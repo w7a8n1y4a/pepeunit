@@ -299,7 +299,9 @@ class Mosaic {
 /// clock stands still while it rests, so the tiles go on from where they
 /// were.
 class HiveBackground extends StatefulWidget {
-  const HiveBackground({super.key});
+  const HiveBackground({this.animated = true, super.key});
+
+  final bool animated;
 
   @override
   State<HiveBackground> createState() => _HiveBackgroundState();
@@ -328,6 +330,12 @@ class _HiveBackgroundState extends State<HiveBackground>
     _load();
   }
 
+  @override
+  void didUpdateWidget(HiveBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animated != oldWidget.animated) _sync();
+  }
+
   Future<void> _load() async {
     final atlas = await IconAtlas.load(rootBundle);
     if (!mounted) {
@@ -352,7 +360,7 @@ class _HiveBackgroundState extends State<HiveBackground>
   }
 
   void _sync() {
-    final run = _atlas != null && _awake && !_still;
+    final run = widget.animated && _atlas != null && _awake && !_still;
     if (!run) {
       _timer?.cancel();
       _timer = null;

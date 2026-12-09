@@ -354,8 +354,8 @@ const _ru = <String, String>{
   'UNIT_WBITS_INVALID': 'Такого значения сжатия (wbits) нет.',
   'UNIT_LEVEL_INVALID': 'Такого уровня сжатия нет.',
   'UNIT_VISIBILITY_PARENT_BELOW_CHILD':
-      'Родитель не может быть закрытее вложенных объектов. Сначала откройте '
-      'вложенные или закройте родителя меньше.',
+      'Видимость топика ограничена настройками аппарата. Чтобы расширить '
+      'доступ к топику, сначала измените видимость аппарата.',
   'UNIT_NAME_NOT_UNIQUE': 'Юнит с таким именем уже есть.',
   'UNIT_UUID_INVALID': 'Идентификатор юнита записан неверно.',
 
@@ -760,8 +760,8 @@ const _en = <String, String>{
   'UNIT_WBITS_INVALID': 'There is no such compression value (wbits).',
   'UNIT_LEVEL_INVALID': 'There is no such compression level.',
   'UNIT_VISIBILITY_PARENT_BELOW_CHILD':
-      'A parent cannot be more closed than its nested objects. Open the '
-      'nested ones first or make the parent less closed.',
+      'The unit’s visibility limits who can see this topic. To widen access '
+      'to the topic, change the unit’s visibility first.',
   'UNIT_NAME_NOT_UNIQUE': 'A unit with this name already exists.',
   'UNIT_UUID_INVALID': 'The unit identifier is written incorrectly.',
 

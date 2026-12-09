@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app_scope.dart';
-import '../../hive/hex_scene.dart';
 import '../../instances/instance.dart';
 import '../../instances/portrait.dart';
 import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
 import 'network_chrome.dart';
 import 'network_lists_page.dart';
 
@@ -119,14 +119,25 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
           CatalogCard(
             key: ValueKey('open:$url'),
             title: instanceHost(url),
-            detail: [
-              if (target?.url == url)
-                localized(language, 'Текущий инстанс', 'Current instance')
-              else if (model.peers[url]?.trust case final trust?)
-                trustLabel(language, trust),
-              ?model.portraitOf(url)?.version,
-            ].where((part) => part.isNotEmpty).join(' · '),
-            detailColor: target?.url == url ? addColor : null,
+            detail: model.portraitOf(url)?.version,
+            status: target?.url == url
+                ? WorkspaceStatus(
+                    label: localized(
+                      language,
+                      'Текущий инстанс',
+                      'Current instance',
+                    ),
+                    tone: WorkspaceStatusTone.success,
+                    compact: true,
+                  )
+                : switch (model.peers[url]?.trust) {
+                    final String trust => WorkspaceStatus(
+                      label: trustLabel(language, trust),
+                      tone: trustStatusTone(trust),
+                      compact: true,
+                    ),
+                    null => null,
+                  },
             icon: 'assets/icons/objects/instance.svg',
             hint: 'open',
             portraitInset: true,

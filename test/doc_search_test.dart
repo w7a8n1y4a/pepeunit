@@ -1,4 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pepeunit_client/features/library/search_panel.dart';
 import 'package:pepeunit_client/library/doc_search.dart';
 import 'package:pepeunit_client/library/library.dart';
 
@@ -73,6 +75,37 @@ void main() {
       expect(index.search('   '), isEmpty);
     });
 
+    test(
+      'background preparation preserves ranks and reuses the index',
+      () async {
+        final tree = _tree(_files);
+        final prepared = await Future.wait([
+          DocSearchIndex.prepare(tree),
+          DocSearchIndex.prepare(tree),
+        ]);
+        expect(prepared.first, same(prepared.last));
+        expect(prepared.first, same(DocSearchIndex.of(tree)));
+        List<({String path, String? anchor, double score})> hits(
+          DocSearchIndex source,
+          String query,
+        ) => [
+          for (final hit in source.search(query))
+            (
+              path: hit.section.article.path,
+              anchor: hit.section.anchor,
+              score: hit.score,
+            ),
+        ];
+        for (final query in [
+          'установка',
+          'установка юнит',
+          'docker контейнеры',
+        ]) {
+          expect(hits(prepared.first, query), hits(index, query));
+        }
+      },
+    );
+
     test('a heading outweighs the words under another one', () {
       final hits = index.search('установка');
       expect(hits.first.section.heading, 'Установка');
@@ -123,6 +156,46 @@ void main() {
       expect(index.search('нк'), isEmpty);
       expect(index.search('тановк'), isNotEmpty);
     });
+  });
+
+  testWidgets('a query typed before the index is ready is kept', (
+    tester,
+  ) async {
+    late StateSetter update;
+    final asked = <String>[];
+    var loading = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              update = setState;
+              return SearchPanel<String>(
+                font: 16,
+                rowExtent: 5.4,
+                fieldLabel: 'Search',
+                closeLabel: 'Close',
+                loadingLabel: loading ? 'Preparing search' : null,
+                search: (value) {
+                  asked.add(value);
+                  return ['Result for $value'];
+                },
+                emptyText: (_) => 'No results',
+                rowBuilder: (_, value, _, _, _) => Text(value),
+                onPick: (_) {},
+                onClose: () {},
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'MQTT');
+    expect(asked, isEmpty);
+    update(() => loading = false);
+    await tester.pump();
+    expect(asked, ['MQTT']);
+    expect(find.text('Result for MQTT'), findsOneWidget);
   });
 
   group('marks', () {

@@ -7,16 +7,104 @@ import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/home/home_page.dart';
+import 'package:pepeunit_client/features/library/docs_page.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/features/network/network_search_page.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/entity_search_page.dart';
+import 'package:pepeunit_client/hive/background.dart';
 import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/units/unit.dart';
 import 'package:pepeunit_client/units/unit_view.dart';
 
 void main() {
+  testWidgets('documentation shows the background without running its timer', (
+    tester,
+  ) async {
+    final platform = tester.binding.platformDispatcher;
+    platform.defaultRouteNameTestValue = '/library/docs';
+    addTearDown(platform.clearDefaultRouteNameTestValue);
+    final model = _SearchModel();
+    addTearDown(model.dispose);
+    await tester.pumpWidget(AppScope(model: model, child: const PepeunitApp()));
+    await tester.pump();
+    final mosaic = find.byType(HiveBackground);
+    expect(tester.widget<HiveBackground>(mosaic).animated, isFalse);
+
+    final router = GoRouter.of(tester.element(find.byType(DocsPage)));
+    router.go('/');
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<HiveBackground>(mosaic).animated, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 100));
+  });
+
+  testWidgets(
+    'home opens the bundled guide and adapts to the active instance',
+    (tester) async {
+      _size(tester, const Size(390, 844));
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (_) =>
+            throw StateError('The home page must not fetch from an API'),
+      );
+      addTearDown(model.dispose);
+      await tester.pumpWidget(
+        AppScope(model: model, child: const PepeunitApp(background: false)),
+      );
+      await tester.pumpAndSettle();
+      final router = GoRouter.of(tester.element(find.byType(HomePage)));
+      const units = ValueKey('home-units');
+      const dashboards = ValueKey('home-dashboards');
+      const alerts = ValueKey('home-alerts');
+      expect(find.text('Инстанс не выбран'), findsOneWidget);
+      expect(find.byKey(units), findsNothing);
+      final start = find.byKey(const ValueKey('home-quick-start'));
+      await tester.ensureVisible(start);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/library/docs');
+      expect(router.state.uri.queryParameters['doc'], 'user/start');
+
+      router.go('/');
+      final active = InstanceRecord(url: devInstanceUrl, active: true);
+      model.vault.instances.add(active);
+      model.portraits[devInstanceUrl] = const InstancePortrait(
+        url: devInstanceUrl,
+        name: 'Лаборатория',
+        version: '1.6.1',
+        description: 'Стенд для проверки датчиков',
+        units: 7,
+      );
+      model.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.text('Лаборатория'), findsOneWidget);
+      expect(find.text('Стенд для проверки датчиков'), findsOneWidget);
+      expect(find.text('Гостевой доступ'), findsOneWidget);
+      expect(find.text('Войти'), findsOneWidget);
+      expect(find.byKey(units), findsNothing);
+
+      active
+        ..token = 'session'
+        ..role = 'Owner'
+        ..grafana = false
+        ..notifications = false;
+      model.notifyListeners();
+      tester.view.physicalSize = const Size(320, 844);
+      await tester.pumpAndSettle();
+      expect(find.text('Войти'), findsNothing);
+      expect(find.text('Настройки инстанса'), findsOneWidget);
+      expect(find.byKey(units), findsOneWidget);
+      expect(find.byKey(dashboards), findsNothing);
+      expect(find.byKey(alerts), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('a phone opens search and selects an instance from the header', (
     tester,
   ) async {

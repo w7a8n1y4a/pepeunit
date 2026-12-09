@@ -1,1 +1,1 @@
-Shows the full topic value. Find its request rate and traffic in the overview.
+Shows the full topic value and details of any processing error.

@@ -256,6 +256,18 @@ class UnitIo {
   }
 }
 
+class UnitIoSchema {
+  const UnitIoSchema({required this.yaml, required this.valueTypeYaml});
+
+  final String yaml;
+  final String valueTypeYaml;
+
+  factory UnitIoSchema.fromJson(Map<String, Object?> json) => UnitIoSchema(
+    yaml: json['yaml'] as String,
+    valueTypeYaml: json['value_type_yaml'] as String,
+  );
+}
+
 class IoLinkCompatibility {
   const IoLinkCompatibility({
     required this.compatible,
@@ -275,32 +287,6 @@ class IoLinkCompatibility {
       dependsOnValue: json['depends_on_value'] as bool,
       path: (json['path'] as List).cast<String>(),
       issue: json['issue'] as String?,
-    );
-  }
-}
-
-class UnitIoResourceWindow {
-  const UnitIoResourceWindow({
-    required this.start,
-    required this.end,
-    required this.requestsPerSecond,
-    required this.bytesPerSecond,
-    required this.dataPipeBytes,
-  });
-
-  final String start;
-  final String end;
-  final num requestsPerSecond;
-  final num bytesPerSecond;
-  final num dataPipeBytes;
-
-  factory UnitIoResourceWindow.fromJson(Map<String, Object?> json) {
-    return UnitIoResourceWindow(
-      start: json['start_window_datetime'] as String,
-      end: json['end_window_datetime'] as String,
-      requestsPerSecond: json['requests_per_second'] as num,
-      bytesPerSecond: json['bytes_per_second'] as num,
-      dataPipeBytes: json['total_datapipe_bytes_increment'] as num,
     );
   }
 }

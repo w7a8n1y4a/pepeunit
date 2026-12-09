@@ -453,6 +453,8 @@ class UnitIoValuePanel extends StatelessWidget {
             embedded: true,
             title: localized(language, 'Последнее значение', 'Latest value'),
             color: unitIoTone(io.input),
+            minFont: 15,
+            minCodeFont: 14,
             text: text.isEmpty
                 ? localized(language, 'Значения пока нет', 'No value yet')
                 : text,

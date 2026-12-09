@@ -55,7 +55,6 @@ import 'features/workspace/app_shell.dart';
 import 'features/workspace/entity_search_page.dart';
 import 'features/workspace/workspace_page.dart';
 import 'dashboards/dashboard.dart';
-import 'hive/background.dart';
 import 'hive/grain.dart';
 import 'hive/hex_order.dart';
 import 'hive/hint.dart';
@@ -895,24 +894,19 @@ class _PepeunitAppState extends State<PepeunitApp> {
         ),
       ),
       routerConfig: _router,
-      // One mosaic under the router, so it stays put while screens change.
       builder: (context, child) => HintHost(
         has: (cell, id) => _tipKey(cell, id) != null,
         open: _openTip,
         child: GrainBox(
           tile: sceneGrain,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (widget.background) const HiveBackground(),
-              if (child != null)
-                WorkspaceShell(
+          child: child == null
+              ? null
+              : WorkspaceShell(
                   router: _router,
+                  background: widget.background,
                   replaceSearch: () => _pipeEditorExit.isOpen,
                   child: child,
                 ),
-            ],
-          ),
         ),
       ),
     );

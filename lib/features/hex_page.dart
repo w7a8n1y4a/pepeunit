@@ -79,12 +79,10 @@ class HexPage extends StatelessWidget {
           if (echo?.ok == true && !content.any((slot) => slot.busy))
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  localized(language, 'Готово', 'Done'),
-                  style: const TextStyle(color: addColor),
-                ),
+              child: WorkspaceStatus(
+                label: localized(language, 'Готово', 'Done'),
+                tone: WorkspaceStatusTone.success,
+                live: true,
               ),
             ),
           SlotPageContent(

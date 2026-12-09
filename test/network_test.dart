@@ -13,7 +13,6 @@ import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/detail_layout.dart';
-import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/directory_user.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
@@ -1030,12 +1029,9 @@ void main() {
     final dcCard = find.byKey(const ValueKey('open:$_dc'));
     expect(unitCard, findsOneWidget);
     expect(dcCard, findsOneWidget);
-    final unitArtwork = find
-        .descendant(of: unitCard, matching: find.byType(WorkspaceSurface))
-        .last;
-    final dcArtwork = find
-        .descendant(of: dcCard, matching: find.byType(WorkspaceSurface))
-        .last;
+    final artwork = find.byKey(const ValueKey('catalog-card-artwork'));
+    final unitArtwork = find.descendant(of: unitCard, matching: artwork);
+    final dcArtwork = find.descendant(of: dcCard, matching: artwork);
     final artworkBounds = tester.getRect(unitArtwork);
     final cardBounds = tester.getRect(unitCard);
     expect(tester.getSize(unitArtwork), tester.getSize(dcArtwork));

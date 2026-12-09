@@ -13,8 +13,18 @@ import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../navigation/sections.dart';
 import '../workspace/slot_page.dart';
+import '../workspace/workspace_page.dart';
 
 Color get networkColor => sectionById('peers')!.color;
+
+String integrationTestStatusLabel(String language, String status) =>
+    switch (status) {
+      'Running' => localized(language, 'В процессе', 'Running'),
+      'Success' => localized(language, 'Пройдены', 'Passed'),
+      'Warning' => localized(language, 'Предупреждения', 'Warnings'),
+      'Error' => localized(language, 'Завершились с ошибкой', 'Failed'),
+      _ => status,
+    };
 
 String trustLabel(String language, String trust) {
   switch (trust) {
@@ -28,6 +38,13 @@ String trustLabel(String language, String trust) {
       return trust;
   }
 }
+
+WorkspaceStatusTone trustStatusTone(String trust) => switch (trust) {
+  'Trust' => WorkspaceStatusTone.success,
+  'Pending' => WorkspaceStatusTone.warning,
+  'Blocking' => WorkspaceStatusTone.error,
+  _ => WorkspaceStatusTone.neutral,
+};
 
 String memberStatusLabel(String language, String status) {
   switch (status) {

@@ -31,7 +31,8 @@ import 'network_chrome.dart';
 import 'users_page.dart';
 
 typedef _Section = ({String id, String label, String icon});
-const _scrollbarGutter = EdgeInsetsDirectional.only(end: 12);
+const _scrollbarWidth = 12.0;
+const _scrollbarGutter = EdgeInsetsDirectional.only(end: _scrollbarWidth);
 
 class InstancePage extends StatefulWidget {
   const InstancePage({
@@ -197,6 +198,7 @@ class _InstancePageState extends State<InstancePage> {
             if (url.isNotEmpty)
               _favorite(model, language, current, iconOnly: true),
           ],
+          headerEndInset: _scrollbarWidth,
           onBack: short ? null : () => popOrHome(context),
           scrollable: false,
           child: LayoutBuilder(
@@ -207,7 +209,14 @@ class _InstancePageState extends State<InstancePage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
                   children: [
-                    _compactNavigation(language, options, navigationActive),
+                    Padding(
+                      padding: _scrollbarGutter,
+                      child: _compactNavigation(
+                        language,
+                        options,
+                        navigationActive,
+                      ),
+                    ),
                     Expanded(
                       child: _scroll(
                         Column(
@@ -349,7 +358,13 @@ class _InstancePageState extends State<InstancePage> {
               'PNG · $iconSide × $iconSide',
               style: TextStyle(color: workspaceSecondary),
             ),
-          if (tag != null) Text(tag),
+          if (tag != null)
+            WorkspaceStatus(
+              label: tag,
+              tone: current
+                  ? WorkspaceStatusTone.success
+                  : trustStatusTone(peer!.trust),
+            ),
           if (role != null || version != null)
             Text(
               [
@@ -634,27 +649,9 @@ class _InstancePageState extends State<InstancePage> {
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
               if (testStatus != null)
-                Text(
-                  switch (testStatus) {
-                    'Running' => localized(language, 'В процессе', 'Running'),
-                    'Success' => localized(language, 'Пройдены', 'Passed'),
-                    'Warning' => localized(
-                      language,
-                      'Предупреждения',
-                      'Warnings',
-                    ),
-                    'Error' => localized(
-                      language,
-                      'Завершились с ошибкой',
-                      'Failed',
-                    ),
-                    _ => testStatus,
-                  },
-                  style: TextStyle(
-                    color: testStatus == 'Error'
-                        ? errorColor
-                        : workspaceSecondary,
-                  ),
+                WorkspaceStatus(
+                  label: integrationTestStatusLabel(language, testStatus),
+                  tone: WorkspaceStatusTone.fromResult(testStatus),
                 ),
             ],
           ),
@@ -679,10 +676,27 @@ class _InstancePageState extends State<InstancePage> {
                 Text(
                   '${localized(language, 'Успешные опросы подряд', 'Consecutive successful polls')}: $successCount',
                 ),
-              if (pollingStatus != null)
-                Text(
-                  '${localized(language, 'Статус опроса', 'Polling status')}: $pollingStatus',
+              if (pollingStatus != null) ...[
+                Text(localized(language, 'Статус опроса', 'Polling status')),
+                WorkspaceStatus(
+                  label: switch (pollingStatus) {
+                    'Success' => localized(language, 'Успешно', 'Succeeded'),
+                    'Timeout' => localized(
+                      language,
+                      'Время ожидания истекло',
+                      'Timed out',
+                    ),
+                    'Blocking' => trustLabel(language, pollingStatus),
+                    'Error' => localized(language, 'Ошибка', 'Error'),
+                    _ => pollingStatus,
+                  },
+                  tone: switch (pollingStatus) {
+                    'Timeout' => WorkspaceStatusTone.warning,
+                    'Blocking' => WorkspaceStatusTone.error,
+                    _ => WorkspaceStatusTone.fromResult(pollingStatus),
+                  },
                 ),
+              ],
             ],
           ),
         ),
@@ -870,9 +884,10 @@ class _InstancePageState extends State<InstancePage> {
     if (_failure case final failure?)
       CatalogError(language: language, error: failure),
     if (_message case final message?)
-      Semantics(
-        liveRegion: true,
-        child: Text(message, style: const TextStyle(color: addColor)),
+      WorkspaceStatus(
+        label: message,
+        tone: WorkspaceStatusTone.success,
+        live: true,
       ),
   ];
 
@@ -895,7 +910,10 @@ class _InstancePageState extends State<InstancePage> {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(trustLabel(language, peer.trust)),
+              WorkspaceStatus(
+                label: trustLabel(language, peer.trust),
+                tone: trustStatusTone(peer.trust),
+              ),
               const SizedBox(height: 14),
               Wrap(
                 spacing: 8,

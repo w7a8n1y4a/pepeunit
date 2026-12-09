@@ -12,6 +12,7 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/features/network/setting_category_page.dart';
+import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 
@@ -103,9 +104,29 @@ void main() {
         findsOneWidget,
       );
     }
+    final tab = find.byKey(const ValueKey('instance-sections'));
+    final back = find.byKey(const ValueKey('workspace-back'));
+    final flags = find.byKey(const ValueKey('instance-overview-flags'));
+    final passed = find.widgetWithText(WorkspaceStatus, 'Пройдены');
+    expect(
+      tester.widget<WorkspaceStatus>(passed).tone,
+      WorkspaceStatusTone.success,
+    );
+    expect(
+      tester.getRect(back).right,
+      closeTo(tester.getRect(flags).right, 0.1),
+    );
 
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
+    expect(
+      tester.getRect(back).right,
+      closeTo(tester.getRect(flags).right, 0.1),
+    );
+    expect(
+      tester.getRect(tab).right,
+      closeTo(tester.getRect(flags).right, 0.1),
+    );
     expect(
       tester.getTopLeft(copy).dy,
       greaterThan(tester.getBottomLeft(overview).dy),

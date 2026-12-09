@@ -1,1 +1,1 @@
-Shows a value preview, part of the DataPipe configuration, and the latest topic resource measurement.
+Shows previews of the topic declaration in `unit.yml` and the latest value. Open Type or Value for the full text.

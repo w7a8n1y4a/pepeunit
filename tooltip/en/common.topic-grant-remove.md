@@ -1,1 +1,1 @@
-Revokes this grant to the topic.
+Opens confirmation for revoking access to the topic.

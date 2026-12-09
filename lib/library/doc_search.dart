@@ -51,6 +51,9 @@ class DocSection {
   final String _text;
 
   bool get intro => heading == null;
+
+  String excerpt(List<String> terms, {int length = 150}) =>
+      text.length <= length ? text : _excerpt(text, _text, terms, length);
 }
 
 /// One place found by a query.
@@ -62,7 +65,7 @@ class DocHit {
 }
 
 /// The words of a query, folded and cut to their stems, in the form
-/// [DocSearchIndex.search] and [markRanges] take.
+/// [DocSearchIndex.searchTerms] and [markRanges] take.
 List<String> queryTerms(String query) {
   final terms = <String>[];
   for (final word in query.split(RegExp(r'\s+'))) {
@@ -119,9 +122,9 @@ bool _wordChar(String char) => _letter.hasMatch(char);
   return (at: -1, word: false);
 }
 
-int _count(String haystack, String term) {
-  var count = 0;
-  var from = 0;
+int _count(String haystack, String term, int first) {
+  var count = 1;
+  var from = first + term.length;
   while (count < 5) {
     final found = _find(haystack, term, from);
     if (found.at < 0) break;
@@ -171,15 +174,21 @@ List<({int start, int end})> markRanges(String text, List<String> terms) {
 
 /// Where [query] stands in [text], for the find in an open article: the
 /// same letters, case and `й`/`ё` aside, anywhere inside a word, one after
-/// the other and never overlapping. [query] is as [foldText] makes it.
-List<({int start, int end})> findRanges(String text, String query) {
+/// the other and never overlapping. [query] is as [foldText] makes it. Set
+/// [folded] when [text] already went through the same normalization.
+List<({int start, int end})> findRanges(
+  String text,
+  String query, {
+  bool folded = false,
+}) {
   if (query.isEmpty) return const [];
-  final folded = foldText(text);
+  final haystack = folded ? text : foldText(text);
+  var at = haystack.indexOf(query);
+  if (at < 0) return const [];
   final out = <({int start, int end})>[];
-  var at = folded.indexOf(query);
   while (at >= 0) {
     out.add((start: at, end: at + query.length));
-    at = folded.indexOf(query, at + query.length);
+    at = haystack.indexOf(query, at + query.length);
   }
   return out;
 }
@@ -189,7 +198,10 @@ List<({int start, int end})> findRanges(String text, String query) {
 /// end. A text with no term in it gives its start.
 String excerptOf(String text, List<String> terms, {int length = 150}) {
   if (text.length <= length) return text;
-  final folded = foldText(text);
+  return _excerpt(text, foldText(text), terms, length);
+}
+
+String _excerpt(String text, String folded, List<String> terms, int length) {
   var first = -1;
   for (final term in terms) {
     final found = _find(folded, term);
@@ -217,25 +229,66 @@ class DocSearchIndex {
   DocSearchIndex._(this.sections);
 
   static final _built = Expando<DocSearchIndex>();
+  static final _building = Expando<Future<DocSearchIndex>>();
+  static const _recentTerms = 24;
+  static const _slice = Duration(milliseconds: 4);
 
   /// The index of [tree], made on the first ask.
   factory DocSearchIndex.of(DocsTree tree) {
-    return _built[tree] ??= DocSearchIndex._(_sectionsOf(tree));
+    return _built[tree] ??= DocSearchIndex._([
+      for (final article in _orderedArticles(tree))
+        ...sectionsOfArticle(article),
+    ]);
+  }
+
+  /// Prepares the tree without tying all Markdown parsing to a UI frame.
+  static Future<DocSearchIndex> prepare(DocsTree tree) async {
+    if (_built[tree] case final ready?) return ready;
+    return _building[tree] ??= _prepare(tree);
+  }
+
+  static Future<DocSearchIndex> _prepare(DocsTree tree) async {
+    try {
+      final sections = <DocSection>[];
+      await Future<void>.delayed(Duration.zero);
+      final slice = Stopwatch()..start();
+      for (final article in _orderedArticles(tree)) {
+        sections.addAll(sectionsOfArticle(article));
+        if (slice.elapsed >= _slice) {
+          await Future<void>.delayed(Duration.zero);
+          slice.reset();
+        }
+      }
+      return _built[tree] ??= DocSearchIndex._(sections);
+    } finally {
+      _building[tree] = null;
+    }
   }
 
   final List<DocSection> sections;
+  final _matches = <String, Map<int, double>>{};
 
   /// The places where every word of [query] is found, best first. A hit in
   /// a heading outweighs one in the words under it, and a title of the
   /// article outweighs the headings above the hit. Equal hits keep the order
   /// of the sidebar. An empty query finds nothing.
-  List<DocHit> search(String query, {int limit = 30}) {
-    final terms = queryTerms(query);
-    if (terms.isEmpty) return const [];
+  List<DocHit> search(String query, {int limit = 30}) =>
+      searchTerms(queryTerms(query), limit: limit);
+
+  List<DocHit> searchTerms(List<String> terms, {int limit = 30}) {
+    if (terms.isEmpty || limit <= 0) return const [];
+    final matches = [for (final term in terms) _matchesFor(term)];
+    final smallest = matches.reduce((a, b) => a.length <= b.length ? a : b);
     final hits = <({DocHit hit, int seq})>[];
-    for (var i = 0; i < sections.length; i++) {
-      final score = _score(sections[i], terms);
-      if (score > 0) hits.add((hit: DocHit(sections[i], score), seq: i));
+    candidates:
+    for (final i in smallest.keys) {
+      var score = 0.0;
+      for (final term in matches) {
+        final value = term[i];
+        if (value == null) continue candidates;
+        score += value;
+      }
+      hits.add((hit: DocHit(sections[i], score), seq: i));
     }
     // The sections stand in the order of the sidebar, and Dart's sort is
     // not stable: their place breaks a tie.
@@ -255,36 +308,43 @@ class DocSearchIndex {
     }
     return out;
   }
-}
 
-double _score(DocSection section, List<String> terms) {
-  var total = 0.0;
-  for (final term in terms) {
-    var score = 0.0;
-    final heading = _find(section._heading, term);
-    if (heading.at >= 0) score += heading.word ? 10 : 5;
-    final trail = _find(section._trail, term);
-    if (trail.at >= 0) score += trail.word ? 4 : 2;
-    final title = _find(section._title, term);
-    if (title.at >= 0) {
-      score += (section.intro ? 8 : 3) * (title.word ? 1 : 0.5);
+  Map<int, double> _matchesFor(String term) {
+    final cached = _matches.remove(term);
+    if (cached != null) return _matches[term] = cached;
+    if (_matches.length == _recentTerms) _matches.remove(_matches.keys.first);
+    final matches = <int, double>{};
+    for (var i = 0; i < sections.length; i++) {
+      final score = _scoreTerm(sections[i], term);
+      if (score > 0) matches[i] = score;
     }
-    final body = _find(section._text, term);
-    if (body.at >= 0) {
-      score += (body.word ? 2 : 1) + _count(section._text, term) * 0.2;
-    }
-    if (score == 0) return 0;
-    total += score;
+    return _matches[term] = matches;
   }
-  return total;
 }
 
-List<DocSection> _sectionsOf(DocsTree tree) {
-  final listed = <String>[];
+double _scoreTerm(DocSection section, String term) {
+  var score = 0.0;
+  final heading = _find(section._heading, term);
+  if (heading.at >= 0) score += heading.word ? 10 : 5;
+  final trail = _find(section._trail, term);
+  if (trail.at >= 0) score += trail.word ? 4 : 2;
+  final title = _find(section._title, term);
+  if (title.at >= 0) {
+    score += (section.intro ? 8 : 3) * (title.word ? 1 : 0.5);
+  }
+  final body = _find(section._text, term);
+  if (body.at >= 0) {
+    score += (body.word ? 2 : 1) + _count(section._text, term, body.at) * 0.2;
+  }
+  return score;
+}
+
+Iterable<DocArticle> _orderedArticles(DocsTree tree) sync* {
+  final listed = <String>{};
   void walk(List<DocNode> nodes) {
     for (final node in nodes) {
       final path = node.path;
-      if (path != null && !listed.contains(path)) listed.add(path);
+      if (path != null) listed.add(path);
       walk(node.items);
     }
   }
@@ -294,13 +354,9 @@ List<DocSection> _sectionsOf(DocsTree tree) {
     for (final article in tree.articles)
       if (!listed.contains(article.path)) article.path,
   ]..sort();
-  final out = <DocSection>[];
   for (final path in [...listed, ...rest]) {
-    final article = tree.article(path);
-    if (article == null) continue;
-    out.addAll(sectionsOfArticle(article));
+    if (tree.article(path) case final article?) yield article;
   }
-  return out;
 }
 
 /// The sections of one article, in reading order.

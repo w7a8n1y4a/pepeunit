@@ -3,14 +3,20 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../navigation/escape.dart';
+import '../../registry/repo.dart' show shortStamp;
+import '../../units/code_format.dart';
 import '../../units/pipe.dart';
 import '../../units/unit.dart';
+import '../code/code_highlight.dart';
+import '../code/code_modal.dart';
+import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
@@ -18,6 +24,130 @@ import 'unit_pipe_editor_page.dart';
 import 'units_chrome.dart';
 
 export 'unit_pipe_editor_page.dart';
+
+class UnitPipeDataPage extends StatefulWidget {
+  const UnitPipeDataPage({
+    required this.uuid,
+    required this.scope,
+    this.initialType,
+    super.key,
+  });
+
+  final String uuid;
+  final int scope;
+  final String? initialType;
+
+  @override
+  State<UnitPipeDataPage> createState() => _UnitPipeDataPageState();
+}
+
+class _UnitPipeDataPageState extends State<UnitPipeDataPage>
+    with PagedSearch<UnitPipeDataPage> {
+  late String _type = _initialType;
+  List<PipeRow> _rows = const [];
+  var _count = 0;
+
+  String get _initialType => pipePolicies.contains(widget.initialType)
+      ? widget.initialType!
+      : 'LastValue';
+
+  @override
+  int scopeOf(UnitPipeDataPage widget) => widget.scope;
+
+  @override
+  void didUpdateWidget(UnitPipeDataPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.uuid != oldWidget.uuid ||
+        widget.initialType != oldWidget.initialType) {
+      _select(_initialType);
+    }
+  }
+
+  void _select(String type) {
+    _type = type;
+    _rows = const [];
+    _count = 0;
+    retune();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    final limit = model.cappedLimit(catalogPageSize);
+    final policy = localized(language, 'Политика хранения', 'Storage policy');
+    final title = localized(language, 'Данные DataPipe', 'DataPipe data');
+    return CatalogPage(
+      language: language,
+      title: title,
+      onBack: () => popOrHome(context),
+      filters: [
+        HintTarget(
+          id: 'filter',
+          title: policy,
+          color: unitPipeColor,
+          child: CatalogFilterGroup(
+            label: policy,
+            choices: [
+              for (final type in pipePolicies)
+                (
+                  label: pipePolicyLabel(language, type),
+                  selected: type == _type,
+                  onTap: () {
+                    if (type != _type) _select(type);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ],
+      pagination: CatalogPagination(
+        language: language,
+        offset: offset,
+        limit: limit,
+        count: _count,
+        busy: loading,
+        onStep: (direction) =>
+            step(direction, limit: limit, count: _count, capacity: limit),
+      ),
+      busy: loading,
+      failure: failure,
+      retry: load,
+      items: [
+        for (final row in _rows)
+          CatalogCard(
+            title: row.text.trim().isEmpty
+                ? localized(language, 'Пустое значение', 'Empty value')
+                : row.text,
+            detail: shortStamp(row.time),
+            icon: 'assets/icons/objects/file.svg',
+            hint: 'row',
+            onTap: () => showCodeText(
+              context,
+              title: localized(language, 'Значение DataPipe', 'DataPipe value'),
+              color: unitPipeColor,
+              text: prettyJson(row.text) ?? row.text,
+              language: CodeLanguage.auto,
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<VoidCallback> fetch(AppModel model) async {
+    final page = await model.pipeData(
+      uuid: widget.uuid,
+      type: _type,
+      offset: offset,
+      limit: model.cappedLimit(catalogPageSize),
+    );
+    return () {
+      _rows = page.rows;
+      _count = page.count;
+    };
+  }
+}
 
 class UnitPipePage extends StatefulWidget {
   const UnitPipePage({
@@ -122,10 +252,20 @@ class _UnitPipePageState extends State<UnitPipePage> {
         contentPadding: EdgeInsets.zero,
         dense: _embedded,
         title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-        subtitle: Text(
-          _embedded && _on && policyLabel != null
-              ? '$status · $policyLabel'
-              : status,
+        subtitle: Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            WorkspaceStatus(
+              label: status,
+              tone: _on
+                  ? WorkspaceStatusTone.success
+                  : WorkspaceStatusTone.neutral,
+              compact: true,
+            ),
+            if (_embedded && _on && policyLabel != null) Text(policyLabel),
+          ],
         ),
         value: _on,
         activeThumbColor: addColor,
@@ -147,12 +287,14 @@ class _UnitPipePageState extends State<UnitPipePage> {
           ),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         if (pipeError != null && pipeError.isNotEmpty)
-          WorkspaceSurface(
-            isError: true,
-            padding: const EdgeInsets.all(12),
-            child: Semantics(
-              liveRegion: true,
-              child: SelectableText(pipeError),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SelectionArea(
+              child: WorkspaceStatus(
+                label: pipeError,
+                tone: WorkspaceStatusTone.error,
+                live: true,
+              ),
             ),
           ),
         if (io != null)
@@ -314,12 +456,10 @@ class _UnitPipePageState extends State<UnitPipePage> {
             ),
           ),
         if (_done)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              localized(language, 'Готово', 'Done'),
-              style: const TextStyle(color: addColor),
-            ),
+          WorkspaceStatus(
+            label: localized(language, 'Готово', 'Done'),
+            tone: WorkspaceStatusTone.success,
+            live: true,
           ),
       ],
     );

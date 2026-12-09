@@ -4,9 +4,11 @@ Open the relevant section from the sidebar. All three are available without sign
 
 ## Documentation
 
-The table of contents is on the left and the article is on the right. Wide screens also show an outline of the article. Select a heading to jump there. The icon next to a heading copies the section link.
+The section tree is on the left. Select an arrow to reveal the articles in a section. On a phone, use the Sections button above the article to open the tree. On a very wide screen, the outline of the current article appears on the right. The close button returns to the home page.
 
-The `RU` / `EN` control in the top bar switches the documentation language and keeps the current article open. Set the app language in [Account](/user/account).
+The link icon next to the article title copies the article address. The icons by headings copy links to their sections.
+
+Documentation uses the Russian or English language selected in your [account settings](/user/account). The current article stays open when you change the language.
 
 Keyboard shortcuts
 

@@ -88,6 +88,8 @@ class CodeModal extends StatelessWidget {
     this.note,
     this.noteColor = errorColor,
     this.noteLines = 2,
+    this.minFont = 12,
+    this.minCodeFont = 11,
     this.barrierCloses = true,
     this.stackActions = false,
     this.fullPage = false,
@@ -135,6 +137,8 @@ class CodeModal extends StatelessWidget {
 
   /// Lines the note keeps in view. A longer note scrolls.
   final int noteLines;
+  final double minFont;
+  final double minCodeFont;
   final bool barrierCloses;
 
   /// Many actions: on a narrow screen they take a row under the title, so
@@ -159,8 +163,8 @@ class CodeModal extends StatelessWidget {
             : fullPage
             ? (size.width < 600 ? 12.0 : 24.0)
             : min(size.width, size.height) * 0.06;
-        final font = max(12.0, size.shortestSide * 0.018);
-        final codeFont = max(11.0, font * 0.72);
+        final font = max(minFont, size.shortestSide * 0.018);
+        final codeFont = max(minCodeFont, font * 0.72);
         final shown = note?.trim() ?? '';
         final errorNotice =
             embedded && shown.isNotEmpty && noteColor == errorColor;

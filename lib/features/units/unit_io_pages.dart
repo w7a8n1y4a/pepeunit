@@ -14,11 +14,13 @@ import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../navigation/pick.dart';
 import '../../registry/repo.dart';
+import '../../units/code_format.dart';
 import '../../units/unit.dart';
-import '../../units/unit_read.dart';
 import '../../units/unit_signal.dart';
 import '../../units/unit_view.dart';
+import '../code/code_highlight.dart';
 import '../code/code_modal.dart';
+import '../code/code_view.dart';
 import '../hex_page.dart';
 import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
@@ -275,7 +277,16 @@ class UnitIoPage extends StatefulWidget {
   State<UnitIoPage> createState() => _UnitIoPageState();
 }
 
-enum _UnitIoView { overview, value, pipe, links, signals, access, settings }
+enum _UnitIoView {
+  overview,
+  value,
+  typing,
+  pipe,
+  links,
+  signals,
+  access,
+  settings,
+}
 
 class _UnitIoPageState extends State<UnitIoPage> {
   final _scroll = ScrollController();
@@ -286,6 +297,10 @@ class _UnitIoPageState extends State<UnitIoPage> {
   var _loading = true;
   var _view = _UnitIoView.overview;
   var _revision = 0;
+  var _schemaRevision = 0;
+  var _schemaLoading = true;
+  UnitIoSchema? _schema;
+  String? _schemaFailure;
   (String?, String?, bool)? _session;
 
   final _localEditorExit = PipeEditorExit();
@@ -294,10 +309,6 @@ class _UnitIoPageState extends State<UnitIoPage> {
       widget.editorRouteKey ??
       ValueKey('/units/${widget.unitUuid}/io/${widget.uuid}');
   bool _settingsBusy = false;
-  int _resourcesRevision = 0;
-  List<UnitIoResourceWindow> _resources = const [];
-  String? _resourceFailure;
-  bool _resourceLoading = true;
 
   @override
   void didChangeDependencies() {
@@ -318,6 +329,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
 
   void _reset() {
     _revision++;
+    _schemaRevision++;
     _io = null;
     _access = null;
     _links = null;
@@ -325,10 +337,9 @@ class _UnitIoPageState extends State<UnitIoPage> {
     _failure = null;
     _view = _UnitIoView.overview;
     _settingsBusy = false;
-    _resourcesRevision++;
-    _resources = const [];
-    _resourceFailure = null;
-    _resourceLoading = true;
+    _schemaLoading = true;
+    _schema = null;
+    _schemaFailure = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_load());
     });
@@ -422,6 +433,12 @@ class _UnitIoPageState extends State<UnitIoPage> {
         icon: Icons.code,
         hint: 'value',
       ),
+      (
+        view: _UnitIoView.typing,
+        title: localized(language, 'Типизация', 'Type'),
+        icon: Icons.data_object_outlined,
+        hint: 'typing',
+      ),
       if (datapipe)
         (
           view: _UnitIoView.pipe,
@@ -479,6 +496,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
     final content = switch (view) {
       _UnitIoView.overview => _overview(language, io, showPipe: datapipe),
       _UnitIoView.value => UnitIoValuePanel(io: io),
+      _UnitIoView.typing => _typing(language, io),
       _UnitIoView.pipe => UnitPipePage(
         key: ValueKey((_session, io.uuid)),
         uuid: io.uuid,
@@ -646,39 +664,23 @@ class _UnitIoPageState extends State<UnitIoPage> {
   }
 
   Widget _overview(String language, UnitIo io, {required bool showPipe}) {
-    final rawValue = ioValueGlance(io.state);
+    final rawValue = io.state ?? '';
+    final json = prettyJson(rawValue);
     final value = DetailSection(
       title: localized(language, 'Последнее значение', 'Latest value'),
-      child: SelectableText(
-        rawValue == '-' && (io.state ?? '').trim().isEmpty
-            ? localized(language, 'Значения пока нет', 'No value yet')
-            : rawValue,
-        style: const TextStyle(fontFamily: 'JetBrains Mono'),
-      ),
-    );
-    final yaml = showPipe ? io.pipeYml?.trim() ?? '' : '';
-    final lines = yaml.split('\n').where((line) => line.trim().isNotEmpty);
-    final scheme = DetailSection(
-      title: yaml.isEmpty
-          ? localized(language, 'Контракт топика', 'Topic contract')
-          : localized(language, 'Схема DataPipe', 'DataPipe configuration'),
-      child: yaml.isEmpty
-          ? Text(
-              localized(
-                language,
-                showPipe ? 'Схема ещё не настроена' : 'Схема недоступна',
-                showPipe ? 'No configuration yet' : 'Schema unavailable',
-              ),
-              style: const TextStyle(color: workspaceSecondary),
-            )
-          : SelectionArea(
-              child: Text(
-                [...lines.take(5), if (lines.length > 5) '…'].join('\n'),
-                maxLines: 8,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontFamily: 'JetBrains Mono'),
-              ),
+      child: rawValue.trim().isEmpty
+          ? Text(localized(language, 'Значения пока нет', 'No value yet'))
+          : _preview(
+              json ?? rawValue,
+              json == null ? CodeLanguage.plain : CodeLanguage.json,
             ),
+    );
+    final schema = _schema;
+    final scheme = DetailSection(
+      title: localized(language, 'Контракт топика', 'Topic contract'),
+      child: schema == null
+          ? _schemaStatus(language)
+          : _preview(schema.yaml, CodeLanguage.yaml),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -688,8 +690,6 @@ class _UnitIoPageState extends State<UnitIoPage> {
           CatalogError(language: language, error: error),
         if (io.pipeError case final error? when showPipe && error.isNotEmpty)
           CatalogError(language: language, error: error),
-        if (_resourceFailure case final error?)
-          CatalogError(language: language, error: error, retry: _loadResources),
         LayoutBuilder(
           builder: (context, constraints) => constraints.maxWidth < 520
               ? Column(
@@ -708,88 +708,88 @@ class _UnitIoPageState extends State<UnitIoPage> {
                   ),
                 ),
         ),
-        _resourceSummary(language, io),
       ],
     );
   }
 
-  Widget _resourceSummary(String language, UnitIo io) {
-    final requests = localized(language, 'запр./с', 'req/s');
-    final bytes = localized(language, 'Б/с', 'B/s');
-    final title = localized(language, 'Ресурсы топика', 'Topic resources');
-    final latest = _resources.lastOrNull;
-    return DetailSection(
-      title: title,
-      child: Column(
-        spacing: 10,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (_resourceLoading)
-            const LinearProgressIndicator(minHeight: 2)
-          else if (latest == null)
-            Text(
-              localized(language, 'Замеров пока нет', 'No measurements yet'),
-              style: const TextStyle(color: workspaceSecondary),
-            )
-          else ...[
-            Wrap(
-              spacing: 22,
-              runSpacing: 8,
-              children: [
-                Text(
-                  '${latest.requestsPerSecond.toStringAsFixed(2)} $requests',
-                ),
-                Text('${latest.bytesPerSecond.toStringAsFixed(2)} $bytes'),
-                Text('DataPipe +${byteText(latest.dataPipeBytes, language)}'),
-              ],
-            ),
-            Text(
-              '${shortStamp(latest.start)} — ${shortStamp(latest.end)} UTC',
-              style: const TextStyle(color: workspaceSecondary),
-            ),
-            if (_resources.length > 1)
-              CatalogButton(
-                label: localized(language, 'Все замеры', 'All measurements'),
-                icon: Icons.insights_outlined,
-                hint: 'button-io-resources',
-                onPressed: () => showCodeText(
-                  context,
-                  title: title,
-                  color: unitIoTone(io.input),
-                  text: [
-                    for (final row in _resources.reversed)
-                      '${shortStamp(row.start)} — ${shortStamp(row.end)} UTC\n'
-                          '${row.requestsPerSecond.toStringAsFixed(2)} $requests · '
-                          '${row.bytesPerSecond.toStringAsFixed(2)} $bytes\n'
-                          'DataPipe +${byteText(row.dataPipeBytes, language)}',
-                  ].join('\n\n'),
-                ),
-              ),
+  Widget _preview(String text, CodeLanguage language) {
+    final style = codeMono(15);
+    final snippet = String.fromCharCodes(text.runes.take(600));
+    final limited = snippet.length < text.length;
+    return SelectionArea(
+      child: Text.rich(
+        TextSpan(
+          style: style,
+          children: [
+            ...codeSpans(snippet, language, style),
+            if (limited) const TextSpan(text: '…'),
           ],
-        ],
+        ),
+        maxLines: 8,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }
 
-  Future<void> _loadResources() async {
+  Widget _typing(String language, UnitIo io) {
+    final title = localized(language, 'Тип данных', 'Data type');
+    final yaml = _schema?.valueTypeYaml;
+    if (yaml == null) {
+      return DetailSection(title: title, child: _schemaStatus(language));
+    }
+    return SizedBox(
+      height: 360,
+      child: CodeModal(
+        embedded: true,
+        title: title,
+        color: unitIoTone(io.input),
+        minFont: 15,
+        minCodeFont: 14,
+        text: yaml,
+        copy: () => yaml,
+        body: (_, layout) =>
+            CodeView(layout: layout!, language: CodeLanguage.yaml),
+      ),
+    );
+  }
+
+  Widget _schemaStatus(String language) {
+    if (_schemaLoading) return const LinearProgressIndicator(minHeight: 2);
+    if (_schemaFailure case final error?) {
+      return CatalogError(language: language, error: error, retry: _loadSchema);
+    }
+    return Text(
+      localized(
+        language,
+        'Инстанс пока не передаёт схему топика.',
+        'The instance does not provide the topic schema yet.',
+      ),
+      style: const TextStyle(color: workspaceSecondary),
+    );
+  }
+
+  Future<void> _loadSchema() async {
     final model = AppScope.of(context);
-    final revision = ++_resourcesRevision;
+    final revision = ++_schemaRevision;
+    final uuid = widget.uuid;
     setState(() {
-      _resourceLoading = true;
-      _resourceFailure = null;
+      _schemaLoading = true;
+      _schema = null;
+      _schemaFailure = null;
     });
     try {
-      final rows = (await model.unitIoResources(widget.uuid)).toList()
-        ..sort((a, b) => a.end.compareTo(b.end));
-      if (!mounted || revision != _resourcesRevision) return;
-      setState(() => _resources = rows);
+      final schema = await model.readUnitIoSchema(uuid);
+      if (!mounted || revision != _schemaRevision) return;
+      setState(() {
+        _schemaLoading = false;
+        _schema = schema;
+      });
     } catch (error) {
-      if (!mounted || revision != _resourcesRevision) return;
-      setState(() => _resourceFailure = '$error');
-    } finally {
-      if (mounted && revision == _resourcesRevision) {
-        setState(() => _resourceLoading = false);
-      }
+      if (!mounted || revision != _schemaRevision) return;
+      setState(() {
+        _schemaLoading = false;
+        _schemaFailure = '$error';
+      });
     }
   }
 
@@ -832,7 +832,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
         _loading = false;
       });
       unawaited(_loadCounts(model, io, revision));
-      unawaited(_loadResources());
+      unawaited(_loadSchema());
     } catch (error) {
       if (!mounted || revision != _revision) return;
       setState(() {
@@ -1409,187 +1409,6 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
       widget.onCountChanged?.call(links.length);
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _failure = '$error';
-      });
-    }
-  }
-}
-
-class UnitPipeDataPage extends StatefulWidget {
-  const UnitPipeDataPage({
-    required this.uuid,
-    required this.scope,
-    this.initialType,
-    super.key,
-  });
-
-  final String uuid;
-  final int scope;
-  final String? initialType;
-
-  @override
-  State<UnitPipeDataPage> createState() => _UnitPipeDataPageState();
-}
-
-class _UnitPipeDataPageState extends State<UnitPipeDataPage> {
-  late String _type = pipePolicies.contains(widget.initialType)
-      ? widget.initialType!
-      : 'LastValue';
-  var _offset = 0;
-  var _count = 0;
-  List<PipeRow> _rows = const [];
-  String? _failure;
-  var _open = false;
-  var _loading = true;
-  var _ticket = 0;
-
-  Color get _tone => unitPipeColor;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
-
-  @override
-  void didUpdateWidget(UnitPipeDataPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.scope == oldWidget.scope) return;
-    _offset = 0;
-    _load();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final limit = AppScope.of(context).cappedLimit(headPageLimit(widget.scope));
-    final board = listBoard(
-      tick: widget.scope,
-      head: const ['filter', 'window'],
-      ids: [for (var i = 0; i < _rows.length; i++) '$i'],
-      prefix: 'row:',
-      total: _count,
-      wide: wide,
-    );
-    final slots = <HexSlot>[
-      for (final slot in board.slots)
-        switch (slot.id) {
-          'back' => backSlot(language, q: slot.q, r: slot.r),
-          'filter' => HexSlot(
-            id: 'filter',
-            title: localized(language, 'Политика', 'Policy'),
-            color: _tone,
-            q: slot.q,
-            r: slot.r,
-            tappable: false,
-            body: ChoiceWords(
-              choices: [
-                for (final type in pipePolicies) (id: type, label: type),
-              ],
-              selected: (id) => _type == id,
-              onTap: (id) {
-                setState(() {
-                  _type = id;
-                  _offset = 0;
-                });
-                _load();
-              },
-            ),
-          ),
-          'window' => HexSlot(
-            id: 'window',
-            title: localized(language, 'Страница', 'Page'),
-            color: _tone,
-            busy: _loading,
-            q: slot.q,
-            r: slot.r,
-            body: UnitWindow(
-              language: language,
-              offset: _offset,
-              limit: limit,
-              count: _count,
-              capacity: AppScope.of(context)
-                  .pageCapacity(headPageLimit(scaleTickMax)),
-              onStep: (direction) {
-                final next = pageShift(
-                  direction: direction,
-                  offset: _offset,
-                  limit: limit,
-                  count: _count,
-                  capacity: AppScope.of(context)
-                      .pageCapacity(headPageLimit(scaleTickMax)),
-                );
-                if (next == null) return;
-                setState(() => _offset = next);
-                _load();
-              },
-            ),
-          ),
-          _ => HexSlot(
-            id: slot.id,
-            title: _rowTitle(slot.id),
-            footer: _rowTime(slot.id),
-            color: _tone,
-            q: slot.q,
-            r: slot.r,
-            tappable: false,
-          ),
-        },
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(
-      slots: slots,
-      onTap: (id) {
-        if (id == 'back') popOrHome(context);
-        if (id == 'error') setState(() => _open = true);
-      },
-      list: true,
-    );
-  }
-
-  String _rowTitle(String id) {
-    final index = int.tryParse(id.startsWith('row:') ? id.substring(4) : '');
-    if (index == null || index < 0 || index >= _rows.length) return '';
-    return _rows[index].text;
-  }
-
-  String? _rowTime(String id) {
-    final index = int.tryParse(id.startsWith('row:') ? id.substring(4) : '');
-    if (index == null || index < 0 || index >= _rows.length) return null;
-    return shortStamp(_rows[index].time);
-  }
-
-  Future<void> _load() async {
-    if (!mounted) return;
-    final ticket = ++_ticket;
-    setState(() {
-      _loading = true;
-      _failure = null;
-    });
-    try {
-      final page = await AppScope.of(context).pipeData(
-        uuid: widget.uuid,
-        type: _type,
-        offset: _offset,
-        limit: AppScope.of(context).cappedLimit(headPageLimit(widget.scope)),
-      );
-      if (!mounted || ticket != _ticket) return;
-      setState(() {
-        _rows = page.rows;
-        _count = page.count;
-        _loading = false;
-      });
-    } catch (error) {
-      if (!mounted || ticket != _ticket) return;
       setState(() {
         _loading = false;
         _failure = '$error';

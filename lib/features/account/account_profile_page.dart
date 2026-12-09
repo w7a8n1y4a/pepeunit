@@ -470,9 +470,10 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     final feedback = _feedback;
     if (feedback == null || !actions.contains(feedback.action)) return null;
     return feedback.ok
-        ? Semantics(
-            liveRegion: true,
-            child: Text(feedback.text, style: const TextStyle(color: addColor)),
+        ? WorkspaceStatus(
+            label: feedback.text,
+            tone: WorkspaceStatusTone.success,
+            live: true,
           )
         : ErrorCell(
             message: feedback.text,

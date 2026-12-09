@@ -248,6 +248,9 @@ class CatalogGrid extends StatelessWidget {
       final description = items.any(
         (item) => item.description?.isNotEmpty ?? false,
       );
+      final status = items.any((item) => item.status != null);
+      final detail =
+          !status || items.any((item) => item.detail?.isNotEmpty ?? false);
       final grid = GridView.count(
         crossAxisCount: columns,
         crossAxisSpacing: gap,
@@ -256,9 +259,11 @@ class CatalogGrid extends StatelessWidget {
             cardWidth +
             _cardArtworkGap +
             titleHeight +
-            _cardCaptionGap +
-            detailHeight +
+            (detail ? _cardCaptionGap + detailHeight : 0) +
             (description ? 2 * detailHeight + _cardCaptionGap : 0) +
+            (status
+                ? WorkspaceStatus.compactHeight(scaler) + _cardCaptionGap
+                : 0) +
             2,
         primary: false,
         shrinkWrap: true,
@@ -284,6 +289,7 @@ class CatalogCard extends StatelessWidget {
     this.detail,
     this.description,
     this.detailColor,
+    this.status,
     this.image,
     this.portraitInset = false,
     this.icon,
@@ -296,6 +302,7 @@ class CatalogCard extends StatelessWidget {
   final String? detail;
   final String? description;
   final Color? detailColor;
+  final WorkspaceStatus? status;
   final Uint8List? image;
   final bool portraitInset;
   final String? icon;
@@ -343,7 +350,11 @@ class CatalogCard extends StatelessWidget {
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => fallback,
           );
-    final picture = WorkspaceSurface(opacity: .48, child: art);
+    final picture = WorkspaceSurface(
+      key: const ValueKey('catalog-card-artwork'),
+      opacity: .48,
+      child: art,
+    );
     final usesPortrait = portraitInset || bytes != null;
     final artwork = AspectRatio(
       aspectRatio: 1,
@@ -363,7 +374,12 @@ class CatalogCard extends StatelessWidget {
     final activate = busy ? null : onTap;
     final card = Semantics(
       label: title,
-      value: secondary,
+      value: status == null
+          ? secondary
+          : [
+              if (secondary?.isNotEmpty == true) secondary!,
+              status!.label,
+            ].join(' · '),
       hint: summary,
       button: true,
       enabled: !busy,
@@ -414,6 +430,13 @@ class CatalogCard extends StatelessWidget {
                               style: detailStyle.copyWith(
                                 color: detailColor ?? workspaceSecondary,
                               ),
+                            ),
+                          ],
+                          if (status case final badge?) ...[
+                            const SizedBox(height: _cardCaptionGap),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: badge,
                             ),
                           ],
                         ],
@@ -801,7 +824,13 @@ class CatalogError extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Semantics(liveRegion: true, child: Text(message)),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              message,
+              style: TextStyle(color: WorkspaceStatusTone.error.color),
+            ),
+          ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,

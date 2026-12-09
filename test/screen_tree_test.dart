@@ -120,7 +120,9 @@ void main() {
     test('has the sections of the home menu under the home screen', () {
       final sections = [
         for (final node in screenMap.childrenOf('/'))
-          if (node.path != '/background-only' && node.path != '/search')
+          if (!node.isCell &&
+              node.path != '/background-only' &&
+              node.path != '/search')
             node.section,
       ];
       expect(sections.toSet(), {

@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
 import '../../app_scope.dart';
-import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
@@ -18,6 +17,7 @@ import '../code/code_highlight.dart';
 import '../code/code_panel.dart';
 import '../code/code_view.dart';
 import '../library/docs_page.dart';
+import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import 'units_chrome.dart' show unitPipeColor;
 
@@ -133,25 +133,10 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     final notice = _notice(language);
-    final hasError = notice.$1.isNotEmpty && notice.$2 == errorColor;
+    final hasError =
+        notice.label.isNotEmpty && notice.tone == WorkspaceStatusTone.error;
     final title = localized(language, 'Редактор DataPipe', 'DataPipe editor');
-    final check = _tool(
-      language,
-      'Проверить',
-      'Check',
-      'button-pipe-check',
-      _idle ? _checkTap : null,
-      operation: 'check',
-    );
-    final save = _tool(
-      language,
-      'Сохранить',
-      'Save',
-      'button-pipe-save',
-      _idle && !_flawed ? _save : null,
-      operation: 'save',
-      primary: true,
-    );
+    final toolbar = _toolbar(language);
     final embedded = widget.initialIo != null;
     final Widget content = loading
         ? const LinearProgressIndicator(minHeight: 2)
@@ -162,24 +147,22 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
               if (hasError)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: WorkspaceSurface(
-                    isError: true,
-                    padding: const EdgeInsets.all(12),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: SelectableText(notice.$1),
-                    ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _status(notice),
                   ),
                 ),
               if (_io != null)
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final editor = _editor(
-                      language,
-                      hasError ? ('', errorColor) : notice,
+                      note: !hasError && notice.label.isNotEmpty
+                          ? _status(notice)
+                          : null,
                       heading: embedded
                           ? Wrap(
                               alignment: WrapAlignment.spaceBetween,
+                              spacing: 12,
                               runSpacing: 4,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
@@ -192,7 +175,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
                                         .titleLarge,
                                   ),
                                 ),
-                                Wrap(spacing: 4, children: [check, save]),
+                                toolbar,
                               ],
                             )
                           : null,
@@ -214,11 +197,6 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
                       ],
                     );
                   },
-                )
-              else if (!hasError)
-                WorkspaceSurface(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(notice.$1, style: TextStyle(color: notice.$2)),
                 ),
             ],
           );
@@ -227,60 +205,36 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
       title: title,
       subtitle: _io?.topic,
       onBack: _back,
-      actions: [check],
-      primaryAction: save,
+      actions: [toolbar],
       child: content,
     );
   }
 
-  Widget _editor(String language, (String, Color) notice, {Widget? heading}) {
+  Widget _status(({String label, WorkspaceStatusTone tone}) notice) =>
+      SelectionArea(
+        child: WorkspaceStatus(
+          label: notice.label,
+          tone: notice.tone,
+          live: true,
+        ),
+      );
+
+  Widget _editor({Widget? heading, Widget? note}) {
     final embedded = heading != null;
     final viewport = MediaQuery.sizeOf(context).height;
     final height = embedded
         ? (viewport - 420).clamp(240.0, 680.0)
         : (viewport - 320).clamp(280.0, 900.0);
-    final note = notice.$1.isEmpty
-        ? null
-        : Semantics(
-            liveRegion: true,
-            child: SelectableText(
-              notice.$1,
-              style: TextStyle(color: notice.$2),
-            ),
-          );
     return WorkspaceSurface(
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ?heading,
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text('YAML', style: codeMono(13, color: hexMuted)),
-              _tool(language, 'Копировать', 'Copy', 'button-copy', _copy),
-              _tool(
-                language,
-                'Загрузить',
-                'Upload',
-                'button-pipe-import',
-                _idle ? _import : null,
-                operation: 'import',
-              ),
-              _tool(
-                language,
-                'Выгрузить',
-                'Download',
-                'button-pipe-export',
-                _idle ? _export : null,
-                operation: 'export',
-              ),
-            ],
-          ),
-          const Divider(height: 12),
-          if (embedded && note != null) ...[note, const Divider(height: 12)],
+          if (heading != null) ...[heading, const Divider(height: 16)],
+          if (embedded && note != null) ...[
+            Align(alignment: AlignmentDirectional.centerStart, child: note),
+            const Divider(height: 12),
+          ],
           SizedBox(
             height: height,
             child: LayoutBuilder(
@@ -289,7 +243,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
                 layout: CodeLayout.of(
                   context,
                   text: _text.text,
-                  fontSize: 13,
+                  fontSize: 14,
                   width: max(1.0, constraints.maxWidth - codeBarRoom),
                 ),
                 errorLine: _syntax?.line,
@@ -297,8 +251,124 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
               ),
             ),
           ),
-          if (!embedded && note != null) ...[const Divider(height: 12), note],
+          if (!embedded && note != null) ...[
+            const Divider(height: 12),
+            Align(alignment: AlignmentDirectional.centerStart, child: note),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _toolbar(String language) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+      final showIcons = constraints.maxWidth >= 380 * scale;
+      final compact = constraints.maxWidth < 300 * scale;
+      return Wrap(
+        alignment: WrapAlignment.end,
+        spacing: compact ? 4 : 8,
+        runSpacing: 8,
+        children: [
+          _fileMenu(language, compact: compact, showIcon: showIcons || compact),
+          _tool(
+            language,
+            'Проверить',
+            'Check',
+            'button-pipe-check',
+            _idle ? _checkTap : null,
+            icon: showIcons ? Icons.check : null,
+            operation: 'check',
+          ),
+          _tool(
+            language,
+            'Сохранить',
+            'Save',
+            'button-pipe-save',
+            _idle && !_flawed ? _save : null,
+            icon: showIcons ? Icons.save_outlined : null,
+            operation: 'save',
+            primary: true,
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _fileMenu(
+    String language, {
+    required bool compact,
+    required bool showIcon,
+  }) {
+    final label = localized(language, 'Файл YAML', 'YAML file');
+    final actions = [
+      (
+        localized(language, 'Копировать', 'Copy'),
+        'button-copy',
+        Icons.copy_outlined,
+        _copy,
+      ),
+      (
+        localized(language, 'Загрузить', 'Upload'),
+        'button-pipe-import',
+        Icons.file_upload_outlined,
+        _import,
+      ),
+      (
+        localized(language, 'Выгрузить', 'Download'),
+        'button-pipe-export',
+        Icons.file_download_outlined,
+        _export,
+      ),
+    ];
+    return MenuAnchor(
+      alignmentOffset: const Offset(0, 4),
+      style: const MenuStyle(
+        alignment: AlignmentDirectional.bottomStart,
+        padding: WidgetStatePropertyAll(EdgeInsets.zero),
+        backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+        surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
+      ),
+      menuChildren: [
+        WorkspaceSurface(
+          opacity: 1,
+          padding: const EdgeInsets.all(4),
+          child: IntrinsicWidth(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (label, hint, icon, invoke) in actions)
+                  HintTarget(
+                    id: hint,
+                    title: label,
+                    color: unitPipeColor,
+                    child: MenuItemButton(
+                      leadingIcon: Icon(icon, size: 18),
+                      onPressed: invoke,
+                      child: Text(label),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+      builder: (_, controller, _) => CatalogButton(
+        label: label,
+        icon: showIcon ? Icons.description_outlined : null,
+        iconOnly: compact,
+        hint: 'button-pipe-file',
+        busy: const {'copy', 'import', 'export'}.contains(pending),
+        onPressed: _idle
+            ? () {
+                if (controller.isOpen) {
+                  controller.close();
+                } else {
+                  controller.open();
+                }
+              }
+            : null,
       ),
     );
   }
@@ -349,14 +419,15 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SelectableText(options, style: codeMono(12)),
+                  SelectableText(options, style: codeMono(14)),
                 ],
               ),
             ),
           const Divider(height: 20),
           Text(localized(language, 'Скопировать пример', 'Copy an example')),
           Wrap(
-            spacing: 4,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               for (final name in pipeExamples.keys)
                 _tool(
@@ -379,47 +450,17 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
     String en,
     String hint,
     VoidCallback? onTap, {
+    IconData? icon,
     String? operation,
     bool primary = false,
-  }) {
-    final label = localized(language, ru, en);
-    final busy = operation != null && pending == operation;
-    final child = busy
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox.square(
-                dimension: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              const SizedBox(width: 6),
-              Text(label),
-            ],
-          )
-        : Text(label);
-    return HintTarget(
-      id: hint,
-      title: label,
-      color: primary ? addColor : hexMuted,
-      child: primary
-          ? FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: addColor,
-                foregroundColor: sceneBackground,
-                shape: const BeveledRectangleBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(6)),
-                ),
-              ),
-              onPressed: onTap,
-              child: child,
-            )
-          : TextButton(
-              style: TextButton.styleFrom(foregroundColor: workspaceSecondary),
-              onPressed: onTap,
-              child: child,
-            ),
-    );
-  }
+  }) => CatalogButton(
+    label: localized(language, ru, en),
+    icon: icon,
+    hint: hint,
+    onPressed: onTap,
+    primary: primary,
+    busy: operation != null && pending == operation,
+  );
 
   Widget _exitPrompt(String language) {
     final saving = pending == 'save';
@@ -428,26 +469,24 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
       padding: const EdgeInsets.only(bottom: 16),
       child: WorkspaceSurface(
         padding: const EdgeInsets.all(12),
-        color: saving ? workspaceBorder : errorColor,
         child: Wrap(
           spacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                saving
-                    ? localized(
-                        language,
-                        'Дождитесь сохранения YAML.',
-                        'Waiting for YAML to save.',
-                      )
-                    : localized(
-                        language,
-                        'Есть несохранённые изменения.',
-                        'There are unsaved changes.',
-                      ),
-              ),
+            WorkspaceStatus(
+              label: saving
+                  ? localized(
+                      language,
+                      'Дождитесь сохранения YAML.',
+                      'Waiting for YAML to save.',
+                    )
+                  : localized(
+                      language,
+                      'Есть несохранённые изменения.',
+                      'There are unsaved changes.',
+                    ),
+              tone: WorkspaceStatusTone.warning,
+              live: true,
             ),
             _tool(
               language,
@@ -517,18 +556,23 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
     context.go(path.substring(0, path.lastIndexOf('/')));
   }
 
-  (String, Color) _notice(String language) {
-    if (failure case final failed?) return (failed, errorColor);
+  ({String label, WorkspaceStatusTone tone}) _notice(String language) {
+    if (failure case final failed?) {
+      return (label: failed, tone: WorkspaceStatusTone.error);
+    }
     if (_syntax case final syntax?) {
-      return (pipeSyntaxText(language, syntax), errorColor);
+      return (
+        label: pipeSyntaxText(language, syntax),
+        tone: WorkspaceStatusTone.error,
+      );
     }
     if (_verified && _issues.isNotEmpty) {
       return (
-        [for (final issue in _issues) pipeIssueText(issue)].join('\n'),
-        errorColor,
+        label: [for (final issue in _issues) pipeIssueText(issue)].join('\n'),
+        tone: WorkspaceStatusTone.error,
       );
     }
-    return (_message ?? '', addColor);
+    return (label: _message ?? '', tone: WorkspaceStatusTone.success);
   }
 
   bool _currentSession(AppModel model) {
@@ -632,8 +676,8 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
       setState(
         () => _message = localized(
           language,
-          'Конфиг корректен',
-          'The config is valid',
+          'Проверка пройдена',
+          'Validation passed',
         ),
       );
     }

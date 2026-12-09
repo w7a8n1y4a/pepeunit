@@ -9,14 +9,15 @@ import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
 import '../../instances/directory_user.dart';
 import '../../instances/network_view.dart';
+import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../navigation/back.dart';
 import '../../navigation/escape.dart';
 import '../hex_page.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
+import '../workspace/workspace_page.dart';
 import 'network_chrome.dart';
-import '../../locale/languages.dart';
 
 class MemberPage extends StatefulWidget {
   const MemberPage({required this.uuid, this.onBackToDirectory, super.key});
@@ -144,7 +145,12 @@ class _MemberPageState extends State<MemberPage> {
                           spacing: 4,
                           children: [
                             Text(roleLabel(language, user.role)),
-                            Text(memberStatusLabel(language, user.status)),
+                            WorkspaceStatus(
+                              label: memberStatusLabel(language, user.status),
+                              tone: user.status == 'Blocked'
+                                  ? WorkspaceStatusTone.error
+                                  : WorkspaceStatusTone.success,
+                            ),
                             if (keyMarkFromBase64(user.publicKey)
                                 case final fingerprint?)
                               SelectableText(fingerprint),

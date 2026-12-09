@@ -181,10 +181,22 @@ class _RepoPageState extends State<RepoPage> {
                 spacing: 16,
                 children: [
                   if (syncFailed)
-                    _syncTile(language, status, syncError, failed: true),
+                    _syncTile(
+                      language,
+                      status,
+                      syncError,
+                      tone: WorkspaceStatusTone.error,
+                    ),
                   _manifestDetails(repo, language),
                   if (!syncFailed && status != null && status != '—')
-                    _syncTile(language, status, syncError),
+                    _syncTile(
+                      language,
+                      status,
+                      syncError,
+                      tone: _syncUntil == null && repo.syncStatus == 'Updated'
+                          ? WorkspaceStatusTone.success
+                          : WorkspaceStatusTone.neutral,
+                    ),
                   if (credentials)
                     DetailSection(
                       title: credentialsTitle,
@@ -335,13 +347,13 @@ class _RepoPageState extends State<RepoPage> {
     String language,
     String? status,
     String error, {
-    bool failed = false,
+    required WorkspaceStatusTone tone,
   }) => WorkspaceSurface(
     key: const ValueKey('repo-sync-tile'),
-    isError: failed,
+    isError: tone == WorkspaceStatusTone.error,
     padding: const EdgeInsets.all(12),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 4,
       children: [
         Text(
@@ -349,7 +361,11 @@ class _RepoPageState extends State<RepoPage> {
           style: const TextStyle(color: workspaceSecondary),
         ),
         if (status != null && status != '—')
-          Text(status, key: const ValueKey('repo-sync-status')),
+          WorkspaceStatus(
+            key: const ValueKey('repo-sync-status'),
+            label: status,
+            tone: tone,
+          ),
         if (error.isNotEmpty) SelectableText(error),
       ],
     ),

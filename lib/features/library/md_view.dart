@@ -21,6 +21,7 @@ import '../../locale/languages.dart';
 import '../code/code_highlight.dart';
 import '../code/code_syntax.dart';
 import '../code/code_view.dart';
+import 'library_theme.dart';
 
 /// Where a rendered diagram comes from. The service gets the diagram text in
 /// the address and answers with a picture. Point this at your own server to
@@ -225,27 +226,26 @@ class _MdViewState extends State<MdView> {
   /// frames do not fall between the frames of the scroll.
   final _rest = MotionLease();
   Timer? _calm;
-  final _keys = <String, GlobalKey>{};
+  var _keys = <String, GlobalKey>{};
 
-  /// The text that holds the current match of [MdView.find].
-  final _matchKey = GlobalKey();
-
-  /// Index in the list of the block that holds each match.
-  var _matchAt = const <int>[];
+  var _matchKey = GlobalKey();
+  _ArticleFindIndex? _findIndex;
+  _Matches? _matches;
+  var _query = '';
   int? _reported;
 
   /// Index in the list of the block that holds each heading.
   final _at = <String, int>{};
-  final _recognizers = <GestureRecognizer>[];
-  List<Widget> _blocks = const [];
   var _ticket = 0;
 
   @override
   void initState() {
     super.initState();
     widget.controller?._attach(this);
-    _build();
+    _indexHeadings();
+    _updateFind();
     _jumpLater(widget.anchor);
+    if (widget.anchor?.isNotEmpty != true) _goToMatch();
   }
 
   @override
@@ -255,16 +255,23 @@ class _MdViewState extends State<MdView> {
       oldWidget.controller?._detach(this);
       widget.controller?._attach(this);
     }
-    if (oldWidget.doc != widget.doc ||
-        oldWidget.font != widget.font ||
-        oldWidget.accent != widget.accent ||
-        oldWidget.find != widget.find ||
-        (oldWidget.linkOf == null) != (widget.linkOf == null)) {
-      _build();
-      if (oldWidget.doc != widget.doc) {
-        if (_scroll.hasClients) _scroll.jumpTo(0);
+    final articleChanged = oldWidget.doc != widget.doc;
+    if (articleChanged) {
+      _findIndex = null;
+      _query = '';
+      _matches = null;
+      _at.clear();
+      _keys = {};
+      _indexHeadings();
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    }
+    if (articleChanged || oldWidget.find != widget.find) {
+      _matchKey = GlobalKey();
+      _updateFind();
+      if (articleChanged && widget.anchor?.isNotEmpty == true) {
+        _ticket++;
         _jumpLater(widget.anchor);
-      } else if (oldWidget.find != widget.find) {
+      } else {
         _goToMatch();
       }
     }
@@ -273,7 +280,6 @@ class _MdViewState extends State<MdView> {
   @override
   void dispose() {
     widget.controller?._detach(this);
-    _disposeRecognizers();
     _calm?.cancel();
     _rest.set(false);
     _scroll.dispose();
@@ -285,17 +291,19 @@ class _MdViewState extends State<MdView> {
     if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
       return false;
     }
-    _rest.set(true);
-    _calm?.cancel();
-    _calm = Timer(const Duration(milliseconds: 160), () => _rest.set(false));
-    return false;
-  }
-
-  void _disposeRecognizers() {
-    for (final recognizer in _recognizers) {
-      recognizer.dispose();
+    if (notification is ScrollEndNotification) {
+      _calm ??= Timer(const Duration(milliseconds: 160), () {
+        _calm = null;
+        _rest.set(false);
+      });
+    } else if (notification is ScrollStartNotification ||
+        notification is ScrollUpdateNotification ||
+        notification is OverscrollNotification) {
+      _rest.set(true);
+      _calm?.cancel();
+      _calm = null;
     }
-    _recognizers.clear();
+    return false;
   }
 
   void _jumpLater(String? slug) {
@@ -306,7 +314,7 @@ class _MdViewState extends State<MdView> {
   }
 
   bool _jump(String slug) {
-    if (!_keys.containsKey(slug)) return false;
+    if (!_at.containsKey(slug)) return false;
     _reach(slug);
     return true;
   }
@@ -322,14 +330,13 @@ class _MdViewState extends State<MdView> {
 
   /// The current match of the find comes into view, a third of the way down.
   void _goToMatch() {
-    final find = widget.find;
-    if (find == null || find.query.isEmpty) return;
-    if (find.current < 0 || find.current >= _matchAt.length) return;
-    _reachAt(
-      _matchAt[find.current],
-      () => _matchKey.currentContext,
-      alignment: 0.3,
-    );
+    final ticket = ++_ticket;
+    final index = _matches?.blockOf(widget.find?.current ?? -1);
+    if (index == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ticket != _ticket) return;
+      _reachAt(index, () => _matchKey.currentContext, alignment: 0.3);
+    });
   }
 
   /// Scrolls to the block at [index] until [widgetOf] has a widget, then to
@@ -356,7 +363,9 @@ class _MdViewState extends State<MdView> {
       if (first == null || last == null) return;
       final window = position.viewportDimension * 0.8;
       final guess =
-          position.maxScrollExtent * index / max(1, _blocks.length - 1);
+          position.maxScrollExtent *
+          index /
+          max(1, widget.doc.blocks.length - 1);
       double target;
       if (list.indexOf(first) > index) {
         target = min(guess, position.pixels - window);
@@ -373,34 +382,47 @@ class _MdViewState extends State<MdView> {
     }
   }
 
-  void _build() {
-    _disposeRecognizers();
-    _keys.clear();
-    _at.clear();
-    final linkOf = widget.linkOf;
-    final builder = _Blocks(
+  void _indexHeadings() {
+    for (final (index, row) in widget.doc.blocks.indexed) {
+      for (final block in _blocksIn(row)) {
+        if (block is MdHeading) _at[block.slug] = index;
+      }
+    }
+  }
+
+  void _updateFind() {
+    final query = widget.find?.query ?? '';
+    if (_query != query) {
+      _query = query;
+      _matches = query.isEmpty
+          ? null
+          : (_findIndex ??= _ArticleFindIndex(
+              widget.doc,
+            )).find(foldText(query));
+    }
+    _report(_matches?.at.length ?? 0);
+  }
+
+  String _linkOf(String slug) => widget.linkOf?.call(slug) ?? '';
+
+  Widget _row(int index) {
+    final matches = _matches;
+    final current = widget.find?.current ?? -1;
+    final active = matches?.blockOf(current) == index;
+    final first = matches?.firstIn[index];
+    return _MdRow(
+      block: widget.doc.blocks[index],
       font: widget.font,
       accent: widget.accent,
       canOpen: widget.canOpen,
       onOpen: widget.onOpen,
       keys: _keys,
-      recognizers: _recognizers,
-      linkOf: linkOf == null ? null : (slug) => widget.linkOf?.call(slug) ?? '',
-      find: widget.find,
-      matchKey: _matchKey,
+      linkOf: widget.linkOf == null ? null : _linkOf,
+      ranges: first == null ? null : matches?.ranges,
+      first: first ?? 0,
+      current: active ? current : -1,
+      matchKey: active ? _matchKey : null,
     );
-    final blocks = <Widget>[];
-    for (final block in widget.doc.blocks) {
-      final before = _keys.length;
-      builder.at = blocks.length;
-      blocks.add(builder.row(block));
-      for (final slug in _keys.keys.skip(before)) {
-        _at[slug] = blocks.length - 1;
-      }
-    }
-    _blocks = blocks;
-    _matchAt = builder.matchAt;
-    _report(builder.matchAt.length);
   }
 
   /// Tells the owner how many matches the find has, once the frame is done:
@@ -420,10 +442,10 @@ class _MdViewState extends State<MdView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (i, block) in _blocks.indexed)
+            for (var i = 0; i < widget.doc.blocks.length; i++)
               Padding(
                 padding: EdgeInsets.only(top: i > 0 ? _gap(i) : 0),
-                child: block,
+                child: _row(i),
               ),
           ],
         ),
@@ -454,11 +476,9 @@ class _MdViewState extends State<MdView> {
             child: SelectionArea(
               child: CustomScrollView(
                 controller: _scroll,
-                // Blocks are laid out ahead of the window, a screen and a half
-                // each way, so one never appears with its first paint inside
-                // a frame of the scroll. The estimate of the whole length is
-                // also nearer the truth, so the bar does not jump.
-                scrollCacheExtent: const ScrollCacheExtent.viewport(1.5),
+                // Leave room to lay out the next blocks without opening a
+                // second full screen of tables and code fences on first paint.
+                scrollCacheExtent: const ScrollCacheExtent.viewport(0.65),
                 slivers: [
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(
@@ -473,7 +493,7 @@ class _MdViewState extends State<MdView> {
                     // so the left and right edges line up down the page.
                     sliver: SliverList.builder(
                       key: _list,
-                      itemCount: _blocks.length,
+                      itemCount: widget.doc.blocks.length,
                       itemBuilder: (context, i) => Padding(
                         padding: EdgeInsets.only(top: i > 0 ? _gap(i) : 0),
                         child: Align(
@@ -482,7 +502,7 @@ class _MdViewState extends State<MdView> {
                             constraints: BoxConstraints(maxWidth: column),
                             child: SizedBox(
                               width: double.infinity,
-                              child: _blocks[i],
+                              child: _row(i),
                             ),
                           ),
                         ),
@@ -527,6 +547,199 @@ const _bodyInk = Color(0xFFF5F5F8);
 const _quoteInk = Color(0xFFCFCFD6);
 const _bodyFamily = 'OpenGost Type B';
 
+Iterable<MdBlock> _blocksIn(MdBlock block) sync* {
+  yield block;
+  final children = switch (block) {
+    MdQuote() => block.blocks,
+    MdAdmonition() => block.blocks,
+    MdListBlock() => block.items.expand((item) => item),
+    _ => const <MdBlock>[],
+  };
+  for (final child in children) {
+    yield* _blocksIn(child);
+  }
+}
+
+Iterable<String> _inlineTexts(List<MdInline> inlines) sync* {
+  for (final inline in inlines) {
+    switch (inline) {
+      case MdText():
+        yield inline.text;
+      case MdCodeSpan():
+        yield inline.code;
+      case MdInlineImage():
+        yield inline.alt.isEmpty ? inline.url : inline.alt;
+      case MdMarked():
+        yield* _inlineTexts(inline.children);
+      case MdLink():
+        yield* _inlineTexts(inline.children);
+      case MdBreak():
+        break;
+    }
+  }
+}
+
+Iterable<String> _blockTexts(MdBlock block) sync* {
+  switch (block) {
+    case MdHeading():
+      yield* _inlineTexts(block.inlines);
+    case MdParagraph():
+      yield* _inlineTexts(block.inlines);
+    case MdTable():
+      for (final cell in block.header) {
+        yield* _inlineTexts(cell);
+      }
+      for (final row in block.rows) {
+        for (final cell in row) {
+          yield* _inlineTexts(cell);
+        }
+      }
+    default:
+      break;
+  }
+}
+
+typedef _Range = ({int start, int end});
+
+class _Matches {
+  const _Matches(this.at, this.firstIn, this.ranges);
+
+  final List<int> at;
+  final Map<int, int> firstIn;
+  final Map<String, List<_Range>> ranges;
+
+  int? blockOf(int match) => match >= 0 && match < at.length ? at[match] : null;
+}
+
+/// Visits the same text fragments in the same order as the renderer, without
+/// laying out any blocks or creating spans and tap recognizers to count them.
+class _ArticleFindIndex {
+  _ArticleFindIndex(MdDoc doc) {
+    final folded = <String, String>{};
+    _rows = [
+      for (final block in doc.blocks)
+        [
+          for (final nested in _blocksIn(block))
+            for (final text in _blockTexts(nested))
+              (text, folded.putIfAbsent(text, () => foldText(text))),
+        ],
+    ];
+  }
+
+  late final List<List<(String, String)>> _rows;
+
+  _Matches find(String query) {
+    final at = <int>[];
+    final firstIn = <int, int>{};
+    final ranges = <String, List<_Range>>{};
+    for (final (index, row) in _rows.indexed) {
+      final first = at.length;
+      for (final (text, folded) in row) {
+        final count = ranges
+            .putIfAbsent(text, () => findRanges(folded, query, folded: true))
+            .length;
+        for (var i = 0; i < count; i++) {
+          at.add(index);
+        }
+      }
+      if (first < at.length) firstIn[index] = first;
+    }
+    return _Matches(at, firstIn, ranges);
+  }
+}
+
+class _MdRow extends StatefulWidget {
+  const _MdRow({
+    required this.block,
+    required this.font,
+    required this.accent,
+    required this.canOpen,
+    required this.onOpen,
+    required this.keys,
+    required this.linkOf,
+    required this.ranges,
+    required this.first,
+    required this.current,
+    required this.matchKey,
+  });
+
+  final MdBlock block;
+  final double font;
+  final Color accent;
+  final bool Function(String url) canOpen;
+  final void Function(String url) onOpen;
+  final Map<String, GlobalKey> keys;
+  final String Function(String slug)? linkOf;
+  final Map<String, List<_Range>>? ranges;
+  final int first;
+  final int current;
+  final GlobalKey? matchKey;
+
+  @override
+  State<_MdRow> createState() => _MdRowState();
+}
+
+class _MdRowState extends State<_MdRow> {
+  final _recognizers = <GestureRecognizer>[];
+  late Widget _content;
+
+  @override
+  void initState() {
+    super.initState();
+    _render();
+  }
+
+  @override
+  void didUpdateWidget(_MdRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.block != widget.block ||
+        oldWidget.font != widget.font ||
+        oldWidget.accent != widget.accent ||
+        oldWidget.canOpen != widget.canOpen ||
+        oldWidget.keys != widget.keys ||
+        oldWidget.linkOf != widget.linkOf ||
+        oldWidget.ranges != widget.ranges ||
+        oldWidget.first != widget.first ||
+        oldWidget.current != widget.current ||
+        oldWidget.matchKey != widget.matchKey) {
+      _render();
+    }
+  }
+
+  void _disposeRecognizers() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  void _render() {
+    _disposeRecognizers();
+    _content = _Blocks(
+      font: widget.font,
+      accent: widget.accent,
+      canOpen: widget.canOpen,
+      onOpen: (url) => widget.onOpen(url),
+      keys: widget.keys,
+      recognizers: _recognizers,
+      linkOf: widget.linkOf,
+      ranges: widget.ranges,
+      first: widget.first,
+      current: widget.current,
+      matchKey: widget.matchKey,
+    ).row(widget.block);
+  }
+
+  @override
+  Widget build(BuildContext context) => _content;
+}
+
 /// How far under the baseline a link's underline stands, in font sizes. The
 /// descenders of OpenGost end at 0.18.
 const _underlineDrop = 0.2;
@@ -542,9 +755,11 @@ class _Blocks {
     required this.keys,
     required this.recognizers,
     this.linkOf,
-    this.find,
+    required this.ranges,
+    required int first,
+    required this.current,
     this.matchKey,
-  });
+  }) : _nextMatch = first;
 
   final double font;
   final Color accent;
@@ -553,16 +768,13 @@ class _Blocks {
   final Map<String, GlobalKey> keys;
   final List<GestureRecognizer> recognizers;
   final String Function(String slug)? linkOf;
-  final MdFind? find;
+  final Map<String, List<_Range>>? ranges;
+  final int current;
   final GlobalKey? matchKey;
 
-  /// Index of the top-level block being built, and the block of every match
-  /// found so far, in the order the text reads.
-  var at = 0;
-  final matchAt = <int>[];
-
-  /// The words of [find], as [foldText] makes them. Empty: nothing to mark.
-  late final _needle = foldText(find?.query ?? '');
+  int _nextMatch;
+  late final _activePaint = Paint()..color = accent.withValues(alpha: 0.75);
+  late final _passivePaint = Paint()..color = accent.withValues(alpha: 0.3);
 
   /// True once the current match has been drawn into the spans being built:
   /// the text that holds it takes [matchKey].
@@ -571,27 +783,26 @@ class _Blocks {
   /// The spans for a piece of text: the text itself, or pieces of it with
   /// the matches marked. The current match is stronger than the others.
   List<InlineSpan> _lit(String text, [TextStyle? style]) {
-    final ranges = findRanges(text, _needle);
-    if (ranges.isEmpty) return [TextSpan(text: text, style: style)];
-    final current = find?.current ?? -1;
+    final hits = ranges?[text];
+    if (hits == null || hits.isEmpty) {
+      return [TextSpan(text: text, style: style)];
+    }
     final out = <InlineSpan>[];
     var from = 0;
-    for (final range in ranges) {
+    for (final range in hits) {
       if (range.start > from) {
         out.add(
           TextSpan(text: text.substring(from, range.start), style: style),
         );
       }
-      final mine = matchAt.length == current;
+      final mine = _nextMatch++ == current;
       if (mine) _hit = true;
-      matchAt.add(at);
       out.add(
         TextSpan(
           text: text.substring(range.start, range.end),
           style: (style ?? const TextStyle()).merge(
             TextStyle(
-              background: Paint()
-                ..color = accent.withValues(alpha: mine ? 0.75 : 0.3),
+              background: mine ? _activePaint : _passivePaint,
               color: mine ? const Color(0xFF000000) : null,
             ),
           ),
@@ -668,14 +879,9 @@ class _Blocks {
         return _list(block, base);
       case MdCodeBlock():
         if (block.language == 'mermaid') {
-          return _Diagram(block.code, code, accent);
+          return _Diagram(block, code, accent);
         }
-        return _CodeBlock(
-          code: block.code,
-          language: block.language,
-          font: code,
-          accent: accent,
-        );
+        return _CodeBlock(block: block, font: code, accent: accent);
       case MdQuote():
         return _Quote(
           font: font,
@@ -1125,6 +1331,7 @@ class CopyLinkMark extends StatefulWidget {
     required this.width,
     required this.height,
     this.label = '',
+    this.hint = 'button-copy-link',
     super.key,
   });
 
@@ -1132,6 +1339,7 @@ class CopyLinkMark extends StatefulWidget {
   final double width;
   final double height;
   final String label;
+  final String hint;
 
   @override
   State<CopyLinkMark> createState() => _CopyLinkMarkState();
@@ -1150,7 +1358,8 @@ class _CopyLinkMarkState extends State<CopyLinkMark> {
 
   @override
   Widget build(BuildContext context) {
-    final extent = min(widget.width, widget.height) * 0.8;
+    final extent = min(24.0, min(widget.width, widget.height) * 0.8);
+    final tint = Color.lerp(_ink, libraryColor, .62)!;
     final label = widget.label.isEmpty
         ? phrase(AppScope.of(context).vault.language, {
             'ru': 'Скопировать ссылку',
@@ -1158,29 +1367,32 @@ class _CopyLinkMarkState extends State<CopyLinkMark> {
           })
         : widget.label;
     return HintTarget(
-      id: 'button-copy-link',
+      id: widget.hint,
       title: label,
-      color: hexMuted,
+      color: libraryColor,
       child: SelectionContainer.disabled(
         child: Semantics(
           button: true,
           label: label,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _copy,
-            child: HoverPop(
-              child: SizedBox(
-                width: widget.width,
-                height: widget.height,
-                child: Center(
-                  child: SizedBox(
-                    width: extent,
-                    height: extent,
-                    child: CustomPaint(
-                      painter: LinkMarkPainter(_copied ? addColor : hexMuted),
-                    ),
-                  ),
+          onTap: _copy,
+          excludeSemantics: true,
+          child: SizedBox(
+            width: widget.width,
+            height: widget.height,
+            child: TextButton(
+              onPressed: _copy,
+              style: TextButton.styleFrom(
+                foregroundColor: tint,
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(4),
                 ),
+              ),
+              child: CustomPaint(
+                size: Size.square(extent),
+                painter: LinkMarkPainter(_copied ? addColor : tint),
               ),
             ),
           ),
@@ -1372,14 +1584,12 @@ class _AdmonitionState extends State<_Admonition> {
 /// them. Lines do not wrap; a wide block scrolls sideways.
 class _CodeBlock extends StatefulWidget {
   const _CodeBlock({
-    required this.code,
-    required this.language,
+    required this.block,
     required this.font,
     required this.accent,
   });
 
-  final String code;
-  final String language;
+  final MdCodeBlock block;
   final double font;
   final Color accent;
 
@@ -1387,15 +1597,11 @@ class _CodeBlock extends StatefulWidget {
   State<_CodeBlock> createState() => _CodeBlockState();
 }
 
+final _codeBlockTokens = Expando<List<List<CodeToken>>>();
+
 class _CodeBlockState extends State<_CodeBlock> {
   final _scroll = ScrollController();
   var _copied = false;
-
-  /// The colors of the lines are read once, not on every frame of the mark.
-  late final List<List<CodeToken>> _tokens = codeTokens(
-    widget.code,
-    codeLanguageOfFence(widget.language),
-  );
 
   @override
   void dispose() {
@@ -1404,7 +1610,7 @@ class _CodeBlockState extends State<_CodeBlock> {
   }
 
   Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: widget.code));
+    await Clipboard.setData(ClipboardData(text: widget.block.code));
     if (!mounted) return;
     setState(() => _copied = true);
     await Future<void>.delayed(const Duration(milliseconds: 900));
@@ -1418,11 +1624,14 @@ class _CodeBlockState extends State<_CodeBlock> {
       'ru': 'Скопировать',
       'en': 'Copy',
     });
-    final lines = widget.code.split('\n');
-    final tokens = _tokens;
+    final block = widget.block;
+    final tokens = _codeBlockTokens[block] ??= codeTokens(
+      block.code,
+      codeLanguageOfFence(block.language),
+    );
     final style = codeMono(font);
     final strut = codeStrut(font);
-    final gutter = font * 0.62 * '${lines.length}'.length + font * 1.2;
+    final gutter = font * 0.62 * '${tokens.length}'.length + font * 1.2;
     final extent = font * 1.8;
     return _Plate(
       border: widget.accent.withValues(alpha: 0.55),
@@ -1440,7 +1649,7 @@ class _CodeBlockState extends State<_CodeBlock> {
                 Expanded(
                   child: SelectionContainer.disabled(
                     child: Text(
-                      widget.language.isEmpty ? 'text' : widget.language,
+                      block.language.isEmpty ? 'text' : block.language,
                       style: codeMono(font * 0.9, color: widget.accent),
                     ),
                   ),
@@ -1499,7 +1708,7 @@ class _CodeBlockState extends State<_CodeBlock> {
                         child: Padding(
                           padding: EdgeInsets.only(right: font * 0.7),
                           child: Text(
-                            [for (var i = 0; i < lines.length; i++) '${i + 1}']
+                            [for (var i = 0; i < tokens.length; i++) '${i + 1}']
                                 .join('\n'),
                             textAlign: TextAlign.right,
                             strutStyle: strut,
@@ -1515,12 +1724,9 @@ class _CodeBlockState extends State<_CodeBlock> {
                       TextSpan(
                         style: style,
                         children: [
-                          for (var i = 0; i < lines.length; i++) ...[
-                            ...codeLineSpans(
-                              i < tokens.length ? tokens[i] : const [],
-                              style,
-                            ),
-                            if (i < lines.length - 1)
+                          for (var i = 0; i < tokens.length; i++) ...[
+                            ...codeLineSpans(tokens[i], style),
+                            if (i < tokens.length - 1)
                               const TextSpan(text: '\n'),
                           ],
                         ],
@@ -1674,29 +1880,25 @@ class _Zoomable extends StatelessWidget {
 /// A diagram drawn by the [mermaidRenderer]. When the picture does not come,
 /// the diagram text is shown as code.
 class _Diagram extends StatelessWidget {
-  const _Diagram(this.code, this.font, this.accent);
+  const _Diagram(this.block, this.font, this.accent);
 
-  final String code;
+  final MdCodeBlock block;
   final double font;
   final Color accent;
 
   @override
   Widget build(BuildContext context) {
-    final fallback = _CodeBlock(
-      code: code,
-      language: 'mermaid',
-      font: font,
-      accent: accent,
-    );
+    final fallback = _CodeBlock(block: block, font: font, accent: accent);
+    final url = mermaidUrl(block.code);
     return _Zoomable(
-      url: mermaidUrl(code),
+      url: url,
       alt: 'mermaid',
       font: font,
       child: Container(
         color: const Color(0xFF14161B),
         padding: EdgeInsets.all(font * 0.6),
         child: Image.network(
-          mermaidUrl(code),
+          url,
           fit: BoxFit.scaleDown,
           errorBuilder: (context, error, stack) => fallback,
           loadingBuilder: (context, child, progress) => progress == null

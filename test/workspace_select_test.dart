@@ -5,6 +5,40 @@ import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/features/workspace/workspace_select.dart';
 
 void main() {
+  testWidgets('a phone menu fits all choices when the viewport has room', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    int? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WorkspacePage(
+          title: 'Topic',
+          child: WorkspaceSelect<int>(
+            label: 'Topic section',
+            value: 1,
+            options: [
+              for (var index = 1; index <= 9; index++)
+                WorkspaceSelectOption(index, 'Section $index'),
+            ],
+            onChanged: (value) => selected = value,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(WorkspaceSelect<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Section 9'));
+    await tester.pumpAndSettle();
+
+    expect(selected, 9);
+    expect(find.byType(MenuItemButton), findsNothing);
+  });
+
   testWidgets('enum choices support the keyboard and dismiss before Back', (
     tester,
   ) async {

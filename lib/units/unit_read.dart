@@ -318,15 +318,3 @@ String ioValueShown(String? raw) {
   if (raw == null || raw.isEmpty) return '';
   return prettyJson(raw) ?? raw;
 }
-
-/// Longest value the node cell writes in its middle.
-const ioValueGlanceMax = 48;
-
-/// One short line for the node cell. `-` stands for no value.
-String ioValueGlance(String? raw) {
-  final flat = (raw ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
-  if (flat.isEmpty) return '-';
-  final runes = flat.runes.toList();
-  if (runes.length <= ioValueGlanceMax) return flat;
-  return '${String.fromCharCodes(runes.take(ioValueGlanceMax))}…';
-}

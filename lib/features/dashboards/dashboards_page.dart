@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../dashboards/dashboard.dart';
-import '../../hive/hex_scene.dart' show errorColor;
 import '../../hive/hint.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
@@ -91,8 +90,11 @@ class _DashboardsPageState extends State<DashboardsPage>
           CatalogCard(
             key: ValueKey('dashboard:${dashboard.uuid}'),
             title: dashboard.name,
-            detail: dashboardStatusLabel(language, dashboard.syncStatus),
-            detailColor: dashboard.syncStatus == 'Error' ? errorColor : null,
+            status: WorkspaceStatus(
+              label: dashboardStatusLabel(language, dashboard.syncStatus),
+              tone: WorkspaceStatusTone.fromResult(dashboard.syncStatus),
+              compact: true,
+            ),
             icon: 'assets/icons/sections/panel.svg',
             hint: 'dashboard',
             onTap: () async {

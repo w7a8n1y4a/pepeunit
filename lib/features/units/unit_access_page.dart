@@ -1,24 +1,25 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
+import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
 import '../../instances/directory_user.dart';
 import '../../instances/network_view.dart';
+import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../navigation/pick.dart';
 import '../../navigation/sections.dart';
 import '../../units/unit.dart';
 import '../../units/unit_view.dart';
+import '../code/code_modal.dart';
 import '../hex_page.dart';
 import '../network/network_chrome.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'units_chrome.dart';
-import '../../locale/languages.dart';
 
 /// The agent chosen on the kind screen: `User` or `Unit`, and its uuid.
 typedef AccessPick = ({String kind, String uuid});
@@ -73,7 +74,7 @@ class _AccessPageState extends State<AccessPage> {
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
-    if (widget.embedded) return _content(language);
+    if (widget.embedded) return _content(model, language);
     final wide = hexWide(MediaQuery.sizeOf(context));
     final board = tailBoard(
       tick: widget.scope,
@@ -95,7 +96,7 @@ class _AccessPageState extends State<AccessPage> {
     return HexPage(slots: slots, onTap: (id) => _tap(id), list: true);
   }
 
-  Widget _content(String language) {
+  Widget _content(AppModel model, String language) {
     final busy = _loading || _revoking != null;
     return Column(
       spacing: 12,
@@ -106,34 +107,41 @@ class _AccessPageState extends State<AccessPage> {
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         DetailSection(
           title: localized(language, 'Доступ к топику', 'Topic access'),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
             children: [
-              CatalogButton(
-                label: localized(language, 'Выдать доступ', 'Grant access'),
-                icon: Icons.person_add_alt,
-                hint: 'topic-grant-add',
-                primary: true,
-                selected: _choosingKind,
-                onPressed: busy
-                    ? null
-                    : () => setState(() => _choosingKind = !_choosingKind),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: CatalogButton(
+                  label: localized(language, 'Выдать доступ', 'Grant access'),
+                  icon: Icons.person_add_alt,
+                  hint: 'topic-grant-add',
+                  primary: true,
+                  selected: _choosingKind,
+                  onPressed: busy
+                      ? null
+                      : () => setState(() => _choosingKind = !_choosingKind),
+                ),
               ),
-              if (_choosingKind) ...[
-                CatalogButton(
-                  label: localized(language, 'Пользователь', 'User'),
-                  icon: Icons.person_outline,
-                  hint: 'topic-grant-user',
-                  onPressed: busy ? null : () => _pickAgent('User'),
+              if (_choosingKind)
+                CatalogGrid(
+                  compact: true,
+                  items: [
+                    CatalogCard(
+                      title: localized(language, 'Пользователь', 'User'),
+                      icon: 'assets/icons/sections/account.svg',
+                      hint: 'topic-grant-user',
+                      onTap: () => _pickAgent('User'),
+                    ),
+                    CatalogCard(
+                      title: localized(language, 'Аппарат', 'Unit'),
+                      icon: 'assets/icons/sections/micro.svg',
+                      hint: 'topic-grant-unit',
+                      onTap: () => _pickAgent('Unit'),
+                    ),
+                  ],
                 ),
-                CatalogButton(
-                  label: localized(language, 'Аппарат', 'Unit'),
-                  icon: Icons.memory_outlined,
-                  hint: 'topic-grant-unit',
-                  onPressed: busy ? null : () => _pickAgent('Unit'),
-                ),
-              ],
             ],
           ),
         ),
@@ -144,38 +152,61 @@ class _AccessPageState extends State<AccessPage> {
               'Доступы ещё не выданы',
               'No access granted yet',
             ),
+            style: const TextStyle(color: workspaceSecondary),
           ),
-        for (final grant in _grants)
-          WorkspaceSurface(
-            child: ListTile(
-              title: Text(
-                (grant.agentType == 'Unit'
-                        ? _units[grant.agentUuid]?.name
-                        : _users[grant.agentUuid]?.login) ??
-                    shortId(grant.agentUuid),
-              ),
-              subtitle: Text(
-                grant.agentType == 'Unit'
-                    ? localized(language, 'Аппарат', 'Unit')
-                    : localized(language, 'Пользователь', 'User'),
-              ),
-              trailing: CatalogButton(
-                label: localized(language, 'Отозвать доступ', 'Revoke access'),
-                icon: Icons.person_remove_outlined,
-                hint: 'topic-grant-remove',
-                iconOnly: true,
-                primary: true,
-                danger: true,
-                busy: _revoking == grant.uuid,
-                onPressed: busy ? null : () => _revoke(grant),
-              ),
+        if (_grants.isNotEmpty)
+          DetailSection(
+            title: localized(language, 'Выданные доступы', 'Granted access'),
+            child: CatalogGrid(
+              compact: true,
+              items: [
+                for (final grant in _grants) _grantTile(model, language, grant),
+              ],
             ),
           ),
       ],
     );
   }
 
+  CatalogCard _grantTile(AppModel model, String language, AccessGrant grant) {
+    final isUnit = grant.agentType == 'Unit';
+    final unit = isUnit ? _units[grant.agentUuid] : null;
+    final user = isUnit ? null : _users[grant.agentUuid];
+    final title = unit?.name ?? user?.login ?? shortId(grant.agentUuid);
+    return CatalogCard(
+      title: title,
+      detail: isUnit
+          ? localized(language, 'Аппарат', 'Unit')
+          : localized(language, 'Пользователь', 'User'),
+      icon: isUnit
+          ? 'assets/icons/sections/micro.svg'
+          : 'assets/icons/sections/account.svg',
+      image: model.cachedIcon(unit?.iconUuid ?? user?.iconUuid),
+      hint: 'topic-grant-remove',
+      busy: _revoking == grant.uuid,
+      onTap: () => _confirmRevoke(grant, language, title),
+    );
+  }
+
+  Future<void> _confirmRevoke(
+    AccessGrant grant,
+    String language,
+    String title,
+  ) async {
+    if (_loading || _revoking != null) return;
+    final confirmed = await showCodeText(
+      context,
+      title: localized(language, 'Отозвать доступ?', 'Revoke access?'),
+      text: title,
+      color: errorColor,
+      confirmLabel: localized(language, 'Отозвать', 'Revoke'),
+      destructive: true,
+    );
+    if (mounted && confirmed) await _revoke(grant);
+  }
+
   Future<void> _pickAgent(String kind) async {
+    if (_loading || _revoking != null) return;
     final uuid = await openPick<String>(
       context,
       kind == 'User' ? '/units/pick-user' : '/units/pick',
@@ -280,7 +311,7 @@ class _AccessPageState extends State<AccessPage> {
       return;
     }
     if (id == 'add') {
-      final picked = await context.push<AccessPick>('/units/access/kind');
+      final picked = await openPick<AccessPick>(context, '/units/access/kind');
       if (picked == null || !mounted) return;
       await _grant(picked);
       return;
@@ -422,19 +453,15 @@ class AccessKindPage extends StatelessWidget {
 
   Future<void> _tap(BuildContext context, String id) async {
     if (id == 'back') {
-      popOrHome(context);
+      givePick(context, null);
       return;
     }
     if (id != 'User' && id != 'Unit') return;
     final uuid = id == 'User'
-        ? await openPick<String>(context, '/units/pick-user')
-        : await openPick<String>(context, '/units/pick');
+        ? await openPick<String>(context, '/units/pick-user', nested: true)
+        : await openPick<String>(context, '/units/pick', nested: true);
     if (uuid == null || !context.mounted) return;
     final AccessPick picked = (kind: id, uuid: uuid);
-    if (context.canPop()) {
-      context.pop(picked);
-    } else {
-      popOrHome(context);
-    }
+    givePick(context, picked);
   }
 }

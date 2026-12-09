@@ -72,6 +72,71 @@ class WorkspaceSurface extends StatelessWidget {
   }
 }
 
+enum WorkspaceStatusTone {
+  neutral(workspaceSecondary),
+  success(addColor),
+  warning(Color(0xFFFFCF5A)),
+  error(Color(0xFFFF7777));
+
+  const WorkspaceStatusTone(this.color);
+
+  final Color color;
+
+  static WorkspaceStatusTone fromResult(String? status) => switch (status) {
+    'Success' => success,
+    'Warning' => warning,
+    'Error' => error,
+    _ => neutral,
+  };
+}
+
+class WorkspaceStatus extends StatelessWidget {
+  const WorkspaceStatus({
+    required this.label,
+    this.tone = WorkspaceStatusTone.neutral,
+    this.live = false,
+    this.compact = false,
+    super.key,
+  });
+
+  final String label;
+  final WorkspaceStatusTone tone;
+  final bool live;
+  final bool compact;
+
+  static const _compactSize = 14.0;
+  static const _compactInset = 3.0;
+  static const _lineHeight = 1.2;
+
+  static double compactHeight(TextScaler scaler) =>
+      scaler.scale(_compactSize) * _lineHeight + 2 * _compactInset;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: live,
+    child: WorkspaceSurface(
+      color: tone == WorkspaceStatusTone.neutral
+          ? workspaceBorder
+          : tone.color.withValues(alpha: .5),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 12,
+        vertical: compact ? _compactInset : 7,
+      ),
+      child: Text(
+        label,
+        maxLines: compact ? 1 : null,
+        overflow: compact ? TextOverflow.ellipsis : null,
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+          color: tone.color,
+          fontSize: compact ? _compactSize : 16,
+          height: _lineHeight,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+  );
+}
+
 class WorkspacePage extends StatelessWidget {
   const WorkspacePage({
     required this.title,
@@ -81,6 +146,7 @@ class WorkspacePage extends StatelessWidget {
     this.actions = const [],
     this.primaryAction,
     this.compactActions,
+    this.headerEndInset = 0,
     this.onBack,
     this.maxWidth = 1280,
     this.scrollable = true,
@@ -93,6 +159,7 @@ class WorkspacePage extends StatelessWidget {
   final List<Widget> actions;
   final Widget? primaryAction;
   final List<Widget>? compactActions;
+  final double headerEndInset;
   final VoidCallback? onBack;
   final Widget child;
   final double maxWidth;
@@ -165,7 +232,7 @@ class WorkspacePage extends StatelessWidget {
                           style: Theme.of(context).textTheme.bodyLarge
                               ?.copyWith(color: workspaceSecondary),
                         ));
-              final content = Column(
+              final headerContent = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (inlineActions)
@@ -216,6 +283,15 @@ class WorkspacePage extends StatelessWidget {
                         child: controls,
                       ),
                     ),
+                ],
+              );
+              final content = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(end: headerEndInset),
+                    child: headerContent,
+                  ),
                   const SizedBox(height: 22),
                   if (scrollable) child else Expanded(child: child),
                 ],

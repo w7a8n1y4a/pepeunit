@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
-import '../../hive/hex_scene.dart';
 import '../../instances/network_view.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
@@ -9,6 +8,7 @@ import '../account/error_reader.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
+import 'network_chrome.dart';
 
 class InstanceOperations extends StatefulWidget {
   const InstanceOperations({super.key});
@@ -134,22 +134,22 @@ class _InstanceOperationsState extends State<InstanceOperations> {
     String? status,
   }) {
     final dangerous = id == 'reboot';
-    final message = _submitted == id
-        ? localized(language, 'Команда отправлена', 'Command sent')
-        : status;
+    final submitted = _submitted == id;
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 3,
       children: [
         Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
         Text(description, style: const TextStyle(color: workspaceSecondary)),
-        if (message != null)
-          Semantics(
-            liveRegion: _submitted == id,
-            child: Text(
-              message,
-              style: TextStyle(color: _submitted == id ? addColor : null),
-            ),
+        if (submitted || status != null)
+          WorkspaceStatus(
+            label: submitted
+                ? localized(language, 'Команда отправлена', 'Command sent')
+                : integrationTestStatusLabel(language, status!),
+            tone: submitted
+                ? WorkspaceStatusTone.success
+                : WorkspaceStatusTone.fromResult(status),
+            live: submitted,
           ),
       ],
     );

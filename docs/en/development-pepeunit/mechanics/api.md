@@ -18,6 +18,7 @@ Use `Content-Type: application/json` for JSON bodies. Lists with `offset` and `l
 | `GET /units/{uuid}/topics` | Download the `io_topics.yml` map with addresses and QoS |
 | `GET /units/{uuid}/env`, `PATCH /units/{uuid}/env`, `GET /units/{uuid}/env/max-size` | Use the typed environment. The creator reads JSON and saves values. The Unit receives text in the `.env` format |
 | `POST /units/{uuid}/firmware/preview` | Preview a version change by branch and tag |
+| `GET /unit-io/{uuid}/schema` | Read the declaration (`yaml`) and message type (`value_type_yaml`) for a visible topic from the selected version's manifest |
 | `POST /unit-io/{uuid}/messages/validate`, `POST /unit-io/{uuid}/messages` | Check the input contract and publish without writing the stored value |
 | `GET`, `POST /unit-io/{uuid}/signals`, `GET`, `PUT`, `DELETE /unit-io/{uuid}/signals/{signal_uuid}` | Manage an account's saved commands for an input |
 | `PATCH /unit-io/{uuid}/state` | Publish and store the input value |

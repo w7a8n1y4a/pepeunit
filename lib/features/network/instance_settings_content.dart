@@ -69,9 +69,17 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
         _heading(phrase(language, category.titles), main: true),
         if (_failure case final failure?) _failureNote(language, failure),
         if (_saved)
-          _note(
-            localized(language, 'Изменения сохранены', 'Changes saved'),
-            addColor,
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: WorkspaceStatus(
+              label: localized(
+                language,
+                'Изменения сохранены',
+                'Changes saved',
+              ),
+              tone: WorkspaceStatusTone.success,
+              live: true,
+            ),
           ),
         if (values == null)
           _pending == 'load' || _failure == null

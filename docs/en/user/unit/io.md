@@ -7,7 +7,9 @@ Open `Units` → the Unit card → `Inputs and outputs` and select a topic.
 Cell | What it shows or does
 -- | --
 `Topic` | Name, direction, and visibility. Tap to refresh
-`Value` | Latest value, message processing error, and topic resources
+`Overview` | Previews of the topic declaration in `unit.yml` and the latest value, with JSON object and array formatting
+`Value` | The full latest value and any message processing error
+`Type` | The full YAML message type declaration with fields and constraints
 `Signals` | Send messages and manage saved commands for an input
 `Settings` | Visibility and input write access. Available to the creator
 `DataPipe` | [Processing and storage](/user/datapipe/datapipe) for the creator when the instance enables it
@@ -16,9 +18,9 @@ Cell | What it shows or does
 
 ## Signals
 
-Open an input and select `Signals` → `New signal`. Enter a name and a message. The server validates the input contract when you save or send a signal. Use JSON for `json`, plain text for `utf8`, or Base64 for `raw`. [Message formats](/developer/mqtt/struct-topic-messages).
+Open an input and select `Signals` → `New signal`. Enter a message and select `Send`. To keep the signal for later, fill in `Signal name` and select `Save`. The server validates the message against the input contract when you save or send a signal. Use JSON for `json`, plain text for `utf8`, or Base64 for `raw`. [Message formats](/developer/mqtt/struct-topic-messages).
 
-The server stores commands for each account and input. Tap a signal to send it. Choose `Edit` first to change a name or message.
+The server stores signals for each account and input. On a signal’s card, select `Send` to send it again or `Edit` to change its name or message.
 
 The `env_update`, `io_topics_update`, `log_sync`, and `reset` inputs have fixed signals. The `update` input includes an update to the latest published tag for the configured branch and release asset. You can add custom signals that follow the input contract.
 
@@ -30,7 +32,7 @@ When MQTT message processing fails, the card marks the failure and the value win
 
 ### Resources
 
-Open `Value` → `Resources` to see average requests and bytes per second and DataPipe storage growth for each hour. `GET /api/v1/unit-io/{uuid}/resources` returns hourly windows from ClickHouse for up to 90 days. For the current window, the server calculates averages over the elapsed part of the hour.
+`GET /api/v1/unit-io/{uuid}/resources` returns average requests and bytes per second and DataPipe storage growth for each hour. ClickHouse keeps up to 90 days of history. For the current window, the server calculates averages over the elapsed part of the hour.
 
 ## Settings
 
@@ -47,4 +49,4 @@ The creator of a link or the input creator can remove the link. A link lets a de
 
 ## Access
 
-In `Access` → `Add`, select a user or a Unit. Tap an entry to revoke access. [Access grants and their scope](/development-pepeunit/mechanics/permission).
+In `Access`, select `Grant access` and choose a user or a unit. To revoke access, open the relevant card under `Granted access` and confirm. [Access grants and their scope](/development-pepeunit/mechanics/permission).

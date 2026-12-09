@@ -124,18 +124,31 @@ class _DashboardPageState extends State<DashboardPage> {
                 children: [
                   _metric(
                     localized(language, 'Статус публикации', 'Publish status'),
-                    dashboardStatusLabel(language, dashboard.syncStatus),
-                    dashboardStatusColor(dashboard.syncStatus),
+                    WorkspaceStatus(
+                      label: dashboardStatusLabel(
+                        language,
+                        dashboard.syncStatus,
+                      ),
+                      tone: WorkspaceStatusTone.fromResult(
+                        dashboard.syncStatus,
+                      ),
+                    ),
                   ),
                   _metric(
                     localized(language, 'Последняя отправка', 'Last publish'),
-                    syncedAt == null
-                        ? '—'
-                        : noticeWhen(syncedAt, model.vault.timeZone),
+                    Text(
+                      syncedAt == null
+                          ? '—'
+                          : noticeWhen(syncedAt, model.vault.timeZone),
+                      style: const TextStyle(fontSize: 18),
+                    ),
                   ),
                   _metric(
                     'Grafana',
-                    dashboard.version == null ? '—' : 'v${dashboard.version}',
+                    Text(
+                      dashboard.version == null ? '—' : 'v${dashboard.version}',
+                      style: const TextStyle(fontSize: 18),
+                    ),
                   ),
                 ],
               ),
@@ -163,12 +176,12 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _metric(String label, String value, [Color? color]) => Column(
+  Widget _metric(String label, Widget value) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 4,
     children: [
       Text(label, style: const TextStyle(color: workspaceSecondary)),
-      Text(value, style: TextStyle(fontSize: 18, color: color)),
+      value,
     ],
   );
 

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -13,7 +14,6 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/client_version.dart';
-import 'package:pepeunit_client/features/code/code_modal.dart';
 import 'package:pepeunit_client/features/home/home_page.dart';
 import 'package:pepeunit_client/features/library/doc_find_bar.dart';
 import 'package:pepeunit_client/features/library/about_text.dart';
@@ -22,6 +22,7 @@ import 'package:pepeunit_client/features/library/docs_page.dart';
 import 'package:pepeunit_client/features/library/library_modal.dart';
 import 'package:pepeunit_client/features/library/tip_modal.dart';
 import 'package:pepeunit_client/features/workspace/detail_layout.dart';
+import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/hive/bevel.dart';
 import 'package:pepeunit_client/hive/hex_motion.dart';
 import 'package:pepeunit_client/features/library/md_view.dart';
@@ -421,50 +422,55 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('Library: documentation is a full screen with a sidebar', (
-      tester,
-    ) async {
-      await start(tester);
-      for (final label in ['Документация', 'Инструменты', 'О приложении']) {
-        expect(find.text(label), findsOneWidget);
-      }
-      for (final removed in ['Библиотека', 'Дерево 6 путей', 'Презентация']) {
-        expect(find.text(removed), findsNothing);
-      }
-      await tester.tap(find.text('Документация'));
-      await settle(tester);
-      // No cells: the sidebar, the first article, the bar.
-      expect(find.byType(DocsPage), findsOneWidget);
-      expect(find.byType(MdView), findsOneWidget);
-      expect(find.text('Конфигурации Nginx'), findsOneWidget);
-      expect(find.text('Развёртывание'), findsWidgets);
-      // The article is always rendered: there is no switch to its source.
-      expect(find.text('Рендер'), findsNothing);
-      expect(find.text('Исходник'), findsNothing);
-      expect(find.bySemanticsLabel('Закрыть'), findsOneWidget);
-      expect(find.bySemanticsLabel('Назад'), findsNothing);
-      // Groups the file leaves folded are folded.
-      expect(find.text('Docker'), findsOneWidget);
-      expect(find.text('Установка Docker и Compose'), findsNothing);
-      await tester.tap(find.text('Docker'));
-      await tester.pumpAndSettle();
-      expect(find.text('Установка Docker и Compose'), findsOneWidget);
-      await tester.tap(find.text('Установка Docker и Compose'));
-      await settle(tester);
-      expect(find.text('Установка Docker и Compose'), findsWidgets);
-      // Back is the picture of the Back cell, not a word.
-      expect(find.text('Назад'), findsNothing);
-      expect(find.bySemanticsLabel('Назад'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Назад'));
-      await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Назад'), findsNothing);
-      // Close returns to the workspace.
-      await tester.tap(find.bySemanticsLabel('Закрыть'));
-      await settle(tester);
-      expect(find.byType(DocsPage), findsNothing);
-      expect(find.text('Документация'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'Library: documentation opens its own articles and returns to the main menu',
+      (tester) async {
+        await start(tester);
+        for (final label in ['Документация', 'Инструменты', 'О приложении']) {
+          expect(find.text(label), findsOneWidget);
+        }
+        for (final removed in ['Библиотека', 'Дерево 6 путей', 'Презентация']) {
+          expect(find.text(removed), findsNothing);
+        }
+        await tester.tap(find.text('Документация'));
+        await settle(tester);
+        final docs = find.byType(DocsPage);
+        expect(docs, findsOneWidget);
+        expect(
+          find.descendant(of: docs, matching: find.text('Документация')),
+          findsNothing,
+        );
+        expect(find.text('Поиск по приложению'), findsNothing);
+        expect(find.byType(MdView), findsOneWidget);
+        expect(find.text('Конфигурации Nginx'), findsOneWidget);
+        expect(find.text('Развёртывание'), findsWidgets);
+        // The article is always rendered: there is no switch to its source.
+        expect(find.text('Рендер'), findsNothing);
+        expect(find.text('Исходник'), findsNothing);
+        expect(find.bySemanticsLabel('Закрыть'), findsNothing);
+        expect(find.bySemanticsLabel('Назад'), findsNothing);
+        // Groups the file leaves folded are folded.
+        expect(find.text('Docker'), findsOneWidget);
+        expect(find.text('Установка Docker и Compose'), findsNothing);
+        await tester.tap(find.text('Docker'));
+        await tester.pumpAndSettle();
+        expect(find.text('Установка Docker и Compose'), findsOneWidget);
+        await tester.tap(find.text('Установка Docker и Compose'));
+        await settle(tester);
+        expect(find.text('Установка Docker и Compose'), findsWidgets);
+        // Back follows the article history inside the reader.
+        expect(find.text('Назад'), findsNothing);
+        expect(find.bySemanticsLabel('Назад'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('Назад'));
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('Назад'), findsNothing);
+        await tester.tap(find.bySemanticsLabel('В главное меню'));
+        await settle(tester);
+        expect(find.byType(DocsPage), findsNothing);
+        expect(find.text('Документация'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     Future<void> openDocs(WidgetTester tester, Size size) async {
       await start(tester);
@@ -474,49 +480,107 @@ void main() {
       await settle(tester);
     }
 
-    // The layout has three stages, the way VitePress has: half of a 16:9
-    // screen, a large one, a phone.
-    testWidgets('Library: half a screen has the sidebar at the left edge', (
-      tester,
-    ) async {
-      await openDocs(tester, const Size(960, 540));
-      final row = find.text('Развёртывание').first;
-      expect(tester.getTopLeft(row).dx, lessThan(40));
-      // The scroll bar of the text is at the right edge of the screen.
-      expect(tester.getTopRight(find.byType(MdView)).dx, 960);
-      expect(tester.takeException(), isNull);
-    });
+    final docsSections = find.byKey(const ValueKey('docs-sections'));
+    final docsArticle = find.byKey(const ValueKey('docs-article'));
+    final docsOutline = find.byKey(const ValueKey('docs-outline'));
 
-    testWidgets('Library: a large screen centers the sidebar and the text', (
-      tester,
-    ) async {
-      await openDocs(tester, const Size(1920, 1080));
-      final row = find.text('Развёртывание').first;
-      expect(tester.getTopLeft(row).dx, greaterThan(100));
-      expect(tester.getTopRight(find.byType(MdView)).dx, 1920);
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'Library: the section tree takes the place of the desktop navigation',
+      (tester) async {
+        await openDocs(tester, const Size(960, 540));
+        expect(find.text('Поиск по приложению'), findsNothing);
+        expect(tester.getRect(docsSections).left, 12);
+        expect(
+          tester.getRect(docsArticle).left,
+          greaterThan(tester.getRect(docsSections).right),
+        );
+        expect(
+          tester.getRect(find.byType(MdView)).right,
+          tester.getRect(docsArticle).right,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
 
-    testWidgets('Library: a large screen has the outline of the text', (
-      tester,
-    ) async {
-      await openDocs(tester, const Size(1920, 1080));
-      expect(find.text('На этой странице'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'Library: the wide article fits its text and the outline fits its links',
+      (tester) async {
+        await openDocs(tester, const Size(1440, 900));
+        expect(docsOutline, findsNothing);
 
-    testWidgets('Library: a smaller screen has no outline', (tester) async {
-      await openDocs(tester, const Size(1200, 800));
-      expect(find.text('На этой странице'), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+        tester.view.physicalSize = const Size(1920, 900);
+        GoRouter.of(tester.element(find.byType(DocsPage)))
+            .go('/library/docs?doc=developer%2Ffiles%2Fstruct-unit-yml');
+        await settle(tester);
+        final article = tester.getRect(docsArticle);
+        final sections = tester.getRect(docsSections);
+        final outline = tester.getRect(docsOutline);
+        expect(find.text('На этой странице'), findsOneWidget);
+        expect(article.center.dx, 1920 / 2);
+        expect(article.width, lessThan(1000));
+        expect(sections.width, outline.width);
+        expect(article.top, sections.top);
+        expect(article.top, outline.top);
+        expect(outline.height, lessThan(article.height / 2));
+        expect(article.bottom, sections.bottom);
+        expect(article.bottom, 900 - 12);
+        expect(tester.widget<WorkspaceSurface>(docsArticle).grain, isNull);
+
+        final body = find.byType(MdView);
+        final paragraph = tester.getRect(
+          find.descendant(of: body, matching: find.textContaining('Положите')),
+        );
+        expect(paragraph.left - article.left, lessThan(60));
+        expect(article.right - paragraph.right, lessThan(40));
+        final scrollable = find.descendant(
+          of: body,
+          matching: find.byType(Scrollable),
+        );
+        final position = tester
+            .state<ScrollableState>(scrollable.first)
+            .position;
+        expect(position.pixels, 0);
+        await tester.tap(
+          find.descendant(
+            of: docsOutline,
+            matching: find.text('Проверка и публикация'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(position.pixels, greaterThan(0));
+
+        tester.view.physicalSize = const Size(1920, 340);
+        GoRouter.of(tester.element(find.byType(DocsPage)))
+            .go(docsAddress(doc: 'deployment/instance-settings'));
+        await settle(tester);
+        final outlineScroll = find.descendant(
+          of: docsOutline,
+          matching: find.byType(Scrollable),
+        );
+        expect(
+          tester.state<ScrollableState>(outlineScroll).position.maxScrollExtent,
+          greaterThan(0),
+        );
+        expect(
+          tester.getRect(docsOutline).bottom,
+          lessThanOrEqualTo(tester.getRect(docsArticle).bottom),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('Library: a phone has the text alone, the sidebar is a mark', (
       tester,
     ) async {
       await openDocs(tester, const Size(420, 800));
       expect(find.text('Развёртывание'), findsNothing);
-      expect(tester.getTopRight(find.byType(MdView)).dx, 420);
+      expect(find.byKey(const ValueKey('shell-navigation')), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(MdView)).right,
+        tester.getRect(docsArticle).right,
+      );
+      expect(tester.getRect(docsArticle).right, lessThan(420));
+      expect(tester.getRect(docsArticle).bottom, 800 - 12);
       expect(tester.takeException(), isNull);
     });
 
@@ -571,6 +635,7 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
       expect(find.byType(DocFindBar), findsOneWidget);
+      final sectionsBeforeTyping = tester.widget(docsSections);
       // The field has the focus already: typing needs no click.
       expect(tester.testTextInput.isVisible, isTrue);
       tester.testTextInput.enterText('инстанс');
@@ -579,6 +644,7 @@ void main() {
       await tester.pumpAndSettle();
       final counter = find.textContaining(RegExp(r'^\d+/\d+$'));
       expect(counter, findsOneWidget);
+      expect(tester.widget(docsSections), same(sectionsBeforeTyping));
       String shown() => (tester.widget(counter) as Text).data!;
       expect(shown(), startsWith('1/'));
       final total = int.parse(shown().split('/').last);
@@ -601,61 +667,71 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Library: the language of the documentation has its own mark', (
+    testWidgets('Library: documentation follows the account language', (
       tester,
     ) async {
-      await openDocs(tester, const Size(1200, 800));
-      final model = AppScope.of(tester.element(find.byType(DocsPage)));
-      expect(model.vault.language, 'ru');
-      expect(find.text('Конфигурации Nginx'), findsOneWidget);
-      await tester.tap(find.text('Docker'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Установка Docker и Compose'));
+      const path = 'guide/article';
+      final model = await start(
+        tester,
+        withTips: {
+          'docs/ru/$path.md': '# Настройка\n\n## Подготовка\n\nОписание.',
+          'docs/en/$path.md': '# Setup\n\n## Preparation\n\nDescription.',
+        },
+      );
+      model.vault.docsLanguage = 'en';
+      final router = GoRouter.of(tester.element(find.byType(HomePage)));
+      final originalAnchor = slugOf('Подготовка');
+      router.go(docsAddress(doc: path, anchor: originalAnchor));
       await settle(tester);
-      String? doc() =>
-          GoRouterState.of(tester.element(find.byType(DocsPage)))
-              .uri
-              .queryParameters['doc'];
-      expect(doc(), 'deployment/docker/install-docker');
-      await tester.tap(find.bySemanticsLabel('Язык документации'));
+      expect(find.text('Настройка'), findsOneWidget);
+      expect(find.bySemanticsLabel('Язык документации'), findsNothing);
+      expect(router.state.uri.queryParameters['anchor'], originalAnchor);
+
+      router.push('/people');
       await settle(tester);
-      // The documentation is English, the open article stayed open, and the
-      // language of the client did not move.
-      expect(model.vault.docsLanguage, 'en');
-      expect(model.vault.language, 'ru');
-      expect(doc(), 'deployment/docker/install-docker');
-      expect(find.text('Nginx configurations'), findsOneWidget);
-      expect(find.text('Конфигурации Nginx'), findsNothing);
-      expect(find.bySemanticsLabel('Documentation language'), findsOneWidget);
-      // And back.
-      await tester.tap(find.bySemanticsLabel('Documentation language'));
+      await model.setLanguage('en');
       await settle(tester);
-      expect(model.vault.docsLanguage, 'ru');
-      expect(find.text('Конфигурации Nginx'), findsOneWidget);
+      expect(router.state.uri.path, '/people');
+      router.pop();
+      await settle(tester);
+      expect(find.text('Setup'), findsOneWidget);
+      expect(find.bySemanticsLabel('Documentation language'), findsNothing);
+      expect(router.state.uri.queryParameters, {'doc': path});
+
+      await model.setLanguage('ru');
+      await settle(tester);
+      expect(find.text('Настройка'), findsOneWidget);
+      expect(router.state.uri.queryParameters, {'doc': path});
       expect(tester.takeException(), isNull);
     });
 
     for (final width in [320.0, 420.0, 960.0, 1920.0]) {
-      testWidgets('Library: language and Close have room at width $width', (
+      testWidgets('Library: article controls have room at width $width', (
         tester,
       ) async {
         await openDocs(tester, Size(width, 800));
-        void check(String label, String sourceLabel) {
-          final language = tester.getRect(find.bySemanticsLabel(label));
-          final source = tester.getRect(find.bySemanticsLabel(sourceLabel));
-          final close = tester.getRect(find.byType(CodeCloseMark));
-          expect(language.width, greaterThanOrEqualTo(64));
-          expect(language.width, greaterThan(language.height));
-          if (width < 960) expect(language.height, greaterThanOrEqualTo(48));
-          expect(close.width, greaterThanOrEqualTo(48));
-          expect(close.height, greaterThanOrEqualTo(48));
-          expect(width - close.right, greaterThanOrEqualTo(15.99));
-          expect(close.left - language.right, greaterThanOrEqualTo(11.99));
-          expect(language.left - source.right, greaterThanOrEqualTo(24));
+        void check() {
+          final copy = tester.getRect(
+            find.bySemanticsLabel('Скопировать ссылку на статью'),
+          );
+          final title = tester.getRect(
+            find.byKey(const ValueKey('docs-article-title')),
+          );
+          final source = tester.getRect(
+            find.bySemanticsLabel('Открыть исходник Markdown'),
+          );
+          final article = tester.getRect(docsArticle);
+          expect(copy.width, greaterThanOrEqualTo(44));
+          expect(copy.height, greaterThanOrEqualTo(44));
+          expect(copy.right, lessThanOrEqualTo(title.left));
+          expect(article.contains(source.center), isTrue);
+          expect(article.contains(copy.center), isTrue);
+          expect(copy.overlaps(source), isFalse);
+          expect(find.bySemanticsLabel('Язык документации'), findsNothing);
           expect(tester.takeException(), isNull);
         }
 
-        check('Язык документации', 'Открыть исходник Markdown');
+        check();
         // Navigating to another article adds Back beside the same controls.
         await tester.tap(find.bySemanticsLabel('Поиск'));
         await tester.pumpAndSettle();
@@ -670,29 +746,16 @@ void main() {
               .first,
         );
         await settle(tester);
-        expect(find.bySemanticsLabel('Назад'), findsOneWidget);
-        check('Язык документации', 'Открыть исходник Markdown');
-        await tester.tap(find.bySemanticsLabel('Язык документации'));
-        await settle(tester);
-        check('Documentation language', 'Open Markdown source');
-        // Switching language starts a fresh article history; create Back again.
-        await tester.tap(find.bySemanticsLabel('Search'));
-        await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField), 'nginx');
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find
-              .descendant(
-                of: find.byType(DocSearchPanel),
-                matching: find.bySemanticsLabel(RegExp('Nginx')),
-              )
-              .first,
+        final back = find.bySemanticsLabel('Назад');
+        final backIcon = tester.widget<SvgPicture>(
+          find.descendant(of: back, matching: find.byType(SvgPicture)),
         );
-        await settle(tester);
-        expect(find.bySemanticsLabel('Back'), findsOneWidget);
-        check('Documentation language', 'Open Markdown source');
-        // Close must win over the article's Back, regardless of focus.
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        expect(
+          (backIcon.bytesLoader as SvgAssetLoader).assetName,
+          'assets/icons/actions/back.svg',
+        );
+        check();
+        await tester.tap(find.bySemanticsLabel('В главное меню'));
         await settle(tester);
         expect(find.byType(DocsPage), findsNothing);
         expect(find.byType(HomePage), findsOneWidget);
@@ -741,7 +804,7 @@ void main() {
       (tester) async {
         final opened = <Uri>[];
         final files = MemoryKeyFilePort();
-        await start(
+        final model = await start(
           tester,
           withTips: {
             'docs/ru/guide/article.md': '# Статья\n',
@@ -766,7 +829,7 @@ void main() {
           'lang': 'ru',
         });
 
-        await tester.tap(find.bySemanticsLabel('Язык документации'));
+        await model.setLanguage('en');
         await tester.pumpAndSettle();
         await tester.tap(find.bySemanticsLabel('Open Markdown source'));
         await tester.pumpAndSettle();
@@ -781,7 +844,7 @@ void main() {
       },
     );
 
-    testWidgets('Library: the title and the headings copy their address', (
+    testWidgets('Library: title and heading marks copy their own links', (
       tester,
     ) async {
       String? copied;
@@ -805,37 +868,102 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Конфигурации Nginx'));
       await settle(tester);
-      final marks = find.byType(CopyLinkMark);
-      // The first mark is the one of the title, the rest are headings.
-      expect(marks.evaluate().length, greaterThan(1));
-      await tester.tap(marks.first);
+      final titleMark = find.bySemanticsLabel('Скопировать ссылку на статью');
+      expect(
+        find.ancestor(of: titleMark, matching: find.byType(CopyLinkMark)),
+        findsOneWidget,
+      );
+      await tester.tap(titleMark);
       await tester.pump();
-      expect(copied, contains('/library/docs?doc='));
-      expect(copied, isNot(contains('anchor')));
+      final articleLink = Uri.parse(copied!);
+      expect(articleLink.hasScheme, isTrue);
+      expect(articleLink.host, isNotEmpty);
+      expect(articleLink.path, '/library/docs');
+      expect(articleLink.queryParameters, {'doc': 'deployment/nginx'});
+
+      const anchor = 'nginx-reverse-proxy';
+      final view = tester.widget<MdView>(find.byType(MdView));
+      expect(view.controller!.jump(anchor), isTrue);
+      await tester.pumpAndSettle();
+      final headingMark = find.byWidgetPredicate(
+        (widget) =>
+            widget is CopyLinkMark &&
+            Uri.parse(widget.link()).queryParameters['anchor'] == anchor,
+      );
+      await tester.ensureVisible(headingMark);
+      await tester.pump();
+      await tester.tap(headingMark);
+      await tester.pump();
+      final headingLink = Uri.parse(copied!);
+      expect(
+        headingLink,
+        articleLink.replace(
+          queryParameters: {...articleLink.queryParameters, 'anchor': anchor},
+        ),
+      );
       await tester.pump(const Duration(seconds: 1));
-      await tester.ensureVisible(marks.at(1));
-      await tester.pump();
-      await tester.tap(marks.at(1));
-      await tester.pump();
-      expect(copied, contains('anchor='));
-      await tester.pump(const Duration(seconds: 1));
+      final router = GoRouter.of(tester.element(find.byType(DocsPage)));
+      router.go('/');
+      await tester.pumpAndSettle();
+      router.go('${headingLink.path}?${headingLink.query}');
+      await settle(tester);
+      final heading = find.text('Nginx Reverse Proxy', findRichText: true);
+      expect(
+        tester.getRect(heading).top,
+        lessThan(tester.getRect(docsArticle).top + 140),
+      );
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Library: on a phone the text has room and rows are big', (
+    testWidgets(
+      'Library: on a phone the article has room and the tree nests rows',
+      (tester) async {
+        await openDocs(tester, const Size(420, 800));
+        final inText = find.descendant(
+          of: find.byType(MdView),
+          matching: find.byType(RichText),
+        );
+        expect(tester.getTopLeft(inText.first).dx, greaterThanOrEqualTo(16));
+        expect(
+          tester.getTopRight(inText.first).dx,
+          lessThanOrEqualTo(420 - 16),
+        );
+        await tester.tap(find.bySemanticsLabel('Разделы'));
+        await tester.pumpAndSettle();
+        Finder row(String title) => find.ancestor(
+          of: find.descendant(of: docsSections, matching: find.text(title)),
+          matching: find.byType(TextButton),
+        );
+        final parent = row('Развёртывание');
+        final first = row('Настройки инстанса');
+        final next = row('Зависимости');
+        expect(
+          tester.getTopLeft(first).dx,
+          greaterThan(tester.getTopLeft(parent).dx),
+        );
+        expect(tester.getSize(first).height, inInclusiveRange(38, 42));
+        expect(
+          tester.getTopLeft(next).dy - tester.getTopLeft(first).dy,
+          lessThan(44),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('Library: opening a deep link reveals its row in the tree', (
       tester,
     ) async {
-      await openDocs(tester, const Size(420, 800));
-      final inText = find.descendant(
-        of: find.byType(MdView),
-        matching: find.byType(RichText),
+      await start(tester);
+      final router = GoRouter.of(tester.element(find.byType(HomePage)));
+      router.go(
+        '/library/docs?doc=development-pepeunit%2Fmechanics%2Ffederation',
       );
-      expect(tester.getTopLeft(inText.first).dx, greaterThanOrEqualTo(16));
-      expect(tester.getTopRight(inText.first).dx, lessThanOrEqualTo(420 - 16));
-      await tester.tap(find.bySemanticsLabel('Разделы'));
-      await tester.pumpAndSettle();
-      final row = tester.widget<Text>(find.text('Конфигурации Nginx'));
-      expect(row.style!.fontSize, greaterThanOrEqualTo(15));
+      await settle(tester);
+      final row = find.descendant(
+        of: docsSections,
+        matching: find.text('Федерация инстансов'),
+      );
+      expect(row.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -1530,6 +1658,79 @@ void main() {
       await tester.pumpAndSettle();
       expect(count, 0);
     });
+
+    testWidgets(
+      'article find counts distant matches before building their rows',
+      (tester) async {
+        final filler = [for (var i = 0; i < 180; i++) '[Ссылка $i](/guide/$i)']
+            .join('\n\n');
+        final doc = parseMarkdown('''
+Начало и **искомое** слово.
+
+$filler
+
+## Конец
+
+| Поле | Результат |
+| --- | --- |
+| Таблица | `искомое` |
+
+```text
+искомое
+```
+''');
+        var linksResolved = 0;
+        var count = -1;
+        final model = AppModel(store: MemoryVaultStore());
+        addTearDown(model.dispose);
+        bool canOpen(String _) {
+          linksResolved++;
+          return true;
+        }
+
+        Widget view(MdFind? match) => AppScope(
+          model: model,
+          child: MaterialApp(
+            home: Scaffold(
+              body: MdView(
+                doc: doc,
+                font: 16,
+                accent: const Color(0xFF00BCD4),
+                canOpen: canOpen,
+                onOpen: (_) {},
+                find: match,
+                onFound: (found) => count = found,
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(view(null));
+        await tester.pumpAndSettle();
+        final initialLinks = linksResolved;
+        expect(initialLinks, inInclusiveRange(1, 80));
+        expect(find.text('Таблица'), findsNothing);
+
+        await tester.pumpWidget(view(const MdFind('Искомое', 0)));
+        await tester.pumpAndSettle();
+        expect(count, 2);
+        expect(linksResolved, initialLinks);
+
+        await tester.pumpWidget(view(const MdFind('Искомое', 1)));
+        await tester.pumpAndSettle();
+        final table = find.text('Таблица');
+        final viewport = tester.getRect(find.byType(MdView));
+        expect(table, findsOneWidget);
+        expect(viewport.contains(tester.getCenter(table)), isTrue);
+
+        await tester.pumpWidget(view(const MdFind('Искомое', 0)));
+        await tester.pumpAndSettle();
+        final beginning = find.textContaining('Начало и', findRichText: true);
+        expect(beginning, findsOneWidget);
+        expect(viewport.contains(tester.getCenter(beginning)), isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('the wheel glides to where its notches add up', (tester) async {
       final filler = [for (var i = 0; i < 80; i++) 'Строка $i\n'].join('\n');

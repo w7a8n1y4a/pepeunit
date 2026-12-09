@@ -12,6 +12,7 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/code/code_highlight.dart';
 import 'package:pepeunit_client/features/code/code_modal.dart';
 import 'package:pepeunit_client/features/code/code_view.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
@@ -557,7 +558,7 @@ void main() {
     final name = find.byWidgetPredicate(
       (widget) =>
           widget is TextField &&
-          widget.decoration?.hintText == 'Название команды',
+          widget.decoration?.labelText == 'Название сигнала',
     );
     expect(name.hitTestable(), findsOneWidget);
     await tester.enterText(
@@ -589,6 +590,14 @@ void main() {
   testWidgets(
     'a private topic keeps the overview navigation while opening access',
     (tester) async {
+      const topic = 'weather_temperature';
+      const topicYaml =
+          '$topic:\n  type: object\n  fields:\n'
+          '    kelvin:\n      type: float\n      unit: K';
+      const valueTypeYaml =
+          'type: object\nfields:\n'
+          '  kelvin:\n    type: float\n    unit: K';
+      var schemaAvailable = true;
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -601,21 +610,17 @@ void main() {
             'unit_uuid': 'unit-a',
             'type': 'Input',
             'visibility_level': 'Private',
-            'topic_name': 'weather/temperature',
+            'topic_name': topic,
             'last_update_datetime': '2026-12-09T08:22:05Z',
             'is_data_pipe_active': true,
             'data_pipe_yml': 'version: 1\ntransform: kelvin',
             'state': '{"kelvin": 300.15}',
           }),
-          '$_root/unit-io/io-a/resources' => _json([
-            {
-              'start_window_datetime': '2026-12-09T08:00:00Z',
-              'end_window_datetime': '2026-12-09T09:00:00Z',
-              'requests_per_second': 1.25,
-              'bytes_per_second': 42.0,
-              'total_datapipe_bytes_increment': 99,
-            },
-          ]),
+          '$_root/unit-io/io-a/schema' when schemaAvailable => _json({
+            'yaml': topicYaml,
+            'value_type_yaml': valueTypeYaml,
+          }),
+          '$_root/unit-io/io-a/schema' => http.Response('', 404),
           '$_root/unit-io/io-a/signals' => _json({'count': 0, 'signals': []}),
           '$_root/units/unit-a' => _json({
             'uuid': 'unit-a',
@@ -646,19 +651,38 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('weather/temperature'), findsOneWidget);
+      expect(find.text(topic), findsOneWidget);
       expect(find.textContaining('2026.12.09 08:22'), findsOneWidget);
-      final scheme = find.text('Схема DataPipe');
+      final scheme = find.text('Контракт топика');
       final value = find.text('Последнее значение');
       expect(
         tester.getTopLeft(scheme).dx,
         lessThan(tester.getTopLeft(value).dx),
       );
-      expect(find.text('1.25 запр./с'), findsOneWidget);
+      expect(find.text('Ресурсы топика'), findsNothing);
+      expect(find.textContaining('transform: kelvin'), findsNothing);
+      expect(find.text(topicYaml), findsOneWidget);
+      expect(find.text('{\n    "kelvin": 300.15\n}'), findsOneWidget);
+
+      await tester.tap(find.text('Типизация'));
+      await tester.pumpAndSettle();
+      expect(find.text('Тип данных'), findsOneWidget);
+      final type = tester.widget<CodeView>(find.byType(CodeView));
+      expect(type.language, CodeLanguage.yaml);
+      expect(type.layout.text, valueTypeYaml);
+
+      schemaAvailable = false;
+      await tester.tap(find.text('Обновить'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Инстанс пока не передаёт схему топика.'),
+        findsOneWidget,
+      );
+      expect(find.byType(CodeView), findsNothing);
 
       await tester.tap(find.text('Доступы'));
       await tester.pumpAndSettle();
-      expect(find.text('weather/temperature'), findsOneWidget);
+      expect(find.text(topic), findsOneWidget);
       expect(find.text('Обзор'), findsOneWidget);
       expect(value, findsNothing);
       expect(find.text('Доступ к топику'), findsOneWidget);
@@ -669,7 +693,7 @@ void main() {
 
       await tester.tap(find.text('Связи'));
       await tester.pumpAndSettle();
-      expect(find.text('weather/temperature'), findsOneWidget);
+      expect(find.text(topic), findsOneWidget);
       expect(find.text('Подключить выход'), findsOneWidget);
       expect(find.text('Доступ к топику'), findsNothing);
 
@@ -679,7 +703,7 @@ void main() {
       await tester.tap(find.text('Новый сигнал'));
       await tester.pumpAndSettle();
       expect(find.byType(CodeEditor), findsOneWidget);
-      expect(find.text('weather/temperature'), findsOneWidget);
+      expect(find.text(topic), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

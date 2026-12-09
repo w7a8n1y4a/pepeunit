@@ -1,1 +1,1 @@
-Expands or collapses a group of articles in the table of contents.
+Expands or collapses a section in the documentation tree.

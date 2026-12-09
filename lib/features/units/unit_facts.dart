@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../hive/hex_scene.dart';
 import '../../locale/languages.dart';
 import '../../registry/repo.dart';
 import '../../units/unit.dart';
@@ -23,7 +22,6 @@ class UnitFacts extends StatelessWidget {
     final statusError = unit.firmwareError?.trim() ?? '';
     final lastUpdate = shortStamp(unit.firmwareAt);
     final statusLines = [
-      if (status != '—') status,
       if (lastUpdate != '—') lastUpdate,
       if (statusError.isNotEmpty) statusError,
     ];
@@ -62,17 +60,18 @@ class UnitFacts extends StatelessWidget {
           Icons.developer_board_outlined,
           versions,
         ),
-      if (statusLines.isNotEmpty)
+      if (status != '—' || statusLines.isNotEmpty)
         _tile(
           context,
           localized(language, 'Последнее обновление', 'Latest update'),
           Icons.system_update_alt,
           statusLines,
-          accent: switch (unit.firmwareStatus) {
-            'Error' => errorColor,
-            'Success' => addColor,
-            _ => null,
-          },
+          status: status == '—'
+              ? null
+              : WorkspaceStatus(
+                  label: status,
+                  tone: WorkspaceStatusTone.fromResult(unit.firmwareStatus),
+                ),
         ),
       for (final tile in telemetry)
         if (tile.$3.singleOrNull != '—')
@@ -113,7 +112,7 @@ class UnitFacts extends StatelessWidget {
     String label,
     IconData icon,
     List<String> lines, {
-    Color? accent,
+    WorkspaceStatus? status,
   }) => WorkspaceSurface(
     padding: const EdgeInsets.all(14),
     child: Column(
@@ -123,7 +122,11 @@ class UnitFacts extends StatelessWidget {
         Row(
           spacing: 7,
           children: [
-            Icon(icon, size: 20, color: accent ?? workspaceSecondary),
+            Icon(
+              icon,
+              size: 20,
+              color: status?.tone.color ?? workspaceSecondary,
+            ),
             Expanded(
               child: Text(
                 label,
@@ -132,6 +135,7 @@ class UnitFacts extends StatelessWidget {
             ),
           ],
         ),
+        ?status,
         for (final line in lines) Text(line),
       ],
     ),

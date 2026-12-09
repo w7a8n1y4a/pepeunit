@@ -4,10 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../../hive/bevel.dart';
-import '../../hive/grain.dart';
-import '../../hive/hex_scene.dart';
-import '../code/code_modal.dart';
+import '../../navigation/escape.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
 import 'library_theme.dart';
 
 /// Text of the search panels, sized by the panel font.
@@ -60,7 +59,7 @@ class QuietField extends StatelessWidget {
       textInputAction: TextInputAction.search,
       decoration: InputDecoration.collapsed(
         hintText: hint,
-        hintStyle: searchStyle(size, hexMuted),
+        hintStyle: searchStyle(size, workspaceSecondary),
       ),
       onChanged: onChanged,
       onEditingComplete: onEditingComplete,
@@ -70,8 +69,7 @@ class QuietField extends StatelessWidget {
 }
 
 /// A modal search over the screen: a field on top and the rows that answer
-/// under it. It is the body of the documentation search and of the path
-/// search of the tree; they differ in what is searched and how a row looks.
+/// under it. The caller supplies the search and how its result rows look.
 ///
 /// - Typing searches at once; only this panel is rebuilt. Up and Down move
 ///   along the rows, Enter picks the lit one, Escape closes. A pointer lights
@@ -89,6 +87,7 @@ class SearchPanel<T> extends StatefulWidget {
     required this.rowBuilder,
     required this.onPick,
     required this.onClose,
+    this.loadingLabel,
     super.key,
   });
 
@@ -101,6 +100,7 @@ class SearchPanel<T> extends StatefulWidget {
   /// Hint and label of the field.
   final String fieldLabel;
   final String closeLabel;
+  final String? loadingLabel;
 
   /// Rows that answer [text], in the order to show them.
   final List<T> Function(String text) search;
@@ -144,6 +144,15 @@ class _SearchPanelState<T> extends State<SearchPanel<T>> {
   }
 
   @override
+  void didUpdateWidget(SearchPanel<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.loadingLabel != null && widget.loadingLabel == null) {
+      _hits = widget.search(_field.text);
+      _lit = 0;
+    }
+  }
+
+  @override
   void dispose() {
     _field.dispose();
     _focus.dispose();
@@ -154,7 +163,7 @@ class _SearchPanelState<T> extends State<SearchPanel<T>> {
   void _typed(String text) {
     setState(() {
       _asked = text.trim();
-      _hits = widget.search(text);
+      _hits = widget.loadingLabel == null ? widget.search(text) : const [];
       _lit = 0;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -225,20 +234,14 @@ class _SearchPanelState<T> extends State<SearchPanel<T>> {
               height: barH + 1 + listH,
               child: Focus(
                 onKeyEvent: (node, event) => _key(event, rowH, viewport),
-                child: BevelFrame(
-                  color: libraryColor,
-                  width: max(1.4, font * 0.12),
-                  radius: font,
-                  child: GrainBox(
-                    tile: cellGrain,
-                    opacity: modalFillOpacity,
-                    child: Column(
-                      children: [
-                        SizedBox(height: barH, child: _bar(font)),
-                        Container(height: 1, color: const Color(0x33FFFFFF)),
-                        Expanded(child: _list(font, rowH)),
-                      ],
-                    ),
+                child: WorkspaceSurface(
+                  opacity: 1,
+                  child: Column(
+                    children: [
+                      SizedBox(height: barH, child: _bar(font)),
+                      const Divider(height: 1, color: workspaceBorder),
+                      Expanded(child: _list(font, rowH)),
+                    ],
                   ),
                 ),
               ),
@@ -274,10 +277,16 @@ class _SearchPanelState<T> extends State<SearchPanel<T>> {
               ),
             ),
           ),
-          CodeCloseMark(
-            label: widget.closeLabel,
-            extent: font * 2.2,
-            onTap: widget.onClose,
+          EscapeTarget(
+            kind: EscapeKind.close,
+            onEscape: widget.onClose,
+            child: CatalogButton(
+              label: widget.closeLabel,
+              icon: Icons.close,
+              iconOnly: true,
+              hint: 'button-close',
+              onPressed: widget.onClose,
+            ),
           ),
         ],
       ),
@@ -285,6 +294,17 @@ class _SearchPanelState<T> extends State<SearchPanel<T>> {
   }
 
   Widget _list(double font, double rowH) {
+    if (widget.loadingLabel case final label?) {
+      return Center(
+        child: SizedBox.square(
+          dimension: font * 1.5,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            semanticsLabel: label,
+          ),
+        ),
+      );
+    }
     if (_hits.isEmpty) {
       return Center(
         child: Padding(
@@ -292,7 +312,7 @@ class _SearchPanelState<T> extends State<SearchPanel<T>> {
           child: Text(
             widget.emptyText(_asked),
             textAlign: TextAlign.center,
-            style: searchStyle(font * 1.05, hexMuted),
+            style: searchStyle(font * 1.05, workspaceSecondary),
           ),
         ),
       );
@@ -302,15 +322,10 @@ class _SearchPanelState<T> extends State<SearchPanel<T>> {
       padding: EdgeInsets.symmetric(vertical: font * 0.3),
       itemExtent: rowH,
       itemCount: _hits.length,
-      itemBuilder: (context, i) => widget.rowBuilder(
-        context,
-        _hits[i],
-        i == _lit,
-        () {
-          if (_lit != i) setState(() => _lit = i);
-        },
-        () => _pick(i),
-      ),
+      itemBuilder: (context, i) =>
+          widget.rowBuilder(context, _hits[i], i == _lit, () {
+            if (_lit != i) setState(() => _lit = i);
+          }, () => _pick(i)),
     );
   }
 }
@@ -359,20 +374,16 @@ class SearchRowFrame extends StatelessWidget {
               horizontal: font * 0.6,
               vertical: font * 0.15,
             ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: lit ? const Color(0x14FFFFFF) : null,
-                border: Border.all(
-                  color: lit ? libraryColor : const Color(0x00000000),
-                ),
+            child: WorkspaceSurface(
+              color: lit
+                  ? libraryColor.withValues(alpha: .65)
+                  : workspaceBorder,
+              opacity: lit ? 1 : .45,
+              padding: EdgeInsets.symmetric(
+                horizontal: font * 0.7,
+                vertical: font * verticalPad,
               ),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: font * 0.7,
-                  vertical: font * verticalPad,
-                ),
-                child: child,
-              ),
+              child: child,
             ),
           ),
         ),

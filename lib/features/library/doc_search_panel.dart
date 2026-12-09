@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../library/doc_search.dart';
+import '../../library/library.dart';
 import '../../locale/languages.dart';
 import 'library_theme.dart';
 import 'search_panel.dart';
@@ -20,7 +21,7 @@ import 'search_panel.dart';
 /// - A tap outside the panel calls [onClose].
 class DocSearchPanel extends StatefulWidget {
   const DocSearchPanel({
-    required this.index,
+    required this.tree,
     required this.language,
     required this.font,
     required this.onOpen,
@@ -28,7 +29,7 @@ class DocSearchPanel extends StatefulWidget {
     super.key,
   });
 
-  final DocSearchIndex index;
+  final DocsTree tree;
   final String language;
 
   /// Size of the text of a hit. The rest follows it.
@@ -41,48 +42,99 @@ class DocSearchPanel extends StatefulWidget {
 }
 
 class _DocSearchPanelState extends State<DocSearchPanel> {
-  /// Words of the last query, for marking them in the rows.
+  late var _index = DocSearchIndex.prepare(widget.tree);
   var _terms = const <String>[];
+  final _rowText = <DocHit, ({String title, String label, Widget text})>{};
 
-  List<DocHit> _search(String text) {
+  @override
+  void didUpdateWidget(DocSearchPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tree != widget.tree) {
+      _index = DocSearchIndex.prepare(widget.tree);
+    }
+    if (oldWidget.tree != widget.tree || oldWidget.font != widget.font) {
+      _rowText.clear();
+    }
+  }
+
+  List<DocHit> _search(DocSearchIndex? index, String text) {
     _terms = queryTerms(text);
-    return widget.index.search(text);
+    _rowText.clear();
+    return index?.searchTerms(_terms) ?? const [];
+  }
+
+  Widget _row(DocHit hit, bool lit, VoidCallback onHover, VoidCallback onTap) {
+    final font = widget.font;
+    final row = _rowText.putIfAbsent(hit, () {
+      final section = hit.section;
+      final parts = [section.article.title, ...section.trail, ?section.heading];
+      return (
+        title: parts.join(' › '),
+        label: parts.join(', '),
+        text: _HitText(
+          section: section,
+          parts: parts,
+          terms: _terms,
+          font: font,
+        ),
+      );
+    });
+    return HintTarget(
+      id: 'doc-result',
+      title: row.title,
+      color: libraryColor,
+      child: SearchRowFrame(
+        font: font,
+        lit: lit,
+        label: row.label,
+        verticalPad: 0.35,
+        onHover: onHover,
+        onTap: onTap,
+        child: row.text,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final language = widget.language;
-    return SearchPanel<DocHit>(
-      font: widget.font,
-      rowExtent: 5.4,
-      fieldLabel: localized(
-        language,
-        'Поиск по документации',
-        'Search the documentation',
-      ),
-      closeLabel: localized(language, 'Закрыть поиск', 'Close search'),
-      search: _search,
-      emptyText: (asked) => asked.isEmpty
-          ? localized(
-              language,
-              'Введите слова из статьи',
-              'Type words from an article',
-            )
-          : localized(
-              language,
-              'Ничего не найдено по запросу «$asked»',
-              'No results for “$asked”',
-            ),
-      rowBuilder: (context, hit, lit, onHover, onTap) => _HitRow(
-        hit: hit,
-        terms: _terms,
+    return FutureBuilder<DocSearchIndex>(
+      future: _index,
+      builder: (context, snapshot) => SearchPanel<DocHit>(
         font: widget.font,
-        lit: lit,
-        onHover: onHover,
-        onTap: onTap,
+        rowExtent: 5.4,
+        fieldLabel: localized(
+          language,
+          'Поиск по документации',
+          'Search the documentation',
+        ),
+        closeLabel: localized(language, 'Закрыть поиск', 'Close search'),
+        loadingLabel: snapshot.connectionState == ConnectionState.done
+            ? null
+            : localized(language, 'Подготовка поиска', 'Preparing search'),
+        search: (text) => _search(snapshot.data, text),
+        emptyText: (asked) => snapshot.hasError
+            ? localized(
+                language,
+                'Не удалось подготовить поиск',
+                'Could not prepare search',
+              )
+            : asked.isEmpty
+            ? localized(
+                language,
+                'Введите слова из статьи',
+                'Type words from an article',
+              )
+            : localized(
+                language,
+                'Ничего не найдено по запросу «$asked»',
+                'No results for “$asked”',
+              ),
+        rowBuilder: (_, hit, lit, onHover, onTap) =>
+            _row(hit, lit, onHover, onTap),
+        onPick: (hit) => widget.onOpen(hit.section),
+        onClose: widget.onClose,
       ),
-      onPick: (hit) => widget.onOpen(hit.section),
-      onClose: widget.onClose,
     );
   }
 }
@@ -119,27 +171,21 @@ List<TextSpan> _marked(
 
 /// One hit: the article and the headings over the place on the first line,
 /// a piece of the text on the second.
-class _HitRow extends StatelessWidget {
-  const _HitRow({
-    required this.hit,
+class _HitText extends StatelessWidget {
+  const _HitText({
+    required this.section,
+    required this.parts,
     required this.terms,
     required this.font,
-    required this.lit,
-    required this.onHover,
-    required this.onTap,
   });
 
-  final DocHit hit;
+  final DocSection section;
+  final List<String> parts;
   final List<String> terms;
   final double font;
-  final bool lit;
-  final VoidCallback onHover;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final section = hit.section;
-    final parts = [section.article.title, ...section.trail, ?section.heading];
     final spans = <TextSpan>[];
     for (var i = 0; i < parts.length; i++) {
       final last = i == parts.length - 1;
@@ -159,45 +205,31 @@ class _HitRow extends StatelessWidget {
         ),
       );
     }
-    final text = section.text;
-    return HintTarget(
-      id: 'doc-result',
-      title: parts.join(' › '),
-      color: libraryColor,
-      child: SearchRowFrame(
-        font: font,
-        lit: lit,
-        label: parts.join(', '),
-        verticalPad: 0.35,
-        onHover: onHover,
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text.rich(
-              TextSpan(children: spans),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (text.isNotEmpty) ...[
-              SizedBox(height: font * 0.25),
-              Text.rich(
-                TextSpan(
-                  children: _marked(
-                    excerptOf(text, terms),
-                    terms,
-                    searchStyle(font * 0.88, hexMuted, height: 1.25),
-                    libraryColor,
-                  ),
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text.rich(
+          TextSpan(children: spans),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
-      ),
+        if (section.text.isNotEmpty) ...[
+          SizedBox(height: font * 0.25),
+          Text.rich(
+            TextSpan(
+              children: _marked(
+                section.excerpt(terms),
+                terms,
+                searchStyle(font * 0.88, hexMuted, height: 1.25),
+                libraryColor,
+              ),
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ],
     );
   }
 }

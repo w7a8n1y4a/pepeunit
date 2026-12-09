@@ -575,7 +575,11 @@ void main() {
     expect(api.watches, 1);
     expect(find.byKey(const ValueKey('repo-sync-status')), findsOneWidget);
     expect(
-      tester.widget<Text>(find.byKey(const ValueKey('repo-sync-status'))).data,
+      tester
+          .widget<WorkspaceStatus>(
+            find.byKey(const ValueKey('repo-sync-status')),
+          )
+          .label,
       '1:00',
     );
     expect(
@@ -593,7 +597,11 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     expect(api.watches, 2);
     expect(
-      tester.widget<Text>(find.byKey(const ValueKey('repo-sync-status'))).data,
+      tester
+          .widget<WorkspaceStatus>(
+            find.byKey(const ValueKey('repo-sync-status')),
+          )
+          .label,
       'Обновлён',
     );
     expect(

@@ -107,7 +107,7 @@ class _WorkspaceSelectState<T extends Object>
               BorderSide(color: workspaceBorder),
             ),
             minimumSize: WidgetStatePropertyAll(Size(width, 0)),
-            maximumSize: WidgetStatePropertyAll(Size(width, 340)),
+            maximumSize: WidgetStatePropertyAll(Size.fromWidth(width)),
             padding: const WidgetStatePropertyAll(EdgeInsets.zero),
           ),
           menuChildren: [

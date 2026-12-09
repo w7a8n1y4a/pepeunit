@@ -121,10 +121,6 @@ void main() {
       '{\n    "a": 1,\n    "b": [\n        2\n    ]\n}',
     );
     expect(ioValueShown('{broken'), '{broken');
-    expect(ioValueGlance(null), '-');
-    expect(ioValueGlance('  \n '), '-');
-    expect(ioValueGlance('a\n  b'), 'a b');
-    expect(ioValueGlance('x' * 60), '${'x' * 48}…');
   });
 
   test('the units menu is Back in the center with add and search', () {

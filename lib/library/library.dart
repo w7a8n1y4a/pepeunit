@@ -181,6 +181,25 @@ DocLink? resolveDocLink(String url, {DocsTree? tree, String? from}) {
   return DocLink(article: article, anchor: anchor);
 }
 
+typedef _DocAssets = ({Map<String, String> articles, String? sidebar});
+
+_DocAssets _assetsOf(Iterable<String> keys, String language) {
+  final articles = <String, String>{};
+  String? sidebar;
+  for (final lang in {fallbackLanguage, language}) {
+    final prefix = '$docsRoot/$lang/';
+    for (final key in keys) {
+      if (!key.startsWith(prefix)) continue;
+      if (key.endsWith('.md')) {
+        articles[key.substring(prefix.length, key.length - 3)] = key;
+      } else if (key == '$prefix$sidebarFile') {
+        sidebar = key;
+      }
+    }
+  }
+  return (articles: articles, sidebar: sidebar);
+}
+
 class DocsTree {
   DocsTree._(this.sidebar, this._articles);
 
@@ -231,20 +250,11 @@ class DocsTree {
     required Iterable<String> keys,
     required String language,
     required String Function(String key) read,
-  }) {
-    final byPath = <String, String>{};
-    for (final lang in {fallbackLanguage, language}) {
-      final prefix = '$docsRoot/$lang/';
-      for (final key in keys) {
-        if (!key.startsWith(prefix)) continue;
-        final path = key.substring(prefix.length);
-        if (path.endsWith('.md')) {
-          byPath[path.substring(0, path.length - 3)] = key;
-        }
-      }
-    }
+  }) => _read(_assetsOf(keys, language), read);
+
+  static DocsTree _read(_DocAssets assets, String Function(String) read) {
     final articles = <String, DocArticle>{};
-    for (final entry in byPath.entries) {
+    for (final entry in assets.articles.entries) {
       final source = read(entry.value);
       articles[entry.key] = DocArticle(
         path: entry.key,
@@ -252,15 +262,7 @@ class DocsTree {
         source: source,
       );
     }
-    final keySet = keys.toSet();
-    String? sidebarKey;
-    for (final lang in [language, fallbackLanguage]) {
-      final key = '$docsRoot/$lang/$sidebarFile';
-      if (keySet.contains(key)) {
-        sidebarKey = key;
-        break;
-      }
-    }
+    final sidebarKey = assets.sidebar;
     final sidebar = sidebarKey == null
         ? const <DocNode>[]
         : parseSidebar(read(sidebarKey), articles.containsKey);
@@ -322,20 +324,12 @@ class Library {
     await load();
     final cached = _trees[language];
     if (cached != null) return cached;
-    final keys = [
-      for (final key in _keys!)
-        if (key.startsWith('$docsRoot/') &&
-            (key.endsWith('.md') || key.endsWith('/$sidebarFile')))
-          key,
-    ];
-    // All at once: on the web every text is a request of its own, and one
-    // after another they made the first open of the documentation slow.
-    await Future.wait([for (final key in keys) text(key)]);
-    return _trees[language] = DocsTree.build(
-      keys: keys,
-      language: language,
-      read: (key) => _texts[key]!,
-    );
+    final assets = _assetsOf(_keys!, language);
+    await Future.wait([
+      for (final key in assets.articles.values) text(key),
+      if (assets.sidebar case final key?) text(key),
+    ]);
+    return _trees[language] = DocsTree._read(assets, (key) => _texts[key]!);
   }
 
   /// Key of the tip file for [screen] and [cell], or null when there is none.

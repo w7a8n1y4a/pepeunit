@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/key_file_port.dart';
@@ -11,6 +12,7 @@ import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/code/code_highlight.dart';
+import 'package:pepeunit_client/features/code/code_modal.dart';
 import 'package:pepeunit_client/features/units/unit_pipe_pages.dart';
 import 'package:pepeunit_client/features/units/unit_io_pages.dart';
 import 'package:pepeunit_client/features/workspace/app_shell.dart';
@@ -162,11 +164,17 @@ list:
       Size size = const Size(1000, 800),
       bool shell = false,
       bool embedded = false,
+      bool appTypography = false,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      if (appTypography) {
+        final font = FontLoader('OpenGost Type B')
+          ..addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf'));
+        await font.load();
+      }
       final files = MemoryKeyFilePort();
       final model = AppModel(
         store: MemoryVaultStore(),
@@ -218,6 +226,14 @@ list:
           else
             pipe,
           GoRoute(
+            path: '/units/pipe/:uuid/data',
+            builder: (_, state) => UnitPipeDataPage(
+              uuid: state.pathParameters['uuid']!,
+              scope: 5,
+              initialType: state.uri.queryParameters['type'],
+            ),
+          ),
+          GoRoute(
             path: '/destination',
             builder: (_, _) => const Text('Destination'),
           ),
@@ -234,6 +250,9 @@ list:
           model: model,
           child: MaterialApp.router(
             routerConfig: router,
+            theme: appTypography
+                ? ThemeData(fontFamily: 'OpenGost Type B')
+                : null,
             builder: shell
                 ? (_, child) => WorkspaceShell(
                     router: router,
@@ -254,6 +273,20 @@ list:
 
     CatalogButton action(WidgetTester tester, String hint) =>
         tester.widget<CatalogButton>(button(hint));
+
+    Finder toolbarAction(String hint) => find.byWidgetPredicate(
+      (widget) => widget is CatalogButton && widget.hint == 'button-pipe-$hint',
+    );
+
+    void expectEditorToolbar(WidgetTester tester) {
+      final file = tester.getCenter(toolbarAction('file'));
+      final check = tester.getCenter(toolbarAction('check'));
+      final save = tester.getCenter(toolbarAction('save'));
+      expect(file.dy, closeTo(check.dy, 0.1));
+      expect(check.dy, closeTo(save.dy, 0.1));
+      expect(file.dx, lessThan(check.dx));
+      expect(check.dx, lessThan(save.dx));
+    }
 
     const actions = ['editor', 'data', 'import', 'export', 'clear'];
     final processing = find.widgetWithText(
@@ -326,6 +359,7 @@ list:
         _PipeApi(active: true),
         embedded: true,
         size: const Size(390, 844),
+        appTypography: true,
       );
       final topic = find.text('u/pepeunit');
       expect(topic, findsOneWidget);
@@ -334,7 +368,7 @@ list:
       Future<void> section(String label) async {
         await tester.tap(menu);
         await tester.pumpAndSettle();
-        await tester.tap(find.text(label));
+        await tester.tap(find.widgetWithText(MenuItemButton, label));
         await tester.pumpAndSettle();
       }
 
@@ -346,6 +380,7 @@ list:
       expect(button('editor'), findsNothing);
       expect(find.text('Редактор DataPipe'), findsOneWidget);
       expect(find.text('Проверить'), findsOneWidget);
+      expectEditorToolbar(tester);
       const draft = 'filters: {}\n';
       final editor = find.descendant(
         of: find.byType(UnitPipeEditorPage),
@@ -369,9 +404,11 @@ list:
           tester,
           _PipeApi(active: true),
           embedded: true,
+          appTypography: true,
         );
         await tester.tap(find.text('DataPipe').first);
         await tester.pumpAndSettle();
+        expectEditorToolbar(tester);
         final editor = find.descendant(
           of: find.byType(UnitPipeEditorPage),
           matching: find.byType(TextField),
@@ -419,6 +456,7 @@ list:
           yml: '{"processing_policy": {"policy_type": "LastValue"}}',
           config: 'processing_policy:\n  policy_type: LastValue\n',
         ),
+        appTypography: true,
       );
       await tester.tap(find.text('Редактор'));
       await tester.pumpAndSettle();
@@ -428,8 +466,15 @@ list:
       expect(api.calls, contains('check'));
       expect(find.text('Сохранить'), findsOneWidget);
       expect(find.text('Проверить'), findsOneWidget);
+      expectEditorToolbar(tester);
+      expect(find.text('Загрузить'), findsNothing);
+      await tester.tap(find.text('Файл YAML'));
+      await tester.pumpAndSettle();
+      expect(find.text('Копировать'), findsOneWidget);
       expect(find.text('Загрузить'), findsOneWidget);
       expect(find.text('Выгрузить'), findsOneWidget);
+      await tester.tap(find.text('Выгрузить'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Допустимые параметры'));
       await tester.tap(find.text('Допустимые параметры'));
       await tester.pumpAndSettle();
@@ -437,13 +482,60 @@ list:
       expect(api.calls, contains('options:io1'));
     });
 
+    testWidgets('stored data uses the catalog and opens the complete value', (
+      tester,
+    ) async {
+      final (model, api, _) = await open(
+        tester,
+        _PipeApi(
+          active: true,
+          yml: '{"processing_policy": {"policy_type": "NRecords"}}',
+        ),
+      );
+      final limit = model.cappedLimit(catalogPageSize);
+      await tester.tap(button('data'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CatalogGrid), findsOneWidget);
+      expect(api.calls, contains('samples:NRecords:0:$limit'));
+
+      await tester.tap(find.byType(CatalogCard));
+      await tester.pumpAndSettle();
+      final view = tester.widget<CodeModal>(find.byType(CodeModal));
+      expect(view.text, '{\n    "reading": 21.5\n}');
+      view.onClose!();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Следующие'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('samples:NRecords:$limit:$limit'));
+      await tester.tap(find.text('Фильтры'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Временное окно'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('samples:TimeWindow:0:$limit'));
+    });
+
     testWidgets('the phone editor keeps the YAML and help on one route', (
       tester,
     ) async {
-      await open(tester, _PipeApi(active: true), size: const Size(390, 780));
+      await open(
+        tester,
+        _PipeApi(active: true),
+        size: const Size(320, 780),
+        appTypography: true,
+      );
       await tester.tap(find.text('Редактор'));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsNothing);
+      expectEditorToolbar(tester);
+      final file = toolbarAction('file');
+      expect(tester.widget<CatalogButton>(file).iconOnly, isTrue);
+      expect(find.byTooltip('Файл YAML'), findsOneWidget);
+      await tester.tap(file);
+      await tester.pumpAndSettle();
+      expect(find.text('Загрузить'), findsOneWidget);
+      await tester.tap(file);
+      await tester.pumpAndSettle();
       expect(find.text('Этапы DataPipe'), findsOneWidget);
       expect(find.text('active_period'), findsOneWidget);
       final field = find.byType(TextField);
@@ -742,6 +834,10 @@ class _PipeApi extends PepeunitApi {
   Future<UnitIo> readUnitIo(String token, String uuid) async => _io();
 
   @override
+  Future<UnitIoSchema?> readUnitIoSchema(String token, String uuid) async =>
+      null;
+
+  @override
   Future<UnitIo> updateUnitIo(
     String token,
     String uuid,
@@ -779,6 +875,23 @@ class _PipeApi extends PepeunitApi {
   Future<Uint8List> pipeConfig(String token, String uuid) async {
     calls.add('config');
     return Uint8List.fromList(utf8.encode(config ?? ''));
+  }
+
+  @override
+  Future<({int count, List<PipeRow> rows})> pipeData({
+    required String token,
+    required String uuid,
+    required String type,
+    required int offset,
+    required int limit,
+  }) async {
+    calls.add('samples:$type:$offset:$limit');
+    return (
+      count: limit + 1,
+      rows: const [
+        PipeRow(text: '{"reading":21.5}', time: '2026-01-02T03:04:05Z'),
+      ],
+    );
   }
 
   @override

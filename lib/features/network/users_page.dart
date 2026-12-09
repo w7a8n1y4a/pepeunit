@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../account/key_mark.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
-import '../../hive/hex_scene.dart';
 import '../../instances/directory_user.dart';
 import '../../instances/network_view.dart';
 import '../../locale/languages.dart';
@@ -13,6 +12,7 @@ import '../../navigation/back.dart';
 import '../../navigation/pick.dart';
 import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
 import 'member_page.dart';
 import 'network_chrome.dart';
 
@@ -134,12 +134,14 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
           CatalogCard(
             key: ValueKey('user:${user.uuid}'),
             title: user.login ?? keyMarkFromBase64(user.publicKey) ?? user.uuid,
-            detail: [
-              roleLabel(language, user.role),
-              if (user.status == 'Blocked')
-                memberStatusLabel(language, user.status),
-            ].join(' · '),
-            detailColor: user.status == 'Blocked' ? errorColor : null,
+            detail: roleLabel(language, user.role),
+            status: user.status == 'Blocked'
+                ? WorkspaceStatus(
+                    label: memberStatusLabel(language, user.status),
+                    tone: WorkspaceStatusTone.error,
+                    compact: true,
+                  )
+                : null,
             icon: 'assets/icons/sections/account.svg',
             hint: 'user',
             image: model.cachedIcon(user.iconUuid),

@@ -150,6 +150,7 @@ class _UnitSignalsPageState extends State<UnitSignalsPage> {
         scope: scope,
         signal: editor.signal,
         saved: editor.saved,
+        embedded: widget.embedded,
         onClose: () => setState(() => _editor = null),
         onSaved: () {
           setState(() {
@@ -160,9 +161,12 @@ class _UnitSignalsPageState extends State<UnitSignalsPage> {
           });
           unawaited(_load(model, scope));
         },
-        onSent: () => setState(() => _echo = HexEcho(ok: true)),
+        onSent: () => setState(() {
+          _echo = HexEcho(ok: true);
+          _sent = editor.signal.id;
+        }),
       );
-      return widget.embedded ? SizedBox(height: 620, child: panel) : panel;
+      return panel;
     }
     if (widget.embedded) {
       return _content(model, language, input, signals.values.toList());
@@ -211,9 +215,6 @@ class _UnitSignalsPageState extends State<UnitSignalsPage> {
     final error =
         _failure ??
         (background?.scope == model.signalScope ? background?.error : null);
-    final canEdit = signals.any(
-      (signal) => !signal.isPreset || isNativeDesktop,
-    );
     const pageSize = 12;
     final page = _page.clamp(
       0,
@@ -235,31 +236,28 @@ class _UnitSignalsPageState extends State<UnitSignalsPage> {
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         DetailSection(
           title: localized(language, 'Сигналы входа', 'Input signals'),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
             children: [
               if (input != null && !input.fixed)
-                CatalogButton(
-                  label: localized(language, 'Новый сигнал', 'New signal'),
-                  icon: Icons.add,
-                  hint: 'topic-signal-compose',
-                  primary: true,
-                  onPressed: _pending == null
-                      ? () => _tap('compose', model, null, input)
-                      : null,
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: CatalogButton(
+                    label: localized(language, 'Новый сигнал', 'New signal'),
+                    icon: Icons.add,
+                    hint: 'topic-signal-compose',
+                    primary: true,
+                    onPressed: _pending == null
+                        ? () => _tap('compose', model, null, input)
+                        : null,
+                  ),
                 ),
-              if (canEdit)
-                CatalogButton(
-                  label: _editing
-                      ? localized(language, 'Готово', 'Done')
-                      : localized(language, 'Редактировать', 'Edit'),
-                  icon: _editing ? Icons.check : Icons.edit_outlined,
-                  hint: 'topic-signal-edit',
-                  selected: _editing,
-                  onPressed: _pending == null
-                      ? () => _tap('edit', model, null, input)
-                      : null,
+              if (!_loading && signals.isEmpty)
+                Text(
+                  localized(language, 'Нет сигналов', 'No signals'),
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(color: workspaceSecondary),
                 ),
             ],
           ),
@@ -276,51 +274,98 @@ class _UnitSignalsPageState extends State<UnitSignalsPage> {
               onStep: (direction) => setState(() => _page = page + direction),
             ),
           ),
-        if (!_loading && signals.isEmpty)
-          Text(localized(language, 'Нет сигналов', 'No signals')),
         for (final signal in signals.skip(offset).take(pageSize))
-          _signalRow(signal, model, input, language),
+          _signalCard(signal, model, language),
       ],
     );
   }
 
-  Widget _signalRow(
-    UnitSignal signal,
-    AppModel model,
-    SignalInput? input,
-    String language,
-  ) {
+  Widget _signalCard(UnitSignal signal, AppModel model, String language) {
+    final theme = Theme.of(context);
+    final scope = model.signalScope;
+    final busy = _pending != null;
     final bound = signal.withShortcut(model.signalShortcut(signal.id));
     final failed = model.failedDesktopShortcuts.contains(bound.shortcutId);
-    final status = failed
-        ? localized(language, 'Хоткей недоступен', 'Shortcut unavailable')
-        : bound.shortcut ??
-              (signal.firmware && _unit?.firmwareStatus != null
-                  ? firmwareStatusLabel(language, _unit!.firmwareStatus)
-                  : _sent == signal.id
-                  ? localized(language, 'Отправлено', 'Sent')
-                  : null);
-    return WorkspaceSurface(
-      child: ListTile(
-        title: Text(signal.name),
-        subtitle: status == null ? null : Text(status),
-        trailing: CatalogButton(
-          label: _editing
-              ? localized(language, 'Редактировать сигнал', 'Edit signal')
-              : localized(language, 'Отправить сигнал', 'Send signal'),
-          icon: _editing ? Icons.edit_outlined : Icons.send_outlined,
-          hint: _editing ? 'topic-signal-edit' : 'topic-signal-send',
-          iconOnly: true,
-          busy: _pending == signal.id,
-          onPressed:
-              _pending == null &&
-                  (!_editing || !signal.isPreset || isNativeDesktop)
-              ? () => _tap('signal:${signal.id}', model, signal, input)
-              : null,
+    final firmware = signal.firmware ? _unit?.firmwareStatus : null;
+    final firmwareLabel = firmwareStatusLabel(language, firmware);
+    final states = [
+      if (failed)
+        WorkspaceStatus(
+          label: localized(
+            language,
+            'Хоткей недоступен',
+            'Shortcut unavailable',
+          ),
+          tone: WorkspaceStatusTone.warning,
+        )
+      else if (bound.shortcut case final shortcut?)
+        WorkspaceStatus(label: shortcut),
+      if (firmwareLabel != '—')
+        WorkspaceStatus(
+          label: firmwareLabel,
+          tone: WorkspaceStatusTone.fromResult(firmware),
+          live: true,
+        )
+      else if (_sent == signal.id)
+        WorkspaceStatus(
+          label: localized(language, 'Отправлено', 'Sent'),
+          tone: WorkspaceStatusTone.success,
+          live: true,
         ),
+    ];
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Text(signal.name, style: theme.textTheme.titleLarge),
+        if (states.isNotEmpty)
+          Wrap(spacing: 8, runSpacing: 8, children: states),
+      ],
+    );
+    final actions = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        CatalogButton(
+          label: localized(language, 'Отправить', 'Send'),
+          icon: Icons.send_outlined,
+          hint: 'topic-signal-send',
+          busy: _pending == signal.id,
+          onPressed: busy || scope == null
+              ? null
+              : () => _send(model, scope, signal),
+        ),
+        if (!signal.isPreset || isNativeDesktop)
+          CatalogButton(
+            label: localized(language, 'Редактировать', 'Edit'),
+            icon: Icons.edit_outlined,
+            hint: 'topic-signal-edit',
+            onPressed: busy ? null : () => _editSignal(bound),
+          ),
+      ],
+    );
+    return WorkspaceSurface(
+      padding: const EdgeInsets.all(16),
+      child: LayoutBuilder(
+        builder: (_, constraints) => constraints.maxWidth < 560
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [info, actions],
+              )
+            : Row(
+                spacing: 16,
+                children: [
+                  Expanded(child: info),
+                  actions,
+                ],
+              ),
       ),
     );
   }
+
+  void _editSignal(UnitSignal signal) =>
+      setState(() => _editor = (signal: signal, saved: !signal.isPreset));
 
   HexSlot _slot(
     BoardSlot slot,
@@ -415,12 +460,7 @@ class _UnitSignalsPageState extends State<UnitSignalsPage> {
     if (signal != null && scope != null) {
       if (_editing) {
         if (signal.isPreset && !isNativeDesktop) return;
-        setState(
-          () => _editor = (
-            signal: signal.withShortcut(model.signalShortcut(signal.id)),
-            saved: !signal.isPreset,
-          ),
-        );
+        _editSignal(signal.withShortcut(model.signalShortcut(signal.id)));
       } else {
         await _send(model, scope, signal);
       }

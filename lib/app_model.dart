@@ -396,16 +396,6 @@ class AppModel extends ChangeNotifier {
     return _commit();
   }
 
-  /// The language of the documentation alone; the language of the client
-  /// stays as it is.
-  Future<void> setDocsLanguage(String code) {
-    if (!knownLanguage(code) || vault.docsLanguage == code) {
-      return Future<void>.value();
-    }
-    vault.docsLanguage = code;
-    return _commit();
-  }
-
   Future<void> setLibraryRaw(bool value) {
     if (vault.libraryRaw == value) return Future<void>.value();
     vault.libraryRaw = value;
@@ -1282,8 +1272,8 @@ class AppModel extends ChangeNotifier {
     return io;
   }
 
-  Future<List<UnitIoResourceWindow>> unitIoResources(String uuid) =>
-      _api.unitIoResources(_token, uuid);
+  Future<UnitIoSchema?> readUnitIoSchema(String uuid) =>
+      _api.readUnitIoSchema(_token, uuid);
 
   Future<UnitIo> updateUnitIo(String uuid, Map<String, Object?> patch) async {
     final io = await _api.updateUnitIo(_token, uuid, patch);

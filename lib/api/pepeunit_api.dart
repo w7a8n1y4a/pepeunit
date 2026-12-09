@@ -933,16 +933,18 @@ class PepeunitApi {
     return UnitIo.fromJson(_object(response));
   }
 
-  Future<List<UnitIoResourceWindow>> unitIoResources(
-    String token,
-    String uuid,
-  ) async {
-    final response = await _send(
-      'GET',
-      '/unit-io/$uuid/resources',
-      token: token,
-    );
-    return _list(response, UnitIoResourceWindow.fromJson);
+  Future<UnitIoSchema?> readUnitIoSchema(String token, String uuid) async {
+    try {
+      final response = await _send(
+        'GET',
+        '/unit-io/$uuid/schema',
+        token: token,
+      );
+      return UnitIoSchema.fromJson(_object(response));
+    } on ApiException catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
   }
 
   Future<UnitIo> updateUnitIo(

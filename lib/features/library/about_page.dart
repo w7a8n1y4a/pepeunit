@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
 import '../../client_version.dart';
-import '../../hive/hex_scene.dart';
 import '../../library/updates.dart';
 import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
@@ -153,9 +152,10 @@ class _AboutPageState extends State<AboutPage> {
               : () => _checkUpdates(language),
         ),
         if (_failure case final failure?)
-          Semantics(
-            liveRegion: true,
-            child: Text(failure, style: const TextStyle(color: errorColor)),
+          WorkspaceStatus(
+            label: failure,
+            tone: WorkspaceStatusTone.error,
+            live: true,
           ),
         if (_result case final result?) _updateStatus(result, language),
       ],
@@ -185,9 +185,14 @@ class _AboutPageState extends State<AboutPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 10,
       children: [
-        Semantics(
-          liveRegion: true,
-          child: Text(summary, style: Theme.of(context).textTheme.titleSmall),
+        WorkspaceStatus(
+          label: summary,
+          tone: switch (result.state) {
+            UpdateState.current => WorkspaceStatusTone.success,
+            UpdateState.noAssets => WorkspaceStatusTone.warning,
+            UpdateState.available => WorkspaceStatusTone.neutral,
+          },
+          live: true,
         ),
         if (result.notes case final notes?)
           AboutText(
@@ -220,20 +225,21 @@ class _AboutPageState extends State<AboutPage> {
         if (result.state == UpdateState.available &&
             nativePlatform() != null &&
             binary == null)
-          Text(
-            localized(
+          WorkspaceStatus(
+            label: localized(
               language,
               'В релизе нет файла для этой платформы.',
               'The release has no file for this platform.',
             ),
+            tone: WorkspaceStatusTone.warning,
           ),
         if (_note case final note?)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              note,
-              style: TextStyle(color: _noteOk ? addColor : errorColor),
-            ),
+          WorkspaceStatus(
+            label: note,
+            tone: _noteOk
+                ? WorkspaceStatusTone.success
+                : WorkspaceStatusTone.error,
+            live: true,
           ),
       ],
     );

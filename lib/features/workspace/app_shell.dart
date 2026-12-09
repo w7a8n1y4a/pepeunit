@@ -8,6 +8,7 @@ import '../../account/icon_file.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../client_version.dart';
+import '../../hive/background.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../instances/instance.dart';
@@ -29,12 +30,14 @@ class WorkspaceShell extends StatefulWidget {
   const WorkspaceShell({
     required this.router,
     required this.child,
+    this.background = false,
     this.replaceSearch,
     super.key,
   });
 
   final GoRouter router;
   final Widget child;
+  final bool background;
   final bool Function()? replaceSearch;
 
   @override
@@ -63,7 +66,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
 
   Uri get _resolvedLocation =>
       router.routerDelegate.currentConfiguration.isEmpty
-      ? Uri(path: '/')
+      ? router.routeInformationProvider.value.uri
       : router.state.uri;
 
   void _onRouteChanged() {
@@ -86,15 +89,16 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final path = _location.path;
-    final fullScreen = path == '/background-only' || path == '/library/docs';
-    return LayoutBuilder(
+    final fullScreen = path == '/background-only';
+    final readingDocs = path == '/library/docs';
+    final workspace = LayoutBuilder(
       builder: (context, constraints) {
         final mobile = constraints.maxWidth < 760;
         final sidebarWidth = constraints.maxWidth >= 1050 ? 232.0 : 192.0;
         void openSearch() => _search(model);
         return CallbackShortcuts(
           bindings: {
-            if (!fullScreen) ...{
+            if (!fullScreen && !readingDocs) ...{
               const SingleActivator(LogicalKeyboardKey.keyK, control: true):
                   openSearch,
               const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
@@ -107,7 +111,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
               resizeToAvoidBottomInset: false,
               body: Row(
                 children: [
-                  if (!mobile && !fullScreen)
+                  if (!mobile && !fullScreen && !readingDocs)
                     SafeArea(
                       right: false,
                       minimum: const EdgeInsets.all(12),
@@ -155,6 +159,14 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           ),
         );
       },
+    );
+    if (!widget.background) return workspace;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        HiveBackground(animated: !readingDocs),
+        workspace,
+      ],
     );
   }
 
