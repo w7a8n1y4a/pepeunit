@@ -129,6 +129,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
             detailColor: target?.url == url ? addColor : null,
             icon: 'assets/icons/objects/instance.svg',
             hint: 'open',
+            portraitInset: true,
             image: model.iconOf(url),
             onTap: () => context.push(
               '/peers/instance?url=${Uri.encodeQueryComponent(url)}',

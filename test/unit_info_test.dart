@@ -1,12 +1,17 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/units/unit_forms.dart';
+import 'package:pepeunit_client/features/units/unit_page.dart';
+import 'package:pepeunit_client/features/units/unit_panels.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/main.dart';
 
@@ -17,7 +22,7 @@ void main() {
     ) async {
       final requests = await openInfo(tester, auto: auto);
 
-      expect(requests, ['/api/v1/units/u1', '/api/v1/unit-io']);
+      expect(requests, ['/api/v1/units/u1']);
       expect(find.text('Состояние аппарата'), findsOneWidget);
       expect(find.text('Информация'), findsNothing);
       expect(find.text(auto ? 'Выбрано v2' : 'Выбрано v1'), findsOneWidget);
@@ -38,7 +43,9 @@ void main() {
     expect(find.text('с запуска'), findsOneWidget);
     expect(find.text('Занято 16 КБ (40%)'), findsOneWidget);
     expect(find.text('Шлюз 192.0.2.1'), findsOneWidget);
-    expect(find.text('Выбрано —'), findsOneWidget);
+    expect(find.text('Выбрано —'), findsNothing);
+    expect(find.text('Ветка main'), findsOneWidget);
+    expect(find.text('—'), findsNothing);
     expect(find.text('Ошибка'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -53,11 +60,58 @@ void main() {
       legacyRoute: true,
     );
 
-    expect(requests, ['/api/v1/units/u1', '/api/v1/unit-io']);
+    expect(requests, ['/api/v1/units/u1']);
     expect(find.text('Состояние аппарата'), findsOneWidget);
     expect(find.text('Управление аппаратом'), findsNothing);
+    expect(find.text('Логи'), findsNothing);
     expect(find.text('Выбрано v1'), findsOneWidget);
     expect(find.text('Устройство v0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('work sections preserve the unit portrait and open on demand', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final requests = await openInfo(tester);
+    final avatar = find.byType(UnitAvatar);
+    final portrait = tester.element(avatar);
+    Future<void> section(String label) async {
+      await tester.tap(find.widgetWithText(TextButton, label));
+      await tester.pumpAndSettle();
+      expect(tester.element(avatar), same(portrait));
+      expect(find.text('Состояние аппарата'), findsNothing);
+    }
+
+    await section('Логи');
+    expect(tester.getSize(find.byType(UnitLogPanel)).height, lessThan(260));
+    expect(
+      find.textContaining('Test log message', findRichText: true),
+      findsOne,
+    );
+    await section('Хранилище');
+    expect(find.text('Хранилище аппарата'), findsOneWidget);
+    await section('Переменные окружения');
+    expect(find.text('Максимум 256 симв. в окружении'), findsOneWidget);
+    await section('Файлы аппарата');
+    expect(find.text('io_topics.yml'), findsOneWidget);
+    await section('Входы и выходы');
+    expect(requests, [
+      '/api/v1/units/u1',
+      '/api/v1/unit-logs',
+      '/api/v1/units/u1/storage',
+      '/api/v1/units/u1/env',
+      '/api/v1/units/u1/env/max-size',
+      '/api/v1/unit-io',
+    ]);
+
+    final router = GoRouter.of(tester.element(find.byType(UnitPage)));
+    router.go('/units/u1/work/files');
+    await tester.pumpAndSettle();
+    expect(find.text('io_topics.yml'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
@@ -104,6 +158,18 @@ Future<List<String>> openInfo(
         );
       case '/api/v1/unit-io':
         return http.Response('{"count":0,"unit_ios":[]}', 200);
+      case '/api/v1/unit-logs':
+        return http.Response(
+          '{"count":1,"unit_logs":[{"uuid":"l1","level":"info",'
+          '"text":"Test log message","create_datetime":"2026-01-15T12:00:00Z"}]}',
+          200,
+        );
+      case '/api/v1/units/u1/storage':
+        return http.Response('"{}"', 200);
+      case '/api/v1/units/u1/env':
+        return http.Response('{"MODE":"test"}', 200);
+      case '/api/v1/units/u1/env/max-size':
+        return http.Response('{"max_chars":256}', 200);
       default:
         throw StateError('Unexpected request: ${request.url}');
     }

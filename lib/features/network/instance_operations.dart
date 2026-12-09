@@ -95,7 +95,7 @@ class _InstanceOperationsState extends State<InstanceOperations> {
       children: [
         if (_failure case final failure?)
           WorkspaceSurface(
-            color: errorColor.withValues(alpha: .65),
+            isError: true,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: ErrorCell(
               message: describeFailure(failure, language),

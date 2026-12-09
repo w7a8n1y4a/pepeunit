@@ -6,6 +6,9 @@ import '../../hive/hint.dart';
 import 'workspace_page.dart';
 
 const detailSideMinWidth = 680.0;
+const detailPortraitInset = 16.0;
+const detailPortraitWidth = iconSide + 2 * detailPortraitInset;
+const detailPortraitHorizontalMinWidth = 324.0;
 
 class DetailLayout extends StatelessWidget {
   const DetailLayout({required this.side, required this.content, super.key});
@@ -27,7 +30,7 @@ class DetailLayout extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 20,
         children: [
-          SizedBox(width: 236, child: side),
+          SizedBox(width: detailPortraitWidth, child: side),
           Expanded(child: content),
         ],
       );
@@ -62,61 +65,70 @@ class DetailPortrait extends StatelessWidget {
   const DetailPortrait({
     required this.portrait,
     required this.child,
+    this.footer,
     super.key,
   });
 
   final Widget portrait;
   final Widget child;
+  final Widget? footer;
 
   @override
-  Widget build(BuildContext context) => WorkspaceSurface(
-    padding: const EdgeInsets.all(14),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final portraitColumn = SizedBox(
-          width: iconSide.toDouble(),
-          child: portrait,
-        );
-        if (constraints.maxWidth >= 290) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 14,
-            children: [
-              portraitColumn,
-              Expanded(child: child),
-            ],
-          );
-        }
-        return Center(
-          heightFactor: 1,
-          child: SizedBox(
-            width: iconSide.toDouble(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [portrait, child],
-            ),
-          ),
-        );
-      },
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final horizontal =
+          constraints.maxWidth >= detailPortraitHorizontalMinWidth;
+      final card = WorkspaceSurface(
+        padding: const EdgeInsets.all(detailPortraitInset),
+        child: horizontal
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: detailPortraitInset,
+                children: [
+                  SizedBox(width: iconSide.toDouble(), child: portrait),
+                  Expanded(child: child),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [portrait, child],
+              ),
+      );
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        heightFactor: 1,
+        child: SizedBox(
+          width: horizontal ? constraints.maxWidth : detailPortraitWidth,
+          child: footer == null
+              ? card
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [card, footer!],
+                ),
+        ),
+      );
+    },
   );
 }
 
 class DetailLink extends StatelessWidget {
   const DetailLink({
     required this.label,
-    required this.icon,
     required this.onPressed,
     required this.hint,
+    this.icon,
+    this.leading,
     this.selected = false,
     this.trailing,
     this.labelMaxLines,
     super.key,
-  });
+  }) : assert(icon != null || leading != null);
 
   final String label;
-  final IconData icon;
+  final IconData? icon;
+  final Widget? leading;
   final VoidCallback? onPressed;
   final String hint;
   final bool selected;
@@ -144,7 +156,7 @@ class DetailLink extends StatelessWidget {
         child: Row(
           spacing: 8,
           children: [
-            Icon(icon, size: 22, color: workspaceSecondary),
+            leading ?? Icon(icon, size: 22, color: workspaceSecondary),
             Expanded(
               child: Text(
                 label,

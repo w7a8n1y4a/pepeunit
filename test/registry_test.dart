@@ -17,6 +17,8 @@ import 'package:pepeunit_client/features/registry/registry_page.dart';
 import 'package:pepeunit_client/features/registry/repo_page.dart';
 import 'package:pepeunit_client/features/units/unit_create_page.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/features/workspace/detail_layout.dart';
+import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/hive/hex_scene.dart' show slotLabel;
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
@@ -486,13 +488,31 @@ void main() {
       expect(find.text('Weather station'), findsOneWidget);
       expect(find.text('sensor'), findsOneWidget);
       expect(find.text('linux-amd64'), findsOneWidget);
+      expect(find.text('linux-arm64'), findsOneWidget);
       expect(find.text('Room temperature sampling.'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('repo-sync-tile')),
+          matching: find.byKey(const ValueKey('repo-sync-status')),
+        ),
+        findsOneWidget,
+      );
       expect(find.textContaining('2026.01.02'), findsNothing);
       expect(find.textContaining('2026.02.03'), findsNothing);
       expect(find.bySemanticsLabel('Копировать адрес'), findsNothing);
 
+      final git = find.byKey(const ValueKey('repo-git-link'));
+      await tester.ensureVisible(git);
+      final gitBounds = tester.getRect(git);
+      expect(
+        gitBounds.width,
+        tester.getSize(find.byType(DetailPortrait)).width,
+      );
+      await tester.tapAt(Offset(gitBounds.right - 8, gitBounds.center.dy));
+      await tester.pumpAndSettle();
+      expect(opened.single.toString(), 'https://gitlab.com/pepe/unit');
+
       for (final (label, destination) in [
-        ('Открыть в Git', 'https://gitlab.com/pepe/unit'),
         ('v1.2', 'https://gitlab.com/pepe/unit/-/releases/v1.2'),
         ('test/v2', 'https://gitlab.com/pepe/unit/-/tags/test%2Fv2'),
       ]) {
@@ -511,6 +531,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.tagBranches, [null, 'main']);
       expect(find.text('v1.2'), findsOneWidget);
+
+      api.syncFailure = 'Git fetch failed';
+      final refresh = find.widgetWithText(CatalogButton, 'Обновить');
+      await tester.ensureVisible(refresh);
+      await tester.tap(refresh);
+      await tester.pumpAndSettle();
+      final syncTile = find.byKey(const ValueKey('repo-sync-tile'));
+      expect(tester.widget<WorkspaceSurface>(syncTile).isError, isTrue);
+      expect(find.text(api.syncFailure!), findsOneWidget);
+      expect(
+        tester.getTopLeft(syncTile).dy,
+        lessThan(tester.getTopLeft(find.text('unit.yml')).dy),
+      );
     },
   );
 
@@ -629,6 +662,7 @@ void main() {
 
 class _RepoApi extends PepeunitApi {
   _RepoApi() : super('https://devunit.pepeunit.com');
+  String? syncFailure;
   var repoLists = 0;
   var repoReads = 0;
   final tagBranches = <String?>[];
@@ -665,23 +699,25 @@ class _RepoApi extends PepeunitApi {
     );
   }
 
-  RegistryRepo get _sample => const RegistryRepo(
+  RegistryRepo get _sample => RegistryRepo(
     uuid: 'r1',
     iconUuid: '',
     platform: 'Gitlab',
     repositoryUrl: 'https://gitlab.com/pepe/unit.git',
     public: true,
-    branches: ['main'],
+    branches: const ['main'],
     hasManifest: true,
-    manifest: RepoManifest(
+    manifest: const RepoManifest(
       name: 'Weather station',
       description: 'Room temperature sampling.',
       type: 'sensor',
-      platforms: ['linux-amd64'],
+      platforms: ['linux-amd64', 'linux-arm64'],
     ),
     created: '2026-01-02T03:04:05Z',
     updated: '2026-02-03T04:05:06Z',
-    latestRelease: RepoReleaseSummary(tag: 'v1.2', assetCount: 2),
+    syncStatus: syncFailure == null ? 'Updated' : 'Error',
+    syncError: syncFailure,
+    latestRelease: const RepoReleaseSummary(tag: 'v1.2', assetCount: 2),
   );
 
   @override

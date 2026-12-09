@@ -86,7 +86,7 @@ class UnitFormFields {
     if (auto && (asset == null || asset!.isEmpty)) {
       return localized(
         language,
-        'Выберите файл релиза',
+        'Выберите asset релиза',
         'Choose a release asset',
       );
     }

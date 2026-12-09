@@ -36,12 +36,16 @@ class UnitPipeEditorPage extends StatelessWidget {
     required this.uuid,
     required this.exit,
     required this.routeKey,
+    this.initialIo,
+    this.onSaved,
     super.key,
   });
 
   final String uuid;
   final PipeEditorExit exit;
   final ValueKey<String> routeKey;
+  final UnitIo? initialIo;
+  final VoidCallback? onSaved;
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +55,8 @@ class UnitPipeEditorPage extends StatelessWidget {
       uuid: uuid,
       exit: exit,
       routeKey: routeKey,
+      initialIo: initialIo,
+      onSaved: onSaved,
       session: (target?.url, target?.userUuid),
     );
   }
@@ -62,6 +68,8 @@ class _PipeEditor extends StatefulWidget {
     required this.exit,
     required this.routeKey,
     required this.session,
+    required this.initialIo,
+    required this.onSaved,
     super.key,
   });
 
@@ -69,6 +77,8 @@ class _PipeEditor extends StatefulWidget {
   final PipeEditorExit exit;
   final ValueKey<String> routeKey;
   final (String?, String?) session;
+  final UnitIo? initialIo;
+  final VoidCallback? onSaved;
 
   @override
   State<_PipeEditor> createState() => _PipeEditorState();
@@ -123,80 +133,127 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     final notice = _notice(language);
+    final hasError = notice.$1.isNotEmpty && notice.$2 == errorColor;
+    final title = localized(language, 'Редактор DataPipe', 'DataPipe editor');
+    final check = _tool(
+      language,
+      'Проверить',
+      'Check',
+      'button-pipe-check',
+      _idle ? _checkTap : null,
+      operation: 'check',
+    );
+    final save = _tool(
+      language,
+      'Сохранить',
+      'Save',
+      'button-pipe-save',
+      _idle && !_flawed ? _save : null,
+      operation: 'save',
+      primary: true,
+    );
+    final embedded = widget.initialIo != null;
+    final Widget content = loading
+        ? const LinearProgressIndicator(minHeight: 2)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_exitRequest != null) _exitPrompt(language),
+              if (hasError)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: WorkspaceSurface(
+                    isError: true,
+                    padding: const EdgeInsets.all(12),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: SelectableText(notice.$1),
+                    ),
+                  ),
+                ),
+              if (_io != null)
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final editor = _editor(
+                      language,
+                      hasError ? ('', errorColor) : notice,
+                      heading: embedded
+                          ? Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    title,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge,
+                                  ),
+                                ),
+                                Wrap(spacing: 4, children: [check, save]),
+                              ],
+                            )
+                          : null,
+                    );
+                    final reference = _reference(language);
+                    if (constraints.maxWidth < 850) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 16,
+                        children: [editor, reference],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 20,
+                      children: [
+                        Expanded(child: editor),
+                        SizedBox(width: 285, child: reference),
+                      ],
+                    );
+                  },
+                )
+              else if (!hasError)
+                WorkspaceSurface(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(notice.$1, style: TextStyle(color: notice.$2)),
+                ),
+            ],
+          );
+    if (embedded) return content;
     return WorkspacePage(
-      title: localized(language, 'Редактор DataPipe', 'DataPipe editor'),
+      title: title,
       subtitle: _io?.topic,
       onBack: _back,
-      actions: [
-        _tool(
-          language,
-          'Проверить',
-          'Check',
-          'button-pipe-check',
-          _idle ? _checkTap : null,
-          operation: 'check',
-        ),
-      ],
-      primaryAction: _tool(
-        language,
-        'Сохранить',
-        'Save',
-        'button-pipe-save',
-        _idle && !_flawed ? _save : null,
-        operation: 'save',
-        primary: true,
-      ),
-      child: loading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_exitRequest != null) _exitPrompt(language),
-                if (_io != null)
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final editor = _editor(language, notice);
-                      final reference = _reference(language);
-                      if (constraints.maxWidth < 850) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            editor,
-                            const SizedBox(height: 16),
-                            reference,
-                          ],
-                        );
-                      }
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: editor),
-                          const SizedBox(width: 20),
-                          SizedBox(width: 285, child: reference),
-                        ],
-                      );
-                    },
-                  )
-                else
-                  WorkspaceSurface(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(notice.$1, style: TextStyle(color: notice.$2)),
-                  ),
-              ],
-            ),
+      actions: [check],
+      primaryAction: save,
+      child: content,
     );
   }
 
-  Widget _editor(String language, (String, Color) notice) {
-    final height = (MediaQuery.sizeOf(context).height - 320).clamp(
-      280.0,
-      900.0,
-    );
+  Widget _editor(String language, (String, Color) notice, {Widget? heading}) {
+    final embedded = heading != null;
+    final viewport = MediaQuery.sizeOf(context).height;
+    final height = embedded
+        ? (viewport - 420).clamp(240.0, 680.0)
+        : (viewport - 320).clamp(280.0, 900.0);
+    final note = notice.$1.isEmpty
+        ? null
+        : Semantics(
+            liveRegion: true,
+            child: SelectableText(
+              notice.$1,
+              style: TextStyle(color: notice.$2),
+            ),
+          );
     return WorkspaceSurface(
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          ?heading,
           Wrap(
             spacing: 4,
             runSpacing: 4,
@@ -223,6 +280,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
             ],
           ),
           const Divider(height: 12),
+          if (embedded && note != null) ...[note, const Divider(height: 12)],
           SizedBox(
             height: height,
             child: LayoutBuilder(
@@ -239,16 +297,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
               ),
             ),
           ),
-          if (notice.$1.isNotEmpty) ...[
-            const Divider(height: 12),
-            Semantics(
-              liveRegion: true,
-              child: SelectableText(
-                notice.$1,
-                style: TextStyle(color: notice.$2),
-              ),
-            ),
-          ],
+          if (!embedded && note != null) ...[const Divider(height: 12), note],
         ],
       ),
     );
@@ -445,19 +494,18 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
   }
 
   void _discard() {
-    _timer?.cancel();
-    _generation++;
     _put(_baseline);
+    _changed();
     _resolveExit(true);
   }
 
-  void _openDocs() {
+  Future<void> _openDocs() async {
     final address = docsAddress(doc: _article);
-    if (_requiresConfirmation) {
-      context.go(address);
-    } else {
+    if (!_requiresConfirmation) {
       context.push(address);
+      return;
     }
+    if (await _requestExit() && mounted) context.go(address);
   }
 
   void _back() {
@@ -492,7 +540,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
 
   Future<void> _load() async {
     final data = await ask<({(UnitIo, String)? data})>((model) async {
-      final io = await model.readUnitIo(widget.uuid);
+      final io = widget.initialIo ?? await model.readUnitIo(widget.uuid);
       if (!_currentSession(model)) return (data: null);
       if (!unitOwnedBy(io.creatorUuid, model.target?.userUuid) ||
           model.portraitOf(model.target?.url ?? '')?.datapipe == false) {
@@ -624,6 +672,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
         _baseline = text;
         if (!_dirty) _message = localized(language, 'Сохранено', 'Saved');
       });
+      widget.onSaved?.call();
     }
     if (!_dirty) _resolveExit(ok);
   }

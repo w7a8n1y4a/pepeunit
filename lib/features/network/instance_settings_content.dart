@@ -143,6 +143,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
     child: WorkspaceSurface(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       color: color,
+      isError: color == errorColor,
       child: Wrap(
         spacing: 12,
         crossAxisAlignment: WrapCrossAlignment.center,

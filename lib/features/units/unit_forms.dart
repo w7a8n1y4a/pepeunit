@@ -39,9 +39,9 @@ class UnitSettingsPage extends StatefulWidget {
 class _UnitSettingsPageState extends State<UnitSettingsPage> {
   final _name = TextEditingController();
   final _form = UnitFormFields();
+  final _error = GlobalKey();
   Unit? _unit;
   String? _failure;
-  String? _issue;
   var _loading = true;
   var _busy = false;
   var _confirming = false;
@@ -92,10 +92,11 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
       children: [
         if (_loading || _busy) const LinearProgressIndicator(minHeight: 2),
         if (_failure case final failure?)
-          CatalogError(language: language, error: failure),
+          CatalogError(key: _error, language: language, error: failure),
         if (unit != null) ...[
           _nameSection(unit, language, editable),
-          _settingsSection(unit, language, editable),
+          _visibilitySection(unit, language, editable),
+          _updatesSection(unit, language, editable),
           if (!widget.embedded)
             UnitAvatar(
               unit: unit,
@@ -125,23 +126,30 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
         children: [
           LayoutBuilder(
             builder: (context, constraints) {
+              final height = (MediaQuery.textScalerOf(context).scale(23) + 16)
+                  .clamp(44.0, double.infinity)
+                  .toDouble();
               final name = UnitNameField(
                 name: _name,
                 enabled: enabled,
                 language: language,
-                issue: _issue,
+                height: height,
                 onSave: save,
                 onChanged: (_) => setState(() {
-                  _issue = null;
+                  _failure = null;
                   _saved = null;
                 }),
               );
-              final button = CatalogButton(
-                label: localized(language, 'Сохранить имя', 'Save name'),
-                icon: Icons.check,
-                hint: 'unit-name-save',
-                primary: true,
-                onPressed: save,
+              final button = SizedBox(
+                height: height,
+                child: CatalogButton(
+                  label: localized(language, 'Сохранить имя', 'Save name'),
+                  icon: Icons.check,
+                  hint: 'unit-name-save',
+                  primary: true,
+                  fullWidth: true,
+                  onPressed: save,
+                ),
               );
               if (constraints.maxWidth < 430) {
                 return Column(
@@ -167,54 +175,70 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
     );
   }
 
-  Widget _settingsSection(Unit unit, String language, bool enabled) {
-    final dirty =
-        _form.visibility != UnitFormFields.visibilityOf(unit) ||
-        _form.hasUpdateChanges(unit);
-    return DetailSection(
-      title: localized(language, 'Настройки', 'Settings'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 14,
-        children: [
-          UnitVisibilityField(
-            visibility: _form.visibility,
-            language: language,
-            onChanged: enabled
-                ? (value) => setState(() {
-                    _form.visibility = value;
-                    _saved = null;
-                  })
-                : null,
-          ),
-          const Divider(height: 1, color: workspaceBorder),
-          Text(
-            localized(language, 'Обновления', 'Updates'),
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          UnitReleaseFields(
-            repoUuid: unit.repoUuid,
-            branches: widget.branches.isEmpty ? _branches : widget.branches,
-            fields: _form,
-            language: language,
-            enabled: enabled,
-            onChange: () => setState(() => _saved = null),
-          ),
-          CatalogButton(
-            label: localized(language, 'Сохранить настройки', 'Save settings'),
-            icon: Icons.check,
-            hint: 'save',
-            primary: true,
-            onPressed: enabled && dirty ? _saveSettings : null,
-          ),
-          if (_saved == _UnitSettingsSave.settings)
-            _savedLine(
-              localized(language, 'Настройки сохранены.', 'Settings saved.'),
+  Widget _visibilitySection(Unit unit, String language, bool enabled) =>
+      DetailSection(
+        title: localized(language, 'Видимость', 'Visibility'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            UnitVisibilityField(
+              visibility: UnitFormFields.visibilityOf(unit),
+              language: language,
+              onChanged: enabled ? _saveVisibility : null,
+              showTitle: false,
             ),
-        ],
-      ),
-    );
-  }
+            if (_saved == _UnitSettingsSave.visibility)
+              _savedLine(
+                localized(
+                  language,
+                  'Видимость сохранена.',
+                  'Visibility saved.',
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Widget _updatesSection(Unit unit, String language, bool enabled) =>
+      DetailSection(
+        title: localized(language, 'Обновления', 'Updates'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 14,
+          children: [
+            UnitReleaseFields(
+              repoUuid: unit.repoUuid,
+              branches: widget.branches.isEmpty ? _branches : widget.branches,
+              fields: _form,
+              language: language,
+              enabled: enabled,
+              onChange: () => setState(() => _saved = null),
+            ),
+            CatalogButton(
+              label: localized(
+                language,
+                'Сохранить параметры обновления',
+                'Save update settings',
+              ),
+              icon: Icons.check,
+              hint: 'save',
+              primary: true,
+              onPressed: enabled && _form.hasUpdateChanges(unit)
+                  ? _saveUpdates
+                  : null,
+            ),
+            if (_saved == _UnitSettingsSave.updates)
+              _savedLine(
+                localized(
+                  language,
+                  'Параметры обновления сохранены.',
+                  'Update settings saved.',
+                ),
+              ),
+          ],
+        ),
+      );
 
   Widget _savedLine(String text) =>
       Semantics(liveRegion: true, child: Text(text));
@@ -270,30 +294,28 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
     final name = _name.text.trim();
     final issue = UnitFormFields.nameIssue(model.vault.language, name);
     if (issue != null) {
-      setState(() {
-        _issue = issue;
-        _failure = null;
-      });
+      _showFailure(issue);
       return;
     }
     await _save({'name': name}, _UnitSettingsSave.name);
   }
 
-  Future<void> _saveSettings() async {
+  Future<void> _saveVisibility(String visibility) async {
+    final unit = _unit;
+    if (unit == null || visibility == UnitFormFields.visibilityOf(unit)) return;
+    await _save({'visibility_level': visibility}, _UnitSettingsSave.visibility);
+  }
+
+  Future<void> _saveUpdates() async {
     final unit = _unit;
     if (unit == null || !_ready) return;
-    final updatesChanged = _form.hasUpdateChanges(unit);
     final language = AppScope.of(context).vault.language;
-    final problem = updatesChanged ? _form.updateProblem(language) : null;
+    final problem = _form.updateProblem(language);
     if (problem != null) {
-      setState(() => _failure = problem);
+      _showFailure(problem);
       return;
     }
-    final patch = {
-      if (_form.visibility != UnitFormFields.visibilityOf(unit))
-        'visibility_level': _form.visibility,
-      if (updatesChanged) ..._form.updateBody(),
-    };
+    final patch = _form.updateBody();
     if (_form.tagUuid == unit.targetTagUuid &&
         _form.branch == unit.branch &&
         unit.selectedTagUuid != null) {
@@ -301,8 +323,8 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
     }
     await _save(
       patch,
-      _UnitSettingsSave.settings,
-      previewNeeded: updatesChanged && _form.needsManualPreview(unit),
+      _UnitSettingsSave.updates,
+      previewNeeded: _form.needsManualPreview(unit),
     );
   }
 
@@ -322,18 +344,13 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
         mounted &&
         widget.uuid == uuid &&
         session == (model.target?.url, model.target?.token);
-    final keepVisibility =
-        action == _UnitSettingsSave.name &&
-        _form.visibility != UnitFormFields.visibilityOf(previous);
     final keepUpdates =
-        action == _UnitSettingsSave.name && _form.hasUpdateChanges(previous);
+        action != _UnitSettingsSave.updates && _form.hasUpdateChanges(previous);
     final keepName =
-        action == _UnitSettingsSave.settings &&
-        _name.text.trim() != previous.name;
+        action != _UnitSettingsSave.name && _name.text.trim() != previous.name;
     setState(() {
       _busy = true;
       _saved = null;
-      if (action == _UnitSettingsSave.name) _issue = null;
       _failure = null;
     });
     try {
@@ -358,15 +375,12 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
       if (!keepName && _name.text != unit.name) _name.text = unit.name;
       setState(() {
         _unit = unit;
-        if (!keepVisibility) {
-          _form.visibility = UnitFormFields.visibilityOf(unit);
-        }
         if (!keepUpdates) _form.takeUpdates(unit);
         _saved = action;
       });
       widget.onSaved?.call(unit);
     } catch (error) {
-      if (current()) setState(() => _failure = '$error');
+      if (current()) _showFailure('$error');
     } finally {
       if (mounted) {
         setState(() {
@@ -375,6 +389,15 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
         });
       }
     }
+  }
+
+  void _showFailure(String error) {
+    setState(() => _failure = error);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_error.currentContext case final context?) {
+        Scrollable.ensureVisible(context);
+      }
+    });
   }
 
   Future<bool> _confirmUpdate(UnitUpdatePreview preview, String language) {
@@ -410,7 +433,7 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
   }
 }
 
-enum _UnitSettingsSave { name, settings }
+enum _UnitSettingsSave { name, visibility, updates }
 
 class UnitAvatar extends StatefulWidget {
   const UnitAvatar({

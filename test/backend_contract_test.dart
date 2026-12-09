@@ -18,6 +18,7 @@ import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/features/units/unit_io_pages.dart';
 import 'package:pepeunit_client/features/units/unit_signals_page.dart';
 import 'package:pepeunit_client/features/units/unit_forms.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/settings_catalog.dart';
 import 'package:pepeunit_client/locale/failure.dart';
@@ -139,7 +140,6 @@ void main() {
         'name': 'pump',
         'creator_uuid': 'me',
         'repo_uuid': 'r1',
-        'visibility_level': 'Private',
         'is_auto_update_unit': false,
         'target_branch': 'main',
         'selected_tag_name': 'old',
@@ -150,9 +150,16 @@ void main() {
       var saved = 0;
       var name = 'pump';
       var renamed = 0;
+      var visibility = 'Private';
+      var visibilitySaved = 0;
+      Map<String, Object?> currentUnit() => {
+        ...unit,
+        'name': name,
+        'visibility_level': visibility,
+      };
       final api = _api((request) async {
         if (request.method == 'GET' && request.url.path == '$_root/units/u1') {
-          return _json({...unit, 'name': name});
+          return _json(currentUnit());
         }
         if (request.method == 'GET' && request.url.path == '$_root/repos/r1') {
           return _json({
@@ -167,9 +174,18 @@ void main() {
           expect(body, {'name': 'pump-new'});
           name = body['name'] as String;
           renamed++;
-          return _json({...unit, 'name': name});
+          return _json(currentUnit());
+        }
+        if (body.containsKey('visibility_level')) {
+          expect(request.method, 'PATCH');
+          expect(request.url.path, '$_root/units/u1');
+          expect(body, {'visibility_level': 'Public'});
+          visibility = body['visibility_level'] as String;
+          visibilitySaved++;
+          return _json(currentUnit());
         }
         expect(body['repository_tag_uuid'], 'tag-new');
+        expect(body['target_firmware_asset'], 'launch.zip');
         if (request.method == 'POST') {
           expect(request.url.path, '$_root/units/u1/firmware/preview');
           return _json({
@@ -187,11 +203,11 @@ void main() {
         expect(request.url.path, '$_root/units/u1');
         saved++;
         return _json({
-          ...unit,
-          'name': name,
+          ...currentUnit(),
           'selected_tag_name': 'new',
           'target_repository_tag_uuid': 'tag-new',
           'selected_repository_tag_uuid': 'tag-new',
+          'target_firmware_asset': 'launch.zip',
         });
       });
       final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
@@ -228,6 +244,18 @@ void main() {
               ),
             ),
           ),
+          GoRoute(
+            path: '/units/new/asset',
+            builder: (context, state) {
+              expect(state.uri.queryParameters['tag_uuid'], 'tag-new');
+              return Scaffold(
+                body: TextButton(
+                  onPressed: () => givePick(context, 'launch.zip'),
+                  child: const Text('Select asset'),
+                ),
+              );
+            },
+          ),
         ],
       );
       addTearDown(router.dispose);
@@ -244,12 +272,31 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Select tag'));
       await tester.pumpAndSettle();
+      final asset = find.text('Выбрать asset релиза');
+      await tester.ensureVisible(asset);
+      await tester.tap(asset);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select asset'));
+      await tester.pumpAndSettle();
 
       final nameInput = find.byKey(const ValueKey('unit-name'));
       await tester.ensureVisible(nameInput);
       await tester.enterText(nameInput, 'pump-new');
       await tester.pump();
       final saveName = find.text('Сохранить имя');
+      expect(
+        tester.getSize(nameInput).height,
+        tester.getSize(find.widgetWithText(TextButton, 'Сохранить имя')).height,
+      );
+      final visibilityButton = find.text('Публичный');
+      await tester.ensureVisible(visibilityButton);
+      await tester.tap(visibilityButton);
+      await tester.pumpAndSettle();
+      expect(visibilitySaved, 1);
+      expect(find.text('Видимость сохранена.'), findsOneWidget);
+      expect(find.text('launch.zip'), findsOneWidget);
+      expect(tester.widget<TextField>(nameInput).controller!.text, 'pump-new');
+
       await tester.ensureVisible(saveName);
       await tester.tap(saveName);
       await tester.pumpAndSettle();
@@ -261,7 +308,7 @@ void main() {
       await tester.ensureVisible(nameInput);
       await tester.enterText(nameInput, 'pump-draft');
       await tester.pump();
-      final save = find.text('Сохранить настройки');
+      final save = find.text('Сохранить параметры обновления');
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();
@@ -539,13 +586,112 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'a private topic keeps the overview navigation while opening access',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final api = _api(
+        (request) async => switch (request.url.path) {
+          '$_root/unit-io/io-a' => _json({
+            'uuid': 'io-a',
+            'creator_uuid': 'me',
+            'unit_uuid': 'unit-a',
+            'type': 'Input',
+            'visibility_level': 'Private',
+            'topic_name': 'weather/temperature',
+            'last_update_datetime': '2026-12-09T08:22:05Z',
+            'is_data_pipe_active': true,
+            'data_pipe_yml': 'version: 1\ntransform: kelvin',
+            'state': '{"kelvin": 300.15}',
+          }),
+          '$_root/unit-io/io-a/resources' => _json([
+            {
+              'start_window_datetime': '2026-12-09T08:00:00Z',
+              'end_window_datetime': '2026-12-09T09:00:00Z',
+              'requests_per_second': 1.25,
+              'bytes_per_second': 42.0,
+              'total_datapipe_bytes_increment': 99,
+            },
+          ]),
+          '$_root/unit-io/io-a/signals' => _json({'count': 0, 'signals': []}),
+          '$_root/units/unit-a' => _json({
+            'uuid': 'unit-a',
+            'creator_uuid': 'me',
+            'name': 'Метеостанция',
+          }),
+          '$_root/permissions' => _json({'count': 0, 'permissions': []}),
+          '$_root/units' => _json({'count': 0, 'units': []}),
+          _ => throw StateError('Unexpected URL ${request.url.path}'),
+        },
+      );
+      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+      addTearDown(model.dispose);
+      model.vault.instances.add(
+        InstanceRecord(
+          url: devInstanceUrl,
+          token: 't',
+          userUuid: 'me',
+          active: true,
+        ),
+      );
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(
+            home: UnitIoPage(unitUuid: 'unit-a', uuid: 'io-a'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('weather/temperature'), findsOneWidget);
+      expect(find.textContaining('2026.12.09 08:22'), findsOneWidget);
+      final scheme = find.text('Схема DataPipe');
+      final value = find.text('Последнее значение');
+      expect(
+        tester.getTopLeft(scheme).dx,
+        lessThan(tester.getTopLeft(value).dx),
+      );
+      expect(find.text('1.25 запр./с'), findsOneWidget);
+
+      await tester.tap(find.text('Доступы'));
+      await tester.pumpAndSettle();
+      expect(find.text('weather/temperature'), findsOneWidget);
+      expect(find.text('Обзор'), findsOneWidget);
+      expect(value, findsNothing);
+      expect(find.text('Доступ к топику'), findsOneWidget);
+      await tester.tap(find.text('Выдать доступ'));
+      await tester.pumpAndSettle();
+      expect(find.text('Пользователь'), findsOneWidget);
+      expect(find.text('Аппарат'), findsOneWidget);
+
+      await tester.tap(find.text('Связи'));
+      await tester.pumpAndSettle();
+      expect(find.text('weather/temperature'), findsOneWidget);
+      expect(find.text('Подключить выход'), findsOneWidget);
+      expect(find.text('Доступ к топику'), findsNothing);
+
+      await tester.tap(find.text('Сигналы'));
+      await tester.pumpAndSettle();
+      expect(find.text('Сигналы входа'), findsOneWidget);
+      await tester.tap(find.text('Новый сигнал'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CodeEditor), findsOneWidget);
+      expect(find.text('weather/temperature'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final input in [true, false]) {
     testWidgets(
-      'settings save the supported fields for ${input ? 'an input' : 'an output'}',
+      'settings autosave only the changed field for ${input ? 'an input' : 'an output'}',
       (tester) async {
         final patches = <Object?>[];
-        final io = {
+        final io = <String, Object?>{
           'uuid': 'io-a',
+          'creator_uuid': 'me',
           'type': input ? 'Input' : 'Output',
           'visibility_level': 'Internal',
           'is_rewritable_input': false,
@@ -557,7 +703,11 @@ void main() {
           expect(request.method, 'PATCH');
           final patch = jsonDecode(request.body) as Map<String, Object?>;
           patches.add(patch);
-          return _json({...io, ...patch});
+          if (patch['visibility_level'] == 'Public') {
+            return http.Response('{}', 422);
+          }
+          io.addAll(patch);
+          return _json(io);
         });
         final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
         addTearDown(model.dispose);
@@ -577,14 +727,16 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Максимум связей'), findsNothing);
-        final current = find.widgetWithText(ChoiceChip, 'Внутренний');
-        expect(tester.widget<ChoiceChip>(current).selected, isTrue);
-        final save = find.ancestor(
-          of: find.text('Сохранить'),
-          matching: find.byWidgetPredicate((widget) => widget is TextButton),
-        );
-        expect(tester.widget<TextButton>(save).onPressed, isNull);
-        await tester.tap(find.widgetWithText(ChoiceChip, 'Приватный'));
+        final current = find.widgetWithText(CatalogButton, 'Внутренний');
+        expect(tester.widget<CatalogButton>(current).selected, isTrue);
+        expect(find.text('Сохранить'), findsNothing);
+        final private = find.widgetWithText(CatalogButton, 'Приватный');
+        await tester.tap(private);
+        await tester.pumpAndSettle();
+        expect(patches, [
+          {'visibility_level': 'Private'},
+        ]);
+        expect(tester.widget<CatalogButton>(private).selected, isTrue);
         final rewrite = find.widgetWithText(
           SwitchListTile,
           'Разрешить перезапись входа',
@@ -592,21 +744,20 @@ void main() {
         if (input) {
           expect(tester.widget<SwitchListTile>(rewrite).value, isFalse);
           await tester.tap(rewrite);
+          await tester.pumpAndSettle();
+          expect(tester.widget<SwitchListTile>(rewrite).value, isTrue);
         } else {
           expect(rewrite, findsNothing);
         }
-        await tester.pump();
-        expect(patches, isEmpty);
-        await tester.tap(save);
-        await tester.pumpAndSettle();
         expect(patches, [
-          {
-            'visibility_level': 'Private',
-            if (input) 'is_rewritable_input': true,
-          },
+          {'visibility_level': 'Private'},
+          if (input) {'is_rewritable_input': true},
         ]);
-        expect(find.text('Изменения сохранены'), findsOneWidget);
-        expect(tester.widget<TextButton>(save).onPressed, isNull);
+        await tester.tap(find.widgetWithText(CatalogButton, 'Публичный'));
+        await tester.pumpAndSettle();
+        expect(patches.last, {'visibility_level': 'Public'});
+        expect(tester.widget<CatalogButton>(private).selected, isTrue);
+        expect(find.byType(CatalogError), findsOneWidget);
       },
     );
   }

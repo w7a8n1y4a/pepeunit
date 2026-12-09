@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../../account/alerts.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_order.dart';
-import '../../hive/hex_scene.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../registry/repo.dart';
@@ -97,6 +96,8 @@ class _RepoPageState extends State<RepoPage> {
       'Credentials',
     );
     final status = _syncFooter(language, repo);
+    final syncError = repo?.syncError?.trim() ?? '';
+    final syncFailed = repo?.syncStatus == 'Error' || syncError.isNotEmpty;
     return WorkspacePage(
       title: title,
       onBack: () => popOrHome(context),
@@ -148,17 +149,6 @@ class _RepoPageState extends State<RepoPage> {
                 spacing: 12,
                 children: [
                   _portrait(repo, language),
-                  if (repo.gitPage case final git?)
-                    CatalogButton(
-                      label: localized(
-                        language,
-                        'Открыть в Git',
-                        'Open in Git',
-                      ),
-                      icon: Icons.open_in_new,
-                      hint: 'repository-link',
-                      onPressed: () => model.openExternal(git),
-                    ),
                   if (private)
                     WorkspaceSurface(
                       padding: const EdgeInsets.all(6),
@@ -190,25 +180,33 @@ class _RepoPageState extends State<RepoPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 16,
                 children: [
-                  _details(repo, language, status),
+                  if (syncFailed)
+                    _syncTile(language, status, syncError, failed: true),
+                  _manifestDetails(repo, language),
+                  if (!syncFailed && status != null && status != '—')
+                    _syncTile(language, status, syncError),
                   if (credentials)
                     DetailSection(
                       title: credentialsTitle,
                       child: CredentialsPage(uuid: widget.uuid, embedded: true),
                     )
                   else
-                    DetailSection(
-                      title: versionsTitle,
-                      child: RepositoryTagsPage(
-                        repoUuid: widget.uuid,
-                        repository: repo,
-                        branch: widget.initialBranch,
-                        branches: repo.branches,
-                        pick: false,
-                        scope: scaleTickMax,
-                        path: '/registry/repo/${widget.uuid}/versions',
-                        embedded: true,
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
+                      children: [
+                        _heading(context, versionsTitle),
+                        RepositoryTagsPage(
+                          repoUuid: widget.uuid,
+                          repository: repo,
+                          branch: widget.initialBranch,
+                          branches: repo.branches,
+                          pick: false,
+                          scope: scaleTickMax,
+                          path: '/registry/repo/${widget.uuid}/versions',
+                          embedded: true,
+                        ),
+                      ],
                     ),
                   if (owned && repo.childUnitCount == 0) _deletion(language),
                 ],
@@ -221,7 +219,18 @@ class _RepoPageState extends State<RepoPage> {
 
   Widget _portrait(RegistryRepo repo, String language) {
     final model = AppScope.of(context);
+    final git = repo.gitPage;
     return DetailPortrait(
+      footer: git == null
+          ? null
+          : CatalogButton(
+              key: const ValueKey('repo-git-link'),
+              label: localized(language, 'Открыть в Git', 'Open in Git'),
+              icon: Icons.open_in_new,
+              hint: 'repository-link',
+              fullWidth: true,
+              onPressed: () => model.openExternal(git),
+            ),
       portrait: AvatarEditor(
         image: model.cachedIcon(repo.iconUuid),
         icon: 'assets/icons/objects/repo.svg',
@@ -256,87 +265,97 @@ class _RepoPageState extends State<RepoPage> {
     );
   }
 
-  Widget _details(RegistryRepo repo, String language, String? status) {
+  Widget _heading(BuildContext context, String label) => Semantics(
+    header: true,
+    child: Text(label, style: Theme.of(context).textTheme.titleLarge),
+  );
+
+  Widget _manifestDetails(RegistryRepo repo, String language) {
     final manifest = repo.manifest;
-    final syncError = repo.syncError?.trim() ?? '';
-    return DetailSection(
-      title: unitManifestFilename,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          if (manifest == null)
-            Text(
-              repo.hasManifest
-                  ? localized(
-                      language,
-                      'Нет сведений для поиска',
-                      'Search information unavailable',
-                    )
-                  : localized(
-                      language,
-                      'Манифест не найден',
-                      'Manifest not found',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        _heading(context, unitManifestFilename),
+        if (manifest == null)
+          Text(
+            repo.hasManifest
+                ? localized(
+                    language,
+                    'Нет сведений для поиска',
+                    'Search information unavailable',
+                  )
+                : localized(
+                    language,
+                    'Манифест не найден',
+                    'Manifest not found',
+                  ),
+          )
+        else ...[
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = 10.0;
+              final width = constraints.maxWidth;
+              final columns = width >= 580
+                  ? 3
+                  : width >= 380
+                  ? 2
+                  : 1;
+              final tileWidth = (width - gap * (columns - 1)) / columns;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final (label, values) in [
+                    (localized(language, 'Название', 'Name'), [manifest.name]),
+                    (localized(language, 'Тип', 'Type'), [manifest.type]),
+                    (
+                      localized(language, 'Платформы', 'Platforms'),
+                      manifest.platforms,
                     ),
-            )
-          else ...[
-            LayoutBuilder(
-              builder: (context, constraints) {
-                const gap = 10.0;
-                final width = constraints.maxWidth;
-                final columns = width >= 580
-                    ? 3
-                    : width >= 380
-                    ? 2
-                    : 1;
-                final tileWidth = (width - gap * (columns - 1)) / columns;
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (final (label, value) in [
-                      (localized(language, 'Название', 'Name'), manifest.name),
-                      (localized(language, 'Тип', 'Type'), manifest.type),
-                      (
-                        localized(language, 'Платформы', 'Platforms'),
-                        manifest.platforms.join(', '),
-                      ),
-                    ])
-                      SizedBox(
-                        width: tileWidth,
-                        child: _manifestTile(label, value),
-                      ),
-                  ],
-                );
-              },
-            ),
-            if (manifest.description.trim().isNotEmpty)
-              _manifestTile(
-                localized(language, 'Описание', 'Description'),
-                manifest.description,
-              ),
-          ],
-          if (status != null && status != '—')
-            Text(
-              status,
-              key: const ValueKey('repo-sync-status'),
-              style: TextStyle(
-                color: repo.syncStatus == 'Error'
-                    ? errorColor
-                    : workspaceSecondary,
-              ),
-            ),
-          if (syncError.isNotEmpty)
-            SelectableText(
-              syncError,
-              style: const TextStyle(color: errorColor),
-            ),
+                  ])
+                    SizedBox(
+                      width: tileWidth,
+                      child: _manifestTile(label, values),
+                    ),
+                ],
+              );
+            },
+          ),
+          if (manifest.description.trim().isNotEmpty)
+            _manifestTile(localized(language, 'Описание', 'Description'), [
+              manifest.description,
+            ]),
         ],
-      ),
+      ],
     );
   }
 
-  Widget _manifestTile(String label, String value) => WorkspaceSurface(
+  Widget _syncTile(
+    String language,
+    String? status,
+    String error, {
+    bool failed = false,
+  }) => WorkspaceSurface(
+    key: const ValueKey('repo-sync-tile'),
+    isError: failed,
+    padding: const EdgeInsets.all(12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        Text(
+          localized(language, 'Синхронизация', 'Synchronization'),
+          style: const TextStyle(color: workspaceSecondary),
+        ),
+        if (status != null && status != '—')
+          Text(status, key: const ValueKey('repo-sync-status')),
+        if (error.isNotEmpty) SelectableText(error),
+      ],
+    ),
+  );
+
+  Widget _manifestTile(String label, List<String> values) => WorkspaceSurface(
     opacity: .48,
     padding: const EdgeInsets.all(12),
     child: Column(
@@ -344,7 +363,17 @@ class _RepoPageState extends State<RepoPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: const TextStyle(color: workspaceSecondary)),
-        SelectableText(value.isEmpty ? '—' : value),
+        if (values.isEmpty)
+          const Text('—')
+        else
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
+            children: [
+              for (final value in values)
+                SelectableText(value.isEmpty ? '—' : value),
+            ],
+          ),
       ],
     ),
   );

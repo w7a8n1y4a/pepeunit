@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../account/icon_file.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_order.dart';
+import '../../hive/hex_scene.dart';
+import '../../hive/hint.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../registry/repo.dart';
@@ -13,12 +15,59 @@ import '../../units/unit.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_select.dart';
 import 'unit_facts.dart';
 import 'unit_forms.dart';
 import 'unit_io_pages.dart';
 import 'unit_panels.dart';
+import 'unit_work_pages.dart';
 
-enum UnitView { overview, settings, operations }
+enum UnitView {
+  overview('Обзор', 'Overview', Icons.dashboard_outlined, 'overview'),
+  io('Входы и выходы', 'Inputs and outputs', Icons.swap_horiz, 'nodes'),
+  environment(
+    'Переменные окружения',
+    'Environment variables',
+    Icons.tune,
+    'env',
+    ownerOnly: true,
+  ),
+  logs('Логи', 'Logs', Icons.terminal, 'logs', ownerOnly: true),
+  storage('Хранилище', 'Storage', Icons.storage, 'state', ownerOnly: true),
+  files(
+    'Файлы аппарата',
+    'Unit files',
+    Icons.folder_open,
+    'files',
+    ownerOnly: true,
+  ),
+  settings(
+    'Настройки',
+    'Settings',
+    Icons.settings_outlined,
+    'settings',
+    ownerOnly: true,
+  );
+
+  const UnitView(
+    this.ru,
+    this.en,
+    this.icon,
+    this.hint, {
+    this.ownerOnly = false,
+  });
+
+  final String ru;
+  final String en;
+  final IconData icon;
+  final String hint;
+  final bool ownerOnly;
+
+  String label(String language) => localized(language, ru, en);
+
+  static UnitView fromQuery(String? view) =>
+      values.where((section) => section.name == view).firstOrNull ?? overview;
+}
 
 class UnitPage extends StatefulWidget {
   const UnitPage({
@@ -35,13 +84,14 @@ class UnitPage extends StatefulWidget {
 }
 
 class _UnitPageState extends State<UnitPage> {
+  static const _scrollGutter = 8.0;
+  final _scroll = ScrollController();
   Unit? _unit;
   RegistryRepo? _repo;
   int? _access;
   String? _failure;
   var _loading = true;
   late var _view = widget.initialView;
-  String? _reader;
   var _current = false;
   var _seen = false;
   Timer? _poll;
@@ -64,19 +114,24 @@ class _UnitPageState extends State<UnitPage> {
   @override
   void didUpdateWidget(UnitPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialView != widget.initialView) {
+      _view = widget.initialView;
+      _resetScroll();
+    }
     if (oldWidget.uuid == widget.uuid) return;
     _stop();
     _unit = null;
     _repo = null;
     _view = widget.initialView;
-    _reader = null;
     _access = null;
+    _resetScroll();
     _load();
   }
 
   @override
   void dispose() {
     _stop();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -88,169 +143,281 @@ class _UnitPageState extends State<UnitPage> {
     final owned =
         unit != null && unitOwnedBy(unit.creatorUuid, model.target?.userUuid);
     final path = '/units/${widget.uuid}';
-    if (_reader case final reader?) {
-      void close() => setState(() => _reader = null);
-      return switch (reader) {
-        'logs' => UnitLogPanel(uuid: widget.uuid, onClose: close),
-        'storage' => UnitStoragePanel(uuid: widget.uuid, onClose: close),
-        _ => UnitEnvPanel(uuid: widget.uuid, onClose: close),
-      };
-    }
-    return WorkspacePage(
-      title: unit == null || unit.name.isEmpty
-          ? localized(language, 'Аппарат', 'Unit')
-          : unit.name,
-      onBack: () => popOrHome(context),
-      actions: [
-        CatalogButton(
-          label: localized(language, 'Обновить', 'Refresh'),
-          icon: Icons.refresh,
-          hint: 'card',
-          onPressed: _loading ? null : _load,
-        ),
+    final active = _view.ownerOnly && !owned ? UnitView.overview : _view;
+    final options = UnitView.values
+        .where((view) => owned || !view.ownerOnly)
+        .toList();
+    final portrait = unit == null
+        ? null
+        : DetailPortrait(
+            portrait: UnitAvatar(
+              key: ValueKey(unit.uuid),
+              unit: unit,
+              editable: owned,
+              enabled: !_loading,
+              onSaved: (updated) => setState(() => _unit = updated),
+            ),
+            child: _portraitDetails(unit, language, owned),
+          );
+    final repository = unit == null || unit.repoUuid.isEmpty
+        ? null
+        : _repository(unit, language);
+    final access = owned && unit.visibility == 'Private'
+        ? DetailLink(
+            label: localized(language, 'Доступы', 'Access'),
+            icon: Icons.people_outline,
+            hint: 'access',
+            trailing: _access?.toString(),
+            onPressed: () => context.push('$path/access'),
+          )
+        : null;
+    final delete = owned
+        ? CatalogButton(
+            label: localized(language, 'Удалить аппарат', 'Delete unit'),
+            icon: Icons.delete_outline,
+            hint: 'delete',
+            primary: true,
+            danger: true,
+            fullWidth: true,
+            onPressed: () => context.push('$path/work/delete'),
+          )
+        : null;
+    Widget sectionBody(double height) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: [
+        if (_loading) const LinearProgressIndicator(minHeight: 2),
+        if (_failure case final failure?)
+          CatalogError(language: language, error: failure, retry: _load),
+        if (unit != null) _content(active, unit, language, height),
       ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
-        children: [
-          if (_loading) const LinearProgressIndicator(minHeight: 2),
-          if (_failure case final failure?)
-            CatalogError(language: language, error: failure, retry: _load),
-          if (unit != null)
-            DetailLayout(
-              side: Column(
+    );
+    CatalogButton refresh({bool iconOnly = false}) => CatalogButton(
+      label: localized(language, 'Обновить', 'Refresh'),
+      icon: Icons.refresh,
+      iconOnly: iconOnly,
+      hint: 'card',
+      onPressed: _loading ? null : _load,
+    );
+    return LayoutBuilder(
+      builder: (context, viewport) => WorkspacePage(
+        title: unit == null || unit.name.isEmpty
+            ? localized(language, 'Аппарат', 'Unit')
+            : unit.name,
+        onBack: viewport.maxHeight < 300 ? null : () => popOrHome(context),
+        actions: [refresh()],
+        compactActions: [refresh(iconOnly: true)],
+        scrollable: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact =
+                constraints.maxWidth < detailSideMinWidth + _scrollGutter;
+            final body = sectionBody(
+              constraints.maxHeight - (compact ? 56 : 0),
+            );
+            if (unit == null || constraints.maxHeight < 70) return _body(body);
+            if (compact) {
+              return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 12,
                 children: [
-                  DetailPortrait(
-                    portrait: UnitAvatar(
-                      key: ValueKey(unit.uuid),
-                      unit: unit,
-                      editable: owned,
-                      enabled: !_loading,
-                      onSaved: (updated) => setState(() => _unit = updated),
+                  HintTarget(
+                    id: active.hint,
+                    color: hexMuted,
+                    title: active.label(language),
+                    child: WorkspaceSelect<UnitView>(
+                      label: localized(
+                        language,
+                        'Раздел аппарата',
+                        'Unit section',
+                      ),
+                      value: active,
+                      options: [
+                        for (final view in options)
+                          WorkspaceSelectOption(view, view.label(language)),
+                      ],
+                      onChanged: _select,
                     ),
-                    child: _portraitDetails(unit, language, owned),
                   ),
-                  if (unit.repoUuid.isNotEmpty)
+                  Expanded(
+                    child: _body(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 12,
+                        children: [
+                          if (active == UnitView.overview) ...[
+                            ?portrait,
+                            ?repository,
+                          ],
+                          body,
+                          if (active == UnitView.settings) ...[
+                            ?access,
+                            ?delete,
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+            return _body(
+              DetailLayout(
+                side: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    ?portrait,
+                    ?repository,
                     WorkspaceSurface(
                       padding: const EdgeInsets.all(6),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          DetailLink(
-                            label: switch (_repo) {
-                              final repo? => _repositoryName(
-                                repo.repositoryUrl,
-                              ),
-                              null => localized(
-                                language,
-                                'Репозиторий',
-                                'Repository',
-                              ),
-                            },
-                            icon: Icons.code,
-                            hint: 'repo',
-                            labelMaxLines: 1,
-                            onPressed: () =>
-                                context.push('/registry/repo/${unit.repoUuid}'),
-                          ),
-                          if (_repo case final repo?)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(36, 0, 10, 4),
-                              child: DefaultTextStyle.merge(
-                                style: const TextStyle(
-                                  color: workspaceSecondary,
-                                ),
-                                child: Wrap(
-                                  spacing: 6,
-                                  children: [
-                                    Text(
-                                      repoAccessLabel(language, repo.public),
-                                    ),
-                                    const Text('·'),
-                                    Text(
-                                      pieceCount(language, repo.childUnitCount),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                          for (final view in options)
+                            DetailLink(
+                              label: view.label(language),
+                              icon: view.icon,
+                              hint: view.hint,
+                              selected: active == view,
+                              onPressed: () => _select(view),
                             ),
+                          ?access,
                         ],
                       ),
                     ),
-                  WorkspaceSurface(
-                    padding: const EdgeInsets.all(6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _tab(
-                          UnitView.overview,
-                          localized(language, 'Обзор', 'Overview'),
-                          Icons.dashboard_outlined,
-                          'overview',
-                        ),
-                        if (owned)
-                          _tab(
-                            UnitView.settings,
-                            localized(language, 'Настройки', 'Settings'),
-                            Icons.settings_outlined,
-                            'settings',
-                          ),
-                        if (owned && unit.visibility == 'Private')
-                          DetailLink(
-                            label: localized(language, 'Доступы', 'Access'),
-                            icon: Icons.people_outline,
-                            hint: 'access',
-                            trailing: _access?.toString(),
-                            onPressed: () => context.push('$path/access'),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              content: switch (_view) {
-                UnitView.settings when owned => UnitSettingsPage(
-                  key: ValueKey(unit.uuid),
-                  uuid: widget.uuid,
-                  embedded: true,
-                  initialUnit: unit,
-                  branches: _repo?.branches ?? const [],
-                  onSaved: (updated) {
-                    setState(() => _unit = updated);
-                    if (updated.visibility != unit.visibility) {
-                      unawaited(_loadAccess(updated));
-                    }
-                  },
-                ),
-                _ => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 16,
-                  children: [
-                    if (_view != UnitView.operations || !owned)
-                      _overview(unit, language),
-                    if (owned) _operations(path, language),
-                    if (_view != UnitView.operations || !owned)
-                      DetailSection(
-                        title: localized(
-                          language,
-                          'Входы и выходы',
-                          'Inputs and outputs',
-                        ),
-                        child: UnitIoListPage(
-                          uuid: widget.uuid,
-                          scope: scaleTickMax,
-                          embedded: true,
-                        ),
-                      ),
+                    ?delete,
                   ],
                 ),
-              },
-            ),
-        ],
+                content: body,
+              ),
+            );
+          },
+        ),
       ),
     );
+  }
+
+  Widget _body(Widget child) => SingleChildScrollView(
+    controller: _scroll,
+    padding: const EdgeInsets.only(right: _scrollGutter),
+    child: child,
+  );
+
+  Widget _repository(Unit unit, String language) => WorkspaceSurface(
+    padding: const EdgeInsets.all(6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DetailLink(
+          label: switch (_repo) {
+            final repo? => _repositoryName(repo.repositoryUrl),
+            null => localized(language, 'Репозиторий', 'Repository'),
+          },
+          icon: Icons.code,
+          hint: 'repo',
+          labelMaxLines: 1,
+          onPressed: () => context.push('/registry/repo/${unit.repoUuid}'),
+        ),
+        if (_repo case final repo?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(36, 0, 10, 4),
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(color: workspaceSecondary),
+              child: Wrap(
+                spacing: 6,
+                children: [
+                  Text(repoAccessLabel(language, repo.public)),
+                  const Text('·'),
+                  Text(pieceCount(language, repo.childUnitCount)),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _content(UnitView view, Unit unit, String language, double height) {
+    final paneHeight = height.clamp(300.0, 740.0).toDouble();
+    return switch (view) {
+      UnitView.overview => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          _heading(localized(language, 'Состояние аппарата', 'Unit status')),
+          UnitFacts(unit: unit, language: language),
+        ],
+      ),
+      UnitView.io => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          _heading(view.label(language)),
+          UnitIoListPage(uuid: unit.uuid, scope: scaleTickMax, embedded: true),
+        ],
+      ),
+      UnitView.environment => SizedBox(
+        height: paneHeight,
+        child: UnitEnvPanel(
+          key: ValueKey(unit.uuid),
+          uuid: unit.uuid,
+          embedded: true,
+        ),
+      ),
+      UnitView.logs => UnitLogPanel(
+        key: ValueKey(unit.uuid),
+        uuid: unit.uuid,
+        heightLimit: paneHeight,
+      ),
+      UnitView.storage => SizedBox(
+        height: paneHeight,
+        child: UnitStoragePanel(
+          key: ValueKey(unit.uuid),
+          uuid: unit.uuid,
+          embedded: true,
+        ),
+      ),
+      UnitView.files => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          _heading(view.label(language)),
+          UnitFilesContent(key: ValueKey(unit.uuid), unit: unit),
+        ],
+      ),
+      UnitView.settings => UnitSettingsPage(
+        key: ValueKey(unit.uuid),
+        uuid: unit.uuid,
+        embedded: true,
+        initialUnit: unit,
+        branches: _repo?.branches ?? const [],
+        onSaved: (updated) {
+          setState(() => _unit = updated);
+          if (updated.visibility != unit.visibility) {
+            unawaited(_loadAccess(updated));
+          }
+        },
+      ),
+    };
+  }
+
+  Widget _heading(String title) => Semantics(
+    header: true,
+    child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+  );
+
+  void _select(UnitView view) {
+    if (_view == view) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _view = view);
+    _resetScroll();
+  }
+
+  void _resetScroll() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+    });
   }
 
   Widget _portraitDetails(Unit unit, String language, bool owned) => Column(
@@ -273,67 +440,6 @@ class _UnitPageState extends State<UnitPage> {
     final name = path?.where((part) => part.isNotEmpty).lastOrNull;
     return repoCaption(name ?? url, maxLength: null);
   }
-
-  Widget _tab(UnitView view, String title, IconData icon, String hint) =>
-      DetailLink(
-        label: title,
-        icon: icon,
-        hint: hint,
-        selected: _view == view,
-        onPressed: () => setState(() => _view = view),
-      );
-
-  Widget _overview(Unit unit, String language) => DetailSection(
-    title: localized(language, 'Состояние аппарата', 'Unit status'),
-    child: UnitFacts(unit: unit, language: language),
-  );
-
-  Widget _operations(String path, String language) => DetailSection(
-    title: localized(language, 'Управление аппаратом', 'Manage unit'),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        CatalogButton(
-          label: localized(
-            language,
-            'Переменные окружения',
-            'Environment variables',
-          ),
-          icon: Icons.tune,
-          hint: 'env',
-          primary: true,
-          onPressed: () => setState(() => _reader = 'env'),
-        ),
-        CatalogButton(
-          label: localized(language, 'Логи', 'Logs'),
-          icon: Icons.terminal,
-          hint: 'logs',
-          onPressed: () => setState(() => _reader = 'logs'),
-        ),
-        CatalogButton(
-          label: localized(language, 'Хранилище', 'Storage'),
-          icon: Icons.storage,
-          hint: 'state',
-          onPressed: () => setState(() => _reader = 'storage'),
-        ),
-        CatalogButton(
-          label: localized(language, 'Файлы аппарата', 'Unit files'),
-          icon: Icons.folder_open,
-          hint: 'files',
-          onPressed: () => context.push('$path/work/files'),
-        ),
-        CatalogButton(
-          label: localized(language, 'Удалить аппарат', 'Delete unit'),
-          icon: Icons.delete_outline,
-          hint: 'delete',
-          primary: true,
-          danger: true,
-          onPressed: () => context.push('$path/work/delete'),
-        ),
-      ],
-    ),
-  );
 
   /// Users and units together. Only the creator of a private unit sees the cell.
   Future<void> _loadAccess(Unit unit) async {
@@ -437,15 +543,4 @@ class _UnitPageState extends State<UnitPage> {
     _poll?.cancel();
     _poll = null;
   }
-}
-
-/// Entry point kept for bookmarked operations pages.
-class UnitWorkPage extends StatelessWidget {
-  const UnitWorkPage({required this.uuid, super.key});
-
-  final String uuid;
-
-  @override
-  Widget build(BuildContext context) =>
-      UnitPage(uuid: uuid, initialView: UnitView.operations);
 }

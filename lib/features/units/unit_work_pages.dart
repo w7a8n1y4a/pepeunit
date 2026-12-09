@@ -12,81 +12,60 @@ import '../workspace/workspace_page.dart';
 
 enum _UnitFile { env, topics, asset }
 
-class UnitFilesPage extends StatefulWidget {
-  const UnitFilesPage({required this.uuid, super.key});
+class UnitFilesContent extends StatefulWidget {
+  const UnitFilesContent({required this.unit, super.key});
 
-  final String uuid;
+  final Unit unit;
 
   @override
-  State<UnitFilesPage> createState() => _UnitFilesPageState();
+  State<UnitFilesContent> createState() => _UnitFilesContentState();
 }
 
-class _UnitFilesPageState extends State<UnitFilesPage> {
-  Unit? _unit;
+class _UnitFilesContentState extends State<UnitFilesContent> {
   String? _failure;
-  var _loading = true;
   _UnitFile? _pending;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _load();
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    final unit = _unit;
+    final unit = widget.unit;
     final files = [
       _UnitFile.env,
       _UnitFile.topics,
-      if (unit?.selectedAssetAvailable == true &&
-          unit?.selectedTagUuid != null &&
-          unit?.asset != null)
+      if (unit.selectedAssetAvailable &&
+          unit.selectedTagUuid != null &&
+          unit.asset != null)
         _UnitFile.asset,
     ];
-    return WorkspacePage(
-      title: localized(language, 'Файлы аппарата', 'Unit files'),
-      onBack: () => popOrHome(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
-        children: [
-          if (_loading) const LinearProgressIndicator(minHeight: 2),
-          if (_failure case final failure?)
-            CatalogError(
-              language: language,
-              error: failure,
-              retry: unit == null ? _load : null,
-            ),
-          if (unit != null)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                const gap = 14.0;
-                final perRow = constraints.maxWidth >= 740
-                    ? files.length
-                    : constraints.maxWidth >= 480
-                    ? 2
-                    : 1;
-                final width =
-                    (constraints.maxWidth - (perRow - 1) * gap) / perRow;
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (final file in files)
-                      SizedBox(
-                        width: width,
-                        child: _fileCard(file, unit, language),
-                      ),
-                  ],
-                );
-              },
-            ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: [
+        if (_failure case final failure?)
+          CatalogError(language: language, error: failure),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 14.0;
+            final perRow = constraints.maxWidth >= 740
+                ? files.length
+                : constraints.maxWidth >= 480
+                ? 2
+                : 1;
+            final width = (constraints.maxWidth - (perRow - 1) * gap) / perRow;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final file in files)
+                  SizedBox(
+                    width: width,
+                    child: _fileCard(file, unit, language),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -128,7 +107,7 @@ class _UnitFilesPageState extends State<UnitFilesPage> {
             label: localized(language, 'Скачать', 'Download'),
             semanticLabel: download,
             icon: Icons.download_outlined,
-            hint: file.name,
+            hint: 'files-${file.name}',
             busy: _pending == file,
             onPressed: _pending == null ? () => _download(file) : null,
           ),
@@ -137,24 +116,9 @@ class _UnitFilesPageState extends State<UnitFilesPage> {
     );
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _failure = null;
-    });
-    try {
-      final unit = await AppScope.of(context).readUnit(widget.uuid);
-      if (mounted) setState(() => _unit = unit);
-    } catch (error) {
-      if (mounted) setState(() => _failure = '$error');
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
   Future<void> _download(_UnitFile file) async {
-    final unit = _unit;
-    if (unit == null || _pending != null) return;
+    if (_pending != null) return;
+    final unit = widget.unit;
     final model = AppScope.of(context);
     setState(() {
       _pending = file;
@@ -164,11 +128,11 @@ class _UnitFilesPageState extends State<UnitFilesPage> {
       final tagUuid = unit.selectedTagUuid;
       final asset = unit.asset;
       final (filename, download) = switch (file) {
-        _UnitFile.env => ('.env', model.unitEnvFile(widget.uuid)),
-        _UnitFile.topics => ('io_topics.yml', model.unitIoTopics(widget.uuid)),
+        _UnitFile.env => ('.env', model.unitEnvFile(unit.uuid)),
+        _UnitFile.topics => ('io_topics.yml', model.unitIoTopics(unit.uuid)),
         _UnitFile.asset when tagUuid != null && asset != null => (
           asset.split(RegExp(r'[/\\]')).last,
-          model.unitFirmware(widget.uuid, tagUuid, asset),
+          model.unitFirmware(unit.uuid, tagUuid, asset),
         ),
         _ => throw StateError('Unknown Unit file'),
       };

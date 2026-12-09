@@ -60,6 +60,7 @@ class UnitNameField extends StatelessWidget {
     this.issue,
     this.onChanged,
     this.onSave,
+    this.height,
     super.key,
   });
 
@@ -69,33 +70,46 @@ class UnitNameField extends StatelessWidget {
   final String? issue;
   final ValueChanged<String>? onChanged;
   final VoidCallback? onSave;
+  final double? height;
 
   @override
-  Widget build(BuildContext context) => HintTarget(
-    id: 'name',
-    title: localized(language, 'Имя', 'Name'),
-    color: workspaceSecondary,
-    child: WorkspaceSurface(
-      child: TextField(
-        key: const ValueKey('unit-name'),
-        controller: name,
-        enabled: enabled,
-        onChanged: onChanged,
-        onSubmitted: onSave == null ? null : (_) => onSave!(),
-        inputFormatters: [
-          FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_.-]')),
-          LengthLimitingTextInputFormatter(20),
-        ],
-        decoration: InputDecoration(
-          labelText: localized(language, 'Имя', 'Name'),
-          errorText: issue,
-          isCollapsed: false,
-          contentPadding: const EdgeInsets.all(12),
-          border: InputBorder.none,
+  Widget build(BuildContext context) {
+    final title = localized(language, 'Имя', 'Name');
+    final compact = height != null;
+    return HintTarget(
+      id: 'name',
+      title: title,
+      color: workspaceSecondary,
+      child: WorkspaceSurface(
+        child: SizedBox(
+          height: height,
+          child: TextField(
+            key: const ValueKey('unit-name'),
+            controller: name,
+            enabled: enabled,
+            textAlignVertical: compact ? TextAlignVertical.center : null,
+            onChanged: onChanged,
+            onSubmitted: onSave == null ? null : (_) => onSave!(),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_.-]')),
+              LengthLimitingTextInputFormatter(20),
+            ],
+            decoration: InputDecoration(
+              labelText: compact ? null : title,
+              hintText: compact ? title : null,
+              errorText: issue,
+              isCollapsed: false,
+              isDense: compact,
+              contentPadding: compact
+                  ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+                  : const EdgeInsets.all(12),
+              border: InputBorder.none,
+            ),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class UnitVisibilityField extends StatelessWidget {
@@ -103,22 +117,25 @@ class UnitVisibilityField extends StatelessWidget {
     required this.visibility,
     required this.language,
     required this.onChanged,
+    this.showTitle = true,
     super.key,
   });
 
   final String visibility;
   final String language;
   final ValueChanged<String>? onChanged;
+  final bool showTitle;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 6,
     children: [
-      Text(
-        localized(language, 'Видимость', 'Visibility'),
-        style: Theme.of(context).textTheme.titleSmall,
-      ),
+      if (showTitle)
+        Text(
+          localized(language, 'Видимость', 'Visibility'),
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
       Wrap(
         spacing: 8,
         runSpacing: 6,
@@ -168,7 +185,7 @@ class UnitReleaseFields extends StatelessWidget {
     );
     final selectAsset = localized(
       language,
-      'Выбрать файл релиза',
+      'Выбрать asset релиза',
       'Choose release asset',
     );
     final branchField = branches.isEmpty

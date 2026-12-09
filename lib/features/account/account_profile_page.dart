@@ -19,6 +19,7 @@ import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'error_reader.dart';
 import 'profile_preferences.dart';
@@ -142,27 +143,42 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
             ),
           LayoutBuilder(
             builder: (context, constraints) {
-              const portraitWidth = 224.0;
               const gap = 16.0;
               final width = constraints.maxWidth;
               final stacked = width < 590;
+              final horizontal =
+                  stacked && width >= detailPortraitHorizontalMinWidth;
               final account = _avatar(
                 language,
                 png,
                 key,
-                horizontal: stacked && width >= 318,
+                horizontal: horizontal,
               );
               final identity = _identityPanel(
                 language,
                 inlineSave:
-                    (stacked ? width : width - portraitWidth - gap) >= 396,
+                    (stacked ? width : width - detailPortraitWidth - gap) >=
+                    396,
               );
               final transfer = _transferPanel(language, host);
               if (stacked) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
-                  children: [account, identity, transfer],
+                  children: [
+                    if (horizontal)
+                      account
+                    else
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: SizedBox(
+                          width: detailPortraitWidth,
+                          child: account,
+                        ),
+                      ),
+                    identity,
+                    transfer,
+                  ],
                 );
               }
               return IntrinsicHeight(
@@ -170,7 +186,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: gap,
                   children: [
-                    SizedBox(width: portraitWidth, child: account),
+                    SizedBox(width: detailPortraitWidth, child: account),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -251,11 +267,11 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     );
     return WorkspaceSurface(
       key: const ValueKey('profile-portrait'),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(detailPortraitInset),
       child: horizontal
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 14,
+              spacing: detailPortraitInset,
               children: [
                 SizedBox(width: iconSide * 1.0, child: picture),
                 Expanded(child: details),

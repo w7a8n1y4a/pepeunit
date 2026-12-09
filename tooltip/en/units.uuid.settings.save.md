@@ -1,1 +1,1 @@
-Saves the changed Unit settings on the instance.
+Saves the branch, update mode, version, and release asset together.

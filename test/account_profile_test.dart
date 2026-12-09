@@ -473,6 +473,10 @@ void main() {
       expect(tester.getSize(avatar), const Size(192, 192));
       expect(find.text(keyMark(publicKey)), findsOneWidget);
       final portrait = find.byKey(const ValueKey('profile-portrait'));
+      final frame = tester.getRect(portrait);
+      final picture = tester.getRect(avatar);
+      expect(picture.top - frame.top, picture.left - frame.left);
+      expect(picture.top - frame.top, frame.right - picture.right);
       final identityPanel = find.byKey(const ValueKey('profile-identity'));
       final transferPanel = find.byKey(const ValueKey('profile-transfer'));
       expect(tester.getRect(portrait).top, tester.getRect(identityPanel).top);

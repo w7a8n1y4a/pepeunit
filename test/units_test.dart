@@ -167,17 +167,18 @@ void main() {
     expect(find.bySemanticsLabel('pump'), findsOneWidget);
   });
 
-  testWidgets('the unit catalog fits three portrait cards in a half window', (
+  testWidgets('the unit catalog fits four portrait cards in a half window', (
     tester,
   ) async {
     final platform = tester.binding.platformDispatcher;
     platform.defaultRouteNameTestValue = '/units/search';
     addTearDown(platform.clearDefaultRouteNameTestValue);
-    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     final api = _UnitsApi(unitCount: 6);
-    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    final png = (await rootBundle.load('web/icons/Icon-192.png')).buffer
+        .asUint8List();
+    final model = _CatalogUnitsModel(api, png);
     await model.load();
     model.vault.instances.add(
       InstanceRecord(
@@ -191,13 +192,15 @@ void main() {
       AppScope(model: model, child: const PepeunitApp(background: false)),
     );
     final card = find.byKey(const ValueKey('unit:u1'));
-    for (final (width, columns) in [
-      (390.0, 1),
-      (760.0, 2),
-      (960.0, 3),
-      (1440.0, 4),
+    for (final (width, density, columns) in [
+      (320.0, 1.0, 1),
+      (390.0, 2.0, 2),
+      (760.0, 1.0, 3),
+      (960.0, 1.0, 4),
+      (1440.0, 1.0, 6),
     ]) {
-      tester.view.physicalSize = Size(width, 820);
+      tester.view.devicePixelRatio = density;
+      tester.view.physicalSize = Size(width * density, 820 * density);
       await tester.pumpAndSettle();
       final grid = tester.widget<GridView>(find.byType(GridView));
       final layout =
@@ -212,6 +215,17 @@ void main() {
       expect(artwork.width, closeTo(artwork.height, .1));
       expect(artwork.top - rect.top, closeTo(inset, .1));
       expect(rect.right - artwork.right, closeTo(inset, .1));
+      final image = tester.widget<Image>(
+        find.descendant(of: card, matching: find.byType(Image)),
+      );
+      final scale = (image.image as MemoryImage).scale;
+      final painted = applyBoxFit(
+        image.fit!,
+        Size.square(192 / scale),
+        artwork.size,
+      );
+      expect(painted.destination.width * density, lessThanOrEqualTo(192));
+      expect(tester.takeException(), isNull);
       expect(
         tester.getBottomLeft(find.byType(CatalogPagination)).dy,
         lessThan(tester.getTopLeft(card).dy),
@@ -593,6 +607,16 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
+}
+
+class _CatalogUnitsModel extends AppModel {
+  _CatalogUnitsModel(_UnitsApi api, this.png)
+    : super(store: MemoryVaultStore(), api: (_) => api);
+
+  final Uint8List png;
+
+  @override
+  Uint8List? cachedIcon(String? uuid) => png;
 }
 
 class _UnitsApi extends PepeunitApi {

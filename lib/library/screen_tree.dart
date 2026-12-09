@@ -396,6 +396,12 @@ const screenTree = <ScreenNode>[
   ScreenNode('/units/:uuid', ScreenKind.menu, 'Аппарат', 'Unit'),
   ScreenNode('/units/:uuid#overview', ScreenKind.cell, 'Обзор', 'Overview'),
   ScreenNode(
+    '/units/:uuid#nodes',
+    ScreenKind.cell,
+    'Входы и выходы',
+    'Inputs and outputs',
+  ),
+  ScreenNode(
     '/units/:uuid#settings',
     ScreenKind.cell,
     'Настройки',
@@ -437,6 +443,27 @@ const screenTree = <ScreenNode>[
     'Delete unit',
     need: ScreenNeed.creator,
     tone: 'danger',
+  ),
+  ScreenNode(
+    '/units/:uuid#files-env',
+    ScreenKind.cell,
+    'Скачать окружение',
+    'Download environment',
+    need: ScreenNeed.creator,
+  ),
+  ScreenNode(
+    '/units/:uuid#files-topics',
+    ScreenKind.cell,
+    'Скачать топики MQTT',
+    'Download MQTT topics',
+    need: ScreenNeed.creator,
+  ),
+  ScreenNode(
+    '/units/:uuid#files-asset',
+    ScreenKind.cell,
+    'Скачать файл релиза',
+    'Download release asset',
+    need: ScreenNeed.creator,
   ),
   ScreenNode(
     '/units/:uuid#card',
@@ -488,8 +515,8 @@ const screenTree = <ScreenNode>[
   ScreenNode(
     '/units/:uuid/settings#save',
     ScreenKind.cell,
-    'Сохранить настройки',
-    'Save settings',
+    'Сохранить параметры обновления',
+    'Save update settings',
     tone: 'add',
   ),
   ScreenNode(

@@ -68,15 +68,15 @@ Future<bool> showCodeText(
 /// - The body takes the rest and scrolls when the text is long. A panel that
 ///   knows its text hands it as [text] and shrinks to it; [rows] does the
 ///   same for a list; without either the body fills the screen.
-/// - A note stands under the body. An error is that note in [errorColor].
+/// - Notes stand under the body. In a workspace, an error stands above it.
 /// - A tap outside closes the panel when [barrierCloses] allows.
 class CodeModal extends StatelessWidget {
   const CodeModal({
     required this.title,
     required this.color,
-    required this.onClose,
     required this.copy,
     required this.body,
+    this.onClose,
     this.text,
     this.rows,
     this.actions,
@@ -91,12 +91,13 @@ class CodeModal extends StatelessWidget {
     this.barrierCloses = true,
     this.stackActions = false,
     this.fullPage = false,
+    this.embedded = false,
     super.key,
-  });
+  }) : assert(embedded || onClose != null);
 
   final String title;
   final Color color;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
 
   /// What the copy mark puts on the clipboard, read when it is tapped.
   final String Function() copy;
@@ -143,26 +144,58 @@ class CodeModal extends StatelessWidget {
   /// Uses the work area for an editor or a longer read.
   final bool fullPage;
 
+  /// Shows the panel inside an existing workspace with its own navigation.
+  final bool embedded;
+
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
-        final margin = fullPage
+        final workspace = fullPage || embedded;
+        final margin = embedded
+            ? 0.0
+            : fullPage
             ? (size.width < 600 ? 12.0 : 24.0)
             : min(size.width, size.height) * 0.06;
         final font = max(12.0, size.shortestSide * 0.018);
         final codeFont = max(11.0, font * 0.72);
         final shown = note?.trim() ?? '';
+        final errorNotice =
+            embedded && shown.isNotEmpty && noteColor == errorColor;
         final rowH = font * 2.35;
         final gap = font * 0.35;
-        final noteH = font * 1.25 * noteLines;
+        final noteH = font * 1.25 * noteLines + (errorNotice ? font : 0);
         final noteStyle = TextStyle(
-          color: noteColor,
+          color: errorNotice ? Colors.white : noteColor,
           fontFamily: 'OpenGost Type B',
           fontSize: font,
           decoration: TextDecoration.none,
+        );
+        final noteText = Text(
+          shown,
+          maxLines: noteLines > 2 ? null : 2,
+          overflow: noteLines > 2 ? null : TextOverflow.ellipsis,
+          style: noteStyle,
+        );
+        final noticeBody = Align(
+          alignment: AlignmentDirectional.topStart,
+          child: noteLines > 2
+              ? SingleChildScrollView(
+                  child: SizedBox(width: double.infinity, child: noteText),
+                )
+              : noteText,
+        );
+        final notice = SizedBox(
+          height: noteH,
+          child: errorNotice
+              ? WorkspaceSurface(
+                  isError: true,
+                  padding: EdgeInsets.all(font / 2),
+                  child: Semantics(liveRegion: true, child: noticeBody),
+                )
+              : noticeBody,
         );
         final stacked = stackActions && size.width < 640;
         final introH = intro == null ? 0.0 : rowH;
@@ -194,7 +227,7 @@ class CodeModal extends StatelessWidget {
             ? max(4, rows!) * codeFont * 1.35 + font * 0.4
             : maxH - chrome;
         final bodyH = wanted.clamp(font * 4, maxH - chrome).toDouble();
-        final height = fullPage
+        final height = workspace
             ? maxH
             : (chrome + bodyH).clamp(chrome + font * 4, maxH).toDouble();
         final tools = Row(
@@ -212,25 +245,27 @@ class CodeModal extends StatelessWidget {
               label: localized(language, 'Скопировать', 'Copy'),
               extent: font * 2.2,
             ),
-            SizedBox(width: font * 0.2),
-            CodeCloseMark(
-              label: fullPage
-                  ? localized(language, 'Назад', 'Back')
-                  : localized(language, 'Закрыть', 'Close'),
-              extent: font * 2.2,
-              onTap: onClose,
-              back: fullPage,
-            ),
+            if (!embedded) ...[
+              SizedBox(width: font * 0.2),
+              CodeCloseMark(
+                label: fullPage
+                    ? localized(language, 'Назад', 'Back')
+                    : localized(language, 'Закрыть', 'Close'),
+                extent: font * 2.2,
+                onTap: onClose!,
+                back: fullPage,
+              ),
+            ],
           ],
         );
         final panel = Stack(
           children: [
-            if (!fullPage)
+            if (!workspace)
               Positioned.fill(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
-                    if (barrierCloses) onClose();
+                    if (barrierCloses) onClose!();
                   },
                 ),
               ),
@@ -240,12 +275,12 @@ class CodeModal extends StatelessWidget {
               right: margin,
               height: height,
               child: BevelFrame(
-                color: fullPage ? workspaceBorder : color,
-                width: fullPage ? 1 : max(1.4, font * 0.12),
-                radius: fullPage ? 8 : font,
+                color: workspace ? workspaceBorder : color,
+                width: workspace ? 1 : max(1.4, font * 0.12),
+                radius: workspace ? 8 : font,
                 child: GrainBox(
                   tile: cellGrain,
-                  opacity: fullPage ? 0.84 : modalFillOpacity,
+                  opacity: workspace ? 0.84 : modalFillOpacity,
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
                       font,
@@ -282,6 +317,7 @@ class CodeModal extends StatelessWidget {
                             width: double.infinity,
                             child: _scrolling(tools),
                           ),
+                        if (errorNotice) notice,
                         if (intro != null)
                           SizedBox(
                             height: introH,
@@ -306,25 +342,7 @@ class CodeModal extends StatelessWidget {
                             width: double.infinity,
                             child: _scrolling(Row(children: footer!(font))),
                           ),
-                        SizedBox(
-                          height: noteH,
-                          child: Align(
-                            alignment: Alignment.topLeft,
-                            child: noteLines > 2
-                                ? SingleChildScrollView(
-                                    child: SizedBox(
-                                      width: double.infinity,
-                                      child: Text(shown, style: noteStyle),
-                                    ),
-                                  )
-                                : Text(
-                                    shown,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: noteStyle,
-                                  ),
-                          ),
-                        ),
+                        if (!errorNotice) notice,
                       ],
                     ),
                   ),
@@ -333,11 +351,11 @@ class CodeModal extends StatelessWidget {
             ),
           ],
         );
-        if (!fullPage) return panel;
+        if (!fullPage || embedded) return panel;
         return PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) onClose();
+            if (!didPop) onClose!();
           },
           child: panel,
         );

@@ -12,10 +12,9 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/code/code_highlight.dart';
 import 'package:pepeunit_client/features/units/unit_pipe_pages.dart';
-import 'package:pepeunit_client/features/units/units_chrome.dart';
+import 'package:pepeunit_client/features/units/unit_io_pages.dart';
 import 'package:pepeunit_client/features/workspace/app_shell.dart';
-import 'package:pepeunit_client/features/workspace/slot_page.dart';
-import 'package:pepeunit_client/hive/hex_scene.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/units/pipe.dart';
 import 'package:pepeunit_client/units/unit.dart';
@@ -162,6 +161,7 @@ list:
       _PipeApi api, {
       Size size = const Size(1000, 800),
       bool shell = false,
+      bool embedded = false,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -184,25 +184,39 @@ list:
         ),
       );
       final exit = PipeEditorExit();
+      final editor = GoRoute(
+        path: 'editor',
+        onExit: (_, state) => exit.confirmRoute(state.pageKey),
+        builder: (_, state) => UnitPipeEditorPage(
+          uuid: state.pathParameters['io']!,
+          exit: exit,
+          routeKey: state.pageKey,
+        ),
+      );
+      final pipe = GoRoute(
+        path: embedded ? 'pipe' : '/units/:uuid/io/:io/pipe',
+        builder: (_, state) => UnitPipePage(uuid: state.pathParameters['io']!),
+        routes: [editor],
+      );
       final router = GoRouter(
-        initialLocation: '/units/u1/io/io1/pipe',
+        initialLocation: embedded
+            ? '/units/u1/io/io1'
+            : '/units/u1/io/io1/pipe',
         routes: [
-          GoRoute(
-            path: '/units/:uuid/io/:io/pipe',
-            builder: (_, state) =>
-                UnitPipePage(uuid: state.pathParameters['io']!),
-            routes: [
-              GoRoute(
-                path: 'editor',
-                onExit: (_, state) => exit.confirmRoute(state.pageKey),
-                builder: (_, state) => UnitPipeEditorPage(
-                  uuid: state.pathParameters['io']!,
-                  exit: exit,
-                  routeKey: state.pageKey,
-                ),
+          if (embedded)
+            GoRoute(
+              path: '/units/:uuid/io/:io',
+              onExit: (_, state) => exit.confirmRoute(state.pageKey),
+              builder: (_, state) => UnitIoPage(
+                unitUuid: state.pathParameters['uuid']!,
+                uuid: state.pathParameters['io']!,
+                editorExit: exit,
+                editorRouteKey: state.pageKey,
               ),
-            ],
-          ),
+              routes: [pipe],
+            )
+          else
+            pipe,
           GoRoute(
             path: '/destination',
             builder: (_, _) => const Text('Destination'),
@@ -234,56 +248,58 @@ list:
       return (model, api, files);
     }
 
-    Iterable<HexSlot> cells(WidgetTester tester) =>
-        tester.widget<SlotPageContent>(find.byType(SlotPageContent)).slots;
+    Finder button(String hint) => find.byWidgetPredicate(
+      (widget) => widget is CatalogButton && widget.hint == 'node-pipe-$hint',
+    );
 
-    HexSlot cell(WidgetTester tester, String id) =>
-        cells(tester).firstWhere((slot) => slot.id == id);
+    CatalogButton action(WidgetTester tester, String hint) =>
+        tester.widget<CatalogButton>(button(hint));
 
-    testWidgets('the flag is off, so the other cells do nothing', (
+    const actions = ['editor', 'data', 'import', 'export', 'clear'];
+    final processing = find.widgetWithText(
+      SwitchListTile,
+      'Обработка DataPipe',
+    );
+
+    testWidgets('disabled processing leaves actions unavailable', (
       tester,
     ) async {
       final (_, api, _) = await open(tester, _PipeApi());
-      expect(cell(tester, 'flag').enabled, isTrue);
-      expect(cell(tester, 'flag').footer, 'выкл');
-      for (final id in ['editor', 'data', 'import', 'export', 'clear']) {
-        expect(cell(tester, id).enabled, isFalse, reason: id);
+      final flag = tester.widget<SwitchListTile>(processing);
+      expect(flag.value, isFalse);
+      expect(flag.onChanged, isNotNull);
+      for (final id in actions) {
+        expect(action(tester, id).onPressed, isNull, reason: id);
       }
-      final colors = {for (final slot in cells(tester)) slot.id: slot.color};
-      expect(colors['clear'], errorColor);
-      expect(colors['flag'], unitPipeColor);
-      expect(colors['editor'], unitPipeColor);
+      expect(action(tester, 'clear').danger, isTrue);
+      expect(action(tester, 'clear').primary, isTrue);
       expect(api.calls, isEmpty);
     });
 
-    testWidgets('the flag switches the pipe and wakes the cells', (
+    testWidgets('the switch enables processing and its actions', (
       tester,
     ) async {
       final (_, api, _) = await open(tester, _PipeApi());
-      await tester.tap(find.text('DataPipe'));
+      await tester.tap(processing);
       await tester.pumpAndSettle();
       expect(api.patch, {'is_data_pipe_active': true});
-      expect(cell(tester, 'flag').footer, 'вкл');
-      for (final id in ['editor', 'data', 'import', 'export', 'clear']) {
-        expect(cell(tester, id).enabled, isTrue, reason: id);
+      expect(tester.widget<SwitchListTile>(processing).value, isTrue);
+      for (final id in actions) {
+        expect(action(tester, id).onPressed, isNotNull, reason: id);
       }
-      expect(cell(tester, 'editor').center, '.yml');
-      expect(cell(tester, 'editor').footer, isNull);
     });
 
-    testWidgets('a valid config names its policy on the editor cell', (
-      tester,
-    ) async {
-      final (_, _, _) = await open(
+    testWidgets('a valid config shows its storage policy', (tester) async {
+      await open(
         tester,
         _PipeApi(
           active: true,
           yml: '{"processing_policy": {"policy_type": "TimeWindow"}}',
         ),
       );
-      expect(cell(tester, 'editor').footer, 'Временное окно');
-      expect(cells(tester).map((slot) => slot.id), contains('import'));
-      expect(cells(tester).map((slot) => slot.id), contains('export'));
+      expect(find.text('Временное окно'), findsOneWidget);
+      expect(button('import'), findsOneWidget);
+      expect(button('export'), findsOneWidget);
     });
 
     testWidgets('LastValue has no upload and no download', (tester) async {
@@ -294,11 +310,104 @@ list:
           yml: '{"processing_policy": {"policy_type": "LastValue"}}',
         ),
       );
-      expect([
-        for (final slot in cells(tester)) slot.id,
-      ], unorderedEquals(['flag', 'editor', 'data', 'clear']));
-      expect(cell(tester, 'editor').footer, 'Последнее значение');
+      expect(button('import'), findsNothing);
+      expect(button('export'), findsNothing);
+      for (final id in ['editor', 'data', 'clear']) {
+        expect(action(tester, id).onPressed, isNotNull, reason: id);
+      }
+      expect(find.text('Последнее значение'), findsOneWidget);
     });
+
+    testWidgets('a phone opens the YAML editor inside the topic', (
+      tester,
+    ) async {
+      final (_, api, _) = await open(
+        tester,
+        _PipeApi(active: true),
+        embedded: true,
+        size: const Size(390, 844),
+      );
+      final topic = find.text('u/pepeunit');
+      expect(topic, findsOneWidget);
+      expect(find.text('Последнее значение'), findsOneWidget);
+      final menu = find.byKey(const ValueKey('topic-section-select'));
+      Future<void> section(String label) async {
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await section('Настройки');
+      expect(find.text('Разрешить перезапись входа'), findsOneWidget);
+      await section('DataPipe');
+      expect(menu, findsOneWidget);
+      expect(processing, findsOneWidget);
+      expect(button('editor'), findsNothing);
+      expect(find.text('Редактор DataPipe'), findsOneWidget);
+      expect(find.text('Проверить'), findsOneWidget);
+      const draft = 'filters: {}\n';
+      final editor = find.descendant(
+        of: find.byType(UnitPipeEditorPage),
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(editor);
+      await tester.enterText(editor, draft);
+      final save = find.text('Сохранить');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(api.set, draft);
+      expect(find.text('Сохранено'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'the embedded editor protects drafts when leaving or disabling',
+      (tester) async {
+        final (_, api, _) = await open(
+          tester,
+          _PipeApi(active: true),
+          embedded: true,
+        );
+        await tester.tap(find.text('DataPipe').first);
+        await tester.pumpAndSettle();
+        final editor = find.descendant(
+          of: find.byType(UnitPipeEditorPage),
+          matching: find.byType(TextField),
+        );
+        const draft = 'filters: {}\n';
+        await tester.enterText(editor, draft);
+        final overview = find.text('Обзор');
+        await tester.ensureVisible(overview);
+        await tester.tap(overview);
+        await tester.pumpAndSettle();
+        expect(find.text('Есть несохранённые изменения.'), findsOneWidget);
+        await tester.tap(find.text('Продолжить правки'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(editor).controller!.text, draft);
+
+        final router = GoRouter.of(
+          tester.element(find.byType(UnitPipeEditorPage)),
+        );
+        router.go('/destination');
+        await tester.pumpAndSettle();
+        expect(find.text('Destination'), findsNothing);
+        await tester.tap(find.text('Продолжить правки'));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(processing);
+        await tester.tap(processing);
+        await tester.pumpAndSettle();
+        expect(find.text('Есть несохранённые изменения.'), findsOneWidget);
+        expect(api.active, isTrue);
+        await tester.tap(find.text('Выйти без сохранения'));
+        await tester.pumpAndSettle();
+        expect(api.active, isFalse);
+        expect(editor, findsNothing);
+        expect(action(tester, 'data').onPressed, isNull);
+      },
+    );
 
     testWidgets('the editor opens with the stored config and checks it', (
       tester,
@@ -528,14 +637,14 @@ list:
 
     testWidgets('deleting the data asks once more', (tester) async {
       final (_, api, _) = await open(tester, _PipeApi(active: true));
-      await tester.tap(find.bySemanticsLabel('Удалить все данные'));
+      await tester.tap(button('clear'));
       await tester.pumpAndSettle();
       expect(api.calls, isNot(contains('delete')));
-      expect([for (final slot in cells(tester)) slot.id], ['confirm']);
-      await tester.tap(find.bySemanticsLabel('Удалить все данные'));
+      expect(button('clear'), findsNothing);
+      await tester.tap(button('confirm'));
       await tester.pumpAndSettle();
       expect(api.calls, contains('delete'));
-      expect(cell(tester, 'clear').footer, 'готово');
+      expect(find.text('Готово'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
     });
 
@@ -543,11 +652,12 @@ list:
       tester,
     ) async {
       final (_, api, _) = await open(tester, _PipeApi(active: true));
-      await tester.tap(find.bySemanticsLabel('Удалить все данные'));
+      await tester.tap(button('clear'));
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('Назад'));
       await tester.pumpAndSettle();
-      expect(cell(tester, 'flag').title, 'DataPipe');
+      expect(button('clear'), findsOneWidget);
+      expect(button('confirm'), findsNothing);
       expect(api.calls, isNot(contains('delete')));
     });
 
@@ -558,11 +668,11 @@ list:
       files.nextPick = Uint8List.fromList(
         utf8.encode('state,create_datetime\n'),
       );
-      await tester.tap(find.bySemanticsLabel('Загрузить данные'));
+      await tester.tap(button('import'));
       await tester.pumpAndSettle();
       expect(api.csv, 'state,create_datetime\n');
       await tester.pump(const Duration(seconds: 3));
-      await tester.tap(find.bySemanticsLabel('Выгрузить данные'));
+      await tester.tap(button('export'));
       await tester.pumpAndSettle();
       expect(files.savedName, 'u_pepeunit.zip');
       await tester.pump(const Duration(seconds: 3));
@@ -602,6 +712,31 @@ class _PipeApi extends PepeunitApi {
     creatorUuid: 'me',
     pipeYml: yml,
   );
+
+  @override
+  Future<({int count, List<Unit> units})> units({
+    required String token,
+    required int offset,
+    required int limit,
+    String search = '',
+    String order = 'asc',
+    String? creatorUuid,
+    List<String>? visibility,
+    bool? auto,
+    String? repoUuid,
+    String? inputUuid,
+    bool includeIos = false,
+    List<String>? ioTypes,
+  }) async => (count: 0, units: const <Unit>[]);
+
+  @override
+  Future<({int count, List<AccessGrant> grants})> accessGrants({
+    required String token,
+    required String resourceUuid,
+    required String resourceType,
+    required int offset,
+    required int limit,
+  }) async => (count: 0, grants: const <AccessGrant>[]);
 
   @override
   Future<UnitIo> readUnitIo(String token, String uuid) async => _io();

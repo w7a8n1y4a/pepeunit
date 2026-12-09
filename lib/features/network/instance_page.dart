@@ -19,7 +19,6 @@ import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../navigation/back.dart';
-import '../account/error_reader.dart';
 import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
@@ -32,6 +31,7 @@ import 'network_chrome.dart';
 import 'users_page.dart';
 
 typedef _Section = ({String id, String label, String icon});
+const _scrollbarGutter = EdgeInsetsDirectional.only(end: 12);
 
 class InstancePage extends StatefulWidget {
   const InstancePage({
@@ -176,9 +176,11 @@ class _InstancePageState extends State<InstancePage> {
             role: signedIn ? target?.role : null,
             owner: owner,
           );
+    final feedback = _feedback(language);
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [..._feedback(language), content],
+      spacing: 14,
+      children: [...feedback, content],
     );
 
     return LayoutBuilder(
@@ -211,7 +213,11 @@ class _InstancePageState extends State<InstancePage> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           spacing: 14,
-                          children: [if (active == 'overview') ?image, body],
+                          children: [
+                            ...feedback,
+                            if (active == 'overview') ?image,
+                            content,
+                          ],
                         ),
                       ),
                     ),
@@ -228,8 +234,9 @@ class _InstancePageState extends State<InstancePage> {
                       _sideNavigation(options, navigationActive),
                     ],
                   ),
-                  content: body,
+                  content: Padding(padding: _scrollbarGutter, child: body),
                 ),
+                padding: EdgeInsets.zero,
               );
             },
           ),
@@ -238,9 +245,20 @@ class _InstancePageState extends State<InstancePage> {
     );
   }
 
-  Widget _scroll(Widget content) => Scrollbar(
+  Widget _scroll(
+    Widget content, {
+    EdgeInsetsGeometry padding = _scrollbarGutter,
+  }) => Scrollbar(
+    key: const ValueKey('instance-content-scrollbar'),
     controller: _contentScroll,
-    child: SingleChildScrollView(controller: _contentScroll, child: content),
+    child: ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: SingleChildScrollView(
+        controller: _contentScroll,
+        padding: padding,
+        child: content,
+      ),
+    ),
   );
 
   Widget _favorite(
@@ -320,6 +338,7 @@ class _InstancePageState extends State<InstancePage> {
         ? null
         : trustLabel(language, peer.trust);
     return DetailPortrait(
+      key: const ValueKey('instance-portrait'),
       portrait: _avatar(model, language, owner),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -566,63 +585,162 @@ class _InstancePageState extends State<InstancePage> {
       (localized(language, 'Аппараты', 'Units'), portrait?.units),
       (localized(language, 'Репозитории', 'Repositories'), portrait?.repos),
     ];
+    final testStatus = portrait?.testsStatus;
+    final testPercent = portrait?.testsPercent;
+    final ping = peer?.lastPing;
+    final successCount = peer?.consecutiveSuccessCount ?? 0;
+    final pollingStatus = peer?.collectionStatus;
+    final tiles = [
+      DetailSection(
+        key: const ValueKey('instance-overview-statistics'),
+        title: localized(language, 'Статистика', 'Statistics'),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 10,
+          children: [
+            for (final (label, count) in metrics)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${count ?? '—'}',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  Text(
+                    label,
+                    style: const TextStyle(color: workspaceSecondary),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+      if (testStatus != null || testPercent != null)
+        DetailSection(
+          key: const ValueKey('instance-overview-tests'),
+          title: localized(
+            language,
+            'Интеграционные тесты',
+            'Integration tests',
+          ),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (testPercent != null)
+                Text(
+                  '${testPercent.round()}%',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+              if (testStatus != null)
+                Text(
+                  switch (testStatus) {
+                    'Running' => localized(language, 'В процессе', 'Running'),
+                    'Success' => localized(language, 'Пройдены', 'Passed'),
+                    'Warning' => localized(
+                      language,
+                      'Предупреждения',
+                      'Warnings',
+                    ),
+                    'Error' => localized(
+                      language,
+                      'Завершились с ошибкой',
+                      'Failed',
+                    ),
+                    _ => testStatus,
+                  },
+                  style: TextStyle(
+                    color: testStatus == 'Error'
+                        ? errorColor
+                        : workspaceSecondary,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      if (portrait != null) ?_instanceFeatures(language, portrait),
+      if (ping != null || successCount > 0 || pollingStatus != null)
+        DetailSection(
+          title: localized(
+            language,
+            'Связь с инстансом',
+            'Instance connection',
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [
+              if (ping != null)
+                Text(
+                  '${localized(language, 'Пинг', 'Ping')}: ${ping.round()} ${localized(language, 'мс', 'ms')}',
+                ),
+              if (successCount > 0)
+                Text(
+                  '${localized(language, 'Успешные опросы подряд', 'Consecutive successful polls')}: $successCount',
+                ),
+              if (pollingStatus != null)
+                Text(
+                  '${localized(language, 'Статус опроса', 'Polling status')}: $pollingStatus',
+                ),
+            ],
+          ),
+        ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        DetailSection(
-          title: localized(language, 'Обзор инстанса', 'Instance overview'),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 10,
-            children: [
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: _address(url, language),
+        OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          spacing: 12,
+          overflowSpacing: 8,
+          overflowAlignment: OverflowBarAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                localized(language, 'Обзор инстанса', 'Instance overview'),
+                style: Theme.of(context).textTheme.titleLarge,
               ),
-              Wrap(
-                spacing: 28,
-                runSpacing: 12,
-                children: [
-                  for (final (label, count) in metrics)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+            _address(url, language),
+          ],
+        ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 14.0;
+            final width = constraints.maxWidth;
+            final columns = switch (width) {
+              >= 850 when tiles.length == 3 => 3,
+              >= 600 => 2,
+              _ => 1,
+            };
+            if (columns == 1) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: gap,
+                children: tiles,
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: gap,
+              children: [
+                for (var start = 0; start < tiles.length; start += columns)
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: gap,
                       children: [
-                        Text(
-                          '${count ?? '—'}',
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          label,
-                          style: const TextStyle(color: workspaceSecondary),
-                        ),
+                        for (final tile in tiles.skip(start).take(columns))
+                          Expanded(child: tile),
                       ],
                     ),
-                ],
-              ),
-              if (portrait?.testsStatus case final status?)
-                Text(
-                  '${localized(language, 'Тесты', 'Tests')}: $status'
-                  '${portrait!.testsPercent == null ? '' : ' · ${portrait.testsPercent!.round()}%'}',
-                ),
-              if (peer?.lastPing case final ping?)
-                Text(
-                  '${localized(language, 'Пинг', 'Ping')}: ${ping.round()} ${localized(language, 'мс', 'ms')}',
-                ),
-              if (peer != null && peer.consecutiveSuccessCount > 0)
-                Text(
-                  '${localized(language, 'Успешные опросы подряд', 'Consecutive successful polls')}: ${peer.consecutiveSuccessCount}',
-                ),
-              if (peer?.collectionStatus case final status?)
-                Text(
-                  '${localized(language, 'Статус опроса', 'Polling status')}: $status',
-                ),
-              if (portrait != null) _instanceFeatures(language, portrait),
-            ],
-          ),
+                  ),
+              ],
+            );
+          },
         ),
         if (current || portrait?.telegram == true)
           DetailSection(
@@ -685,7 +803,7 @@ class _InstancePageState extends State<InstancePage> {
     );
   }
 
-  Widget _instanceFeatures(String language, InstancePortrait portrait) {
+  Widget? _instanceFeatures(String language, InstancePortrait portrait) {
     final features = <(String, bool?)>[
       ('DataPipe', portrait.datapipe),
       (localized(language, 'Федерация', 'Federation'), portrait.federation),
@@ -697,11 +815,10 @@ class _InstancePageState extends State<InstancePage> {
       ('Prometheus', portrait.prometheus),
       ('Telegram', portrait.telegram),
     ];
-    if (!features.any((item) => item.$2 != null)) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
+    if (!features.any((item) => item.$2 != null)) return null;
+    return DetailSection(
+      key: const ValueKey('instance-overview-flags'),
+      title: localized(language, 'Флаги', 'Feature flags'),
       child: Wrap(
         spacing: 16,
         runSpacing: 8,
@@ -750,25 +867,13 @@ class _InstancePageState extends State<InstancePage> {
   }
 
   List<Widget> _feedback(String language) => [
-    if (_failure case final failure?) ...[
-      WorkspaceSurface(
-        color: errorColor.withValues(alpha: .65),
-        padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
-        child: ErrorCell(
-          message: describeFailure(failure, language),
-          detail: LocalFailure.read(failure) == null ? failure : null,
-          copyLabel: localized(language, 'Скопировать', 'Copy'),
-        ),
-      ),
-      const SizedBox(height: 12),
-    ],
-    if (_message case final message?) ...[
+    if (_failure case final failure?)
+      CatalogError(language: language, error: failure),
+    if (_message case final message?)
       Semantics(
         liveRegion: true,
         child: Text(message, style: const TextStyle(color: addColor)),
       ),
-      const SizedBox(height: 12),
-    ],
   ];
 
   Widget _moderation(String language, PeerHead peer, bool federation) {

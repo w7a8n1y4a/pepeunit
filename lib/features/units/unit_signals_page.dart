@@ -16,6 +16,9 @@ import '../../units/unit_signal.dart';
 import '../../units/unit_view.dart';
 import '../hex_page.dart';
 import '../network/network_chrome.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
+import '../workspace/workspace_page.dart';
 import 'signal_editor.dart';
 import 'units_chrome.dart';
 
@@ -27,12 +30,14 @@ class UnitSignalsPage extends StatefulWidget {
     required this.tick,
     required this.unit,
     required this.input,
+    this.embedded = false,
     super.key,
   });
 
   final int tick;
   final String unit;
   final String input;
+  final bool embedded;
 
   @override
   State<UnitSignalsPage> createState() => _UnitSignalsPageState();
@@ -45,6 +50,7 @@ class _UnitSignalsPageState extends State<UnitSignalsPage> {
   List<UnitSignal> _commands = const [];
   ({UnitSignal signal, bool saved})? _editor;
   String? _pending;
+  String? _sent;
   String? _failure;
   HexEcho? _echo;
   bool _loading = false;
@@ -66,6 +72,7 @@ class _UnitSignalsPageState extends State<UnitSignalsPage> {
     _commands = const [];
     _editor = null;
     _pending = null;
+    _sent = null;
     _failure = null;
     _editing = false;
     _failureOpen = false;
@@ -137,6 +144,29 @@ class _UnitSignalsPageState extends State<UnitSignalsPage> {
       'signal:${preset?.id}': ?preset,
       for (final signal in _commands) 'signal:${signal.id}': signal,
     };
+    final editor = _editor;
+    if (editor != null && scope != null) {
+      final panel = SignalEditor(
+        scope: scope,
+        signal: editor.signal,
+        saved: editor.saved,
+        onClose: () => setState(() => _editor = null),
+        onSaved: () {
+          setState(() {
+            _editor = null;
+            _loading = true;
+            _failure = null;
+            _failureOpen = false;
+          });
+          unawaited(_load(model, scope));
+        },
+        onSent: () => setState(() => _echo = HexEcho(ok: true)),
+      );
+      return widget.embedded ? SizedBox(height: 620, child: panel) : panel;
+    }
+    if (widget.embedded) {
+      return _content(model, language, input, signals.values.toList());
+    }
     final wide = hexWide(MediaQuery.sizeOf(context));
     final board = tailBoard(
       tick: widget.tick,
@@ -163,30 +193,132 @@ class _UnitSignalsPageState extends State<UnitSignalsPage> {
       language: language,
       wide: wide,
     );
-    final editor = _editor;
-    if (editor != null && scope != null) {
-      return SignalEditor(
-        scope: scope,
-        signal: editor.signal,
-        saved: editor.saved,
-        onClose: () => setState(() => _editor = null),
-        onSaved: () {
-          setState(() {
-            _editor = null;
-            _loading = true;
-            _failure = null;
-            _failureOpen = false;
-          });
-          unawaited(_load(model, scope));
-        },
-        onSent: () => setState(() => _echo = HexEcho(ok: true)),
-      );
-    }
     return HexPage(
       slots: slots,
       onTap: (id) => _tap(id, model, signals[id], input),
       echo: _echo,
       list: true,
+    );
+  }
+
+  Widget _content(
+    AppModel model,
+    String language,
+    SignalInput? input,
+    List<UnitSignal> signals,
+  ) {
+    final background = model.backgroundSignalFailure;
+    final error =
+        _failure ??
+        (background?.scope == model.signalScope ? background?.error : null);
+    final canEdit = signals.any(
+      (signal) => !signal.isPreset || isNativeDesktop,
+    );
+    const pageSize = 12;
+    final page = _page.clamp(
+      0,
+      signals.isEmpty ? 0 : (signals.length - 1) ~/ pageSize,
+    );
+    final offset = page * pageSize;
+    return Column(
+      spacing: 12,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (error != null)
+          CatalogError(
+            language: language,
+            error: error,
+            retry: model.signalScope == null
+                ? null
+                : () => _load(model, model.signalScope!),
+          ),
+        if (_loading) const LinearProgressIndicator(minHeight: 2),
+        DetailSection(
+          title: localized(language, 'Сигналы входа', 'Input signals'),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (input != null && !input.fixed)
+                CatalogButton(
+                  label: localized(language, 'Новый сигнал', 'New signal'),
+                  icon: Icons.add,
+                  hint: 'topic-signal-compose',
+                  primary: true,
+                  onPressed: _pending == null
+                      ? () => _tap('compose', model, null, input)
+                      : null,
+                ),
+              if (canEdit)
+                CatalogButton(
+                  label: _editing
+                      ? localized(language, 'Готово', 'Done')
+                      : localized(language, 'Редактировать', 'Edit'),
+                  icon: _editing ? Icons.check : Icons.edit_outlined,
+                  hint: 'topic-signal-edit',
+                  selected: _editing,
+                  onPressed: _pending == null
+                      ? () => _tap('edit', model, null, input)
+                      : null,
+                ),
+            ],
+          ),
+        ),
+        if (signals.length > pageSize)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: CatalogPagination(
+              language: language,
+              offset: offset,
+              limit: pageSize,
+              count: signals.length,
+              busy: _loading,
+              onStep: (direction) => setState(() => _page = page + direction),
+            ),
+          ),
+        if (!_loading && signals.isEmpty)
+          Text(localized(language, 'Нет сигналов', 'No signals')),
+        for (final signal in signals.skip(offset).take(pageSize))
+          _signalRow(signal, model, input, language),
+      ],
+    );
+  }
+
+  Widget _signalRow(
+    UnitSignal signal,
+    AppModel model,
+    SignalInput? input,
+    String language,
+  ) {
+    final bound = signal.withShortcut(model.signalShortcut(signal.id));
+    final failed = model.failedDesktopShortcuts.contains(bound.shortcutId);
+    final status = failed
+        ? localized(language, 'Хоткей недоступен', 'Shortcut unavailable')
+        : bound.shortcut ??
+              (signal.firmware && _unit?.firmwareStatus != null
+                  ? firmwareStatusLabel(language, _unit!.firmwareStatus)
+                  : _sent == signal.id
+                  ? localized(language, 'Отправлено', 'Sent')
+                  : null);
+    return WorkspaceSurface(
+      child: ListTile(
+        title: Text(signal.name),
+        subtitle: status == null ? null : Text(status),
+        trailing: CatalogButton(
+          label: _editing
+              ? localized(language, 'Редактировать сигнал', 'Edit signal')
+              : localized(language, 'Отправить сигнал', 'Send signal'),
+          icon: _editing ? Icons.edit_outlined : Icons.send_outlined,
+          hint: _editing ? 'topic-signal-edit' : 'topic-signal-send',
+          iconOnly: true,
+          busy: _pending == signal.id,
+          onPressed:
+              _pending == null &&
+                  (!_editing || !signal.isPreset || isNativeDesktop)
+              ? () => _tap('signal:${signal.id}', model, signal, input)
+              : null,
+        ),
+      ),
     );
   }
 
@@ -325,13 +457,17 @@ class _UnitSignalsPageState extends State<UnitSignalsPage> {
     if (_pending != null) return;
     setState(() {
       _pending = signal.id;
+      _sent = null;
       _failure = null;
       _failureOpen = false;
     });
     try {
       await model.fireSignal(scope, signal);
       if (!mounted || model.signalScope != scope) return;
-      setState(() => _echo = HexEcho(ok: true));
+      setState(() {
+        _echo = HexEcho(ok: true);
+        _sent = signal.id;
+      });
       if (signal.firmware) _watchFirmware(model, scope);
     } catch (error) {
       if (mounted && model.signalScope == scope) {

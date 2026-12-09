@@ -12,6 +12,7 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/features/workspace/detail_layout.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/directory_user.dart';
 import 'package:pepeunit_client/instances/instance.dart';
@@ -1038,9 +1039,10 @@ void main() {
     final artworkBounds = tester.getRect(unitArtwork);
     final cardBounds = tester.getRect(unitCard);
     expect(tester.getSize(unitArtwork), tester.getSize(dcArtwork));
-    expect(artworkBounds.top - cardBounds.top, 12);
-    expect(artworkBounds.left - cardBounds.left, 12);
-    expect(cardBounds.right - artworkBounds.right, 12);
+    final inset = cardBounds.width * detailPortraitInset / detailPortraitWidth;
+    expect(artworkBounds.top - cardBounds.top, closeTo(inset, .01));
+    expect(artworkBounds.left - cardBounds.left, closeTo(inset, .01));
+    expect(cardBounds.right - artworkBounds.right, closeTo(inset, .01));
     expect(find.text('Фильтры'), findsNothing);
     expect(find.text('Пользователи'), findsNothing);
     final settingsButton = find.text('Настройки поиска');
@@ -1175,9 +1177,23 @@ void main() {
     await tester.tap(usersDirectory);
     await tester.pumpAndSettle();
     expect(router.state.uri, lastLocation);
-    expect(find.byKey(const ValueKey('instance-avatar')), findsOneWidget);
+    final avatar = find.byKey(const ValueKey('instance-avatar'));
+    expect(avatar, findsOneWidget);
+    final picture = tester.getRect(avatar);
+    final portrait = tester.getRect(
+      find.byKey(const ValueKey('instance-portrait')),
+    );
+    expect(picture.top - portrait.top, picture.left - portrait.left);
+    expect(picture.top - portrait.top, portrait.right - picture.right);
     final memberSearch = find.byKey(const ValueKey('member-search'));
     expect(memberSearch, findsOneWidget);
+    final scrollbar = tester.getRect(
+      find.byKey(const ValueKey('instance-content-scrollbar')),
+    );
+    expect(
+      scrollbar.right - tester.getRect(find.byType(CatalogGrid)).right,
+      12,
+    );
     await tester.tap(find.byKey(const ValueKey('user:member-1')));
     await tester.pumpAndSettle();
     expect(router.state.uri, lastLocation);

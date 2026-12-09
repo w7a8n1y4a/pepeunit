@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../hive/hex_scene.dart';
 import '../../locale/languages.dart';
+import '../../registry/repo.dart';
 import '../../units/unit.dart';
 import '../../units/unit_read.dart';
 import '../workspace/workspace_page.dart';
@@ -16,6 +18,15 @@ class UnitFacts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final versions = updateLines(unit, language);
+    final status = firmwareStatusLabel(language, unit.firmwareStatus);
+    final statusError = unit.firmwareError?.trim() ?? '';
+    final lastUpdate = shortStamp(unit.firmwareAt);
+    final statusLines = [
+      if (status != '—') status,
+      if (lastUpdate != '—') lastUpdate,
+      if (statusError.isNotEmpty) statusError,
+    ];
     final telemetry = [
       (
         localized(language, 'Сеть', 'Network'),
@@ -44,39 +55,52 @@ class UnitFacts extends StatelessWidget {
       ),
     ];
     final tiles = [
-      (
-        localized(language, 'Обновления', 'Updates'),
-        Icons.system_update_alt,
-        updateLines(unit, language),
-      ),
+      if (versions.isNotEmpty)
+        _tile(
+          context,
+          localized(language, 'Прошивка', 'Firmware'),
+          Icons.developer_board_outlined,
+          versions,
+        ),
+      if (statusLines.isNotEmpty)
+        _tile(
+          context,
+          localized(language, 'Последнее обновление', 'Latest update'),
+          Icons.system_update_alt,
+          statusLines,
+          accent: switch (unit.firmwareStatus) {
+            'Error' => errorColor,
+            'Success' => addColor,
+            _ => null,
+          },
+        ),
       for (final tile in telemetry)
-        if (tile.$3.singleOrNull != '—') tile,
+        if (tile.$3.singleOrNull != '—')
+          _tile(context, tile.$1, tile.$2, tile.$3),
     ];
+    if (tiles.isEmpty) {
+      return Text(
+        localized(
+          language,
+          'Данных о состоянии пока нет.',
+          'No unit status available yet.',
+        ),
+        style: const TextStyle(color: workspaceSecondary),
+      );
+    }
     return SelectionArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          const gap = 10.0;
-          final columns = ((constraints.maxWidth + gap) ~/ 190)
+          const gap = 14.0;
+          final columns = ((constraints.maxWidth + gap) ~/ 212)
               .clamp(1, math.min(tiles.length, 3))
               .toInt();
-          return Column(
+          final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
+          return Wrap(
             spacing: gap,
+            runSpacing: gap,
             children: [
-              for (var index = 0; index < tiles.length; index += columns)
-                IntrinsicHeight(
-                  child: Row(
-                    spacing: gap,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var column = 0; column < columns; column++)
-                        Expanded(
-                          child: index + column < tiles.length
-                              ? _tile(context, tiles[index + column])
-                              : const SizedBox.shrink(),
-                        ),
-                    ],
-                  ),
-                ),
+              for (final tile in tiles) SizedBox(width: width, child: tile),
             ],
           );
         },
@@ -84,31 +108,32 @@ class UnitFacts extends StatelessWidget {
     );
   }
 
-  Widget _tile(BuildContext context, (String, IconData, List<String>) tile) {
-    final (label, icon, lines) = tile;
-    return WorkspaceSurface(
-      padding: const EdgeInsets.all(12),
-      opacity: .48,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 5,
-        children: [
-          Row(
-            spacing: 7,
-            children: [
-              Icon(icon, size: 18, color: workspaceSecondary),
-              Expanded(
-                child: Text(
-                  label,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
+  Widget _tile(
+    BuildContext context,
+    String label,
+    IconData icon,
+    List<String> lines, {
+    Color? accent,
+  }) => WorkspaceSurface(
+    padding: const EdgeInsets.all(14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [
+        Row(
+          spacing: 7,
+          children: [
+            Icon(icon, size: 20, color: accent ?? workspaceSecondary),
+            Expanded(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-            ],
-          ),
-          const SizedBox(height: 1),
-          for (final line in lines) Text(line),
-        ],
-      ),
-    );
-  }
+            ),
+          ],
+        ),
+        for (final line in lines) Text(line),
+      ],
+    ),
+  );
 }

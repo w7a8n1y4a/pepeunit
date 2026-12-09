@@ -41,6 +41,7 @@ class _DashboardsPageState extends State<DashboardsPage>
     return CatalogPage(
       language: language,
       title: localized(language, 'Панели', 'Dashboards'),
+      columnsForWidth: workspaceGridColumns,
       primaryAction: model.signedIn && model.target?.grafana != false
           ? CatalogButton(
               label: localized(language, 'Добавить панель', 'Add dashboard'),

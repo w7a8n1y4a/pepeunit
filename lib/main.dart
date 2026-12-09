@@ -69,6 +69,13 @@ import 'registry/repo.dart';
 
 const workspaceListScope = scaleTickMax;
 
+String _unitViewLocation(GoRouterState state, UnitView view) => state.uri
+    .replace(
+      path: '/units/${state.pathParameters['uuid']}',
+      queryParameters: {...state.uri.queryParametersAll, 'view': view.name},
+    )
+    .toString();
+
 Future<void> main() async {
   // push and replace are how every screen opens. Without this the web
   // address stays on the page that was loaded first.
@@ -472,7 +479,11 @@ class _PepeunitAppState extends State<PepeunitApp> {
                   final tagUuid = state.uri.queryParameters['tag_uuid'];
                   final language = AppScope.of(context).vault.language;
                   return NamePickPage(
-                    title: localized(language, 'Файл релиза', 'Release asset'),
+                    title: localized(
+                      language,
+                      'Выбрать asset релиза',
+                      'Choose release asset',
+                    ),
                     icon: 'assets/icons/objects/file.svg',
                     paged: true,
                     scope: workspaceListScope,
@@ -509,15 +520,17 @@ class _PepeunitAppState extends State<PepeunitApp> {
           ),
           GoRoute(
             path: ':uuid',
-            builder: (context, state) =>
-                UnitPage(uuid: state.pathParameters['uuid']!),
+            builder: (context, state) => UnitPage(
+              uuid: state.pathParameters['uuid']!,
+              initialView: UnitView.fromQuery(
+                state.uri.queryParameters['view'],
+              ),
+            ),
             routes: [
               GoRoute(
                 path: 'settings',
-                builder: (context, state) => UnitPage(
-                  uuid: state.pathParameters['uuid']!,
-                  initialView: UnitView.settings,
-                ),
+                redirect: (_, state) =>
+                    _unitViewLocation(state, UnitView.settings),
               ),
               GoRoute(
                 path: 'info',
@@ -527,13 +540,14 @@ class _PepeunitAppState extends State<PepeunitApp> {
               ),
               GoRoute(
                 path: 'work',
-                builder: (context, state) =>
-                    UnitWorkPage(uuid: state.pathParameters['uuid']!),
+                redirect: (_, state) => state.uri.path == state.matchedLocation
+                    ? _unitViewLocation(state, UnitView.logs)
+                    : null,
                 routes: [
                   GoRoute(
                     path: 'files',
-                    builder: (context, state) =>
-                        UnitFilesPage(uuid: state.pathParameters['uuid']!),
+                    redirect: (_, state) =>
+                        _unitViewLocation(state, UnitView.files),
                   ),
                   GoRoute(
                     path: 'delete',
@@ -553,16 +567,19 @@ class _PepeunitAppState extends State<PepeunitApp> {
               ),
               GoRoute(
                 path: 'io',
-                builder: (context, state) => UnitIoListPage(
-                  uuid: state.pathParameters['uuid']!,
-                  scope: workspaceListScope,
-                ),
+                redirect: (_, state) => state.uri.path == state.matchedLocation
+                    ? _unitViewLocation(state, UnitView.io)
+                    : null,
                 routes: [
                   GoRoute(
                     path: ':io',
+                    onExit: (_, state) =>
+                        _pipeEditorExit.confirmRoute(state.pageKey),
                     builder: (context, state) => UnitIoPage(
                       unitUuid: state.pathParameters['uuid']!,
                       uuid: state.pathParameters['io']!,
+                      editorExit: _pipeEditorExit,
+                      editorRouteKey: state.pageKey,
                     ),
                     routes: [
                       GoRoute(

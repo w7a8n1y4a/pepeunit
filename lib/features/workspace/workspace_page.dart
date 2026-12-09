@@ -12,6 +12,10 @@ import '../../navigation/escape.dart';
 const workspaceBorder = Color(0xFF414149);
 const workspaceSecondary = Color(0xFFC0C0C9);
 final workspaceDangerButtonGrain = GrainTile(errorColor, 5, seed: 23);
+final _workspaceErrorGrain = GrainTile(
+  Color.lerp(hexFill, errorColor, .27)!,
+  5,
+);
 
 int workspaceGridColumns(double width) => switch (width) {
   < 480 => 1,
@@ -30,6 +34,7 @@ class WorkspaceSurface extends StatelessWidget {
     this.color,
     this.opacity = 0.84,
     this.grain,
+    this.isError = false,
     super.key,
   });
 
@@ -38,27 +43,33 @@ class WorkspaceSurface extends StatelessWidget {
   final Color? color;
   final double opacity;
   final GrainTile? grain;
+  final bool isError;
 
   @override
-  Widget build(BuildContext context) => BevelFrame(
-    color: color ?? workspaceBorder,
-    radius: 8,
-    width: 1,
-    child: Stack(
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: GrainBox(
-              key: ValueKey(grain),
-              tile: grain ?? cellGrain,
-              opacity: opacity,
+  Widget build(BuildContext context) {
+    final tile = isError ? _workspaceErrorGrain : grain ?? cellGrain;
+    return BevelFrame(
+      color: isError
+          ? errorColor.withValues(alpha: .72)
+          : color ?? workspaceBorder,
+      radius: 8,
+      width: 1,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: GrainBox(
+                key: ValueKey(tile),
+                tile: tile,
+                opacity: opacity,
+              ),
             ),
           ),
-        ),
-        Padding(padding: padding, child: child),
-      ],
-    ),
-  );
+          Padding(padding: padding, child: child),
+        ],
+      ),
+    );
+  }
 }
 
 class WorkspacePage extends StatelessWidget {

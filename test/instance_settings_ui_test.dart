@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/key_file_port.dart';
@@ -46,6 +46,13 @@ void main() {
   testWidgets('owner uploads an avatar directly on the instance overview', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final font = FontLoader('OpenGost Type B');
+    font.addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf'));
+    await font.load();
     final api = _SettingsApi();
     final bytes = File('web/icons/Icon-192.png').readAsBytesSync();
     final files = MemoryKeyFilePort()..nextPick = bytes;
@@ -67,16 +74,42 @@ void main() {
     model.portraits[devInstanceUrl] = const InstancePortrait(
       url: devInstanceUrl,
       version: '1.6.0',
+      users: 12,
+      datapipe: true,
+      testsStatus: 'Success',
+      testsPercent: 98,
     );
     await tester.pumpWidget(
       AppScope(
         model: model,
-        child: const MaterialApp(home: InstancePage(url: devInstanceUrl)),
+        child: MaterialApp(
+          theme: ThemeData(fontFamily: 'OpenGost Type B'),
+          home: const InstancePage(url: devInstanceUrl),
+        ),
       ),
     );
     await tester.pumpAndSettle();
     final avatar = find.byKey(const ValueKey('instance-avatar'));
     expect(tester.getSize(avatar), const Size(192, 192));
+    final overview = find.text('Обзор инстанса');
+    final copy = find.byKey(const ValueKey('instance-copy-address'));
+    expect(
+      tester.getCenter(copy).dy,
+      closeTo(tester.getCenter(overview).dy, 1),
+    );
+    for (final section in ['statistics', 'tests', 'flags']) {
+      expect(
+        find.byKey(ValueKey('instance-overview-$section')),
+        findsOneWidget,
+      );
+    }
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(copy).dy,
+      greaterThan(tester.getBottomLeft(overview).dy),
+    );
 
     await tester.tap(avatar);
     await tester.pumpAndSettle();
@@ -87,7 +120,7 @@ void main() {
     model.notifyListeners();
     await tester.pumpAndSettle();
     expect(avatar, findsNothing);
-    expect(find.text('Обзор инстанса'), findsOneWidget);
+    expect(overview, findsOneWidget);
   });
 
   testWidgets('a phone opens settings groups and validates a field inline', (

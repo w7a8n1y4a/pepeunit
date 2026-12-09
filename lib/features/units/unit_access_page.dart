@@ -14,6 +14,9 @@ import '../../units/unit.dart';
 import '../../units/unit_view.dart';
 import '../hex_page.dart';
 import '../network/network_chrome.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
+import '../workspace/workspace_page.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
 
@@ -27,6 +30,8 @@ class AccessPage extends StatefulWidget {
     required this.resourceType,
     required this.scope,
     required this.path,
+    this.embedded = false,
+    this.onCountChanged,
     super.key,
   });
 
@@ -34,6 +39,8 @@ class AccessPage extends StatefulWidget {
   final String resourceType;
   final int scope;
   final String path;
+  final bool embedded;
+  final ValueChanged<int>? onCountChanged;
 
   @override
   State<AccessPage> createState() => _AccessPageState();
@@ -47,6 +54,8 @@ class _AccessPageState extends State<AccessPage> {
   var _open = false;
   var _loading = true;
   var _page = 0;
+  var _choosingKind = false;
+  String? _revoking;
 
   @override
   void initState() {
@@ -64,6 +73,7 @@ class _AccessPageState extends State<AccessPage> {
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
+    if (widget.embedded) return _content(language);
     final wide = hexWide(MediaQuery.sizeOf(context));
     final board = tailBoard(
       tick: widget.scope,
@@ -83,6 +93,96 @@ class _AccessPageState extends State<AccessPage> {
       wide: wide,
     );
     return HexPage(slots: slots, onTap: (id) => _tap(id), list: true);
+  }
+
+  Widget _content(String language) {
+    final busy = _loading || _revoking != null;
+    return Column(
+      spacing: 12,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_failure case final failure?)
+          CatalogError(language: language, error: failure, retry: _load),
+        if (_loading) const LinearProgressIndicator(minHeight: 2),
+        DetailSection(
+          title: localized(language, 'Доступ к топику', 'Topic access'),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              CatalogButton(
+                label: localized(language, 'Выдать доступ', 'Grant access'),
+                icon: Icons.person_add_alt,
+                hint: 'topic-grant-add',
+                primary: true,
+                selected: _choosingKind,
+                onPressed: busy
+                    ? null
+                    : () => setState(() => _choosingKind = !_choosingKind),
+              ),
+              if (_choosingKind) ...[
+                CatalogButton(
+                  label: localized(language, 'Пользователь', 'User'),
+                  icon: Icons.person_outline,
+                  hint: 'topic-grant-user',
+                  onPressed: busy ? null : () => _pickAgent('User'),
+                ),
+                CatalogButton(
+                  label: localized(language, 'Аппарат', 'Unit'),
+                  icon: Icons.memory_outlined,
+                  hint: 'topic-grant-unit',
+                  onPressed: busy ? null : () => _pickAgent('Unit'),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (!_loading && _grants.isEmpty)
+          Text(
+            localized(
+              language,
+              'Доступы ещё не выданы',
+              'No access granted yet',
+            ),
+          ),
+        for (final grant in _grants)
+          WorkspaceSurface(
+            child: ListTile(
+              title: Text(
+                (grant.agentType == 'Unit'
+                        ? _units[grant.agentUuid]?.name
+                        : _users[grant.agentUuid]?.login) ??
+                    shortId(grant.agentUuid),
+              ),
+              subtitle: Text(
+                grant.agentType == 'Unit'
+                    ? localized(language, 'Аппарат', 'Unit')
+                    : localized(language, 'Пользователь', 'User'),
+              ),
+              trailing: CatalogButton(
+                label: localized(language, 'Отозвать доступ', 'Revoke access'),
+                icon: Icons.person_remove_outlined,
+                hint: 'topic-grant-remove',
+                iconOnly: true,
+                primary: true,
+                danger: true,
+                busy: _revoking == grant.uuid,
+                onPressed: busy ? null : () => _revoke(grant),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _pickAgent(String kind) async {
+    final uuid = await openPick<String>(
+      context,
+      kind == 'User' ? '/units/pick-user' : '/units/pick',
+    );
+    if (!mounted || uuid == null) return;
+    setState(() => _choosingKind = false);
+    await _grant((kind: kind, uuid: uuid));
   }
 
   HexSlot _slot(BoardSlot slot, String language, NetworkBoard board) {
@@ -182,39 +282,51 @@ class _AccessPageState extends State<AccessPage> {
     if (id == 'add') {
       final picked = await context.push<AccessPick>('/units/access/kind');
       if (picked == null || !mounted) return;
-      setState(() {
-        _loading = true;
-        _failure = null;
-        _open = false;
-      });
-      try {
-        await AppScope.of(context).createAccess(
-          agentUuid: picked.uuid,
-          agentType: picked.kind,
-          resourceUuid: widget.resourceUuid,
-          resourceType: widget.resourceType,
-        );
-        await _load();
-      } catch (error) {
-        if (!mounted) return;
-        setState(() {
-          _loading = false;
-          _failure = '$error';
-        });
-      }
+      await _grant(picked);
       return;
     }
-    AccessGrant? grant;
-    for (final item in _grants) {
-      if (item.uuid == id) grant = item;
-    }
-    if (grant == null) return;
+    final grant = _grants.where((item) => item.uuid == id).firstOrNull;
+    if (grant != null) await _revoke(grant);
+  }
+
+  Future<void> _grant(AccessPick picked) async {
+    if (_loading || _revoking != null) return;
+    setState(() {
+      _loading = true;
+      _failure = null;
+      _open = false;
+    });
     try {
-      await AppScope.of(context).deleteAccess(grant);
-      await _load();
+      await AppScope.of(context).createAccess(
+        agentUuid: picked.uuid,
+        agentType: picked.kind,
+        resourceUuid: widget.resourceUuid,
+        resourceType: widget.resourceType,
+      );
+      if (mounted) await _load();
     } catch (error) {
       if (!mounted) return;
-      setState(() => _failure = '$error');
+      setState(() {
+        _loading = false;
+        _failure = '$error';
+      });
+    }
+  }
+
+  Future<void> _revoke(AccessGrant grant) async {
+    if (_loading || _revoking != null) return;
+    setState(() {
+      _revoking = grant.uuid;
+      _failure = null;
+      _open = false;
+    });
+    try {
+      await AppScope.of(context).deleteAccess(grant);
+      if (mounted) await _load();
+    } catch (error) {
+      if (mounted) setState(() => _failure = '$error');
+    } finally {
+      if (mounted) setState(() => _revoking = null);
     }
   }
 
@@ -240,6 +352,7 @@ class _AccessPageState extends State<AccessPage> {
         _loading = false;
         _failure = null;
       });
+      widget.onCountChanged?.call(page.count);
       for (final grant in page.grants) {
         unawaited(_describe(grant));
       }

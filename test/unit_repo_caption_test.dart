@@ -20,7 +20,7 @@ import 'package:pepeunit_client/registry/repo.dart';
 import 'package:pepeunit_client/units/unit.dart';
 
 void main() {
-  testWidgets('the unit overview can clear and restore all node directions', (
+  testWidgets('the unit IO section can clear and restore all node directions', (
     tester,
   ) async {
     final model = _UnitRepoModel();
@@ -45,6 +45,8 @@ void main() {
     }
 
     final topic = find.text('sensors/temperature');
+    expect(topic, findsNothing);
+    await tapDirection('Входы и выходы');
     expect(topic, findsOneWidget);
     await tapDirection('Входы');
     final calls = model.ioFilters.length;
@@ -179,7 +181,7 @@ void main() {
     }
 
     await open('u1');
-    expect(find.text('sensors/temperature'), findsOneWidget);
+    expect(find.text('sensors/temperature'), findsNothing);
     expect(find.textContaining('6д 21ч'), findsOneWidget);
     expect(find.text('Репозиторий'), findsOneWidget);
     await open('u2');

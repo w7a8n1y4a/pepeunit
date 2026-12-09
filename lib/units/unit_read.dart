@@ -110,13 +110,16 @@ String _deviceTag(Unit unit) {
 
 List<String> updateLines(Unit unit, String language) {
   final device = _deviceTag(unit);
+  final target = unit.tag?.trim() ?? '';
+  final branch = unit.branch.trim();
+  final asset = unit.asset?.trim() ?? '';
   return [
-    '${localized(language, 'Устройство', 'Device')} ${device.isEmpty ? '—' : device}',
-    '${localized(language, 'Выбрано', 'Selected')} ${unit.tag ?? '—'}',
-    ?unit.asset,
-    firmwareStatusLabel(language, unit.firmwareStatus),
-    if ((unit.firmwareError ?? '').trim().isNotEmpty)
-      unit.firmwareError!.trim(),
+    if (device.isNotEmpty)
+      '${localized(language, 'Устройство', 'Device')} $device',
+    if (target.isNotEmpty)
+      '${localized(language, 'Выбрано', 'Selected')} $target',
+    if (branch.isNotEmpty) '${localized(language, 'Ветка', 'Branch')} $branch',
+    if (asset.isNotEmpty) asset,
   ];
 }
 

@@ -13,6 +13,7 @@ import '../code/code_highlight.dart';
 import '../code/code_modal.dart';
 import '../code/code_panel.dart';
 import '../code/code_view.dart';
+import '../workspace/catalog_page.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
 
@@ -37,10 +38,14 @@ String _logRow(UnitLog log) =>
 /// Console of one unit. The newest line is in view. Scrolling up asks for
 /// the older page. Line numbers stay off.
 class UnitLogPanel extends StatefulWidget {
-  const UnitLogPanel({required this.uuid, required this.onClose, super.key});
+  const UnitLogPanel({
+    required this.uuid,
+    required this.heightLimit,
+    super.key,
+  });
 
   final String uuid;
-  final VoidCallback onClose;
+  final double heightLimit;
 
   @override
   State<UnitLogPanel> createState() => _UnitLogPanelState();
@@ -66,13 +71,12 @@ class _UnitLogPanelState extends State<UnitLogPanel> with CodePanelState {
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    return CodeModal(
-      fullPage: true,
+    final panel = CodeModal(
+      embedded: true,
+      stackActions: true,
       title: localized(language, 'Логи', 'Logs'),
       color: unitsColor,
-      onClose: widget.onClose,
       note: failure,
-      rows: _logs.length,
       copy: _transcript,
       onDownload: _download,
       downloading: _saving,
@@ -90,6 +94,13 @@ class _UnitLogPanelState extends State<UnitLogPanel> with CodePanelState {
       ],
       body: (codeFont, _) => loading && _logs.isEmpty
           ? const SizedBox.expand()
+          : _logs.isEmpty && _offset >= _count && failure == null
+          ? Align(
+              alignment: AlignmentDirectional.topStart,
+              child: Text(
+                localized(language, 'Записей пока нет', 'No log entries yet'),
+              ),
+            )
           : LogView(
               count: _logs.length,
               fontSize: codeFont,
@@ -117,6 +128,12 @@ class _UnitLogPanelState extends State<UnitLogPanel> with CodePanelState {
               },
             ),
     );
+    return SizedBox(
+      height: (112.0 + _logs.length * 26)
+          .clamp(220.0, widget.heightLimit)
+          .toDouble(),
+      child: panel,
+    );
   }
 
   /// Oldest line first, as a person reads a file.
@@ -140,7 +157,9 @@ class _UnitLogPanelState extends State<UnitLogPanel> with CodePanelState {
     setState(() {
       loading = true;
       _logs = const [];
+      _count = 0;
       _offset = 0;
+      _loadingOlder = false;
       failure = null;
     });
     final page = await ask(
@@ -213,12 +232,14 @@ class _UnitLogPanelState extends State<UnitLogPanel> with CodePanelState {
 class UnitStoragePanel extends StatefulWidget {
   const UnitStoragePanel({
     required this.uuid,
-    required this.onClose,
+    this.onClose,
+    this.embedded = false,
     super.key,
   });
 
   final String uuid;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
+  final bool embedded;
 
   @override
   State<UnitStoragePanel> createState() => _UnitStoragePanelState();
@@ -240,6 +261,7 @@ class _UnitStoragePanelState extends State<UnitStoragePanel>
     final language = AppScope.of(context).vault.language;
     return CodeModal(
       fullPage: true,
+      embedded: widget.embedded,
       title: localized(language, 'Хранилище аппарата', 'Unit storage'),
       color: unitsColor,
       onClose: widget.onClose,
@@ -278,10 +300,16 @@ class _UnitStoragePanelState extends State<UnitStoragePanel>
 
 /// JSON editor for the unit environment.
 class UnitEnvPanel extends StatefulWidget {
-  const UnitEnvPanel({required this.uuid, required this.onClose, super.key});
+  const UnitEnvPanel({
+    required this.uuid,
+    this.onClose,
+    this.embedded = false,
+    super.key,
+  });
 
   final String uuid;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
+  final bool embedded;
 
   @override
   State<UnitEnvPanel> createState() => _UnitEnvPanelState();
@@ -320,6 +348,8 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
           );
     return CodeModal(
       fullPage: true,
+      embedded: widget.embedded,
+      stackActions: widget.embedded,
       title: localized(
         language,
         'Переменные окружения',
@@ -401,98 +431,36 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
   }
 }
 
-/// The latest stored value of an input or an output.
-class UnitIoValuePanel extends StatefulWidget {
-  const UnitIoValuePanel({
-    required this.uuid,
-    required this.input,
-    required this.onClose,
-    super.key,
-  });
+/// The full value of an input or an output.
+class UnitIoValuePanel extends StatelessWidget {
+  const UnitIoValuePanel({required this.io, super.key});
 
-  final String uuid;
-  final bool input;
-  final VoidCallback onClose;
-
-  @override
-  State<UnitIoValuePanel> createState() => _UnitIoValuePanelState();
-}
-
-class _UnitIoValuePanelState extends State<UnitIoValuePanel>
-    with CodePanelState {
-  String _text = '';
-  String? _lastMessageError;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
+  final UnitIo io;
 
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    return CodeModal(
-      fullPage: true,
-      title: localized(language, 'Значение', 'Value'),
-      color: unitIoTone(widget.input),
-      onClose: widget.onClose,
-      note: failure ?? _lastMessageError,
-      noteLines: 4,
-      stackActions: true,
-      text: _text,
-      copy: () => _text,
-      actions: (font) => [
-        CodeWordButton(
-          label: localized(language, 'Ресурсы', 'Resources'),
-          font: font,
-          enabled: !loading && pending == null,
-          busy: pending == 'resources',
-          onTap: _showResources,
-          hint: 'button-io-resources',
+    final text = ioValueShown(io.state);
+    return Column(
+      spacing: 12,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (io.lastMessageError case final error? when error.isNotEmpty)
+          CatalogError(language: language, error: error),
+        SizedBox(
+          height: 360,
+          child: CodeModal(
+            embedded: true,
+            title: localized(language, 'Последнее значение', 'Latest value'),
+            color: unitIoTone(io.input),
+            text: text.isEmpty
+                ? localized(language, 'Значения пока нет', 'No value yet')
+                : text,
+            copy: () => text,
+            body: (_, layout) => CodeView(layout: layout!),
+          ),
         ),
       ],
-      body: (_, layout) => CodeView(layout: layout!),
-    );
-  }
-
-  Future<void> _load() async {
-    final io = await ask((model) => model.readUnitIo(widget.uuid));
-    if (io == null) return;
-    setState(() {
-      _text = ioValueShown(io.state);
-      _lastMessageError = io.lastMessageError;
-      loading = false;
-      failure = null;
-    });
-  }
-
-  Future<void> _showResources() async {
-    final model = AppScope.of(context);
-    final language = model.vault.language;
-    final windows = <UnitIoResourceWindow>[];
-    final ok = await work('resources', () async {
-      windows.addAll(await model.unitIoResources(widget.uuid));
-    }, hold: false);
-    if (!ok || !mounted) return;
-    final requests = localized(language, 'запр./с', 'req/s');
-    final bytesPerSecond = localized(language, 'Б/с', 'B/s');
-    final text = windows.isEmpty
-        ? localized(language, 'Замеров пока нет', 'No measurements yet')
-        : [
-            for (final row in windows) ...[
-              '${shortStamp(row.start)} — ${shortStamp(row.end)} UTC',
-              '${row.requestsPerSecond.toStringAsFixed(2)} $requests  ·  '
-                  '${row.bytesPerSecond.toStringAsFixed(2)} $bytesPerSecond',
-              'DataPipe +${byteText(row.dataPipeBytes, language)}',
-              '',
-            ],
-          ].join('\n').trimRight();
-    await showCodeText(
-      context,
-      title: localized(language, 'Ресурсы топика', 'Topic resources'),
-      color: unitIoTone(widget.input),
-      text: text,
     );
   }
 }
