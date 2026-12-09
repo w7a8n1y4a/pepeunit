@@ -1,23 +1,18 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../app_model.dart';
+import '../../alerts/notice.dart';
 import '../../app_scope.dart';
 import '../../dashboards/dashboard.dart';
-import '../../hive/hex_motion.dart';
 import '../../hive/hex_scene.dart';
-import '../../instances/network_view.dart';
-import '../../navigation/back.dart';
-import '../../registry/repo.dart';
-import '../hex_page.dart';
-import 'dashboards_chrome.dart';
+import '../../hive/hint.dart';
 import '../../locale/languages.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
+import 'dashboards_chrome.dart';
+import 'panel_creation_form.dart';
 
-/// One dashboard: its state, the panels it holds, the sync to Grafana, the
-/// link into Grafana and the delete. Only the creator reaches it, because the
-/// backend lists and reads no one else's dashboards.
 class DashboardPage extends StatefulWidget {
   const DashboardPage({required this.uuid, super.key});
 
@@ -29,187 +24,264 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   Dashboard? _dashboard;
-  int? _panels;
+  List<DashboardPanel> _panels = const [];
   String? _pending;
   String? _failure;
-  var _open = false;
+  String? _panelFailure;
   var _loading = true;
-  HexEcho? _echo;
-  var _current = false;
-  var _seen = false;
+  var _adding = false;
+  var _wasCurrent = false;
+  var _ticket = 0;
+  late final _form = GlobalKey();
 
-  /// A failed request, or the error Grafana gave back at the last sync.
-  String? get _shown {
-    if (_failure != null) return _failure;
-    final dashboard = _dashboard;
-    if (dashboard?.syncStatus == 'Error') return dashboard!.syncError;
-    return null;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
+  String get _path => '/dashboards/${widget.uuid}';
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final now = ModalRoute.of(context)?.isCurrent ?? true;
-    if (now && !_current && _seen) _load();
-    _current = now;
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (current && !_wasCurrent) _scheduleLoad();
+    _wasCurrent = current;
   }
 
   @override
   void didUpdateWidget(DashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.uuid == widget.uuid) return;
-    _panels = null;
-    _load();
+    _ticket++;
+    _dashboard = null;
+    _panels = const [];
+    _pending = null;
+    _failure = null;
+    _panelFailure = null;
+    _adding = false;
+    _loading = true;
+    _scheduleLoad();
+  }
+
+  void _scheduleLoad() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _wasCurrent) _load();
+    });
+  }
+
+  void _back() {
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    if (router.canPop()) {
+      router.pop();
+    } else {
+      router.go('/dashboards/search');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final placed = cardBoard(dashboardMenuIds, wide: wide);
-    final slots = <HexSlot>[
-      for (final slot in placed) _slot(slot, language, model),
-    ];
-    appendError(
-      slots,
-      message: _shown,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(slots: slots, onTap: _tap, echo: _echo);
-  }
-
-  HexSlot _slot(BoardSlot slot, String language, AppModel model) {
     final dashboard = _dashboard;
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      case 'card':
-        if (dashboard == null) {
-          return HexSlot(
-            id: 'card',
-            title: localized(language, 'Панель', 'Dashboard'),
-            color: dashboardsColor,
-            busy: _loading,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/sections/panel.svg',
-          );
-        }
-        return dashboardMark(
-          id: 'card',
-          dashboard: dashboard,
-          language: language,
-          q: slot.q,
-          r: slot.r,
-          busy: _loading,
-        );
-      case 'info':
-        return HexSlot(
-          id: 'info',
-          title: localized(language, 'Информация', 'Information'),
-          center: dashboardLines(
-            dashboard,
-            language,
-            model.vault.timeZone,
-          ).join('\n'),
-          color: dashboardsColor,
-          tappable: false,
-          q: slot.q,
-          r: slot.r,
-        );
-      case 'panels':
-        return HexSlot(
-          id: 'panels',
-          title: localized(language, 'Визуализации', 'Panels'),
-          footer: _panels == null ? null : pieceCount(language, _panels!),
-          color: dashboardsColor,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/objects/brick.svg',
-        );
-      case 'sync':
-        return HexSlot(
-          id: 'sync',
-          title: localized(language, 'Отправить в Grafana', 'Send to Grafana'),
-          color: dashboardsColor,
-          busy: _pending == 'sync',
-          enabled: dashboard != null && _pending == null,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/actions/cloud_up.svg',
-        );
-      case 'open':
-        return HexSlot(
-          id: 'open',
-          title: localized(language, 'Открыть в Grafana', 'Open in Grafana'),
-          color: dashboardsColor,
-          busy: _pending == 'open',
-          enabled: dashboard?.opens == true && _pending == null,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/services/grafana.svg',
-        );
-      case 'delete':
-        return HexSlot(
-          id: 'delete',
-          title: localized(language, 'Удалить панель', 'Delete dashboard'),
-          color: errorColor,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/actions/trash.svg',
-        );
-      default:
-        return HexSlot(
-          id: slot.id,
-          title: slot.id,
-          color: dashboardsColor,
-          q: slot.q,
-          r: slot.r,
-        );
-    }
+    final busy = _pending != null;
+    final failure =
+        _failure ??
+        (dashboard?.syncStatus == 'Error' ? dashboard?.syncError : null);
+    final syncedAt = dashboard?.syncAt;
+    return WorkspacePage(
+      title: dashboard?.name ?? localized(language, 'Панель', 'Dashboard'),
+      onBack: _back,
+      actions: [
+        CatalogButton(
+          label: localized(language, 'Обновить', 'Refresh'),
+          icon: Icons.refresh,
+          hint: 'card',
+          onPressed: busy || _loading ? null : _load,
+        ),
+        CatalogButton(
+          label: localized(language, 'Отправить в Grafana', 'Send to Grafana'),
+          icon: Icons.cloud_upload_outlined,
+          hint: 'sync',
+          onPressed: dashboard == null || busy || _loading ? null : _sync,
+        ),
+        CatalogButton(
+          label: localized(language, 'Открыть в Grafana', 'Open in Grafana'),
+          icon: Icons.open_in_new,
+          hint: 'open',
+          onPressed: dashboard?.opens != true || busy || _loading
+              ? null
+              : _openInGrafana,
+        ),
+      ],
+      child: Column(
+        spacing: 16,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_loading || busy) const LinearProgressIndicator(minHeight: 2),
+          if (failure != null) CatalogError(language: language, error: failure),
+          if (dashboard != null) ...[
+            WorkspaceSurface(
+              padding: const EdgeInsets.all(16),
+              child: Wrap(
+                spacing: 32,
+                runSpacing: 14,
+                children: [
+                  _metric(
+                    localized(language, 'Статус публикации', 'Publish status'),
+                    dashboardStatusLabel(language, dashboard.syncStatus),
+                    dashboardStatusColor(dashboard.syncStatus),
+                  ),
+                  _metric(
+                    localized(language, 'Последняя отправка', 'Last publish'),
+                    syncedAt == null
+                        ? '—'
+                        : noticeWhen(syncedAt, model.vault.timeZone),
+                  ),
+                  _metric(
+                    'Grafana',
+                    dashboard.version == null ? '—' : 'v${dashboard.version}',
+                  ),
+                ],
+              ),
+            ),
+            _panelsSection(language),
+            if (GoRouter.maybeOf(context) != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: HintTarget(
+                  id: 'delete',
+                  title: localized(
+                    language,
+                    'Удалить панель',
+                    'Delete dashboard',
+                  ),
+                  color: errorColor,
+                  child: TextButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () => context.push('$_path/delete'),
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: Text(
+                      localized(language, 'Удалить панель', 'Delete dashboard'),
+                    ),
+                    style: TextButton.styleFrom(foregroundColor: errorColor),
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
   }
 
-  Future<void> _tap(String id) async {
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-      case 'error':
-        setState(() => _open = true);
-      case 'card':
-        await _reloadCard();
-      case 'panels':
-        context.push('/dashboards/${widget.uuid}/panels');
-      case 'sync':
-        await _sync();
-      case 'open':
-        await _openInGrafana();
-      case 'delete':
-        context.push('/dashboards/${widget.uuid}/delete');
-    }
+  Widget _metric(String label, String value, [Color? color]) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 4,
+    children: [
+      Text(label, style: const TextStyle(color: workspaceSecondary)),
+      Text(value, style: TextStyle(fontSize: 18, color: color)),
+    ],
+  );
+
+  Widget _panelsSection(String language) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 12,
+    children: [
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 8,
+        children: [
+          Text(
+            localized(language, 'Визуализации', 'Panels'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          CatalogButton(
+            label: localized(language, 'Добавить визуализацию', 'Add panel'),
+            icon: Icons.add,
+            hint: 'panels',
+            primary: true,
+            onPressed: _adding || _loading ? null : _addPanel,
+          ),
+        ],
+      ),
+      if (_adding)
+        PanelCreationForm(
+          key: _form,
+          dashboardUuid: widget.uuid,
+          onCancel: () => setState(() => _adding = false),
+          onCreated: _addCreated,
+        ),
+      if (_panelFailure case final failure?)
+        CatalogError(language: language, error: failure, retry: _load),
+      if (_panels.isNotEmpty)
+        WorkspaceSurface(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, panel) in _panels.indexed) ...[
+                if (index > 0) const Divider(height: 1, color: workspaceBorder),
+                _panelRow(panel, language),
+              ],
+            ],
+          ),
+        )
+      else if (!_loading && _panelFailure == null && !_adding)
+        WorkspaceSurface(
+          padding: const EdgeInsets.all(16),
+          child: Text(localized(language, 'Нет визуализаций', 'No panels')),
+        ),
+    ],
+  );
+
+  Widget _panelRow(DashboardPanel panel, String language) => HintTarget(
+    id: 'panel',
+    title: panel.title,
+    color: dashboardsColor,
+    child: Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        leading: SvgPicture.asset(
+          'assets/icons/objects/brick.svg',
+          width: 23,
+          height: 23,
+        ),
+        title: Text(panel.title),
+        subtitle: Text(
+          '${panelTypeLabel(panel.type)} · ${localized(language, 'Узлов', 'Nodes')} ${panel.links.length}',
+        ),
+        trailing: const Icon(Icons.chevron_right, size: 20),
+        onTap: GoRouter.maybeOf(context) == null
+            ? null
+            : () => context.push('$_path/panels/${panel.uuid}'),
+      ),
+    ),
+  );
+
+  void _addPanel() {
+    setState(() => _adding = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_form.currentContext case final form?) Scrollable.ensureVisible(form);
+    });
   }
 
-  /// A tap on the card reads the entity again and shows how it went.
-  Future<void> _reloadCard() async {
-    await _load();
-    if (!mounted) return;
-    setState(() => _echo = HexEcho(ok: _failure == null));
+  void _addCreated(DashboardPanel panel) {
+    setState(() {
+      _adding = false;
+      _panels = [..._panels.where((item) => item.uuid != panel.uuid), panel];
+    });
+    if (GoRouter.maybeOf(context) != null) {
+      context.push('$_path/panels/${panel.uuid}');
+    }
   }
 
   Future<void> _load() async {
     final model = AppScope.of(context);
+    final uuid = widget.uuid;
+    final ticket = ++_ticket;
     if (!model.signedIn) {
       setState(() {
+        _dashboard = null;
+        _panels = const [];
         _loading = false;
-        _seen = true;
         _failure = model.notSignedIn;
       });
       return;
@@ -217,61 +289,44 @@ class _DashboardPageState extends State<DashboardPage> {
     setState(() {
       _loading = true;
       _failure = null;
-      _open = false;
+      _panelFailure = null;
     });
     try {
-      final dashboard = await model.readDashboard(widget.uuid);
-      if (!mounted) return;
-      setState(() {
-        _dashboard = dashboard;
-        _loading = false;
-        _seen = true;
-      });
-      unawaited(_loadPanels());
+      final dashboard = await model.readDashboard(uuid);
+      if (!mounted || ticket != _ticket) return;
+      setState(() => _dashboard = dashboard);
+      try {
+        final panels = await model.dashboardPanels(uuid);
+        if (!mounted || ticket != _ticket) return;
+        setState(() => _panels = panels);
+      } catch (error) {
+        if (mounted && ticket == _ticket) {
+          setState(() => _panelFailure = '$error');
+        }
+      }
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _seen = true;
-        _failure = '$error';
-      });
+      if (mounted && ticket == _ticket) setState(() => _failure = '$error');
+    } finally {
+      if (mounted && ticket == _ticket) setState(() => _loading = false);
     }
   }
 
-  Future<void> _loadPanels() async {
-    try {
-      final panels = await AppScope.of(context).dashboardPanels(widget.uuid);
-      if (mounted) setState(() => _panels = panels.length);
-    } catch (_) {
-      // The cell stays without a count; the panels screen shows the error.
-    }
-  }
-
-  /// Grafana's own refusal lands on the dashboard as `sync_error`, and
-  /// [_shown] reads it from there.
   Future<void> _sync() async {
     if (_pending != null) return;
+    final uuid = widget.uuid;
     setState(() {
       _pending = 'sync';
       _failure = null;
-      _open = false;
     });
     try {
-      final dashboard = await AppScope.of(context).syncDashboard(widget.uuid);
-      if (!mounted) return;
-      setState(() {
-        _dashboard = dashboard;
-        _pending = null;
-        _open = dashboard.syncStatus == 'Error';
-        _echo = HexEcho(ok: dashboard.syncStatus != 'Error');
-      });
+      final dashboard = await AppScope.of(context).syncDashboard(uuid);
+      if (mounted && widget.uuid == uuid) {
+        setState(() => _dashboard = dashboard);
+      }
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _pending = null;
-        _failure = '$error';
-        _echo = HexEcho(ok: false);
-      });
+      if (mounted && widget.uuid == uuid) setState(() => _failure = '$error');
+    } finally {
+      if (mounted && widget.uuid == uuid) setState(() => _pending = null);
     }
   }
 
@@ -279,28 +334,22 @@ class _DashboardPageState extends State<DashboardPage> {
     final dashboard = _dashboard;
     if (_pending != null || dashboard == null || !dashboard.opens) return;
     final model = AppScope.of(context);
+    final uuid = widget.uuid;
     setState(() {
       _pending = 'open';
       _failure = null;
-      _open = false;
     });
     try {
       final uri = await model.dashboardUri(dashboard);
-      await model.openExternal(uri);
-      if (!mounted) return;
-      setState(() => _pending = null);
+      if (mounted && widget.uuid == uuid) await model.openExternal(uri);
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _pending = null;
-        _failure = '$error';
-      });
+      if (mounted && widget.uuid == uuid) setState(() => _failure = '$error');
+    } finally {
+      if (mounted && widget.uuid == uuid) setState(() => _pending = null);
     }
   }
 }
 
-/// Last step before a dashboard goes. Its panels and links go with it. Back
-/// leaves it in place.
 class DashboardDeletePage extends StatefulWidget {
   const DashboardDeletePage({required this.uuid, super.key});
 
@@ -312,57 +361,65 @@ class DashboardDeletePage extends StatefulWidget {
 
 class _DashboardDeletePageState extends State<DashboardDeletePage> {
   String? _failure;
-  var _open = false;
   var _busy = false;
 
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final placed = cardBoard(const ['confirm'], wide: wide);
-    final slots = <HexSlot>[
-      for (final slot in placed)
-        slot.id == 'back'
-            ? backSlot(language, q: slot.q, r: slot.r)
-            : HexSlot(
-                id: 'confirm',
-                title: localized(language, 'Удалить панель', 'Delete dashboard'),
-                color: errorColor,
-                busy: _busy,
-                q: slot.q,
-                r: slot.r,
-                icon: 'assets/icons/actions/trash.svg',
+    final label = localized(language, 'Удалить панель', 'Delete dashboard');
+    return WorkspacePage(
+      title: label,
+      onBack: _busy
+          ? null
+          : () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/dashboards/${widget.uuid}');
+              }
+            },
+      maxWidth: 720,
+      child: WorkspaceSurface(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          spacing: 14,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              localized(
+                language,
+                'Будут удалены панель, её визуализации и их связи с узлами.',
+                'The dashboard, its panels, and their node links will be removed.',
               ),
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
+            ),
+            if (_failure case final failure?)
+              CatalogError(language: language, error: failure),
+            if (_busy) const LinearProgressIndicator(minHeight: 2),
+            HintTarget(
+              id: 'confirm',
+              title: label,
+              color: errorColor,
+              child: OutlinedButton(
+                onPressed: _busy ? null : _delete,
+                style: OutlinedButton.styleFrom(foregroundColor: errorColor),
+                child: Text(label),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
-    return HexPage(slots: slots, onTap: _tap);
   }
 
-  Future<void> _tap(String id) async {
-    if (id == 'back') {
-      popOrHome(context);
-      return;
-    }
-    if (id == 'error') {
-      setState(() => _open = true);
-      return;
-    }
-    if (id != 'confirm' || _busy) return;
+  Future<void> _delete() async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _failure = null;
-      _open = false;
     });
     try {
       await AppScope.of(context).deleteDashboard(widget.uuid);
-      if (!mounted) return;
-      context.go('/dashboards/search');
+      if (mounted) context.go('/dashboards/search');
     } catch (error) {
       if (!mounted) return;
       setState(() {

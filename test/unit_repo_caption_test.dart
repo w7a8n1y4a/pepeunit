@@ -1,19 +1,161 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:pepeunit_client/account/key_file_port.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/units/unit_forms.dart';
 import 'package:pepeunit_client/features/units/unit_page.dart';
-import 'package:pepeunit_client/features/registry/registry_chrome.dart';
-import 'package:pepeunit_client/hive/hex_scene.dart';
 import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/registry/repo.dart';
 import 'package:pepeunit_client/units/unit.dart';
 
 void main() {
+  testWidgets('the unit overview can clear and restore all node directions', (
+    tester,
+  ) async {
+    final model = _UnitRepoModel();
+    addTearDown(model.dispose);
+    await model.load();
+    model.vault.instances.add(
+      InstanceRecord(url: 'https://example.com', token: 't', active: true),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: UnitPage(uuid: 'u1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> tapDirection(String label) async {
+      final button = find.widgetWithText(TextButton, label);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    final topic = find.text('sensors/temperature');
+    expect(topic, findsOneWidget);
+    await tapDirection('Входы');
+    final calls = model.ioFilters.length;
+    await tapDirection('Выходы');
+    expect(topic, findsNothing);
+    expect(model.ioFilters, hasLength(calls));
+    await tapDirection('Выходы');
+    expect(topic, findsOneWidget);
+    expect(model.ioFilters.last, ['Output']);
+  });
+
+  testWidgets('a direct unit page lets only its creator replace the avatar', (
+    tester,
+  ) async {
+    final (original, replacement) = (await tester.runAsync(
+      () async => (await _png(Colors.blue), await _png(Colors.green)),
+    ))!;
+    const origin = 'https://instance.example';
+    const root = '/api/v1';
+    var uploaded = false;
+    http.Response json(Object body, {int status = 200}) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: {'content-type': 'application/json'},
+    );
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      files: MemoryKeyFilePort()..nextPick = replacement,
+      iconDisk: () async => null,
+      client: MockClient((request) async {
+        switch ((request.method, request.url.path)) {
+          case ('GET', '$root/units/u1'):
+            return json({
+              'uuid': 'u1',
+              'creator_uuid': 'me',
+              'icon_uuid': uploaded ? 'new-icon' : 'old-icon',
+              'visibility_level': 'Public',
+            });
+          case ('GET', '$root/units/u2'):
+            return json({
+              'uuid': 'u2',
+              'creator_uuid': 'someone-else',
+              'icon_uuid': 'old-icon',
+              'visibility_level': 'Public',
+            });
+          case ('GET', '$root/icons/old-icon'):
+            return http.Response.bytes(
+              original,
+              200,
+              headers: {'content-type': 'image/png'},
+            );
+          case ('GET', '$root/unit-io'):
+            return json({'count': 0, 'unit_ios': []});
+          case ('POST', '$root/icons'):
+            expect(uploaded, isFalse);
+            expect(request.headers['x-auth-token'], 'token');
+            final body = latin1.decode(request.bodyBytes);
+            expect(body, contains('name="entity_type"\r\n\r\nUnit'));
+            expect(body, contains('name="entity_uuid"\r\n\r\nu1'));
+            expect(body, contains(latin1.decode(replacement)));
+            uploaded = true;
+            return json({'uuid': 'new-icon'}, status: 201);
+          default:
+            fail('Unexpected ${request.method} ${request.url.path}');
+        }
+      }),
+    );
+    addTearDown(model.dispose);
+    model.vault.instances.add(
+      InstanceRecord(
+        url: '$origin$instancePath',
+        token: 'token',
+        userUuid: 'me',
+        role: 'Owner',
+        active: true,
+      ),
+    );
+    final platform = tester.binding.platformDispatcher;
+    platform.defaultRouteNameTestValue = '/units/u1';
+    addTearDown(platform.clearDefaultRouteNameTestValue);
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+
+    final editor = find.byType(UnitAvatar);
+    final picker = find.descendant(
+      of: editor,
+      matching: find.byKey(const ValueKey('avatar')),
+    );
+    final photo = find.descendant(of: editor, matching: find.byType(Image));
+    Uint8List shownBytes() =>
+        (tester.widget<Image>(photo).image as MemoryImage).bytes;
+    expect(tester.widget<UnitAvatar>(editor).unit.iconUuid, 'old-icon');
+    expect(shownBytes(), original);
+
+    await tester.ensureVisible(picker);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    expect(uploaded, isTrue);
+    expect(tester.widget<UnitAvatar>(editor).unit.iconUuid, 'new-icon');
+    expect(shownBytes(), replacement);
+
+    GoRouter.of(tester.element(editor)).go('/units/u2');
+    await tester.pumpAndSettle();
+    expect(tester.widget<UnitAvatar>(editor).editable, isFalse);
+    expect(picker, findsNothing);
+    expect(shownBytes(), original);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('repo has its own card and ignores a stale repo response', (
     tester,
   ) async {
@@ -33,14 +175,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    HexSlot slot(String id) => tester
-        .widget<HexScene>(find.byType(HexScene))
-        .slots
-        .firstWhere((slot) => slot.id == id);
-
     await open('u1');
-    expect(slot('info').footer, '6д 21ч');
-    expect(slot('repo').title, 'Репозиторий');
+    expect(find.text('sensors/temperature'), findsOneWidget);
+    expect(find.textContaining('6д 21ч'), findsOneWidget);
+    expect(find.text('Репозиторий'), findsOneWidget);
     await open('u2');
     const url = 'https://gitlab.com/pepe/units/long_repository_name.git';
     model.repos['r-u2']!.complete(
@@ -52,12 +190,10 @@ void main() {
       }),
     );
     await tester.pumpAndSettle();
-    expect(slot('repo').title, repoCaption(url));
-    expect(slot('repo').color, registryColor);
-    expect(slot('repo').footerLeft, pieceCount('ru', 3));
-    expect(slot('repo').footer, repoAccessLabel('ru', true));
-    expect(slot('info').footer, '6д 21ч');
-    expect(slot('info').sideRight, isNull);
+    expect(find.text(repoCaption(url)), findsOneWidget);
+    expect(find.text(pieceCount('ru', 3)), findsOneWidget);
+    expect(find.text(repoAccessLabel('ru', true)), findsWidgets);
+    expect(find.textContaining('6д 21ч'), findsOneWidget);
 
     model.repos['r-u1']!.complete(
       RegistryRepo.fromJson({
@@ -66,22 +202,20 @@ void main() {
       }),
     );
     await tester.pumpAndSettle();
-    expect(slot('repo').title, repoCaption(url));
+    expect(find.text(repoCaption(url)), findsOneWidget);
 
     await open('u3');
-    expect(slot('repo').title, 'Репозиторий');
+    expect(find.text('Репозиторий'), findsOneWidget);
     model.repos['r-u3']!.completeError(StateError('Repository unavailable'));
     await tester.pumpAndSettle();
-    expect(slot('repo').title, 'Репозиторий');
-    expect(slot('repo').enabled, isTrue);
-    expect(slot('info').footer, '6д 21ч');
-    expect(slot('info').center, isNotEmpty);
+    expect(find.text('Репозиторий'), findsOneWidget);
+    expect(find.textContaining('6д 21ч'), findsOneWidget);
     expect(find.bySemanticsLabel('Ошибка'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
   for (final available in [true, false]) {
-    testWidgets('eighth cell opens the parent repo, available=$available', (
+    testWidgets('the linked repository opens, available=$available', (
       tester,
     ) async {
       final model = _UnitRepoModel();
@@ -131,10 +265,13 @@ void main() {
         );
       }
       await tester.pumpAndSettle();
-      final scene = tester.widget<HexScene>(find.byType(HexScene));
-      expect(scene.slots, hasLength(8));
-      final repo = scene.slots.singleWhere((slot) => slot.id == 'repo');
-      await tester.tap(find.bySemanticsLabel(repo.title));
+      final repo = find.text(
+        available
+            ? repoCaption('https://example.com/parent.git')
+            : 'Репозиторий',
+      );
+      await tester.ensureVisible(repo);
+      await tester.tap(repo);
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/registry/repo/r-u1');
       expect(find.text('Parent repo r-u1'), findsOneWidget);
@@ -143,10 +280,23 @@ void main() {
   }
 }
 
+Future<Uint8List> _png(Color color) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  canvas.drawColor(color, BlendMode.src);
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(192, 192);
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  picture.dispose();
+  return bytes!.buffer.asUint8List();
+}
+
 class _UnitRepoModel extends AppModel {
   _UnitRepoModel() : super(store: MemoryVaultStore());
 
   final repos = <String, Completer<RegistryRepo>>{};
+  final ioFilters = <List<String>?>[];
 
   @override
   Future<Unit> readUnit(String uuid) async => Unit.fromJson({
@@ -170,5 +320,22 @@ class _UnitRepoModel extends AppModel {
     required int limit,
     String? unitUuid,
     List<String>? types,
-  }) async => (count: 0, ios: const <UnitIo>[]);
+  }) async {
+    ioFilters.add(types);
+    if (types != null && !types.contains('Output')) {
+      return (count: 0, ios: const <UnitIo>[]);
+    }
+    return (
+      count: 1,
+      ios: [
+        UnitIo.fromJson({
+          'uuid': 'temp',
+          'unit_uuid': unitUuid,
+          'topic_name': 'sensors/temperature',
+          'type': 'Output',
+          'visibility_level': 'Public',
+        }),
+      ],
+    );
+  }
 }

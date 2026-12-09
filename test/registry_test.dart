@@ -1,9 +1,6 @@
 import 'dart:convert';
-import 'dart:ui' show PointerDeviceKind, Tristate;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -18,11 +15,13 @@ import 'package:pepeunit_client/features/registry/registry_menu_page.dart';
 import 'package:pepeunit_client/features/registry/registry_page.dart';
 import 'package:pepeunit_client/features/registry/repo_page.dart';
 import 'package:pepeunit_client/features/units/unit_create_page.dart';
-import 'package:pepeunit_client/hive/hex_scene.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/hive/hex_scene.dart' show slotLabel;
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
 import 'package:pepeunit_client/registry/registry_view.dart';
 import 'package:pepeunit_client/registry/repo.dart';
+import 'package:pepeunit_client/units/unit.dart';
 
 void main() {
   test('repository caption keeps the end of the link', () {
@@ -50,8 +49,8 @@ void main() {
     expect(query.publicOnly, isNull);
     expect(query.toggleKind('public'), isTrue);
     expect(query.publicOnly, isFalse);
-    expect(query.toggleKind('private'), isFalse);
-    expect(query.kinds, {'private'});
+    expect(query.toggleKind('private'), isTrue);
+    expect(query.kinds, isEmpty);
     expect(query.setOrder('desc'), isTrue);
     expect(query.setOrder('desc'), isFalse);
     expect(query.setOrder('sideways'), isFalse);
@@ -262,32 +261,86 @@ void main() {
     expect(find.bySemanticsLabel('Назад'), findsOneWidget);
   });
 
-  testWidgets('the add form shows credentials only for a private repository', (
-    tester,
-  ) async {
-    final model = AppModel(store: MemoryVaultStore(), api: (_) => _RepoApi());
-    await model.load();
-    await tester.pumpWidget(
-      AppScope(
-        model: model,
-        child: const MaterialApp(home: RegistryCreatePage()),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('repo-url')), findsOneWidget);
-    expect(find.bySemanticsLabel('Публичный'), findsOneWidget);
-    expect(find.bySemanticsLabel('Гитхаб'), findsOneWidget);
-    expect(find.bySemanticsLabel('Гитлаб'), findsOneWidget);
-    expect(find.bySemanticsLabel('Креды'), findsNothing);
-    await tester.enterText(find.byKey(const ValueKey('repo-url')), 'nope');
-    await tester.pump();
-    expect(find.text('Нужна ссылка http(s):// … .git'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Публичный'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Приватный'), findsOneWidget);
-    expect(find.bySemanticsLabel('Креды'), findsOneWidget);
-    expect(find.byKey(const ValueKey('repo-create-name')), findsNothing);
-  });
+  testWidgets(
+    'private repository credentials are entered and sent on one screen',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final capture = _Capture();
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (origin) => PepeunitApi(origin, client: capture),
+      );
+      await model.load();
+      model.vault.instances.add(
+        InstanceRecord(
+          url: devInstanceUrl,
+          token: 't',
+          role: 'User',
+          active: true,
+        ),
+      );
+      final router = GoRouter(
+        initialLocation: '/registry/new',
+        routes: [
+          GoRoute(
+            path: '/registry/new',
+            builder: (_, _) => const RegistryCreatePage(),
+          ),
+          GoRoute(
+            path: '/registry/repo/:uuid',
+            builder: (_, state) => Text('repo ${state.pathParameters['uuid']}'),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final url = find.byKey(const ValueKey('repo-url'));
+      final username = find.byKey(const ValueKey('repo-create-name'));
+      final token = find.byKey(const ValueKey('repo-create-token'));
+      final submit = find.widgetWithText(TextButton, 'Добавить');
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Публичный'))
+            .selected,
+        isTrue,
+      );
+      expect(username, findsNothing);
+      expect(token, findsNothing);
+      await tester.enterText(url, 'nope');
+      await tester.pump();
+      expect(find.text('Нужна ссылка http(s):// … .git'), findsOneWidget);
+      await tester.enterText(url, ' https://github.com/pepe/unit.git ');
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Гитхаб'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Приватный'));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/registry/new');
+      expect(tester.widget<TextField>(token).obscureText, isTrue);
+      expect(tester.widget<TextButton>(submit).onPressed, isNull);
+      await tester.enterText(username, ' bob ');
+      await tester.enterText(token, ' example-token ');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(capture.method, 'POST');
+      expect(capture.body, {
+        'repository_url': 'https://github.com/pepe/unit.git',
+        'platform': 'Github',
+        'is_public_repository': false,
+        'credentials': {'username': 'bob', 'pat_token': 'example-token'},
+      });
+      expect(find.text('repo u1'), findsOneWidget);
+    },
+  );
 
   testWidgets('the credentials screen holds the name and the token', (
     tester,
@@ -307,146 +360,105 @@ void main() {
     expect(find.text('bob'), findsOneWidget);
   });
 
-  testWidgets('registry opens on search and a repo card lists its actions', (
-    tester,
-  ) async {
-    final model = AppModel(store: MemoryVaultStore(), api: (_) => _RepoApi());
-    await model.load();
-    model.vault.instances.add(
-      InstanceRecord(
-        url: devInstanceUrl,
-        token: 't',
-        role: 'User',
-        active: true,
-      ),
-    );
-    await tester.pumpWidget(
-      AppScope(
-        model: model,
-        child: const MaterialApp(home: RegistryPage(scope: 1)),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Фильтр'), findsOneWidget);
-    expect(find.bySemanticsLabel('Публичные'), findsOneWidget);
-    expect(find.bySemanticsLabel('Приватные'), findsOneWidget);
-    expect(find.bySemanticsLabel('А-Я'), findsOneWidget);
-    expect(find.bySemanticsLabel('gitlab.com/pepe/unit'), findsOneWidget);
-    final prompt = find.byKey(const ValueKey('line-prompt'));
-    expect(tester.widget<Text>(prompt).data, 'Поиск');
-    final promptBox = tester.getRect(prompt);
-    final promptDy = promptBox.center.dy;
-    final search = find.byKey(const ValueKey('registry-search'));
-    final searchBox = tester.getRect(search);
-    final mark = tester.getRect(_searchMark);
-    final row = tester.getRect(_searchRow(search));
-    expect((promptBox.center.dx - row.center.dx).abs(), lessThan(4));
-    expect(
-      (mark.center.dx - (row.left + row.width / 5)).abs(),
-      lessThan(row.width * 0.04),
-    );
-    expect(promptBox.center.dy - row.center.dy, greaterThan(row.height * 0.09));
-    expect((searchBox.center.dy - promptBox.center.dy).abs(), lessThan(4));
-    expect(
-      find.ancestor(of: prompt, matching: find.byType(HoverPop)),
-      findsOneWidget,
-    );
-    final hover = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await hover.addPointer();
-    await hover.moveTo(promptBox.center);
-    await tester.pump();
-    final scale = tester.widget<Transform>(
-      find
-          .descendant(
-            of: find.ancestor(of: prompt, matching: find.byType(HoverPop)),
-            matching: find.byType(Transform),
-          )
-          .first,
-    );
-    expect(scale.transform.getMaxScaleOnAxis(), closeTo(1.06, 0.001));
-    await hover.removePointer();
-    await tester.tap(search);
-    await tester.pump();
-    expect(find.byKey(const ValueKey('line-prompt')), findsNothing);
-    expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
-    await tester.enterText(search, 'p');
-    await tester.pump();
-    expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
-    expect((tester.getRect(search).center.dy - promptDy).abs(), lessThan(4));
-    await tester.enterText(search, 'pepeunit-registry-search-query');
-    await tester.pump();
-    await tester.pump();
-    expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
-    final parked = tester.getRect(_searchMark);
-    final typedRow = tester.getRect(_searchRow(search));
-    expect(
-      (parked.center.dx - (typedRow.left + typedRow.width / 5)).abs(),
-      lessThan(typedRow.width * 0.04),
-    );
-    expect(
-      (tester.getRect(search).center.dx - typedRow.center.dx).abs(),
-      lessThan(4),
-    );
-    final clip = tester.renderObject<RenderClipRect>(
-      find.byKey(const ValueKey('search-text-clip')),
-    );
-    final clipRect = clip.clipper!.getClip(clip.size);
-    final clipLeft = clip.localToGlobal(Offset(clipRect.left, 0)).dx;
-    expect(clipLeft, greaterThan(parked.left + parked.width * 0.55));
-    expect(clipLeft, lessThan(parked.right + 8));
-    final query = 'pepeunit-registry-search-query';
-    final middle = _editable(
-      tester.element(
-        find.descendant(of: search, matching: find.byType(EditableText)),
-      ),
-    )!;
-    final midCaret = middle.localToGlobal(
-      middle
-          .getLocalRectForCaret(TextPosition(offset: query.length ~/ 2))
-          .center,
-    );
-    expect(
-      (midCaret.dx - typedRow.center.dx).abs(),
-      lessThan(typedRow.width * 0.08),
-    );
-    expect(find.byType(ShaderMask), findsNothing);
-    tester.widget<TextField>(search).controller!.selection =
-        const TextSelection.collapsed(offset: 0);
-    await tester.pump();
-    await tester.pump();
-    final editable = _editable(
-      tester.element(
-        find.descendant(of: search, matching: find.byType(EditableText)),
-      ),
-    )!;
-    final caret = editable.localToGlobal(
-      editable.getLocalRectForCaret(const TextPosition(offset: 0)).center,
-    );
-    expect(caret.dx, lessThan(typedRow.center.dx));
+  testWidgets(
+    'the repo workspace opens versions and filters by branch inline',
+    (tester) async {
+      final api = _RepoApi();
+      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+      await model.load();
+      model.vault.instances.add(
+        InstanceRecord(
+          url: devInstanceUrl,
+          token: 't',
+          role: 'User',
+          active: true,
+        ),
+      );
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(home: RegistryPage(scope: 1)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Фильтры'), findsOneWidget);
+      expect(find.text('Публичные'), findsNothing);
+      expect(find.text('Добавить репозиторий'), findsOneWidget);
+      expect(find.bySemanticsLabel('gitlab.com/pepe/unit'), findsOneWidget);
+      final search = find.byKey(const ValueKey('registry-search'));
+      final filters = find.byWidgetPredicate(
+        (widget) => widget is CatalogButton && widget.hint == 'catalog-filters',
+      );
+      final pagination = find.byType(CatalogPagination);
+      expect(tester.getCenter(search).dy, tester.getCenter(filters).dy);
+      expect(tester.getCenter(search).dy, tester.getCenter(pagination).dy);
+      expect(tester.getSize(search).height, tester.getSize(filters).height);
+      expect(tester.getSize(filters).height, tester.getSize(pagination).height);
+      await tester.tap(find.text('Фильтры'));
+      await tester.pumpAndSettle();
+      expect(find.text('Публичные'), findsOneWidget);
+      expect(find.text('Приватные'), findsOneWidget);
+      expect(find.text('А-Я'), findsOneWidget);
+      await tester.enterText(search, 'pepeunit-registry-search-query');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(model.repoQuery.text, 'pepeunit-registry-search-query');
+      expect(
+        tester.widget<TextField>(search).controller!.text,
+        model.repoQuery.text,
+      );
+      await tester.tap(find.text('Публичные'));
+      await tester.pumpAndSettle();
+      final beforeEmpty = api.repoLists;
+      await tester.tap(find.text('Приватные'));
+      await tester.pumpAndSettle();
+      expect(api.repoLists, beforeEmpty);
+      expect(find.text('Ничего не найдено'), findsOneWidget);
+      expect(find.text('0 из 0'), findsOneWidget);
+      await tester.tap(find.text('Публичные'));
+      await tester.pumpAndSettle();
+      expect(api.repoLists, beforeEmpty + 1);
+      expect(find.bySemanticsLabel('gitlab.com/pepe/unit'), findsOneWidget);
 
-    await tester.pumpWidget(
-      AppScope(
-        model: model,
-        child: const MaterialApp(home: RepoPage(uuid: 'r1')),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Сводка'), findsOneWidget);
-    expect(find.bySemanticsLabel('Креды'), findsNothing);
-    expect(find.bySemanticsLabel('Удалить'), findsNothing);
-    expect(find.bySemanticsLabel('Ветки'), findsOneWidget);
-    expect(tester.getSemantics(find.bySemanticsLabel('Ветки')).value, '1 шт.');
-    expect(tester.getSemantics(find.bySemanticsLabel('Версии')).value, 'v1.2');
-    final versions = tester
-        .widget<HexScene>(find.byType(HexScene))
-        .slots
-        .singleWhere((slot) => slot.id == 'versions');
-    expect(versions.footerLeft, '2');
-    expect(find.bySemanticsLabel('Синхронизировать репо'), findsOneWidget);
-    final unit = tester.getSemantics(find.bySemanticsLabel('Создать аппарат'));
-    expect(unit.flagsCollection.isEnabled, Tristate.isTrue);
-    expect(find.bySemanticsLabel('gitlab.com/pepe/unit'), findsOneWidget);
-  });
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(search).dy,
+        lessThan(tester.getCenter(filters).dy),
+      );
+      expect(
+        tester.getCenter(filters).dy,
+        lessThanOrEqualTo(tester.getCenter(pagination).dy),
+      );
+      await tester.binding.setSurfaceSize(null);
+
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(home: RepoPage(uuid: 'r1')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ветки и версии'), findsOneWidget);
+      expect(find.text('Учётные данные'), findsNothing);
+      expect(find.text('Удалить'), findsNothing);
+      expect(find.text('Последний релиз · v1.2'), findsOneWidget);
+      expect(find.text('Синхронизировать репо'), findsOneWidget);
+      expect(find.text('Создать аппарат'), findsOneWidget);
+      expect(find.text('gitlab.com/pepe/unit'), findsOneWidget);
+      expect(find.text('v1.2'), findsOneWidget);
+
+      final branch = find.byType(DropdownButton<String>);
+      await tester.ensureVisible(branch);
+      await tester.tap(branch);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('main').last);
+      await tester.pumpAndSettle();
+      expect(api.tagBranches, [null, 'main']);
+      expect(find.text('v1.2'), findsOneWidget);
+    },
+  );
 
   testWidgets('update copy watches the repo until it leaves updating', (
     tester,
@@ -469,22 +481,45 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Синхронизировать репо'));
+    final sync = find.bySemanticsLabel('Синхронизировать репо');
+    await tester.ensureVisible(sync);
+    await tester.tap(sync);
     await tester.pump();
     expect(api.watches, 1);
-    final cooling = tester.getSemantics(
-      find.bySemanticsLabel('Синхронизировать репо'),
+    expect(find.byKey(const ValueKey('repo-sync-status')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('repo-sync-status'))).data,
+      '1:00',
     );
-    expect(cooling.value, '1:00');
-    expect(cooling.flagsCollection.isEnabled, Tristate.isFalse);
+    expect(
+      tester
+          .widget<TextButton>(
+            find.ancestor(
+              of: find.text('Синхронизировать репо'),
+              matching: find.byType(TextButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
 
     await tester.pump(const Duration(seconds: 10));
     expect(api.watches, 2);
-    final done = tester.getSemantics(
-      find.bySemanticsLabel('Синхронизировать репо'),
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('repo-sync-status'))).data,
+      'Обновлён',
     );
-    expect(done.value, 'Обновлён');
-    expect(done.flagsCollection.isEnabled, Tristate.isTrue);
+    expect(
+      tester
+          .widget<TextButton>(
+            find.ancestor(
+              of: find.text('Синхронизировать репо'),
+              matching: find.byType(TextButton),
+            ),
+          )
+          .onPressed,
+      isNotNull,
+    );
   });
 
   testWidgets('unit creation reuses the repository chosen in the registry', (
@@ -528,45 +563,46 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('gitlab.com/pepe/unit'));
     await tester.pumpAndSettle();
-    expect(tester.getSemantics(find.bySemanticsLabel('Ветка')).value, 'main');
+    expect(
+      tester
+          .widget<DropdownButton<String>>(find.byType(DropdownButton<String>))
+          .value,
+      'main',
+    );
     expect(api.repoReads, 0);
   });
 }
 
-RenderEditable? _editable(Element element) {
-  final object = element.renderObject;
-  if (object is RenderEditable) return object;
-  RenderEditable? found;
-  element.visitChildElements((child) {
-    found ??= _editable(child);
-  });
-  return found;
-}
-
-Finder _searchRow(Finder field) {
-  return find
-      .ancestor(
-        of: field,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is SizedBox &&
-              widget.width != null &&
-              widget.height != null,
-        ),
-      )
-      .first;
-}
-
-final _searchMark = find.byWidgetPredicate((widget) {
-  if (widget is! SvgPicture) return false;
-  final loader = widget.bytesLoader;
-  return loader is SvgAssetLoader &&
-      loader.assetName == 'assets/icons/actions/search.svg';
-});
-
 class _RepoApi extends PepeunitApi {
   _RepoApi() : super('https://devunit.pepeunit.com');
+  var repoLists = 0;
   var repoReads = 0;
+  final tagBranches = <String?>[];
+
+  @override
+  Future<({int count, List<RepoTag> tags})> repositoryTags(
+    String token,
+    String uuid, {
+    String? branch,
+    bool releasesOnly = false,
+    String search = '',
+    int offset = 0,
+    int limit = 100,
+  }) async {
+    tagBranches.add(branch);
+    return (
+      count: 1,
+      tags: const <RepoTag>[
+        RepoTag(
+          uuid: 't1',
+          tag: 'v1.2',
+          branches: ['main'],
+          hasRelease: true,
+          assetCount: 2,
+        ),
+      ],
+    );
+  }
 
   RegistryRepo get _sample => const RegistryRepo(
     uuid: 'r1',
@@ -588,6 +624,7 @@ class _RepoApi extends PepeunitApi {
     bool? public,
     bool? hasManifest,
   }) async {
+    repoLists++;
     return (count: 1, repos: [_sample]);
   }
 

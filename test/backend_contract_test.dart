@@ -12,16 +12,17 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/code/code_modal.dart';
 import 'package:pepeunit_client/features/code/code_view.dart';
-import 'package:pepeunit_client/features/network/instance_resources_page.dart';
+import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/features/units/unit_io_pages.dart';
 import 'package:pepeunit_client/features/units/unit_signals_page.dart';
-import 'package:pepeunit_client/features/units/unit_form_parts.dart';
 import 'package:pepeunit_client/features/units/unit_forms.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/settings_catalog.dart';
 import 'package:pepeunit_client/locale/failure.dart';
 import 'package:pepeunit_client/registry/repo.dart';
+import 'package:pepeunit_client/units/unit.dart';
 import 'package:pepeunit_client/units/unit_signal.dart';
 
 const _root = '/api/v1';
@@ -195,16 +196,17 @@ void main() {
             builder: (_, _) => const UnitSettingsPage(uuid: 'u1'),
           ),
           GoRoute(
-            path: '/units/new/updates',
+            path: '/units/new/versions',
             builder: (context, _) => Scaffold(
               body: TextButton(
                 onPressed: () => givePick(
                   context,
-                  const UnitUpdateDraft(
-                    auto: false,
+                  const RepoTag(
+                    uuid: 'tag-new',
                     tag: 'new',
-                    tagUuid: 'tag-new',
-                    asset: 'linux.zip',
+                    branches: ['main'],
+                    hasRelease: true,
+                    assetCount: 1,
                   ),
                 ),
                 child: const Text('Select tag'),
@@ -221,12 +223,15 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel(RegExp(r'^Обновления')));
+      final version = find.text('Выбрать версию');
+      await tester.ensureVisible(version);
+      await tester.tap(version);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Select tag'));
       await tester.pumpAndSettle();
 
-      final save = find.bySemanticsLabel('Сохранить');
+      final save = find.text('Сохранить');
+      await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(find.text('Изменения контракта'), findsOneWidget);
@@ -237,7 +242,12 @@ void main() {
 
       await tester.tap(save);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Сохранить'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CodeModal),
+          matching: find.text('Сохранить'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(saved, 1);
     },
@@ -485,7 +495,9 @@ void main() {
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
     expect(events, ['published', 'saved']);
-    await tester.tap(find.bySemanticsLabel('Запуск'));
+    final command = find.bySemanticsLabel('Запуск');
+    await tester.ensureVisible(command);
+    await tester.tap(command);
     await tester.pumpAndSettle();
     expect(events, ['published', 'saved', 'published']);
     expect(tester.takeException(), isNull);
@@ -528,16 +540,28 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.bySemanticsLabel('Максимум связей'), findsNothing);
-        await tester.tap(find.bySemanticsLabel('Приватный'));
-        final rewrite = find.bySemanticsLabel('Перезаписываемый?');
+        expect(find.text('Максимум связей'), findsNothing);
+        final current = find.widgetWithText(ChoiceChip, 'Внутренний');
+        expect(tester.widget<ChoiceChip>(current).selected, isTrue);
+        final save = find.ancestor(
+          of: find.text('Сохранить'),
+          matching: find.byWidgetPredicate((widget) => widget is TextButton),
+        );
+        expect(tester.widget<TextButton>(save).onPressed, isNull);
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Приватный'));
+        final rewrite = find.widgetWithText(
+          SwitchListTile,
+          'Разрешить перезапись входа',
+        );
         if (input) {
+          expect(tester.widget<SwitchListTile>(rewrite).value, isFalse);
           await tester.tap(rewrite);
         } else {
           expect(rewrite, findsNothing);
         }
         await tester.pump();
-        await tester.tap(find.bySemanticsLabel('Сохранить'));
+        expect(patches, isEmpty);
+        await tester.tap(save);
         await tester.pumpAndSettle();
         expect(patches, [
           {
@@ -545,6 +569,8 @@ void main() {
             if (input) 'is_rewritable_input': true,
           },
         ]);
+        expect(find.text('Изменения сохранены'), findsOneWidget);
+        expect(tester.widget<TextButton>(save).onPressed, isNull);
       },
     );
   }
@@ -700,50 +726,73 @@ void main() {
     },
   );
 
-  testWidgets('the owner sees resource usage and can open its history', (
-    tester,
-  ) async {
-    final api = _api((request) async {
-      expect(request.headers['x-auth-token'], 't');
-      switch (request.url.path) {
-        case '$_root/instance/resources':
-          return _json([_sample]);
-        case '$_root/instance/traffic':
-          return _json({
-            'period_start': '2026-12-01T00:00:00Z',
-            'period_end': '2027-01-01T00:00:00Z',
-            'sampled_minutes': 240,
-            'elapsed_minutes': 300,
-            'estimated_bytes': 1024,
-            'limit_bytes': 4096,
-            'limit_percent': 25,
-          });
-        default:
-          fail('Unexpected path ${request.url.path}');
-      }
-    });
-    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
-    addTearDown(model.dispose);
-    model.vault.instances.add(
-      InstanceRecord(
-        url: devInstanceUrl,
-        token: 't',
-        role: 'Owner',
-        active: true,
-      ),
-    );
-    await tester.pumpWidget(
-      AppScope(
-        model: model,
-        child: const MaterialApp(home: InstanceResourcesPage()),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('CPU 2.2% · RAM 42.0%'), findsOneWidget);
-    expect(find.textContaining('1 КБ / 4 КБ'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel(RegExp(r'^Нагрузка')));
-    await tester.pumpAndSettle();
-    expect(find.text('История нагрузки'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'the owner browses history and opens limits in the instance workspace',
+    (tester) async {
+      final spans = <Duration>[];
+      final api = _api((request) async {
+        expect(request.headers['x-auth-token'], 't');
+        switch (request.url.path) {
+          case '$_root/instance/resources':
+            final query = request.url.queryParameters;
+            spans.add(
+              DateTime.parse(query['end_datetime']!)
+                  .difference(DateTime.parse(query['start_datetime']!)),
+            );
+            return _json([_sample]);
+          case '$_root/instance/settings':
+            return _json({});
+          case '$_root/instance/traffic':
+            return _json({
+              'period_start': '2026-12-01T00:00:00Z',
+              'period_end': '2027-01-01T00:00:00Z',
+              'sampled_minutes': 240,
+              'elapsed_minutes': 300,
+              'estimated_bytes': 1024,
+              'limit_bytes': 4096,
+              'limit_percent': 25,
+            });
+          default:
+            fail('Unexpected path ${request.url.path}');
+        }
+      });
+      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+      addTearDown(model.dispose);
+      model.vault.instances.add(
+        InstanceRecord(
+          url: devInstanceUrl,
+          token: 't',
+          role: 'Owner',
+          active: true,
+        ),
+      );
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(
+            home: InstancePage(
+              url: devInstanceUrl,
+              initialSection: 'resources',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(spans, [const Duration(hours: 1)]);
+      expect(find.byType(DataTable), findsOneWidget);
+      expect(find.text('2.2%'), findsOneWidget);
+      expect(find.textContaining('1 КБ / 4 КБ'), findsOneWidget);
+
+      await tester.tap(find.text('6 ч'));
+      await tester.pumpAndSettle();
+      expect(spans, [const Duration(hours: 1), const Duration(hours: 6)]);
+      expect(find.byType(DataTable), findsOneWidget);
+      expect(find.byType(CodeModal), findsNothing);
+
+      await tester.tap(find.text('Лимиты'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextFormField), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

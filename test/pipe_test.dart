@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/key_file_port.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
@@ -11,6 +13,8 @@ import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/code/code_highlight.dart';
 import 'package:pepeunit_client/features/units/unit_pipe_pages.dart';
 import 'package:pepeunit_client/features/units/units_chrome.dart';
+import 'package:pepeunit_client/features/workspace/app_shell.dart';
+import 'package:pepeunit_client/features/workspace/slot_page.dart';
 import 'package:pepeunit_client/hive/hex_scene.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/units/pipe.dart';
@@ -155,9 +159,11 @@ list:
   group('screen', () {
     Future<(AppModel, _PipeApi, MemoryKeyFilePort)> open(
       WidgetTester tester,
-      _PipeApi api,
-    ) async {
-      tester.view.physicalSize = const Size(1000, 800);
+      _PipeApi api, {
+      Size size = const Size(1000, 800),
+      bool shell = false,
+    }) async {
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -177,10 +183,48 @@ list:
           active: true,
         ),
       );
+      final exit = PipeEditorExit();
+      final router = GoRouter(
+        initialLocation: '/units/u1/io/io1/pipe',
+        routes: [
+          GoRoute(
+            path: '/units/:uuid/io/:io/pipe',
+            builder: (_, state) =>
+                UnitPipePage(uuid: state.pathParameters['io']!),
+            routes: [
+              GoRoute(
+                path: 'editor',
+                onExit: (_, state) => exit.confirmRoute(state.pageKey),
+                builder: (_, state) => UnitPipeEditorPage(
+                  uuid: state.pathParameters['io']!,
+                  exit: exit,
+                  routeKey: state.pageKey,
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/destination',
+            builder: (_, _) => const Text('Destination'),
+          ),
+          GoRoute(path: '/', builder: (_, _) => const Text('Home')),
+        ],
+      );
+      addTearDown(router.dispose);
       await tester.pumpWidget(
         AppScope(
           model: model,
-          child: const MaterialApp(home: UnitPipePage(uuid: 'io1')),
+          child: MaterialApp.router(
+            routerConfig: router,
+            builder: shell
+                ? (_, child) => WorkspaceShell(
+                    router: router,
+                    confirmInstanceChange: exit.confirmInstanceChange,
+                    replaceSearch: () => exit.isOpen,
+                    child: child!,
+                  )
+                : null,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -188,7 +232,7 @@ list:
     }
 
     Iterable<HexSlot> cells(WidgetTester tester) =>
-        tester.widget<HexScene>(find.byType(HexScene)).slots;
+        tester.widget<SlotPageContent>(find.byType(SlotPageContent)).slots;
 
     HexSlot cell(WidgetTester tester, String id) =>
         cells(tester).firstWhere((slot) => slot.id == id);
@@ -213,7 +257,7 @@ list:
       tester,
     ) async {
       final (_, api, _) = await open(tester, _PipeApi());
-      await tester.tap(find.bySemanticsLabel('DataPipe'));
+      await tester.tap(find.text('DataPipe'));
       await tester.pumpAndSettle();
       expect(api.patch, {'is_data_pipe_active': true});
       expect(cell(tester, 'flag').footer, 'вкл');
@@ -249,7 +293,7 @@ list:
       );
       expect([
         for (final slot in cells(tester)) slot.id,
-      ], unorderedEquals(['flag', 'editor', 'data', 'clear', 'back']));
+      ], unorderedEquals(['flag', 'editor', 'data', 'clear']));
       expect(cell(tester, 'editor').footer, 'Последнее значение');
     });
 
@@ -264,7 +308,7 @@ list:
           config: 'processing_policy:\n  policy_type: LastValue\n',
         ),
       );
-      await tester.tap(find.bySemanticsLabel('Редактор'));
+      await tester.tap(find.text('Редактор'));
       await tester.pumpAndSettle();
       expect(find.text('Редактор DataPipe'), findsOneWidget);
       final field = tester.widget<TextField>(find.byType(TextField));
@@ -274,10 +318,139 @@ list:
       expect(find.text('Проверить'), findsOneWidget);
       expect(find.text('Загрузить'), findsOneWidget);
       expect(find.text('Выгрузить'), findsOneWidget);
+      await tester.ensureVisible(find.text('Допустимые параметры'));
       await tester.tap(find.text('Допустимые параметры'));
       await tester.pumpAndSettle();
       expect(find.text('Параметры DataPipe'), findsOneWidget);
       expect(api.calls, contains('options:io1'));
+    });
+
+    testWidgets('the phone editor keeps the YAML and help on one route', (
+      tester,
+    ) async {
+      await open(tester, _PipeApi(active: true), size: const Size(390, 780));
+      await tester.tap(find.text('Редактор'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text('Этапы DataPipe'), findsOneWidget);
+      expect(find.text('active_period'), findsOneWidget);
+      final field = find.byType(TextField);
+      await tester.enterText(field, 'filters: {}\n');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Назад'));
+      await tester.pumpAndSettle();
+      expect(find.text('Есть несохранённые изменения.'), findsOneWidget);
+      await tester.tap(find.text('Продолжить правки'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, 'filters: {}\n');
+    });
+
+    for (final platformHistory in [false, true]) {
+      testWidgets(
+        'the dirty editor guards ${platformHistory ? 'browser history' : 'workspace navigation'}',
+        (tester) async {
+          await open(tester, _PipeApi(active: true));
+          await tester.tap(find.text('Редактор'));
+          await tester.pumpAndSettle();
+          final router = GoRouter.of(
+            tester.element(find.byType(UnitPipeEditorPage)),
+          );
+          final field = find.byType(TextField);
+          const draft = 'filters: {}\n';
+          await tester.enterText(field, draft);
+          await tester.pumpAndSettle();
+
+          Future<void> leave() async {
+            if (platformHistory) {
+              await router.routeInformationProvider.didPushRouteInformation(
+                RouteInformation(uri: Uri.parse('/destination')),
+              );
+            } else {
+              router.go('/destination');
+            }
+            await tester.pumpAndSettle();
+          }
+
+          await leave();
+          expect(find.text('Есть несохранённые изменения.'), findsOneWidget);
+          expect(find.text('Destination'), findsNothing);
+          await tester.tap(find.text('Продолжить правки'));
+          await tester.pumpAndSettle();
+          expect(tester.widget<TextField>(field).controller!.text, draft);
+
+          await leave();
+          await tester.tap(find.text('Выйти без сохранения'));
+          await tester.pumpAndSettle();
+          expect(find.text('Destination'), findsOneWidget);
+        },
+      );
+    }
+
+    testWidgets('workspace navigation waits for a save in flight', (
+      tester,
+    ) async {
+      final save = Completer<void>();
+      final api = _PipeApi(active: true, saveBarrier: save.future);
+      await open(tester, api);
+      await tester.tap(find.text('Редактор'));
+      await tester.pumpAndSettle();
+      final router = GoRouter.of(
+        tester.element(find.byType(UnitPipeEditorPage)),
+      );
+      const draft = 'filters: {}\n';
+      await tester.enterText(find.byType(TextField), draft);
+      await tester.pump();
+      await tester.tap(find.text('Сохранить'));
+      await tester.pump();
+      expect(api.set, draft);
+
+      router.go('/destination');
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Destination'), findsNothing);
+      expect(find.text('Дождитесь сохранения YAML.'), findsOneWidget);
+      expect(find.text('Выйти без сохранения'), findsNothing);
+
+      save.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Destination'), findsOneWidget);
+    });
+
+    testWidgets('the phone waits for confirmation before switching instance', (
+      tester,
+    ) async {
+      final (model, _, _) = await open(
+        tester,
+        _PipeApi(active: true),
+        size: const Size(390, 780),
+        shell: true,
+      );
+      await tester.tap(find.text('Редактор'));
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField);
+      const draft = 'filters: {}\n';
+      await tester.enterText(field, draft);
+      await tester.pumpAndSettle();
+
+      Future<void> switchInstance() async {
+        await tester.tap(find.text('devunit.pepeunit.com'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('pepeunit.com'));
+        await tester.pumpAndSettle();
+      }
+
+      await switchInstance();
+      expect(model.target?.url, devInstanceUrl);
+      expect(find.text('Есть несохранённые изменения.'), findsOneWidget);
+      await tester.tap(find.text('Продолжить правки'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, draft);
+
+      await switchInstance();
+      await tester.tap(find.text('Выйти без сохранения'));
+      await tester.pumpAndSettle();
+      expect(model.target?.url, mainInstanceUrl);
+      expect(find.text('Home'), findsOneWidget);
     });
 
     testWidgets('a broken text shows its error under the editor', (
@@ -287,7 +460,7 @@ list:
         tester,
         _PipeApi(active: true, config: 'a: 1\n'),
       );
-      await tester.tap(find.bySemanticsLabel('Редактор'));
+      await tester.tap(find.text('Редактор'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'a: [1\nb: 2');
       await tester.pump();
@@ -318,7 +491,7 @@ list:
           ],
         ),
       );
-      await tester.tap(find.bySemanticsLabel('Редактор'));
+      await tester.tap(find.text('Редактор'));
       await tester.pumpAndSettle();
       expect(find.text('filters: max_rate is required'), findsOneWidget);
       await tester.tap(find.text('Сохранить'), warnIfMissed: false);
@@ -331,7 +504,7 @@ list:
         tester,
         _PipeApi(active: true, config: 'a: 1\n'),
       );
-      await tester.tap(find.bySemanticsLabel('Редактор'));
+      await tester.tap(find.text('Редактор'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'a: 2\n');
       await tester.pump();
@@ -345,7 +518,7 @@ list:
       tester,
     ) async {
       final (_, api, _) = await open(tester, _PipeApi(active: true));
-      await tester.tap(find.bySemanticsLabel('Редактор'));
+      await tester.tap(find.text('Редактор'));
       await tester.pumpAndSettle();
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.controller!.text, pipeConfigTemplate);
@@ -357,7 +530,7 @@ list:
       await tester.tap(find.bySemanticsLabel('Удалить все данные'));
       await tester.pumpAndSettle();
       expect(api.calls, isNot(contains('delete')));
-      expect([for (final slot in cells(tester)) slot.id], ['confirm', 'back']);
+      expect([for (final slot in cells(tester)) slot.id], ['confirm']);
       await tester.tap(find.bySemanticsLabel('Удалить все данные'));
       await tester.pumpAndSettle();
       expect(api.calls, contains('delete'));
@@ -397,13 +570,19 @@ list:
 }
 
 class _PipeApi extends PepeunitApi {
-  _PipeApi({this.active = false, this.yml, this.config, this.issues = const []})
-    : super('https://devunit.pepeunit.com');
+  _PipeApi({
+    this.active = false,
+    this.yml,
+    this.config,
+    this.issues = const [],
+    this.saveBarrier,
+  }) : super('https://devunit.pepeunit.com');
 
   bool active;
   final String? yml;
   final String? config;
   final List<PipeIssue> issues;
+  final Future<void>? saveBarrier;
   final calls = <String>[];
   Map<String, Object?>? patch;
   String? set;
@@ -457,6 +636,7 @@ class _PipeApi extends PepeunitApi {
   Future<void> setPipe(String token, String uuid, Uint8List yml) async {
     calls.add('set');
     set = utf8.decode(yml);
+    await saveBarrier;
   }
 
   @override

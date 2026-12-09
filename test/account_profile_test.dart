@@ -1,7 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +11,7 @@ import 'package:pepeunit_client/account/identity.dart';
 import 'package:pepeunit_client/account/key_file_port.dart';
 import 'package:pepeunit_client/account/key_mark.dart';
 import 'package:pepeunit_client/account/login_name.dart';
+import 'package:pepeunit_client/account/secret_key_file.dart';
 import 'package:pepeunit_client/account/vault.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
@@ -18,9 +19,15 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/instances/directory_user.dart';
 import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/locale/languages.dart';
 import 'package:pepeunit_client/locale/time_zones.dart';
 import 'package:pepeunit_client/main.dart';
+import 'package:pepeunit_client/features/account/account_profile_page.dart';
+import 'package:pepeunit_client/features/account/profile_preferences.dart';
+
+const _favorite = 'https://favorite.example.test$instancePath';
+const _other = 'https://other.example.test$instancePath';
 
 void main() {
   test('phrases fall back and languages stay a list', () {
@@ -222,166 +229,423 @@ void main() {
     expect(model.vault.login, 'remote');
   });
 
-  testWidgets('settings store the profile and the home cell shows it', (
+  testWidgets('key login opens the profile while the favorite loads', (
     tester,
   ) async {
-    final files = MemoryKeyFilePort();
+    final png = _png(192, 192);
+    final api = _LoginProfileApi()
+      ..remoteLogin = 'stored-profile'
+      ..remoteIcon = png
+      ..remoteAlerts = {
+        'is_scheduled_alert_enable': false,
+        'scheduled_notification_time': '09:15',
+        'is_data_pipe_alert_enable': false,
+        'is_telegram_alert_enable': true,
+      };
+    final identity = Identity.generate();
+    final files = MemoryKeyFilePort()
+      ..nextPick = utf8.encode(encodeSecretKeyFile(identity.secretKey));
     final store = MemoryVaultStore();
-    final model = AppModel(store: store, files: files);
-    await model.load();
-    final publicKey = Uint8List.fromList(const [4, 5, 6, 7, 8]);
-    await model.adoptIdentity(
-      Identity(publicKey: publicKey, secretKey: Uint8List.fromList(const [9])),
+    final model = AppModel(
+      store: store,
+      files: files,
+      api: (_) => api,
+      hostedUrl: () async => _favorite,
     );
-    final mark = keyMark(publicKey);
+    addTearDown(model.dispose);
+    await model.load();
+    api.profileBarrier = Completer<void>();
+    api.peerUrlsBarrier = Completer<void>();
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Аккаунт'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Вход'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Загрузка ключа'));
+    final login = find.byKey(const ValueKey('login-field'));
+    await _until(
+      tester,
+      () => login.evaluate().isNotEmpty && api.profileStarted.isCompleted,
+    );
+    expect(tester.widget<TextField>(login).controller?.text, isEmpty);
+    expect(model.profileLoading, isTrue);
+    expect(model.signedIn, isTrue);
+
+    api.profileBarrier!.complete();
+    await _until(
+      tester,
+      () =>
+          !model.profileLoading &&
+          tester.widget<TextField>(login).controller?.text == 'stored-profile',
+    );
+
+    expect(api.profileReads, 1);
+    expect(api.challenges, 1);
+    expect(model.target?.url, _favorite);
+    expect(model.networkBusy, isTrue);
+    final saved = await store.read();
+    expect(saved.login, 'stored-profile');
+    expect(saved.iconPng, base64.encode(png));
+    expect(saved.alerts.toPatch(), api.remoteAlerts);
+    api.peerUrlsBarrier!.complete();
+    await _until(tester, () => !model.networkBusy);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('refreshing during sign-in keeps the pending profile import', () async {
+    final api = _LoginProfileApi()
+      ..remoteLogin = 'stored-profile'
+      ..challengeBarrier = Completer<void>();
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      api: (_) => api,
+      hostedUrl: () async => _favorite,
+    );
+    addTearDown(model.dispose);
+    await model.load();
+
+    await model.adoptIdentity(Identity.generate(), loadProfile: true);
+    await api.challengeStarted.future.timeout(const Duration(seconds: 5));
+    final refresh = model.refreshTarget();
+    await Future<void>.delayed(Duration.zero);
+    expect(api.challenges, 1);
+
+    api.challengeBarrier!.complete();
+    await refresh;
+    await _waitForProfile(model);
+
+    expect(api.profileReads, 1);
+    expect(model.vault.login, 'stored-profile');
+    expect(model.signedIn, isTrue);
+    expect(model.profileLoadFailure, isNull);
+  });
+
+  test(
+    'a failed profile restore does not prevent sign-in or manual retry',
+    () async {
+      final api = _LoginProfileApi()..profileError = StateError('unavailable');
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (_) => api,
+        hostedUrl: () async => _favorite,
+      );
+      addTearDown(model.dispose);
+      await model.load();
+
+      await model.adoptIdentity(Identity.generate(), loadProfile: true);
+      await _waitForProfile(model);
+
+      expect(api.profileReads, 1);
+      expect(model.signedIn, isTrue);
+      expect(model.vault.login, isEmpty);
+      expect(model.profileLoadFailure, isNotNull);
+      api.profileError = null;
+      api.remoteLogin = 'available';
+      final report = await model.recall();
+      expect(report.problems, isEmpty);
+      expect(report.reached, 1);
+      expect(model.vault.login, 'available');
+      expect(model.profileLoadFailure, isNull);
+    },
+  );
+
+  test('key login without a favorite stays local', () async {
+    final api = _LoginProfileApi();
+    final store = MemoryVaultStore();
+    final model = AppModel(
+      store: store,
+      api: (_) => api,
+      hostedUrl: () async => null,
+    );
+    addTearDown(model.dispose);
+    await model.load();
+
+    await model.adoptIdentity(Identity.generate(), loadProfile: true);
+
+    expect(api.challenges, 0);
+    expect(api.profileReads, 0);
+    expect(model.target, isNull);
+    expect((await store.read()).hasKey, isTrue);
+  });
+
+  for (final signOut in [true, false]) {
+    test('a late profile cannot overwrite the vault after '
+        '${signOut ? 'sign-out' : 'switching instances'}', () async {
+      final old = _LoginProfileApi()
+        ..remoteLogin = 'old-profile'
+        ..remoteIcon = _png(192, 192)
+        ..remoteAlerts = {'scheduled_notification_time': '09:15'}
+        ..profileBarrier = Completer<void>();
+      final next = _LoginProfileApi();
+      final store = MemoryVaultStore();
+      final model = AppModel(
+        store: store,
+        api: (origin) => origin == originOf(_favorite) ? old : next,
+        hostedUrl: () async => _favorite,
+      );
+      addTearDown(model.dispose);
+      await model.load();
+      await model.adoptIdentity(Identity.generate(), loadProfile: true);
+      await old.profileStarted.future.timeout(const Duration(seconds: 5));
+
+      if (signOut) {
+        await model.signOut();
+      } else {
+        await model.selectTarget(_other);
+        await model.setLogin('active-profile');
+      }
+      old.profileBarrier!.complete();
+      await Future<void>.delayed(Duration.zero);
+
+      final saved = await store.read();
+      expect(saved.login, signOut ? '' : 'active-profile');
+      expect(saved.iconPng, isNull);
+      expect(saved.alerts.toJson(), const AlertPrefs().toJson());
+      expect(saved.target?.url, signOut ? _favorite : _other);
+      expect(saved.hasKey, !signOut);
+      if (signOut) expect(saved.target?.signedIn, isFalse);
+    });
+  }
+
+  testWidgets(
+    'one profile edits the account, notifications and app preferences',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final files = MemoryKeyFilePort();
+      final store = MemoryVaultStore();
+      final model = AppModel(
+        store: store,
+        files: files,
+        api: (_) => _ProfileApi(),
+        hostedUrl: () async => null,
+      );
+      await model.load();
+      final publicKey = Uint8List.fromList(const [4, 5, 6, 7, 8]);
+      await model.adoptIdentity(
+        Identity(
+          publicKey: publicKey,
+          secretKey: Uint8List.fromList(const [9]),
+        ),
+      );
+      await tester.pumpWidget(
+        AppScope(model: model, child: const PepeunitApp(background: false)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Аккаунт'));
+      await tester.pumpAndSettle();
+
+      Future<void> tapVisible(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> select(Finder field, String label) async {
+        await tapVisible(field);
+        final option = find.text(label);
+        if (option.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            option,
+            90,
+            scrollable: find.byType(Scrollable).last,
+          );
+        }
+        await tapVisible(option.last);
+      }
+
+      final profile = find.byType(AccountProfilePage);
+      final avatar = find.byKey(const ValueKey('profile-avatar'));
+      final login = find.byKey(const ValueKey('login-field'));
+      final preferences = find.byType(ProfileApplication);
+      final notifications = find.byType(ProfileNotifications);
+      final save = find.widgetWithText(TextButton, 'Сохранить');
+
+      expect(profile, findsOneWidget);
+      expect(tester.getSize(avatar), const Size(192, 192));
+      expect(find.text(keyMark(publicKey)), findsOneWidget);
+      expect(
+        tester
+            .widget<TextButton>(
+              find.widgetWithText(TextButton, 'Отправить в избранный'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<TextButton>(
+              find.widgetWithText(TextButton, 'Загрузить из избранного'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(preferences.hitTestable(), findsOneWidget);
+      expect(notifications.hitTestable(), findsOneWidget);
+
+      await model.setLogin('remote');
+      await tester.pump();
+      expect(tester.widget<TextField>(login).controller!.text, 'remote');
+
+      await tester.enterText(login, 'ab');
+      await tester.pump();
+      expect(find.textContaining('Введите 4–20 символов'), findsOneWidget);
+      expect(model.vault.login, 'remote');
+      expect(tester.widget<TextButton>(save).onPressed, isNull);
+
+      await tester.enterText(login, 'pepe');
+      await tester.pump();
+      expect(model.vault.login, 'remote');
+      expect((await store.read()).login, 'remote');
+      await tapVisible(save);
+      expect(model.vault.login, 'pepe');
+      expect((await store.read()).login, 'pepe');
+
+      await tester.enterText(login, 'pepe!');
+      await tester.pump();
+      expect(tester.widget<TextButton>(save).onPressed, isNull);
+      await tapVisible(find.widgetWithText(TextButton, 'Сбросить'));
+      expect(tester.widget<TextField>(login).controller!.text, 'pepe');
+
+      final zone = find.descendant(
+        of: preferences,
+        matching: find.byType(DropdownButton<int>),
+      );
+      await select(zone, 'Лагос +1');
+      expect((await store.read()).timeZone, '60');
+
+      await tapVisible(
+        find.widgetWithText(SwitchListTile, 'Ежедневные сводки'),
+      );
+      expect((await store.read()).alerts.scheduled, isFalse);
+      final hour = find
+          .descendant(
+            of: notifications,
+            matching: find.byType(DropdownButton<int>),
+          )
+          .first;
+      await select(hour, '17');
+      expect((await store.read()).alerts.time, '17:00');
+
+      await select(find.byType(DropdownButton<String>), 'English');
+      expect((await store.read()).language, 'en');
+      expect(tester.widget<DropdownButton<int>>(zone).value, 60);
+      expect(find.text('Lagos +1').hitTestable(), findsOneWidget);
+      expect(profile, findsOneWidget);
+
+      files.nextPick = Uint8List.fromList(const [1, 2, 3]);
+      await tapVisible(avatar);
+      expect(find.text('A PNG file is required'), findsOneWidget);
+
+      final png = _png(192, 192);
+      files.nextPick = png;
+      await tester.tap(avatar);
+      await tester.pump();
+      await _until(tester, () => model.vault.iconPng != null);
+      await tester.pumpAndSettle();
+      expect(model.vault.iconPng, base64.encode(png));
+      expect(find.text('A PNG file is required'), findsNothing);
+      expect(
+        find.descendant(of: avatar, matching: find.byType(Image)),
+        findsOneWidget,
+      );
+      expect(profile, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('the profile names the target and sends only a saved login', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final platform = tester.binding.platformDispatcher;
+    platform.defaultRouteNameTestValue = '/people';
+    addTearDown(platform.clearDefaultRouteNameTestValue);
+    final api = _ProfileApi();
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      api: (_) => api,
+      hostedUrl: () async => null,
+    );
+    await model.load();
+    await model.adoptIdentity(Identity.generate());
+    model.vault.instances.add(
+      InstanceRecord(url: 'https://unit.pepeunit.com', active: true),
+    );
     await tester.pumpWidget(
       AppScope(model: model, child: const PepeunitApp(background: false)),
     );
     await tester.pumpAndSettle();
 
-    expect(tester.getSemantics(find.bySemanticsLabel('Аккаунт')).value, mark);
-    await tester.tap(find.bySemanticsLabel('Аккаунт'));
-    await tester.pumpAndSettle();
-
-    expect(find.bySemanticsLabel('Логин'), findsOneWidget);
-    expect(find.bySemanticsLabel('Отправить в избранный'), findsNothing);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Скачать ключ')).value,
-      mark,
+    final login = find.byKey(const ValueKey('login-field'));
+    final send = find.widgetWithText(
+      TextButton,
+      'Отправить на unit.pepeunit.com',
+    );
+    final pull = find.widgetWithText(
+      TextButton,
+      'Загрузить с unit.pepeunit.com',
     );
 
-    await tester.tap(find.bySemanticsLabel('Настройки'));
+    await tester.enterText(login, 'saved-login');
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.bySemanticsLabel('Загрузить аватар'), findsOneWidget);
-    expect(find.bySemanticsLabel('Приложение'), findsOneWidget);
-    expect(find.bySemanticsLabel('Уведомления'), findsOneWidget);
-    expect(find.bySemanticsLabel('Отправить в избранный'), findsOneWidget);
-    expect(find.bySemanticsLabel('Вытянуть из избранного'), findsOneWidget);
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Вытянуть из избранного'))
-          .flagsCollection
-          .isEnabled,
-      ui.Tristate.isFalse,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Отправить в избранный'))
-          .flagsCollection
-          .isEnabled,
-      ui.Tristate.isFalse,
-    );
-    expect(find.bySemanticsLabel('Лондон +0'), findsOneWidget);
-
-    await model.setLogin('remote');
-    await tester.pump();
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const ValueKey('login-field')))
-          .controller!
-          .text,
-      'remote',
-    );
-    await model.setLogin('');
-    await tester.pump();
-
-    await tester.enterText(find.byKey(const ValueKey('login-field')), 'ab');
-    await tester.pump();
-    expect(find.text('От 4 до 20 символов'), findsOneWidget);
-    expect(model.vault.login, isEmpty);
-
-    await tester.enterText(find.byKey(const ValueKey('login-field')), 'pepe');
-    await tester.pump();
-    expect(model.vault.login, 'pepe');
-    expect((await store.read()).login, 'pepe');
-
-    await tester.enterText(find.byKey(const ValueKey('login-field')), 'pepe!');
-    await tester.pump();
-    expect(find.text('Недопустимый символ'), findsOneWidget);
-    expect(model.vault.login, 'pepe');
-
-    await tester.tap(find.bySemanticsLabel('Следующий пояс'));
-    await tester.pump();
-    expect(model.vault.timeZone, '60');
-    expect(find.bySemanticsLabel('Лагос +1'), findsOneWidget);
-    expect((await store.read()).timeZone, '60');
-
-    await tester.tap(find.bySemanticsLabel('Уведомления'));
+    expect(tester.widget<TextButton>(send).onPressed, isNull);
+    expect(tester.widget<TextButton>(pull).onPressed, isNull);
+    await tester.tap(find.widgetWithText(TextButton, 'Сохранить'));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Сводки'), findsOneWidget);
-    expect(find.bySemanticsLabel('Время UTC'), findsOneWidget);
-    expect(find.bySemanticsLabel('DataPipe'), findsOneWidget);
-    expect(find.bySemanticsLabel('Телеграм'), findsOneWidget);
-    expect(find.bySemanticsLabel('16:00'), findsOneWidget);
-    expect(tester.getSemantics(find.bySemanticsLabel('Сводки')).value, 'вкл');
 
-    await tester.tap(find.bySemanticsLabel('Сводки'));
-    await tester.pump();
-    expect(model.vault.alerts.scheduled, isFalse);
-    expect((await store.read()).alerts.scheduled, isFalse);
-    expect(tester.getSemantics(find.bySemanticsLabel('Сводки')).value, 'выкл');
-
-    await tester.tap(find.bySemanticsLabel('Следующий час'));
-    await tester.pump();
-    expect(model.vault.alerts.time, '17:00');
-    expect(find.bySemanticsLabel('17:00'), findsOneWidget);
-    expect((await store.read()).alerts.time, '17:00');
-
-    await tester.tap(find.bySemanticsLabel('Назад'));
+    await tester.tap(send);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Приложение'), findsOneWidget);
+    expect(api.logins, ['saved-login']);
+    expect(tester.widget<TextButton>(send).onPressed, isNull);
 
-    await tester.tap(find.text('English'));
-    await tester.pump();
-    expect(model.vault.language, 'en');
-    expect(find.bySemanticsLabel('Upload avatar'), findsOneWidget);
-    expect(find.bySemanticsLabel('Application'), findsOneWidget);
-    expect(find.bySemanticsLabel('Notifications'), findsOneWidget);
-    expect(find.bySemanticsLabel('Send to favorite'), findsOneWidget);
-    expect(find.bySemanticsLabel('Pull from favorite'), findsOneWidget);
-    expect(find.bySemanticsLabel('Lagos +1'), findsOneWidget);
-    expect((await store.read()).language, 'en');
-
-    files.nextPick = Uint8List.fromList(const [1, 2, 3]);
-    await tester.tap(find.bySemanticsLabel('Upload avatar'));
-    await tester.pump();
-    expect(find.bySemanticsLabel('Error'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Error'));
-    await tester.pump();
-    expect(find.text('A PNG file is required'), findsOneWidget);
-
-    final png = _png(192, 192);
-    await tester.runAsync(() async {
-      final codec = await ui.instantiateImageCodec(png);
-      final frame = await codec.getNextFrame();
-      expect(frame.image.width, 192);
-      expect(frame.image.height, 192);
-      frame.image.dispose();
-      codec.dispose();
-    });
-    files.nextPick = png;
-    await tester.tap(find.bySemanticsLabel('Upload avatar'));
-    await _until(tester, () => model.vault.iconPng != null);
-    expect(model.vault.iconPng, base64.encode(png));
-    expect(find.bySemanticsLabel('Error'), findsNothing);
-    expect(find.byType(Image), findsOneWidget);
-    expect(find.byType(ClipOval), findsOneWidget);
-
-    await tester.tap(find.bySemanticsLabel('Back'));
+    api.remoteLogin = 'remote-login';
+    await tester.tap(pull);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('pepe'), findsOneWidget);
-    expect(find.bySemanticsLabel('Login'), findsNothing);
-
-    await tester.tap(find.bySemanticsLabel('Back'));
-    await tester.pumpAndSettle();
-    final home = tester.getSemantics(find.bySemanticsLabel('pepe'));
-    expect(home.value, mark);
-    expect(find.bySemanticsLabel('Account'), findsNothing);
-    expect(find.byType(Image), findsOneWidget);
-    expect(find.byType(ClipOval), findsOneWidget);
+    expect(tester.widget<TextField>(login).controller!.text, 'remote-login');
+    expect(model.vault.login, 'remote-login');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'the old notification address reveals the same profile on a phone',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final platform = tester.binding.platformDispatcher;
+      platform.defaultRouteNameTestValue = '/people/settings/alerts';
+      addTearDown(platform.clearDefaultRouteNameTestValue);
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (_) => _ProfileApi(),
+        hostedUrl: () async => null,
+      );
+      await model.load();
+      await model.adoptIdentity(Identity.generate());
+      await tester.pumpWidget(
+        AppScope(model: model, child: const PepeunitApp(background: false)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AccountProfilePage), findsOneWidget);
+      expect(
+        find.widgetWithText(SwitchListTile, 'Ежедневные сводки').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('profile-avatar')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Future<void> _until(WidgetTester tester, bool Function() ready) async {
@@ -393,6 +657,21 @@ Future<void> _until(WidgetTester tester, bool Function() ready) async {
     await tester.pump();
   }
   fail('timed out');
+}
+
+Future<void> _waitForProfile(AppModel model) async {
+  if (!model.profileLoading) return;
+  final ready = Completer<void>();
+  void check() {
+    if (!model.profileLoading && !ready.isCompleted) ready.complete();
+  }
+
+  model.addListener(check);
+  try {
+    await ready.future.timeout(const Duration(seconds: 5));
+  } finally {
+    model.removeListener(check);
+  }
 }
 
 Uint8List _png(int width, int height) {
@@ -501,6 +780,56 @@ class _ProfileApi extends PepeunitApi {
   ) async {
     alerts.add(patch);
   }
+}
+
+class _LoginProfileApi extends _ProfileApi {
+  int challenges = 0;
+  int profileReads = 0;
+  Object? profileError;
+  Completer<void>? challengeBarrier;
+  final challengeStarted = Completer<void>();
+  Completer<void>? peerUrlsBarrier;
+  Completer<void>? profileBarrier;
+  final profileStarted = Completer<void>();
+
+  @override
+  Future<String> challenge(String hashPublicKey) async {
+    challenges++;
+    if (!challengeStarted.isCompleted) challengeStarted.complete();
+    await challengeBarrier?.future;
+    return super.challenge(hashPublicKey);
+  }
+
+  @override
+  Future<DirectoryUser> readDirectoryUser(String token, String uuid) async {
+    profileReads++;
+    if (!profileStarted.isCompleted) profileStarted.complete();
+    if (profileError case final error?) throw error;
+    await profileBarrier?.future;
+    return super.readDirectoryUser(token, uuid);
+  }
+
+  @override
+  Future<InstancePortrait> portrait() async =>
+      const InstancePortrait(url: _favorite, notifications: false);
+
+  @override
+  Future<({int total, List<String> items})> peerUrls({
+    required int offset,
+    required int limit,
+  }) async {
+    await peerUrlsBarrier?.future;
+    return (total: 0, items: <String>[]);
+  }
+
+  @override
+  Future<({int total, List<PeerHead> items})> peers({
+    required int offset,
+    required int limit,
+  }) async => (total: 0, items: <PeerHead>[]);
+
+  @override
+  Future<Map<String, Object?>> errorCodes() async => {};
 }
 
 int _crc32(List<int> data) {

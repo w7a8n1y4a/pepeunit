@@ -130,6 +130,6 @@ output:
 
 ## Проверка и публикация
 
-Откройте `Библиотека` → `Инструменты` → `Проверить манифест` или отправьте YAML как поле `file` формы multipart в `POST /api/v1/manifests/validate`. Пустой массив означает успешную проверку. У каждой ошибки есть `path`, `message` и `error_code`.
+Откройте `Инструменты` → `Проверить манифест` или отправьте YAML как поле `file` формы multipart в `POST /api/v1/manifests/validate`. Пустой массив означает успешную проверку. У каждой ошибки есть `path`, `message` и `error_code`.
 
 Сохраните проверенный файл в Git и синхронизируйте репозиторий на инстансе. Значения для устройства выдаются отдельно в [`.env`](/developer/files/struct-env-json), адреса MQTT — в [`io_topics.yml`](/developer/files/struct-io-topics-yml). [OpenAPI dev-стенда 1.6.0](https://devunit.pepeunit.com/docs).

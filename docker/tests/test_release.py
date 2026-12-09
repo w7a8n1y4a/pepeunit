@@ -243,5 +243,35 @@ elif args[:2] == ['image', 'rm']:
         self.assertEqual(self.state["uploads"], FILES["android"])
 
 
+class WebBuildTests(unittest.TestCase):
+    def test_build_ignores_runtime_instance_url(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            fake = directory / "docker"
+            log = directory / "build-args"
+            fake.write_text(
+                '#!/bin/sh\n'
+                'if [ "$1" = build ]; then printf "%s\\n" "$@" > "$DOCKER_LOG"; fi\n'
+            )
+            fake.chmod(0o755)
+            environment = dict(
+                os.environ,
+                DOCKER=str(fake),
+                DOCKER_LOG=str(log),
+                INSTANCE_URL="https://fixture.example/api/v1/instance",
+                RELEASE_DIR=str(directory / "output"),
+            )
+            result = subprocess.run(
+                ["bash", str(ROOT / "docker/build-release.sh"), "web", str(directory / "workspace")],
+                env=environment,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            arguments = log.read_text().splitlines()
+            self.assertEqual(arguments[0], "build")
+            self.assertFalse(any("INSTANCE_URL" in argument for argument in arguments), arguments)
+
+
 if __name__ == "__main__":
     unittest.main()

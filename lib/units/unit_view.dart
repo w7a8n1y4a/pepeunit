@@ -30,23 +30,13 @@ class UnitQuery {
 
   bool toggleVisibility(String value) {
     if (!unitVisibilities.contains(value)) return false;
-    if (visibility.contains(value)) {
-      if (visibility.length == 1) return false;
-      visibility.remove(value);
-    } else {
-      visibility.add(value);
-    }
+    if (!visibility.remove(value)) visibility.add(value);
     return true;
   }
 
   bool toggleAuto(String value) {
     if (value != 'on' && value != 'off') return false;
-    if (autos.contains(value)) {
-      if (autos.length == 1) return false;
-      autos.remove(value);
-    } else {
-      autos.add(value);
-    }
+    if (!autos.remove(value)) autos.add(value);
     return true;
   }
 

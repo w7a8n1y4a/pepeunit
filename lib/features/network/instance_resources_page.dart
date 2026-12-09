@@ -1,54 +1,57 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
-import '../../instances/network_view.dart';
 import '../../instances/resources.dart';
+import '../../locale/failure.dart';
 import '../../locale/languages.dart';
-import '../../navigation/back.dart';
 import '../../registry/repo.dart';
 import '../../units/unit_read.dart';
-import '../code/code_modal.dart';
-import '../hex_page.dart';
-import '../slanted_choices.dart';
-import 'network_chrome.dart';
+import '../account/error_reader.dart';
+import '../workspace/detail_layout.dart';
+import '../workspace/workspace_page.dart';
+import 'instance_operations.dart';
 
-class InstanceResourcesPage extends StatefulWidget {
-  const InstanceResourcesPage({super.key});
+class InstanceResourcesContent extends StatefulWidget {
+  const InstanceResourcesContent({required this.onLimits, super.key});
+
+  final VoidCallback onLimits;
 
   @override
-  State<InstanceResourcesPage> createState() => _InstanceResourcesPageState();
+  State<InstanceResourcesContent> createState() =>
+      _InstanceResourcesContentState();
 }
 
-class _InstanceResourcesPageState extends State<InstanceResourcesPage> {
+class _InstanceResourcesContentState extends State<InstanceResourcesContent> {
+  static const _pageSize = 12;
+
   var _hours = 1;
+  var _page = 0;
   final _busy = <String>{};
+  final _failures = <String, String>{};
   List<InstanceResourceSample>? _samples;
   InstanceNetworkTraffic? _traffic;
-  String? _targetUrl;
+  (String, String?)? _session;
   var _generation = 0;
-  String? _failure;
-  var _open = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final target = AppScope.of(context).target;
-    final url = target?.signedIn == true && target?.ownsInstance == true
-        ? target!.url
+    final session = target?.signedIn == true && target?.ownsInstance == true
+        ? (target!.url, target.userUuid)
         : null;
-    if (url == _targetUrl) return;
-    _targetUrl = url;
+    if (session == _session) return;
+    _session = session;
     final generation = ++_generation;
     _samples = null;
     _traffic = null;
+    _page = 0;
     _busy.clear();
-    _failure = null;
-    _open = false;
-    if (url == null) return;
+    _failures.clear();
+    if (session == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || generation != _generation) return;
       unawaited(_readHistory());
@@ -58,201 +61,242 @@ class _InstanceResourcesPageState extends State<InstanceResourcesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final model = AppScope.of(context);
-    final language = model.vault.language;
-    final owner = _targetUrl != null;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final board = cardBoard(
-      owner ? const ['period', 'history', 'traffic', 'limits'] : const [],
-      wide: wide,
-    );
-    final slots = [for (final slot in board) _slot(slot, language)];
-    appendError(
-      slots,
-      message: owner
-          ? _failure
-          : localized(language, 'Нужна роль Owner', 'The Owner role is needed'),
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(slots: slots, onTap: (id) => _tap(id, language));
-  }
-
-  HexSlot _slot(BoardSlot slot, String language) {
-    if (slot.id == 'back') return backSlot(language, q: slot.q, r: slot.r);
-    final latest = _samples?.firstOrNull;
+    final language = AppScope.of(context).vault.language;
+    if (_session == null) return const SizedBox.shrink();
     final traffic = _traffic;
-    final title = switch (slot.id) {
-      'period' => localized(language, 'Интервал', 'Period'),
-      'history' => localized(language, 'Нагрузка', 'Resource usage'),
-      'traffic' => localized(language, 'Месячный трафик', 'Monthly traffic'),
-      _ => localized(language, 'Лимиты', 'Limits'),
-    };
-    final center = switch (slot.id) {
-      'history' =>
-        latest == null
-            ? (_samples == null ? '—' : _noMeasurements(language))
-            : [
-                'CPU ${_percent(latest.cpuPercent)} · RAM ${_percent(latest.ramPercent)}',
-                '${localized(language, 'Сеть', 'Network')} ${_percent(latest.networkPercent)}',
-                'PostgreSQL ${_percent(latest.postgresPercent)}',
-                'ClickHouse ${_percent(latest.clickHousePercent)}',
-              ].join('\n'),
-      'traffic' =>
-        traffic == null
-            ? '—'
-            : '${byteText(traffic.estimatedBytes, language)} / '
-                  '${byteText(traffic.limitBytes, language)}\n${_percent(traffic.limitPercent)}',
-      _ => null,
-    };
-    return HexSlot(
-      id: slot.id,
-      title: title,
-      color: networkColor,
-      q: slot.q,
-      r: slot.r,
-      footer: slot.id == 'history' && latest != null
-          ? '${shortStamp(latest.created)} UTC'
-          : null,
-      icon: slot.id == 'limits' ? 'assets/icons/status/flag.svg' : null,
-      center: center,
-      body: slot.id == 'period' ? _periodChoices(language) : null,
-      tappable: slot.id != 'period',
-      busy: _busy.contains(slot.id),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        DetailSection(
+          title: localized(language, 'Нагрузка инстанса', 'Instance load'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (final hours in const [1, 6, 24])
+                    ChoiceChip(
+                      label: Text(localized(language, '$hours ч', '$hours h')),
+                      selected: _hours == hours,
+                      onSelected: _busy.contains('history')
+                          ? null
+                          : (selected) {
+                              if (!selected) return;
+                              setState(() {
+                                _hours = hours;
+                                _samples = null;
+                              });
+                              unawaited(_readHistory());
+                            },
+                    ),
+                  InstanceAction(
+                    hint: 'history',
+                    label: localized(language, 'Обновить', 'Refresh'),
+                    busy: _busy.contains('history'),
+                    onPressed: _busy.contains('history') ? null : _readHistory,
+                  ),
+                  InstanceAction(
+                    hint: 'limits',
+                    label: localized(language, 'Лимиты', 'Limits'),
+                    onPressed: widget.onLimits,
+                  ),
+                ],
+              ),
+              if (_failures['history'] case final failure?)
+                _error(language, failure),
+              if (_samples case final rows?)
+                rows.isEmpty
+                    ? Text(
+                        localized(
+                          language,
+                          'Замеров пока нет',
+                          'No measurements yet',
+                        ),
+                      )
+                    : _history(language, rows),
+            ],
+          ),
+        ),
+        DetailSection(
+          title: localized(language, 'Месячный трафик', 'Monthly traffic'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              if (_failures['traffic'] case final failure?)
+                _error(language, failure),
+              if (traffic != null) ...[
+                Text(
+                  '${shortStamp(traffic.periodStart)} — ${shortStamp(traffic.periodEnd)} UTC',
+                  style: const TextStyle(color: workspaceSecondary),
+                ),
+                Text(
+                  '${byteText(traffic.estimatedBytes, language)} / '
+                  '${byteText(traffic.limitBytes, language)} · ${_percent(traffic.limitPercent)}',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                LinearProgressIndicator(
+                  value: (traffic.limitPercent / 100).clamp(0, 1).toDouble(),
+                  color: traffic.limitPercent >= 90 ? errorColor : addColor,
+                ),
+                Text(
+                  localized(
+                    language,
+                    'Минут с замерами: ${traffic.sampledMinutes} из ${traffic.elapsedMinutes}',
+                    'Minutes sampled: ${traffic.sampledMinutes} of ${traffic.elapsedMinutes}',
+                  ),
+                ),
+              ],
+              InstanceAction(
+                hint: 'traffic',
+                label: localized(
+                  language,
+                  'Обновить трафик',
+                  'Refresh traffic',
+                ),
+                busy: _busy.contains('traffic'),
+                onPressed: _busy.contains('traffic') ? null : _readTraffic,
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _periodChoices(String language) => LayoutBuilder(
-    builder: (context, constraints) {
-      final side = constraints.maxWidth;
-      return Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: side * 0.15,
-          vertical: side * 0.25,
-        ),
-        child: SlantedChoices(
-          fontSize: cellFont(side),
-          maxWidth: side * 0.7,
-          alignment: Alignment.center,
-          choices: [
-            for (final hours in const [1, 6, 24])
-              SlantedChoice(
-                label: localized(language, '$hours ч', '$hours h'),
-                selected: _hours == hours,
-                onTap: () {
-                  if (_hours == hours || _busy.contains('history')) return;
-                  setState(() {
-                    _hours = hours;
-                    _samples = null;
-                  });
-                  unawaited(_readHistory());
-                },
+  Widget _history(String language, List<InstanceResourceSample> rows) {
+    final offset = _page * _pageSize;
+    final end = (offset + _pageSize).clamp(0, rows.length);
+    final headers = [
+      localized(language, 'Время UTC', 'Time UTC'),
+      'CPU',
+      'RAM',
+      localized(language, 'Сеть', 'Network'),
+      'PostgreSQL',
+      'ClickHouse',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              '${offset + 1}–$end ${localized(language, 'из', 'of')} ${rows.length}',
+              style: const TextStyle(color: workspaceSecondary),
+            ),
+            IconButton(
+              tooltip: localized(
+                language,
+                'Предыдущие замеры',
+                'Previous measurements',
               ),
+              onPressed: _page > 0 ? () => setState(() => _page--) : null,
+              icon: const Icon(Icons.chevron_left),
+            ),
+            IconButton(
+              tooltip: localized(
+                language,
+                'Следующие замеры',
+                'Next measurements',
+              ),
+              onPressed: end < rows.length
+                  ? () => setState(() => _page++)
+                  : null,
+              icon: const Icon(Icons.chevron_right),
+            ),
           ],
         ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
+            horizontalMargin: 8,
+            columnSpacing: 20,
+            dataRowMinHeight: 34,
+            dataRowMaxHeight: 48,
+            columns: [
+              for (final title in headers) DataColumn(label: Text(title)),
+            ],
+            rows: [
+              for (final row in rows.getRange(offset, end))
+                DataRow(
+                  cells: [
+                    DataCell(Text(shortStamp(row.created))),
+                    DataCell(Text(_percent(row.cpuPercent))),
+                    DataCell(Text(_percent(row.ramPercent))),
+                    DataCell(
+                      Tooltip(
+                        message:
+                            '${row.networkBytesPerSecondLimit} ${localized(language, 'Б/с', 'B/s')}',
+                        child: Text(_percent(row.networkPercent)),
+                      ),
+                    ),
+                    DataCell(Text(_percent(row.postgresPercent))),
+                    DataCell(Text(_percent(row.clickHousePercent))),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _error(String language, String failure) => ErrorCell(
+    message: describeFailure(failure, language),
+    detail: LocalFailure.read(failure) == null ? failure : null,
+    copyLabel: localized(language, 'Скопировать', 'Copy'),
+  );
+
+  Future<void> _readHistory() => _fetch(
+    'history',
+    () async {
+      final end = DateTime.now().toUtc();
+      final samples = await AppScope.of(context).instanceResources(
+        start: end.subtract(Duration(hours: _hours)),
+        end: end,
       );
+      return [...samples]..sort((a, b) => b.created.compareTo(a.created));
+    },
+    (samples) {
+      _samples = samples;
+      _page = 0;
     },
   );
 
-  Future<void> _tap(String id, String language) async {
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-      case 'error':
-        setState(() => _open = true);
-      case 'limits':
-        context.push('/peers/tune/resource-limits');
-      case 'history':
-        if (!await _readHistory() || !mounted) return;
-        final samples = _samples!;
-        final network = localized(language, 'Сеть', 'Network');
-        final rate = localized(language, 'Б/с', 'B/s');
-        final stamp = localized(language, 'Время', 'Time');
-        await showCodeText(
-          context,
-          title: localized(
-            language,
-            'История нагрузки',
-            'Resource usage history',
-          ),
-          color: networkColor,
-          text: samples.isEmpty
-              ? _noMeasurements(language)
-              : [
-                  '$stamp UTC | CPU | RAM | $network | PostgreSQL | ClickHouse',
-                  for (final sample in samples)
-                    '${shortStamp(sample.created)} | ${_percent(sample.cpuPercent)} | '
-                        '${_percent(sample.ramPercent)} | ${_percent(sample.networkPercent)} '
-                        '(${sample.networkBytesPerSecondLimit} $rate) | '
-                        '${_percent(sample.postgresPercent)} | ${_percent(sample.clickHousePercent)}',
-                ].join('\n'),
-        );
-      case 'traffic':
-        if (!await _readTraffic() || !mounted) return;
-        final traffic = _traffic!;
-        final sampled = '${traffic.sampledMinutes} / ${traffic.elapsedMinutes}';
-        final bytes =
-            '${byteText(traffic.estimatedBytes, language)} / '
-            '${byteText(traffic.limitBytes, language)}';
-        await showCodeText(
-          context,
-          title: localized(language, 'Месячный трафик', 'Monthly traffic'),
-          color: networkColor,
-          text: [
-            '${shortStamp(traffic.periodStart)} — ${shortStamp(traffic.periodEnd)} UTC',
-            localized(
-              language,
-              'Оценка / лимит  $bytes',
-              'Estimate / limit  $bytes',
-            ),
-            _percent(traffic.limitPercent),
-            localized(
-              language,
-              'Минут с замерами  $sampled',
-              'Minutes sampled  $sampled',
-            ),
-          ].join('\n'),
-        );
-    }
-  }
-
-  Future<bool> _readHistory() => _fetch('history', () async {
-    final end = DateTime.now().toUtc();
-    final samples = await AppScope.of(context).instanceResources(
-      start: end.subtract(Duration(hours: _hours)),
-      end: end,
-    );
-    return [...samples]..sort((a, b) => b.created.compareTo(a.created));
-  }, (samples) => _samples = samples);
-
-  Future<bool> _readTraffic() => _fetch(
+  Future<void> _readTraffic() => _fetch(
     'traffic',
     () => AppScope.of(context).instanceNetworkTraffic(),
     (traffic) => _traffic = traffic,
   );
 
-  Future<bool> _fetch<T>(
+  Future<void> _fetch<T>(
     String id,
     Future<T> Function() read,
     void Function(T) apply,
   ) async {
-    if (_targetUrl == null || _busy.contains(id)) return false;
+    if (_session == null || _busy.contains(id)) return;
     final generation = _generation;
     bool current() => mounted && generation == _generation;
     setState(() {
       _busy.add(id);
-      _failure = null;
-      _open = false;
+      _failures.remove(id);
     });
     try {
       final result = await read();
-      if (!current()) return false;
-      setState(() => apply(result));
-      return true;
+      if (current()) setState(() => apply(result));
     } catch (error) {
-      if (current()) setState(() => _failure = '$error');
-      return false;
+      if (current()) setState(() => _failures[id] = '$error');
     } finally {
       if (current()) setState(() => _busy.remove(id));
     }
@@ -260,6 +304,3 @@ class _InstanceResourcesPageState extends State<InstanceResourcesPage> {
 }
 
 String _percent(num value) => '${value.toStringAsFixed(1)}%';
-
-String _noMeasurements(String language) =>
-    localized(language, 'Замеров пока нет', 'No measurements yet');

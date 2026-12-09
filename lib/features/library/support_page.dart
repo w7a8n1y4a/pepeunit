@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
-import '../../instances/network_view.dart';
-import '../../navigation/back.dart';
-import '../hex_page.dart';
-import '../network/line_cell.dart';
-import 'library_menu_page.dart';
-import 'library_modal.dart';
 import '../../locale/languages.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
+import 'about_text.dart';
 
 const _bitcoinAddress = 'bc1q537kletr80tg9s3cc47920cd5qcef0dwly08qr';
 const _ethereumAddress = '0xF7BF1e2C10c562679A88DB8DC73b67cc8469Ca19';
@@ -42,123 +40,131 @@ The vote will always include the option "None of the above", so the community ca
 :::
 ''';
 
-class SupportPage extends StatefulWidget {
-  const SupportPage({super.key});
+class ProjectSupport extends StatefulWidget {
+  const ProjectSupport({
+    required this.language,
+    this.initiallyOpen = false,
+    super.key,
+  });
+
+  final String language;
+  final bool initiallyOpen;
 
   @override
-  State<SupportPage> createState() => _SupportPageState();
+  State<ProjectSupport> createState() => _ProjectSupportState();
 }
 
-class _SupportPageState extends State<SupportPage> {
+class _ProjectSupportState extends State<ProjectSupport> {
+  late var _expanded = widget.initiallyOpen;
   var _rulesOpen = false;
   var _downloading = false;
   String? _failure;
-  var _failureOpen = false;
+
+  @override
+  void didUpdateWidget(ProjectSupport oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initiallyOpen && !oldWidget.initiallyOpen) _expanded = true;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final board = cardBoard(const [
-      'bitcoin',
-      'ethereum',
-      'rules',
-      'report',
-    ], wide: wide);
-    final slots = [
-      for (final slot in board)
-        switch (slot.id) {
-          'back' => backSlot(language, q: slot.q, r: slot.r),
-          'bitcoin' => _wallet(
-            slot,
-            title: 'Bitcoin',
-            address: _bitcoinAddress,
-            language: language,
-          ),
-          'ethereum' => _wallet(
-            slot,
-            title: 'Ethereum',
-            address: _ethereumAddress,
-            language: language,
-          ),
-          'rules' => HexSlot(
-            id: 'rules',
-            title: localized(language, 'Правила расходов', 'Spending rules'),
-            color: libraryColor,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/objects/file.svg',
-            center: '.csv',
-          ),
-          _ => HexSlot(
-            id: 'report',
-            title: localized(language, 'Скачать Отчётность', 'Download report'),
-            color: libraryColor,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/actions/download.svg',
-            busy: _downloading,
-          ),
-        },
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _failureOpen,
-      language: language,
-      wide: wide,
+    final language = widget.language;
+    final label = localized(
+      language,
+      'Поддержать проект',
+      'Support the project',
     );
-    final scene = HexPage(slots: slots, onTap: (id) => _tap(id, language));
-    if (!_rulesOpen) return scene;
-    return Stack(
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
       children: [
-        scene,
-        Material(
-          type: MaterialType.transparency,
-          child: LibraryModal(
-            title: localized(language, 'Правила расходов', 'Spending rules'),
-            color: libraryColor,
-            source: language == 'en' ? _spendingRulesEn : _spendingRules,
-            onClose: () => setState(() => _rulesOpen = false),
-          ),
+        Row(
+          children: [
+            Expanded(child: Text(label, style: theme.titleMedium)),
+            CatalogButton(
+              label: _expanded
+                  ? localized(language, 'Свернуть', 'Collapse')
+                  : localized(language, 'Подробнее', 'Details'),
+              icon: _expanded ? Icons.expand_less : Icons.expand_more,
+              iconOnly: true,
+              hint: 'support',
+              onPressed: () => setState(() => _expanded = !_expanded),
+            ),
+          ],
         ),
+        if (_expanded) ...[
+          _wallet('Bitcoin', _bitcoinAddress, language),
+          _wallet('Ethereum', _ethereumAddress, language),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              CatalogButton(
+                label: localized(
+                  language,
+                  'Правила расходов',
+                  'Spending rules',
+                ),
+                icon: Icons.description_outlined,
+                hint: 'rules',
+                selected: _rulesOpen,
+                onPressed: () => setState(() => _rulesOpen = !_rulesOpen),
+              ),
+              CatalogButton(
+                label: _downloading
+                    ? localized(language, 'Скачиваем…', 'Downloading…')
+                    : localized(
+                        language,
+                        'Скачать отчёт CSV',
+                        'Download CSV report',
+                      ),
+                icon: Icons.download_outlined,
+                hint: 'report',
+                busy: _downloading,
+                onPressed: _downloading ? null : () => _download(language),
+              ),
+            ],
+          ),
+          if (_failure case final failure?)
+            Semantics(
+              liveRegion: true,
+              child: Text(failure, style: const TextStyle(color: errorColor)),
+            ),
+          if (_rulesOpen)
+            AboutText(
+              title: localized(language, 'Правила расходов', 'Spending rules'),
+              source: language == 'en' ? _spendingRulesEn : _spendingRules,
+            ),
+        ],
       ],
     );
   }
 
-  HexSlot _wallet(
-    BoardSlot slot, {
-    required String title,
-    required String address,
-    required String language,
-  }) {
-    return HexSlot(
-      id: slot.id,
-      title: title,
-      color: libraryColor,
-      q: slot.q,
-      r: slot.r,
-      tappable: false,
-      body: MetricsCell(
-        lines: [address],
-        showCopyButton: true,
-        copyLabel: localized(language, 'Скопировать', 'Copy'),
+  Widget _wallet(String title, String address, String language) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(title, style: Theme.of(context).textTheme.titleSmall),
+      Row(
+        children: [
+          Expanded(
+            child: SelectableText(
+              address,
+              style: const TextStyle(color: workspaceSecondary),
+            ),
+          ),
+          const SizedBox(width: 8),
+          CatalogButton(
+            label: localized(language, 'Скопировать', 'Copy'),
+            icon: Icons.copy_outlined,
+            iconOnly: true,
+            hint: 'button-copy',
+            onPressed: () => Clipboard.setData(ClipboardData(text: address)),
+          ),
+        ],
       ),
-    );
-  }
-
-  Future<void> _tap(String id, String language) async {
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-      case 'rules':
-        setState(() => _rulesOpen = true);
-      case 'report':
-        await _download(language);
-      case 'error':
-        setState(() => _failureOpen = true);
-    }
-  }
+    ],
+  );
 
   Future<void> _download(String language) async {
     if (_downloading) return;
@@ -166,24 +172,22 @@ class _SupportPageState extends State<SupportPage> {
     setState(() {
       _downloading = true;
       _failure = null;
-      _failureOpen = false;
     });
-    String? failure;
     try {
       final bytes = await model.downloadFile(Uri.parse(_reportUrl));
       if (!mounted) return;
       await model.saveBytes('detail.csv', bytes);
     } catch (_) {
-      failure = localized(
-        language,
-        'Не удалось скачать отчётность',
-        'The report could not be downloaded',
-      );
+      if (!mounted) return;
+      setState(() {
+        _failure = localized(
+          language,
+          'Не удалось скачать отчётность',
+          'The report could not be downloaded',
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _downloading = false);
     }
-    if (!mounted) return;
-    setState(() {
-      _downloading = false;
-      _failure = failure;
-    });
   }
 }

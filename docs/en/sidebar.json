@@ -78,7 +78,7 @@
       },
       { "text": "Dashboards", "link": "/user/dashboards" },
       { "text": "Alerts", "link": "/user/alerts" },
-      { "text": "Library", "link": "/user/library" }
+      { "text": "Documentation, tools, and client information", "link": "/user/library" }
     ]
   },
   {

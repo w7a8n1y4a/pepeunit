@@ -20,12 +20,7 @@ class RepoQuery {
 
   bool toggleKind(String kind) {
     if (!repoKinds.contains(kind)) return false;
-    if (kinds.contains(kind)) {
-      if (kinds.length == 1) return false;
-      kinds.remove(kind);
-    } else {
-      kinds.add(kind);
-    }
+    if (!kinds.remove(kind)) kinds.add(kind);
     return true;
   }
 

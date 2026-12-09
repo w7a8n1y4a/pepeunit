@@ -6,7 +6,7 @@ The Pepeunit client uses the [Backend REST API](/deployment/dependencies/backend
 
 ## Frontend service
 
-The `frontend` container serves the Flutter web build on port 80 inside Docker. To start from source, run `flutter run` in `pepeunit`. The client supports server 1.6.x. Native builds for Linux, macOS, Windows, Android, and iOS use the same screens. App links are in `Library` → `About`.
+The `frontend` container serves the Flutter web build on port 80 inside Docker. To start from source, run `flutter run` in `pepeunit`. The client supports server 1.6.x. Native builds for Linux, macOS, Windows, Android, and iOS use the same screens. App links are in `About`.
 
 ### How the client locates its instance
 

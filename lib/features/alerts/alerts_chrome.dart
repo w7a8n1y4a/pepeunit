@@ -21,10 +21,61 @@ String noticeStatusLabel(String language, {required bool read}) {
   return localized(language, 'Не прочитана', 'Unread');
 }
 
-String noticeTypeLabel(String language, String type) =>
-    type == 'InstanceResourceLimit'
-    ? localized(language, 'Лимит ресурсов', 'Resource limit')
-    : type;
+String noticeTypeLabel(String language, String type) => switch (type) {
+  'InstanceDailyState' => localized(
+    language,
+    'Суточная сводка инстанса',
+    'Daily instance summary',
+  ),
+  'InstanceResourceLimit' => localized(
+    language,
+    'Лимит ресурсов',
+    'Resource limit',
+  ),
+  'UnitDailySummary' => localized(
+    language,
+    'Суточная сводка аппарата',
+    'Daily unit summary',
+  ),
+  'DataPipeAlert' => localized(
+    language,
+    'Оповещение DataPipe',
+    'DataPipe alert',
+  ),
+  'IntegrationTests' => localized(
+    language,
+    'Интеграционные тесты',
+    'Integration tests',
+  ),
+  'ScanAllPeers' => localized(language, 'Сканирование сети', 'Network scan'),
+  'ScanPeer' => localized(language, 'Сканирование инстанса', 'Instance scan'),
+  'UpdateAllRepos' => localized(
+    language,
+    'Обновление репозиториев',
+    'Repository updates',
+  ),
+  'UpdateRepo' => localized(
+    language,
+    'Обновление репозитория',
+    'Repository update',
+  ),
+  'UpdateUnitsFirmware' => localized(
+    language,
+    'Обновление прошивки аппаратов',
+    'Unit firmware updates',
+  ),
+  'UpdateAllUnitsFirmware' => localized(
+    language,
+    'Обновление всех прошивок',
+    'All unit firmware updates',
+  ),
+  'RebootInstance' => localized(
+    language,
+    'Перезагрузка инстанса',
+    'Instance restart',
+  ),
+  _ => type,
+};
 
 String noticeIcon(String type) {
   switch (type) {

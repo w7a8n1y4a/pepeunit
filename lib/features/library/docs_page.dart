@@ -14,6 +14,7 @@ import '../../hive/hint.dart';
 import '../../account/vault.dart';
 import '../../instances/instance.dart';
 import '../../locale/languages.dart';
+import '../../navigation/back.dart';
 import '../../library/doc_search.dart';
 import '../../library/library.dart';
 import '../../library/markdown.dart';
@@ -22,7 +23,7 @@ import '../code/code_view.dart';
 import 'doc_find_bar.dart';
 import 'doc_reader.dart';
 import 'doc_search_panel.dart';
-import 'library_menu_page.dart';
+import 'library_theme.dart';
 import 'md_view.dart';
 
 /// The language of the documentation: its own choice, or the language of the
@@ -533,7 +534,7 @@ class _DocsPageState extends State<DocsPage> {
             label: localized(language, 'Закрыть', 'Close'),
             extent: max(48.0, mark * 0.9),
             iconExtent: mark * 0.9,
-            onTap: () => closeLibrary(context, '/library'),
+            onTap: () => popOrHome(context),
           );
           final back = reader != null && reader.canBack
               ? _IconMark(

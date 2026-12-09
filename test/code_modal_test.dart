@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -161,7 +160,7 @@ void main() {
     },
   );
 
-  testWidgets('a pick survives a change of scale and asks only once', (
+  testWidgets('a pick survives replacement of its route and asks only once', (
     tester,
   ) async {
     final model = AppModel(store: MemoryVaultStore());
@@ -222,12 +221,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(loads, 1);
-    await tester.sendEventToBinding(
-      const PointerScrollEvent(
-        position: Offset(12, 12),
-        scrollDelta: Offset(0, -40),
-      ),
-    );
+    router.replace('/pick?scope=2');
     await tester.pumpAndSettle();
     expect(router.state.uri.queryParameters['scope'], '2');
     expect(loads, 1);

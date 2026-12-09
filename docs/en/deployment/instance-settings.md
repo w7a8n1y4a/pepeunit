@@ -6,13 +6,13 @@
 
 ## Who changes them and how
 
-The `Owner` opens `Network` → the favorite instance → `Manage instance` → `Settings`. The form shows allowed ranges. REST provides `GET` and `PATCH /api/v1/instance/settings`. A fresh installation uses the defaults from the SQL migrations listed below.
+The `Owner` opens `Network` → the favorite instance → `Settings`. The form shows allowed ranges. REST provides `GET` and `PATCH /api/v1/instance/settings`. A fresh installation uses the defaults from the SQL migrations listed below.
 
 ## Applying changes
 
 The server saves edits to PostgreSQL. Background tasks reread logging and pipeline settings. DataPipe restarts its processor when its runtime settings change. EMQX configuration and integrations started at launch are applied when the server instance restarts.
 
-To restart the server, open `Network` → the favorite instance → `Manage instance` → `Commands` → `Reboot`. After startup, the `Owner` receives the result in [notifications](/development-pepeunit/mechanics/operations).
+To restart the server, open `Network` → the favorite instance → `Commands` → `Reboot`. After startup, the `Owner` receives the result in [notifications](/development-pepeunit/mechanics/operations).
 
 ## Flags
 
@@ -77,7 +77,7 @@ The name and the token are filled in only together.
 
 ## Resources
 
-In `Manage instance` → `Resources`, the owner can view CPU, RAM, network speed, and database sizes relative to their limits. The client offers 1-, 6-, and 24-hour ranges. `GET /api/v1/instance/resources` takes `start_datetime` and `end_datetime` and returns requested samples from the last 90 days. Monthly traffic has a separate `GET /api/v1/instance/traffic` endpoint.
+In `Resources` on the instance page, the owner can view CPU, RAM, network speed, and database sizes relative to their limits. The client offers 1-, 6-, and 24-hour ranges. `GET /api/v1/instance/resources` takes `start_datetime` and `end_datetime` and returns requested samples from the last 90 days. Monthly traffic has a separate `GET /api/v1/instance/traffic` endpoint.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |

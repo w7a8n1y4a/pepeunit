@@ -130,6 +130,6 @@ To send a command, get the `send_command` output UUID from `io_topics.yml`, quer
 
 ## Validation and release
 
-Open `Library` → `Tools` → `Validate manifest`, or send YAML as the multipart `file` field to `POST /api/v1/manifests/validate`. An empty array indicates successful validation. Each issue includes `path`, `message`, and `error_code`.
+Open `Tools` → `Validate manifest`, or send YAML as the multipart `file` field to `POST /api/v1/manifests/validate`. An empty array indicates successful validation. Each issue includes `path`, `message`, and `error_code`.
 
 Publish a tag containing the validated manifest and synchronize the repository on the instance. The device receives values in [`.env`](/developer/files/struct-env-json) and MQTT addresses in [`io_topics.yml`](/developer/files/struct-io-topics-yml). [Dev instance OpenAPI 1.6.0](https://devunit.pepeunit.com/docs).

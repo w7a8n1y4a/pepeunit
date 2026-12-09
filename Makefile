@@ -7,9 +7,10 @@ BUILD_NUMBER ?= 1
 ANDROID_HOME ?= $(HOME)/Android/Sdk
 export ANDROID_HOME
 INSTANCE_URL ?= $(shell sed -n 's/^INSTANCE_URL=//p' .env 2>/dev/null | head -n 1 | tr -d '\r' | sed -e 's/^"//' -e 's/"$$//' -e "s/^'//" -e "s/'$$//")
+export INSTANCE_URL
 
 HOST_OS := $(shell uname -s)
-DEFINES = $(if $(INSTANCE_URL),--dart-define=INSTANCE_URL="$(INSTANCE_URL)")
+DEFINES = $(if $(INSTANCE_URL),--dart-define="INSTANCE_URL=$$INSTANCE_URL")
 
 ifeq ($(HOST_OS),Linux)
 NATIVE_TARGETS := build-android build-aab build-linux
@@ -25,7 +26,7 @@ endif
 .PHONY: docker-build-web docker-build-linux docker-build-android docker-build-aab docker-build-all
 
 define PREVIEW_PY
-import http.server, os, re
+import http.server, io, json, os, re
 from urllib.parse import parse_qs, urlsplit
 root = os.path.join("build", "web")
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -39,6 +40,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def send_head(self):
         url = urlsplit(self.path)
+        instance = os.environ.get("INSTANCE_URL", "").strip()
+        if url.path == "/instance-config.json" and instance:
+            data = json.dumps({"instanceUrl": instance}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return io.BytesIO(data)
         query = parse_qs(url.query)
         source_format = query.get("raw", query.get("download", [""]))[0]
         if url.path == "/library/docs" and source_format == "md":
@@ -79,7 +89,8 @@ help:
 	@echo "build-windows:    Windows exe   (Windows host only)"
 	@echo "build-all:        web + every target this host ($(HOST_OS)) can build"
 	@echo ""
-	@echo "Native builds take INSTANCE_URL from .env or the command line."
+	@echo "Development, preview and native builds read INSTANCE_URL from .env or the command line."
+	@echo "Run the web image with docker run --env-file frontend.env."
 	@echo ""
 	@echo "Container builds (Docker on AMD64):"
 	@echo "docker-build-web:      Web files -> build/web"
@@ -94,7 +105,7 @@ install:
 
 run-dev:
 	@echo "Run the client in Chrome"
-	CHROME_EXECUTABLE="$(CHROME_EXECUTABLE)" $(FLUTTER) run -d chrome $(if $(INSTANCE_URL),--dart-define=INSTANCE_URL="$(INSTANCE_URL)")
+	CHROME_EXECUTABLE="$(CHROME_EXECUTABLE)" $(FLUTTER) run -d chrome $(DEFINES)
 
 run-build:
 	@echo "Build the web client"
@@ -161,7 +172,7 @@ docker-build-web:
 	DOCKER="$(DOCKER)" RELEASE_DIR=build/web bash docker/build-release.sh web
 
 docker-build-linux docker-build-android docker-build-aab:
-	DOCKER="$(DOCKER)" RELEASE_DIR="$(RELEASE_DIR)" INSTANCE_URL="$(INSTANCE_URL)" \
+	DOCKER="$(DOCKER)" RELEASE_DIR="$(RELEASE_DIR)" \
 		BUILD_NUMBER="$(BUILD_NUMBER)" bash docker/build-release.sh $(@:docker-build-%=%)
 
 docker-build-all: docker-build-web docker-build-linux docker-build-android docker-build-aab

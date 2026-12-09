@@ -3,26 +3,32 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../app_model.dart';
 import '../../app_scope.dart';
-import '../../hive/hex_motion.dart';
-import '../../hive/hex_scene.dart';
-import '../../instances/network_view.dart';
+import '../../hive/hex_order.dart';
+import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../registry/repo.dart';
 import '../../units/unit.dart';
 import '../../units/unit_read.dart';
-import '../../units/unit_view.dart';
-import '../hex_page.dart';
-import '../registry/registry_chrome.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
+import '../workspace/workspace_page.dart';
+import 'unit_forms.dart';
+import 'unit_info_page.dart';
+import 'unit_io_pages.dart';
 import 'unit_panels.dart';
-import 'units_chrome.dart';
-import '../../locale/languages.dart';
+
+enum UnitView { overview, information, settings, operations }
 
 class UnitPage extends StatefulWidget {
-  const UnitPage({required this.uuid, super.key});
+  const UnitPage({
+    required this.uuid,
+    this.initialView = UnitView.overview,
+    super.key,
+  });
 
   final String uuid;
+  final UnitView initialView;
 
   @override
   State<UnitPage> createState() => _UnitPageState();
@@ -31,13 +37,11 @@ class UnitPage extends StatefulWidget {
 class _UnitPageState extends State<UnitPage> {
   Unit? _unit;
   RegistryRepo? _repo;
-  ({int inputs, int outputs})? _ios;
   int? _access;
   String? _failure;
-  var _open = false;
   var _loading = true;
-  HexEcho? _echo;
-  var _env = false;
+  late var _view = widget.initialView;
+  String? _reader;
   var _current = false;
   var _seen = false;
   Timer? _poll;
@@ -62,9 +66,11 @@ class _UnitPageState extends State<UnitPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.uuid == widget.uuid) return;
     _stop();
-    _ios = null;
     _unit = null;
     _repo = null;
+    _view = widget.initialView;
+    _reader = null;
+    _access = null;
     _load();
   }
 
@@ -78,205 +84,251 @@ class _UnitPageState extends State<UnitPage> {
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
     final unit = _unit;
-    final owned = unitOwnedBy(unit?.creatorUuid ?? '', model.target?.userUuid);
-    final placed = cardBoard(
-      unitMenuIds(owned: owned, private: unit?.visibility == 'Private'),
-      wide: wide,
-    );
-    final slots = <HexSlot>[
-      for (final slot in placed) _slot(slot, language, model, unit),
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    final scene = HexPage(
-      slots: slots,
-      onTap: (id) => _tap(id, unit),
-      echo: _echo,
-    );
-    if (!_env) return scene;
-    return Stack(
-      children: [
-        scene,
-        UnitEnvPanel(
-          uuid: widget.uuid,
-          onClose: () {
-            if (mounted) setState(() => _env = false);
-          },
+    final owned =
+        unit != null && unitOwnedBy(unit.creatorUuid, model.target?.userUuid);
+    final path = '/units/${widget.uuid}';
+    final information = localized(language, 'Информация', 'Information');
+    if (_reader case final reader?) {
+      void close() => setState(() => _reader = null);
+      return switch (reader) {
+        'logs' => UnitLogPanel(uuid: widget.uuid, onClose: close),
+        'storage' => UnitStoragePanel(uuid: widget.uuid, onClose: close),
+        _ => UnitEnvPanel(uuid: widget.uuid, onClose: close),
+      };
+    }
+    return WorkspacePage(
+      title: unit == null || unit.name.isEmpty
+          ? localized(language, 'Аппарат', 'Unit')
+          : unit.name,
+      onBack: () => popOrHome(context),
+      actions: [
+        CatalogButton(
+          label: localized(language, 'Обновить', 'Refresh'),
+          icon: Icons.refresh,
+          hint: 'card',
+          onPressed: _loading ? null : _load,
         ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          if (_loading) const LinearProgressIndicator(minHeight: 2),
+          if (_failure case final failure?)
+            CatalogError(language: language, error: failure, retry: _load),
+          if (unit != null)
+            DetailLayout(
+              side: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: [
+                  WorkspaceSurface(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 8,
+                      children: [
+                        UnitAvatar(
+                          key: ValueKey(unit.uuid),
+                          unit: unit,
+                          editable: owned,
+                          enabled: !_loading,
+                          onSaved: (updated) => setState(() => _unit = updated),
+                        ),
+                        Text(unitVisibilityLabel(language, unit.visibility)),
+                        if (unit.currentTag ?? unit.branch case final tag
+                            when tag.isNotEmpty)
+                          Text(
+                            tag,
+                            style: const TextStyle(color: workspaceSecondary),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (unit.repoUuid.isNotEmpty)
+                    WorkspaceSurface(
+                      padding: const EdgeInsets.all(6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          DetailLink(
+                            label: switch (_repo) {
+                              final repo? => repoCaption(repo.repositoryUrl),
+                              null => localized(
+                                language,
+                                'Репозиторий',
+                                'Repository',
+                              ),
+                            },
+                            icon: Icons.code,
+                            hint: 'repo',
+                            trailing: switch (_repo) {
+                              final repo? => pieceCount(
+                                language,
+                                repo.childUnitCount,
+                              ),
+                              null => null,
+                            },
+                            onPressed: () =>
+                                context.push('/registry/repo/${unit.repoUuid}'),
+                          ),
+                          if (_repo case final repo?)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(36, 0, 10, 4),
+                              child: Text(
+                                repoAccessLabel(language, repo.public),
+                                style: const TextStyle(
+                                  color: workspaceSecondary,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  WorkspaceSurface(
+                    padding: const EdgeInsets.all(6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _tab(
+                          UnitView.overview,
+                          localized(language, 'Обзор', 'Overview'),
+                          Icons.dashboard_outlined,
+                          'overview',
+                        ),
+                        _tab(
+                          UnitView.information,
+                          information,
+                          Icons.monitor_heart_outlined,
+                          'info',
+                        ),
+                        if (owned)
+                          _tab(
+                            UnitView.settings,
+                            localized(language, 'Настройки', 'Settings'),
+                            Icons.settings_outlined,
+                            'settings',
+                          ),
+                        if (owned && unit.visibility == 'Private')
+                          DetailLink(
+                            label: localized(language, 'Доступы', 'Access'),
+                            icon: Icons.people_outline,
+                            hint: 'access',
+                            trailing: _access?.toString(),
+                            onPressed: () => context.push('$path/access'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              content: switch (_view) {
+                UnitView.information => UnitFacts(
+                  unit: unit,
+                  language: language,
+                ),
+                UnitView.settings when owned => UnitSettingsPage(
+                  uuid: widget.uuid,
+                  embedded: true,
+                  initialUnit: unit,
+                  branches: _repo?.branches ?? const [],
+                  onSaved: (updated) => setState(() => _unit = updated),
+                ),
+                _ => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 16,
+                  children: [
+                    if (_view != UnitView.operations || !owned)
+                      _overview(unit, language),
+                    if (owned) _operations(path, language),
+                    if (_view != UnitView.operations || !owned)
+                      DetailSection(
+                        title: localized(
+                          language,
+                          'Входы и выходы',
+                          'Inputs and outputs',
+                        ),
+                        child: UnitIoListPage(
+                          uuid: widget.uuid,
+                          scope: scaleTickMax,
+                          embedded: true,
+                        ),
+                      ),
+                  ],
+                ),
+              },
+            ),
+        ],
+      ),
     );
   }
 
-  HexSlot _slot(BoardSlot slot, String language, AppModel model, Unit? unit) {
-    final color = unitsColor;
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      case 'card':
-        if (unit == null) {
-          return HexSlot(
-            id: 'card',
-            title: localized(language, 'Аппарат', 'Unit'),
-            color: color,
-            busy: _loading,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/sections/micro.svg',
-          );
-        }
-        return unitMark(
-          id: 'card',
-          unit: unit,
-          language: language,
-          q: slot.q,
-          r: slot.r,
-          image: model.cachedIcon(unit.iconUuid),
-          busy: _loading,
-        );
-      case 'info':
-        return HexSlot(
-          id: 'info',
-          title: localized(language, 'Информация', 'Information'),
-          footer: deviceTimeEdge(unit?.state, language),
-          center:
-              (unit == null
-                      ? const ['—', '—', '—']
-                      : unitGlance(unit, language))
-                  .join('\n'),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-        );
-      case 'repo':
-        final repo = _repo;
-        if (repo == null) {
-          return HexSlot(
-            id: 'repo',
-            title: localized(language, 'Репозиторий', 'Repository'),
-            color: registryColor,
-            enabled: unit?.repoUuid.isNotEmpty == true,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/objects/repo.svg',
-          );
-        }
-        return repoMark(
-          id: 'repo',
-          repo: repo,
-          language: language,
-          q: slot.q,
-          r: slot.r,
-          image: model.cachedIcon(repo.iconUuid),
-        );
-      case 'nodes':
-        return HexSlot(
-          id: 'nodes',
-          title: localized(language, 'Входы и выходы', 'Inputs and outputs'),
-          footer: _ios == null
-              ? null
-              : pieceCount(language, _ios!.inputs + _ios!.outputs),
-          color: unitIoColor,
-          rim: _ioRim(),
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/objects/io.svg',
-        );
-      case 'settings':
-        return HexSlot(
-          id: 'settings',
-          title: localized(language, 'Настройки', 'Settings'),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/actions/settings.svg',
-        );
-      case 'env':
-        return HexSlot(
-          id: 'env',
-          title: localized(
+  Widget _tab(UnitView view, String title, IconData icon, String hint) =>
+      DetailLink(
+        label: title,
+        icon: icon,
+        hint: hint,
+        selected: _view == view,
+        onPressed: () => setState(() => _view = view),
+      );
+
+  Widget _overview(Unit unit, String language) => DetailSection(
+    title: localized(language, 'Состояние аппарата', 'Unit status'),
+    child: Wrap(
+      spacing: 16,
+      runSpacing: 8,
+      children: [
+        for (final line in unitGlance(unit, language)) Text(line),
+        if (deviceTimeEdge(unit.state, language) case final uptime?)
+          Text(uptime),
+      ],
+    ),
+  );
+
+  Widget _operations(String path, String language) => DetailSection(
+    title: localized(language, 'Управление аппаратом', 'Manage unit'),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        CatalogButton(
+          label: localized(language, 'Логи', 'Logs'),
+          icon: Icons.terminal,
+          hint: 'logs',
+          onPressed: () => setState(() => _reader = 'logs'),
+        ),
+        CatalogButton(
+          label: localized(
             language,
             'Переменные окружения',
             'Environment variables',
           ),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/objects/env.svg',
-        );
-      case 'operate':
-        return HexSlot(
-          id: 'operate',
-          title: localized(language, 'Управление аппаратом', 'Manage unit'),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/status/bulb.svg',
-        );
-      case 'access':
-        return HexSlot(
-          id: 'access',
-          title: localized(language, 'Доступы', 'Access'),
-          color: accessColor,
-          q: slot.q,
-          r: slot.r,
-          footer: _access == null ? null : pieceCount(language, _access!),
-          icon: 'assets/icons/objects/users.svg',
-        );
-      default:
-        return HexSlot(
-          id: slot.id,
-          title: slot.id,
-          color: color,
-          q: slot.q,
-          r: slot.r,
-        );
-    }
-  }
-
-  Future<void> _tap(String id, Unit? unit) async {
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-      case 'error':
-        setState(() => _open = true);
-      case 'card':
-        await _reloadCard();
-      case 'info':
-        context.push('/units/${widget.uuid}/info');
-      case 'repo':
-        if (unit != null && unit.repoUuid.isNotEmpty) {
-          context.push('/registry/repo/${unit.repoUuid}');
-        }
-      case 'nodes':
-        context.push('/units/${widget.uuid}/io');
-      case 'settings':
-        context.push('/units/${widget.uuid}/settings');
-      case 'env':
-        setState(() => _env = true);
-      case 'operate':
-        context.push('/units/${widget.uuid}/work');
-      case 'access':
-        context.push('/units/${widget.uuid}/access');
-    }
-  }
-
-  /// Inputs and outputs alternate around the border in proportion to their
-  /// counts. Inputs take segment 0.
-  List<Color>? _ioRim() {
-    final counts = _ios;
-    if (counts == null) return null;
-    return rimMix([
-      (unitIoColor, counts.inputs),
-      (unitOutputColor, counts.outputs),
-    ]);
-  }
+          icon: Icons.tune,
+          hint: 'env',
+          onPressed: () => setState(() => _reader = 'env'),
+        ),
+        CatalogButton(
+          label: localized(language, 'Хранилище', 'Storage'),
+          icon: Icons.storage,
+          hint: 'state',
+          onPressed: () => setState(() => _reader = 'storage'),
+        ),
+        CatalogButton(
+          label: localized(language, 'Файлы аппарата', 'Unit files'),
+          icon: Icons.folder_open,
+          hint: 'files',
+          onPressed: () => context.push('$path/work/files'),
+        ),
+        CatalogButton(
+          label: localized(language, 'Удалить аппарат', 'Delete unit'),
+          icon: Icons.delete_outline,
+          hint: 'delete',
+          onPressed: () => context.push('$path/work/delete'),
+        ),
+      ],
+    ),
+  );
 
   /// Users and units together. Only the creator of a private unit sees the cell.
   Future<void> _loadAccess(Unit unit) async {
@@ -299,32 +351,6 @@ class _UnitPageState extends State<UnitPage> {
     }
   }
 
-  Future<void> _loadIos() async {
-    final model = AppScope.of(context);
-    try {
-      final inputs = model.listIos(
-        offset: 0,
-        limit: 1,
-        unitUuid: widget.uuid,
-        types: const ['Input'],
-      );
-      final outputs = model.listIos(
-        offset: 0,
-        limit: 1,
-        unitUuid: widget.uuid,
-        types: const ['Output'],
-      );
-      final counts = (
-        inputs: (await inputs).count,
-        outputs: (await outputs).count,
-      );
-      if (!mounted) return;
-      setState(() => _ios = counts);
-    } catch (_) {
-      // The border stays one color; the list screen shows the error.
-    }
-  }
-
   Future<void> _loadRepo(Unit unit) async {
     if (unit.repoUuid.isEmpty) return;
     try {
@@ -340,13 +366,6 @@ class _UnitPageState extends State<UnitPage> {
     }
   }
 
-  /// A tap on the card reads the entity again and shows how it went.
-  Future<void> _reloadCard() async {
-    await _load();
-    if (!mounted) return;
-    setState(() => _echo = HexEcho(ok: _failure == null));
-  }
-
   Future<void> _load() async {
     final model = AppScope.of(context);
     if (!model.signedIn) {
@@ -360,7 +379,6 @@ class _UnitPageState extends State<UnitPage> {
     setState(() {
       _loading = true;
       _failure = null;
-      _open = false;
     });
     try {
       final uuid = widget.uuid;
@@ -374,7 +392,6 @@ class _UnitPageState extends State<UnitPage> {
       });
       _watch(unit);
       unawaited(_loadRepo(unit));
-      unawaited(_loadIos());
       unawaited(_loadAccess(unit));
     } catch (error) {
       if (!mounted) return;
@@ -417,124 +434,13 @@ class _UnitPageState extends State<UnitPage> {
   }
 }
 
-/// Logs, files, storage and deletion.
-class UnitWorkPage extends StatefulWidget {
+/// Entry point kept for bookmarked operations pages.
+class UnitWorkPage extends StatelessWidget {
   const UnitWorkPage({required this.uuid, super.key});
 
   final String uuid;
 
   @override
-  State<UnitWorkPage> createState() => _UnitWorkPageState();
-}
-
-class _UnitWorkPageState extends State<UnitWorkPage> {
-  String? _failure;
-  var _open = false;
-  var _logs = false;
-  var _storage = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final placed = cardBoard(unitOperateIds, wide: wide);
-    final slots = <HexSlot>[
-      for (final slot in placed)
-        switch (slot.id) {
-          'back' => backSlot(language, q: slot.q, r: slot.r),
-          'logs' => _cell(slot, language, 'Логи', 'Logs', 'objects/timber.svg'),
-          'files' => _cell(
-            slot,
-            language,
-            'Файлы аппарата',
-            'Unit files',
-            'objects/archive.svg',
-          ),
-          'state' => _cell(
-            slot,
-            language,
-            'Хранилище',
-            'Storage',
-            'objects/fridge.svg',
-          ),
-          'delete' => HexSlot(
-            id: 'delete',
-            title: localized(language, 'Удалить аппарат', 'Delete unit'),
-            color: errorColor,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/actions/trash.svg',
-          ),
-          _ => HexSlot(
-            id: slot.id,
-            title: slot.id,
-            color: unitsColor,
-            q: slot.q,
-            r: slot.r,
-          ),
-        },
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    final scene = HexPage(slots: slots, onTap: _tap);
-    if (!_logs && !_storage) return scene;
-    return Stack(
-      children: [
-        scene,
-        if (_logs)
-          UnitLogPanel(
-            uuid: widget.uuid,
-            onClose: () {
-              if (mounted) setState(() => _logs = false);
-            },
-          ),
-        if (_storage)
-          UnitStoragePanel(
-            uuid: widget.uuid,
-            onClose: () {
-              if (mounted) setState(() => _storage = false);
-            },
-          ),
-      ],
-    );
-  }
-
-  HexSlot _cell(
-    BoardSlot slot,
-    String language,
-    String ru,
-    String en,
-    String icon,
-  ) {
-    return HexSlot(
-      id: slot.id,
-      title: localized(language, ru, en),
-      color: unitsColor,
-      q: slot.q,
-      r: slot.r,
-      icon: 'assets/icons/$icon',
-    );
-  }
-
-  Future<void> _tap(String id) async {
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-      case 'error':
-        setState(() => _open = true);
-      case 'logs':
-        setState(() => _logs = true);
-      case 'files':
-        context.push('/units/${widget.uuid}/work/files');
-      case 'state':
-        setState(() => _storage = true);
-      case 'delete':
-        context.push('/units/${widget.uuid}/work/delete');
-    }
-  }
+  Widget build(BuildContext context) =>
+      UnitPage(uuid: uuid, initialView: UnitView.operations);
 }

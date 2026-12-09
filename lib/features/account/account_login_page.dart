@@ -168,9 +168,10 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
     }
     await model.adoptIdentity(
       Identity(publicKey: derived.$1, secretKey: derived.$2),
+      loadProfile: true,
     );
     if (!mounted) return;
-    context.pop();
+    context.go('/people');
   }
 
   void _fail(String message) {

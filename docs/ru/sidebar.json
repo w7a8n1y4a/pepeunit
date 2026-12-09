@@ -78,7 +78,7 @@
       },
       { "text": "Панели", "link": "/user/dashboards" },
       { "text": "Уведомления", "link": "/user/alerts" },
-      { "text": "Библиотека", "link": "/user/library" }
+      { "text": "Документация, инструменты и сведения о клиенте", "link": "/user/library" }
     ]
   },
   {

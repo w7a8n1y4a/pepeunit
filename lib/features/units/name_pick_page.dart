@@ -95,13 +95,13 @@ class _NamePickPageState extends State<NamePickPage> {
     final slots = <HexSlot>[];
     if (board == null) {
       final frame = hexFrame(count: 1, back: HexBack.center, wide: wide);
-      slots.add(
-        backSlot(language, q: frame.back!.$1, r: frame.back!.$2),
-      );
+      slots.add(backSlot(language, q: frame.back!.$1, r: frame.back!.$2));
       slots.add(
         HexSlot(
           id: 'empty',
-          title: _loading ? widget.title : localized(language, 'Пусто', 'Empty'),
+          title: _loading
+              ? widget.title
+              : localized(language, 'Пусто', 'Empty'),
           color: widget.color ?? unitsColor,
           busy: _loading,
           tappable: false,
@@ -112,9 +112,7 @@ class _NamePickPageState extends State<NamePickPage> {
     } else {
       for (final slot in board.slots) {
         if (slot.id == 'back') {
-          slots.add(
-            backSlot(language, q: slot.q, r: slot.r),
-          );
+          slots.add(backSlot(language, q: slot.q, r: slot.r));
         } else if (slot.id == 'window') {
           slots.add(
             HexSlot(
@@ -189,14 +187,7 @@ class _NamePickPageState extends State<NamePickPage> {
           givePick(context, id.substring(_prefix.length));
         }
       },
-      frame: board == null
-          ? null
-          : (scene) => ScopeFrame(
-              scope: widget.scope,
-              canZoomIn: board.canZoomIn,
-              path: widget.path,
-              child: scene,
-            ),
+      list: true,
     );
   }
 

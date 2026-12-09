@@ -132,17 +132,7 @@ class _NetworkListPageState extends State<NetworkListPage> {
       language: language,
       wide: wide,
     );
-    final path = widget.deny ? '/peers/deny' : '/peers/allow';
-    return HexPage(
-      slots: slots,
-      onTap: (id) => _tap(id, board),
-      frame: (scene) => ScopeFrame(
-        scope: widget.scope,
-        canZoomIn: board.canZoomIn,
-        path: path,
-        child: scene,
-      ),
-    );
+    return HexPage(slots: slots, onTap: (id) => _tap(id, board), list: true);
   }
 
   HexSlot _slot(

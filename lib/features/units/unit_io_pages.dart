@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
 import '../../app_scope.dart';
-import '../../hive/hex_motion.dart';
 import '../../hive/hex_scene.dart';
+import '../../hive/hint.dart';
 import '../../instances/network_view.dart';
 import '../../locale/failure.dart';
 import '../../navigation/back.dart';
@@ -16,7 +17,10 @@ import '../../units/unit_signal.dart';
 import '../../units/unit_view.dart';
 import '../code/code_modal.dart';
 import '../hex_page.dart';
-import '../network/network_chrome.dart';
+import '../paged_search.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
+import '../workspace/workspace_page.dart';
 import 'unit_panels.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
@@ -30,6 +34,7 @@ class UnitIoListPage extends StatefulWidget {
     required this.scope,
     this.pickOutput = false,
     this.anyNode = false,
+    this.embedded = false,
     super.key,
   });
 
@@ -37,141 +42,171 @@ class UnitIoListPage extends StatefulWidget {
   final int scope;
   final bool pickOutput;
   final bool anyNode;
+  final bool embedded;
 
   @override
   State<UnitIoListPage> createState() => _UnitIoListPageState();
 }
 
-class _UnitIoListPageState extends State<UnitIoListPage> {
+class _UnitIoListPageState extends State<UnitIoListPage>
+    with PagedSearch<UnitIoListPage> {
+  static const _directions = {'Input', 'Output'};
+
+  final _types = {..._directions};
   List<UnitIo> _ios = const [];
-  String? _failure;
-  var _open = false;
-  var _loading = true;
-  var _page = 0;
+  var _count = 0;
+  var _query = '';
+
+  bool get _outputsOnly => widget.pickOutput && !widget.anyNode;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
+  int scopeOf(UnitIoListPage widget) => widget.scope;
 
   @override
   void didUpdateWidget(UnitIoListPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.scope != widget.scope) _page = 0;
+    if (widget.uuid == oldWidget.uuid &&
+        widget.pickOutput == oldWidget.pickOutput &&
+        widget.anyNode == oldWidget.anyNode) {
+      return;
+    }
+    _query = '';
+    _types
+      ..clear()
+      ..addAll(_directions);
+    _ios = const [];
+    _count = 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) retune();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final board = _ios.isEmpty
-        ? null
-        : tailBoard(
-            tick: widget.scope,
-            page: _page,
-            ids: [for (final io in _ios) io.uuid],
-            wide: wide,
-          );
-    final slots = <HexSlot>[];
-    if (board == null) {
-      final frame = hexFrame(count: 1, back: HexBack.center, wide: wide);
-      slots.add(backSlot(language, q: frame.back!.$1, r: frame.back!.$2));
-      slots.add(
-        HexSlot(
-          id: 'empty',
-          title: _loading
-              ? localized(language, 'Входы и выходы', 'Inputs and outputs')
-              : widget.anyNode
-              ? localized(language, 'Нет узлов', 'No nodes')
-              : widget.pickOutput
-              ? localized(language, 'Нет выходов', 'No outputs')
-              : localized(language, 'Пусто', 'Empty'),
-          color: widget.pickOutput && !widget.anyNode
-              ? unitOutputColor
-              : unitIoColor,
-          busy: _loading,
-          tappable: false,
-          q: frame.cells.first.$1,
-          r: frame.cells.first.$2,
-        ),
-      );
-    } else {
-      for (final slot in board.slots) {
-        slots.add(_slot(slot, language, board));
-      }
-    }
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(
-      slots: slots,
-      onTap: (id) {
-        if (id == 'back') {
-          popOrHome(context);
-        } else if (id == 'error') {
-          setState(() => _open = true);
-        } else if (_ios.any((io) => io.uuid == id)) {
-          if (widget.pickOutput) {
-            _chooseOutput(id);
-          } else {
-            context.push('/units/${widget.uuid}/io/$id');
-          }
-        }
-      },
-      frame: board == null
-          ? null
-          : (scene) => ScopeFrame(
-              scope: widget.scope,
-              canZoomIn: board.canZoomIn,
-              path: widget.pickOutput
-                  ? '/units/outputs?unit=${widget.uuid}'
-                        '${widget.anyNode ? '&nodes=1' : ''}'
-                  : '/units/${widget.uuid}/io',
-              child: scene,
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    final limit = model.cappedLimit(catalogPageSize);
+    final title = localized(language, 'Входы и выходы', 'Inputs and outputs');
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        if (failure case final error?)
+          CatalogError(language: language, error: error, retry: load),
+        if (loading) const LinearProgressIndicator(minHeight: 2),
+        if (_count > 0 ||
+            _query.isNotEmpty ||
+            _types.length < _directions.length)
+          CatalogToolbar(
+            search: CatalogSearchField(
+              label: localized(language, 'Поиск по топику', 'Search by topic'),
+              value: _query,
+              onChanged: (value) {
+                _query = value;
+                searchLater();
+              },
             ),
+            controls: [
+              if (!_outputsOnly)
+                for (final (type, label) in [
+                  ('Input', localized(language, 'Входы', 'Inputs')),
+                  ('Output', localized(language, 'Выходы', 'Outputs')),
+                ])
+                  CatalogButton(
+                    label: label,
+                    hint: 'io-direction',
+                    selected: _types.contains(type),
+                    icon: _types.contains(type)
+                        ? Icons.check
+                        : Icons.circle_outlined,
+                    onPressed: () {
+                      if (!_types.remove(type)) _types.add(type);
+                      retune();
+                    },
+                  ),
+            ],
+            pagination: _count > limit
+                ? CatalogPagination(
+                    language: language,
+                    offset: offset,
+                    limit: limit,
+                    count: _count,
+                    busy: loading,
+                    onStep: (direction) => step(
+                      direction,
+                      limit: limit,
+                      count: _count,
+                      capacity: limit,
+                    ),
+                  )
+                : null,
+          ),
+        if (!loading && failure == null && _ios.isEmpty)
+          Text(
+            _outputsOnly && _query.isEmpty
+                ? localized(language, 'Нет выходов', 'No outputs')
+                : localized(language, 'Ничего не найдено', 'No results found'),
+          ),
+        if (_ios.isNotEmpty)
+          WorkspaceSurface(
+            child: Column(
+              children: [
+                for (final (i, io) in _ios.indexed) ...[
+                  if (i > 0) const Divider(height: 1, color: workspaceBorder),
+                  _row(io, language),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+    if (widget.embedded) return content;
+    return WorkspacePage(
+      title: title,
+      onBack: () => popOrHome(context),
+      child: content,
     );
   }
 
-  HexSlot _slot(BoardSlot slot, String language, NetworkBoard board) {
-    if (slot.id == 'back') {
-      return backSlot(language, q: slot.q, r: slot.r);
+  Widget _row(UnitIo io, String language) {
+    final metadata = [
+      unitIoTypeLabel(language, io.type),
+      unitVisibilityLabel(language, io.visibility),
+    ].join(' · ');
+    void open() {
+      if (widget.pickOutput) {
+        _chooseOutput(io.uuid);
+      } else {
+        context.push('/units/${widget.uuid}/io/${io.uuid}');
+      }
     }
-    if (slot.id == 'prev' || slot.id == 'next') {
-      final forward = slot.id == 'next';
-      return pageStepSlot(
-        id: slot.id,
-        left: !forward,
-        language: language,
-        color: widget.pickOutput && !widget.anyNode
-            ? unitOutputColor
-            : unitIoColor,
-        q: slot.q,
-        r: slot.r,
-        page: board.page,
-        pages: board.pages,
-        enabled: forward ? board.page < board.pages - 1 : board.page > 0,
-        onTap: () => setState(() => _page = board.page + (forward ? 1 : -1)),
-      );
-    }
-    UnitIo? io;
-    for (final item in _ios) {
-      if (item.uuid == slot.id) io = item;
-    }
-    return HexSlot(
-      id: slot.id,
-      hint: 'io',
-      title: io?.topic ?? slot.id,
-      sideRight: io == null ? null : unitIoTypeLabel(language, io.type),
-      footer: io == null ? null : unitVisibilityLabel(language, io.visibility),
-      color: unitIoTone(io?.input ?? true),
-      q: slot.q,
-      r: slot.r,
-      icon: unitIoIcon(io?.input ?? true),
+
+    return HintTarget(
+      id: 'io',
+      title: io.topic,
+      color: unitIoTone(io.input),
+      child: Semantics(
+        label: io.topic,
+        value: metadata,
+        button: true,
+        onTap: open,
+        excludeSemantics: true,
+        child: ListTile(
+          key: ValueKey('io:${io.uuid}'),
+          leading: SvgPicture.asset(
+            unitIoIcon(io.input),
+            width: 24,
+            colorFilter: ColorFilter.mode(
+              unitIoTone(io.input),
+              BlendMode.srcIn,
+            ),
+          ),
+          title: Text(io.topic),
+          subtitle: Text(metadata),
+          trailing: const Icon(Icons.chevron_right, size: 20),
+          onTap: open,
+        ),
+      ),
     );
   }
 
@@ -190,42 +225,39 @@ class _UnitIoListPageState extends State<UnitIoListPage> {
     }
   }
 
-  Future<void> _load() async {
-    final model = AppScope.of(context);
-    if (!model.signedIn) {
-      setState(() {
-        _loading = false;
-        _failure = model.notSignedIn;
-      });
-      return;
+  @override
+  Future<VoidCallback?> fetch(AppModel model) async {
+    if (!_outputsOnly && _types.isEmpty) {
+      return () {
+        _ios = const [];
+        _count = 0;
+      };
     }
-    try {
-      final ios = <UnitIo>[];
-      var offset = 0;
-      final limit = model.pageLimit;
-      while (true) {
-        final page = await model.listIos(
-          offset: offset,
-          limit: limit,
-          unitUuid: widget.uuid,
-          types: widget.pickOutput && !widget.anyNode ? const ['Output'] : null,
-        );
-        ios.addAll(page.ios);
-        offset += page.ios.length;
-        if (page.ios.isEmpty || offset >= page.count) break;
-      }
-      if (!mounted) return;
-      setState(() {
-        _ios = ios;
-        _loading = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _failure = '$error';
-      });
-    }
+    final limit = model.cappedLimit(catalogPageSize);
+    final types = _outputsOnly
+        ? const ['Output']
+        : _types.length == _directions.length
+        ? null
+        : _types.toList();
+    final query = _query.trim();
+    final page = query.isEmpty
+        ? await model.listIos(
+            offset: offset,
+            limit: limit,
+            unitUuid: widget.uuid,
+            types: types,
+          )
+        : await model.searchIos(
+            offset: offset,
+            limit: limit,
+            search: query,
+            unitUuid: widget.uuid,
+            types: types,
+          );
+    return () {
+      _ios = page.ios;
+      _count = page.count;
+    };
   }
 }
 
@@ -244,9 +276,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
   int? _access;
   int? _links;
   String? _failure;
-  var _open = false;
   var _loading = true;
-  HexEcho? _echo;
   var _value = false;
 
   bool get _input =>
@@ -259,191 +289,174 @@ class _UnitIoPageState extends State<UnitIoPage> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
+    final ring = unitIoTone(_input);
     final io = _io;
-    final owned = unitOwnedBy(io?.creatorUuid ?? '', model.target?.userUuid);
+    final owned =
+        io != null && unitOwnedBy(io.creatorUuid, model.target?.userUuid);
     final datapipe =
-        model.portraitOf(model.target?.url ?? '')?.datapipe != false;
-    final placed = cardBoard(
-      ioMenuIds(
-        owned: owned,
-        input: io?.input ?? false,
-        private: io?.visibility == 'Private',
-        datapipe: datapipe,
-        signals:
-            model.signalScope != null &&
-            io != null &&
-            canSignalInput(io, model.target?.userUuid),
-      ),
-      wide: wide,
-    );
-    final slots = <HexSlot>[
-      for (final slot in placed) _slot(slot, language, io),
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    final scene = HexPage(slots: slots, onTap: _tap, echo: _echo);
-    if (!_value) return scene;
-    return Stack(
-      children: [
-        scene,
-        UnitIoValuePanel(
-          uuid: widget.uuid,
-          input: _input,
-          onClose: () {
-            if (mounted) setState(() => _value = false);
-          },
+        owned && model.portraitOf(model.target?.url ?? '')?.datapipe != false;
+    final signals =
+        io?.input == true &&
+        model.signalScope != null &&
+        canSignalInput(io!, model.target?.userUuid);
+    if (_value) {
+      return UnitIoValuePanel(
+        uuid: widget.uuid,
+        input: _input,
+        onClose: () => setState(() => _value = false),
+      );
+    }
+    return WorkspacePage(
+      title: io?.topic ?? localized(language, 'Топик', 'Topic'),
+      subtitle: io == null
+          ? null
+          : '${unitIoTypeLabel(language, io.type)} · ${unitVisibilityLabel(language, io.visibility)}',
+      onBack: () => popOrHome(context),
+      actions: [
+        if (owned)
+          CatalogButton(
+            label: localized(language, 'Настройки', 'Settings'),
+            icon: Icons.settings_outlined,
+            hint: 'settings',
+            onPressed: () => _openPage('settings'),
+          ),
+        CatalogButton(
+          label: localized(language, 'Обновить', 'Refresh'),
+          icon: Icons.refresh,
+          hint: 'card',
+          onPressed: _loading ? null : _load,
         ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          if (_loading) const LinearProgressIndicator(minHeight: 2),
+          if (_failure case final failure?)
+            CatalogError(language: language, error: failure, retry: _load),
+          if (io != null) ...[
+            DetailSection(
+              title: localized(language, 'Последнее значение', 'Latest value'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [
+                  SelectableText(
+                    ioValueGlance(io.state),
+                    style: const TextStyle(fontFamily: 'JetBrains Mono'),
+                  ),
+                  if (io.lastMessageError case final error?
+                      when error.isNotEmpty)
+                    SelectableText(
+                      error,
+                      style: const TextStyle(color: errorColor),
+                    ),
+                  CatalogButton(
+                    label: localized(
+                      language,
+                      'Открыть значение',
+                      'Open value',
+                    ),
+                    icon: Icons.code,
+                    hint: 'value',
+                    onPressed: () => setState(() => _value = true),
+                  ),
+                ],
+              ),
+            ),
+            if (datapipe)
+              DetailSection(
+                title: 'DataPipe',
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      io.pipeActive
+                          ? localized(language, 'Включён', 'Enabled')
+                          : localized(language, 'Выключен', 'Disabled'),
+                      style: TextStyle(
+                        color: io.pipeActive ? ring : workspaceSecondary,
+                      ),
+                    ),
+                    if (io.pipeActive)
+                      CatalogButton(
+                        label: localized(
+                          language,
+                          'Редактировать YAML',
+                          'Edit YAML',
+                        ),
+                        icon: Icons.edit_outlined,
+                        hint: 'editor',
+                        onPressed: () => _openPage('pipe/editor'),
+                      ),
+                    CatalogButton(
+                      label: localized(
+                        language,
+                        'Управление DataPipe',
+                        'Manage DataPipe',
+                      ),
+                      icon: Icons.hub_outlined,
+                      hint: 'pipe',
+                      onPressed: () => _openPage('pipe'),
+                    ),
+                  ],
+                ),
+              ),
+            if (io.input || signals || owned && io.visibility == 'Private')
+              DetailSection(
+                title: localized(
+                  language,
+                  'Связи и доступ',
+                  'Connections and access',
+                ),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (io.input)
+                      Semantics(
+                        value: _links?.toString(),
+                        child: CatalogButton(
+                          label: localized(language, 'Связи', 'Links'),
+                          icon: Icons.link,
+                          hint: 'links',
+                          onPressed: () => _openPage('links'),
+                        ),
+                      ),
+                    if (signals)
+                      CatalogButton(
+                        label: localized(language, 'Сигналы', 'Signals'),
+                        icon: Icons.terminal,
+                        hint: 'signals',
+                        onPressed: () => _openPage('signals'),
+                      ),
+                    if (owned && io.visibility == 'Private')
+                      Semantics(
+                        value: _access?.toString(),
+                        child: CatalogButton(
+                          label: localized(language, 'Доступы', 'Access'),
+                          icon: Icons.people_outline,
+                          hint: 'access',
+                          onPressed: () => _openPage('access'),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 
-  HexSlot _slot(BoardSlot slot, String language, UnitIo? io) {
-    final color = unitIoTone(_input);
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      case 'card':
-        return HexSlot(
-          id: 'card',
-          title: io?.topic ?? localized(language, 'Топик', 'Topic'),
-          sideRight: io == null ? null : unitIoTypeLabel(language, io.type),
-          footer: io == null
-              ? null
-              : unitVisibilityLabel(language, io.visibility),
-          color: color,
-          busy: _loading,
-          q: slot.q,
-          r: slot.r,
-          icon: unitIoIcon(_input),
-        );
-      case 'settings':
-        return _nav(
-          slot,
-          language,
-          color,
-          'Настройки',
-          'Settings',
-          'actions/settings.svg',
-        );
-      case 'value':
-        return HexSlot(
-          id: 'value',
-          title: localized(language, 'Значение', 'Value'),
-          center: io == null ? null : ioValueGlance(io.state),
-          footer: io?.lastMessageError == null
-              ? null
-              : localized(language, 'Ошибка сообщения', 'Message error'),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-        );
-      case 'links':
-        return _nav(
-          slot,
-          language,
-          unitLinkColor,
-          'Связи',
-          'Links',
-          'objects/links.svg',
-          footer: _links == null ? null : pieceCount(language, _links!),
-        );
-      case 'signals':
-        return _nav(
-          slot,
-          language,
-          color,
-          'Сигналы',
-          'Signals',
-          'objects/terminal.svg',
-        );
-      case 'pipe':
-        return _nav(
-          slot,
-          language,
-          unitPipeColor,
-          'DataPipe',
-          'DataPipe',
-          'objects/pipe.svg',
-        );
-      case 'access':
-        return _nav(
-          slot,
-          language,
-          accessColor,
-          'Доступы',
-          'Access',
-          'objects/users.svg',
-          footer: _access == null ? null : pieceCount(language, _access!),
-        );
-      default:
-        return HexSlot(
-          id: slot.id,
-          title: slot.id,
-          color: color,
-          q: slot.q,
-          r: slot.r,
-        );
-    }
-  }
-
-  HexSlot _nav(
-    BoardSlot slot,
-    String language,
-    Color color,
-    String ru,
-    String en,
-    String icon, {
-    String? footer,
-  }) {
-    return HexSlot(
-      id: slot.id,
-      title: localized(language, ru, en),
-      footer: footer,
-      color: color,
-      q: slot.q,
-      r: slot.r,
-      icon: 'assets/icons/$icon',
-    );
-  }
-
-  Future<void> _tap(String id) async {
-    final base = '/units/${widget.unitUuid}/io/${widget.uuid}';
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-      case 'error':
-        setState(() => _open = true);
-      case 'card':
-        await _reloadCard();
-      case 'value':
-        setState(() => _value = true);
-      case 'settings' || 'links' || 'pipe' || 'access' || 'signals':
-        // The child may change the node, so the card is read again on return.
-        await context.push('$base/$id');
-        if (mounted) await _load();
-    }
-  }
-
-  /// A tap on the card reads the entity again and shows how it went.
-  Future<void> _reloadCard() async {
-    if (_loading) return;
-    await _load();
-    if (!mounted) return;
-    setState(() => _echo = HexEcho(ok: _failure == null));
+  Future<void> _openPage(String section) async {
+    await context.push('/units/${widget.unitUuid}/io/${widget.uuid}/$section');
+    if (mounted) await _load();
   }
 
   Future<void> _load() async {
@@ -459,7 +472,6 @@ class _UnitIoPageState extends State<UnitIoPage> {
     setState(() {
       _loading = true;
       _failure = null;
-      _open = false;
     });
     try {
       final io = await model.readUnitIo(widget.uuid);
@@ -527,162 +539,226 @@ class UnitIoSettingsPage extends StatefulWidget {
 class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
   UnitIo? _io;
   String _visibility = 'Private';
-  var _rewritable = false;
+  bool _rewritable = false;
   String? _failure;
-  var _open = false;
-  var _loading = true;
-  var _busy = false;
+  bool _loading = true;
+  bool _busy = false;
+  bool _saved = false;
 
-  /// The form edits a node the backend has returned. Until then a save would
-  /// guess the node's direction and send fields it does not accept.
-  bool get _ready => _io != null && !_loading;
+  String _visibilityOf(UnitIo io) =>
+      io.visibility.isEmpty ? 'Private' : io.visibility;
 
-  /// Direction of the node: the loaded one, else the one seen on the way in.
-  bool? get _input => _io?.input ?? AppScope.of(context).ioIsInput(widget.uuid);
+  bool _changed(UnitIo io) =>
+      _visibility != _visibilityOf(io) ||
+      (io.input && _rewritable != io.rewritable);
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _loadAfterLayout();
+  }
+
+  @override
+  void didUpdateWidget(UnitIoSettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.uuid == oldWidget.uuid) return;
+    _io = null;
+    _failure = null;
+    _loading = true;
+    _busy = false;
+    _saved = false;
+    _loadAfterLayout();
+  }
+
+  void _loadAfterLayout() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final model = AppScope.of(context);
-    final language = model.vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final input = _input ?? false;
-    final tone = unitIoTone(_input ?? true);
-    final ready = _ready;
-    final ids = ['visibility', if (input) 'rewrite', 'save'];
-    final placed = cardBoard(ids, wide: wide);
-    final slots = <HexSlot>[
-      for (final slot in placed)
-        switch (slot.id) {
-          'back' => backSlot(language, q: slot.q, r: slot.r),
-          'visibility' => HexSlot(
-            id: 'visibility',
-            title: localized(language, 'Видимость', 'Visibility'),
-            color: tone,
-            q: slot.q,
-            r: slot.r,
-            tappable: false,
-            enabled: ready,
-            body: ChoiceWords(
-              center: true,
-              choices: [
-                for (final level in unitVisibilities)
-                  (id: level, label: unitVisibilityLabel(language, level)),
-              ],
-              selected: (id) => _visibility == id,
-              onTap: (id) => setState(() => _visibility = id),
-            ),
-          ),
-          'rewrite' => HexSlot(
-            id: 'rewrite',
-            title: localized(language, 'Перезаписываемый?', 'Rewritable?'),
-            footer: _rewritable
-                ? localized(language, 'да', 'yes')
-                : localized(language, 'нет', 'no'),
-            color: tone,
-            enabled: ready,
-            q: slot.q,
-            r: slot.r,
-            icon: _rewritable
-                ? 'assets/icons/status/flag.svg'
-                : 'assets/icons/actions/close.svg',
-          ),
-          'save' => HexSlot(
-            id: 'save',
-            title: localized(language, 'Сохранить', 'Save'),
-            color: unitAddColor,
-            busy: _busy,
-            enabled: ready,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/actions/check.svg',
-          ),
-          _ => HexSlot(
-            id: slot.id,
-            title: slot.id,
-            color: tone,
-            q: slot.q,
-            r: slot.r,
-          ),
-        },
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
+    final language = AppScope.of(context).vault.language;
+    final io = _io;
+    final visibility = localized(language, 'Видимость', 'Visibility');
+    final rewrite = localized(
+      language,
+      'Разрешить перезапись входа',
+      'Allow overwriting the input',
     );
-    return HexPage(
-      slots: slots,
-      onTap: (id) async {
-        switch (id) {
-          case 'back':
-            popOrHome(context);
-          case 'error':
-            setState(() => _open = true);
-          case 'rewrite':
-            if (_ready) setState(() => _rewritable = !_rewritable);
-          case 'save':
-            await _save();
-        }
-      },
+    return WorkspacePage(
+      title: localized(language, 'Настройки узла', 'Node settings'),
+      subtitle: io?.topic.isNotEmpty == true ? io!.topic : null,
+      maxWidth: 720,
+      onBack: () => popOrHome(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          if (_failure case final failure?)
+            CatalogError(
+              language: language,
+              error: failure,
+              retry: io == null ? _load : null,
+            ),
+          if (_loading) const LinearProgressIndicator(minHeight: 2),
+          if (io != null)
+            DetailSection(
+              title: localized(language, 'Параметры', 'Parameters'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [
+                  Text(visibility),
+                  HintTarget(
+                    id: 'visibility',
+                    title: visibility,
+                    color: unitIoTone(io.input),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        for (final level in unitVisibilities)
+                          ChoiceChip(
+                            selected: _visibility == level,
+                            label: Text(unitVisibilityLabel(language, level)),
+                            shape: const BeveledRectangleBorder(
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(5),
+                              ),
+                            ),
+                            onSelected: !_busy
+                                ? (_) => setState(() {
+                                    _visibility = level;
+                                    _saved = false;
+                                  })
+                                : null,
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (io.input) ...[
+                    const Divider(height: 1, color: workspaceBorder),
+                    HintTarget(
+                      id: 'rewrite',
+                      title: rewrite,
+                      color: unitIoTone(true),
+                      child: SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(rewrite),
+                        value: _rewritable,
+                        activeThumbColor: addColor,
+                        activeTrackColor: addColor.withValues(alpha: 0.28),
+                        onChanged: !_busy
+                            ? (value) => setState(() {
+                                _rewritable = value;
+                                _saved = false;
+                              })
+                            : null,
+                      ),
+                    ),
+                  ],
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 6,
+                    children: [
+                      CatalogButton(
+                        label: localized(language, 'Сохранить', 'Save'),
+                        icon: Icons.check,
+                        hint: 'save',
+                        primary: true,
+                        onPressed: !_busy && _changed(io) ? _save : null,
+                      ),
+                      if (_busy)
+                        const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      if (_saved)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            localized(
+                              language,
+                              'Изменения сохранены',
+                              'Changes saved',
+                            ),
+                            style: const TextStyle(color: addColor),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 
   Future<void> _load() async {
+    final model = AppScope.of(context);
+    final uuid = widget.uuid;
+    final session = (model.target?.url, model.target?.userUuid);
+    bool current() =>
+        mounted &&
+        widget.uuid == uuid &&
+        session == (model.target?.url, model.target?.userUuid);
+
+    setState(() {
+      _loading = true;
+      _failure = null;
+    });
     try {
-      final io = await AppScope.of(context).readUnitIo(widget.uuid);
-      if (!mounted) return;
-      setState(() {
-        _io = io;
-        _loading = false;
-        _visibility = io.visibility.isEmpty ? 'Private' : io.visibility;
-        _rewritable = io.rewritable;
-      });
+      final io = await model.readUnitIo(uuid);
+      if (current()) setState(() => _take(io));
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _failure = '$error';
-      });
+      if (current()) setState(() => _failure = '$error');
+    } finally {
+      if (current()) setState(() => _loading = false);
     }
   }
 
   Future<void> _save() async {
     final io = _io;
-    if (_busy || !_ready || io == null) return;
+    if (_busy || io == null || !_changed(io)) return;
+    final model = AppScope.of(context);
+    final uuid = widget.uuid;
+    final session = (model.target?.url, model.target?.userUuid);
+    bool current() =>
+        mounted &&
+        widget.uuid == uuid &&
+        session == (model.target?.url, model.target?.userUuid);
+
     setState(() {
       _busy = true;
+      _saved = false;
       _failure = null;
-      _open = false;
     });
     try {
-      // The backend checks every field it receives. A rewritable flag is
-      // refused on an output, so only what the node has is sent, and only
-      // when the person changed it.
-      final saved = await AppScope.of(context).updateUnitIo(widget.uuid, {
+      final saved = await model.updateUnitIo(uuid, {
         'visibility_level': _visibility,
         if (io.input && _rewritable != io.rewritable)
           'is_rewritable_input': _rewritable,
       });
-      if (!mounted) return;
-      setState(() {
-        _io = saved;
-        _busy = false;
-      });
+      if (current()) {
+        setState(() {
+          _take(saved);
+          _saved = true;
+        });
+      }
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _failure = '$error';
-      });
+      if (current()) setState(() => _failure = '$error');
+    } finally {
+      if (current()) setState(() => _busy = false);
     }
+  }
+
+  void _take(UnitIo io) {
+    _io = io;
+    _visibility = _visibilityOf(io);
+    _rewritable = io.rewritable;
   }
 }
 
@@ -1064,12 +1140,7 @@ class _UnitPipeDataPageState extends State<UnitPipeDataPage> {
         if (id == 'back') popOrHome(context);
         if (id == 'error') setState(() => _open = true);
       },
-      frame: (scene) => ScopeFrame(
-        scope: widget.scope,
-        canZoomIn: board.canZoomIn,
-        path: '/units/pipe/${widget.uuid}/data?type=$_type',
-        child: scene,
-      ),
+      list: true,
     );
   }
 

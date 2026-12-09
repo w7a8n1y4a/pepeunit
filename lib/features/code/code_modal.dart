@@ -13,6 +13,7 @@ import '../../hive/hint.dart';
 import '../../hive/marks.dart';
 import '../../locale/languages.dart';
 import '../../navigation/escape.dart';
+import '../workspace/workspace_page.dart';
 import 'code_highlight.dart';
 import 'code_view.dart';
 
@@ -87,6 +88,7 @@ class CodeModal extends StatelessWidget {
     this.noteLines = 2,
     this.barrierCloses = true,
     this.stackActions = false,
+    this.fullPage = false,
     super.key,
   });
 
@@ -136,13 +138,18 @@ class CodeModal extends StatelessWidget {
   /// the title keeps its place.
   final bool stackActions;
 
+  /// Uses the work area for an editor or a longer read.
+  final bool fullPage;
+
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
-        final margin = min(size.width, size.height) * 0.06;
+        final margin = fullPage
+            ? (size.width < 600 ? 12.0 : 24.0)
+            : min(size.width, size.height) * 0.06;
         final font = max(12.0, size.shortestSide * 0.018);
         final codeFont = max(11.0, font * 0.72);
         final shown = note?.trim() ?? '';
@@ -185,9 +192,9 @@ class CodeModal extends StatelessWidget {
             ? max(4, rows!) * codeFont * 1.35 + font * 0.4
             : maxH - chrome;
         final bodyH = wanted.clamp(font * 4, maxH - chrome).toDouble();
-        final height = (chrome + bodyH)
-            .clamp(chrome + font * 4, maxH)
-            .toDouble();
+        final height = fullPage
+            ? maxH
+            : (chrome + bodyH).clamp(chrome + font * 4, maxH).toDouble();
         final tools = Row(
           children: [
             ...?actions?.call(font),
@@ -205,34 +212,38 @@ class CodeModal extends StatelessWidget {
             ),
             SizedBox(width: font * 0.2),
             CodeCloseMark(
-              label: localized(language, 'Закрыть', 'Close'),
+              label: fullPage
+                  ? localized(language, 'Назад', 'Back')
+                  : localized(language, 'Закрыть', 'Close'),
               extent: font * 2.2,
               onTap: onClose,
+              back: fullPage,
             ),
           ],
         );
-        return Stack(
+        final panel = Stack(
           children: [
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  if (barrierCloses) onClose();
-                },
+            if (!fullPage)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (barrierCloses) onClose();
+                  },
+                ),
               ),
-            ),
             Positioned(
               left: margin,
               top: margin,
               right: margin,
               height: height,
               child: BevelFrame(
-                color: color,
-                width: max(1.4, font * 0.12),
-                radius: font,
+                color: fullPage ? workspaceBorder : color,
+                width: fullPage ? 1 : max(1.4, font * 0.12),
+                radius: fullPage ? 8 : font,
                 child: GrainBox(
                   tile: cellGrain,
-                  opacity: modalFillOpacity,
+                  opacity: fullPage ? 0.84 : modalFillOpacity,
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
                       font,
@@ -319,6 +330,14 @@ class CodeModal extends StatelessWidget {
               ),
             ),
           ],
+        );
+        if (!fullPage) return panel;
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) onClose();
+          },
+          child: panel,
         );
       },
     );
@@ -504,12 +523,14 @@ class CodeCloseMark extends StatelessWidget {
     required this.extent,
     required this.onTap,
     this.iconExtent,
+    this.back = false,
     super.key,
   });
 
   final String label;
   final double extent;
   final double? iconExtent;
+  final bool back;
   final VoidCallback onTap;
 
   @override
@@ -524,7 +545,9 @@ class CodeCloseMark extends StatelessWidget {
         hint: 'button-close',
         child: Center(
           child: SvgPicture.asset(
-            'assets/icons/actions/close.svg',
+            back
+                ? 'assets/icons/actions/back.svg'
+                : 'assets/icons/actions/close.svg',
             width: iconExtent ?? extent,
             height: iconExtent ?? extent,
           ),

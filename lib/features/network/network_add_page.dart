@@ -78,16 +78,13 @@ class _NetworkAddPageState extends State<NetworkAddPage> {
       language: language,
       wide: wide,
     );
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: HexPage(
-        slots: slots,
-        onTap: (id) {
-          if (id == 'back') popOrHome(context);
-          if (id == 'confirm') _submit();
-          if (id == 'error') setState(() => _open = true);
-        },
-      ),
+    return HexPage(
+      slots: slots,
+      onTap: (id) {
+        if (id == 'back') popOrHome(context);
+        if (id == 'confirm') _submit();
+        if (id == 'error') setState(() => _open = true);
+      },
     );
   }
 

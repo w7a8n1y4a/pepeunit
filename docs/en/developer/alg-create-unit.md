@@ -6,7 +6,7 @@ This guide uses a program that publishes temperature and accepts a command to en
 
 1. Create a Git repository and place [`unit.yml`](/developer/files/struct-unit-yml) at its root.
 2. Describe the purpose and platforms in `search`. Declare user settings in `env`. Use `input` and `output` to specify types, constraints, codecs, and QoS.
-3. Check the manifest with `Library` → `Tools` → `Validate manifest`. Generate the [README](/developer/files/struct-readme) and explain how to start the program on the device.
+3. Check the manifest with `Tools` → `Validate manifest`. Generate the [README](/developer/files/struct-readme) and explain how to start the program on the device.
 
 ## Connect the program
 

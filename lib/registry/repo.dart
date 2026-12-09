@@ -151,7 +151,7 @@ class RepoSummary {
 
 /// Host and path of a repository link. `https://`, `http://` and a trailing
 /// `.git` are dropped. Past 24 characters the start is cut, so the end stays.
-String repoCaption(String url) {
+String repoCaption(String url, {int? maxLength = 24}) {
   var text = url.trim();
   final lower = text.toLowerCase();
   if (lower.startsWith('https://')) {
@@ -162,7 +162,7 @@ String repoCaption(String url) {
   if (text.toLowerCase().endsWith('.git')) {
     text = text.substring(0, text.length - '.git'.length);
   }
-  return tailText(text, 24);
+  return maxLength == null ? text : tailText(text, maxLength);
 }
 
 /// Keeps the last [limit] characters. The end of a link or a branch matters more.

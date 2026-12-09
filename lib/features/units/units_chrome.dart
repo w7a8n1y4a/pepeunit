@@ -9,6 +9,7 @@ import '../../instances/network_view.dart';
 import '../../units/unit.dart';
 import '../page_window.dart';
 import '../slanted_choices.dart';
+import '../workspace/workspace_page.dart';
 
 Color get unitsColor => sectionById('units')!.color;
 
@@ -90,7 +91,7 @@ HexSlot unitMark({
 }
 
 /// Page range, and an optional А-Я / Я-А pair above the stroke.
-class UnitWindow extends StatelessWidget {
+class UnitWindow extends StatelessWidget implements WorkspaceFieldContent {
   const UnitWindow({
     required this.language,
     required this.offset,
@@ -155,6 +156,24 @@ class UnitWindow extends StatelessWidget {
         onStep: onStep,
       );
     }
+    if (context.findAncestorWidgetOfExactType<WorkspacePage>() != null) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: SizedBox(
+          width: 230,
+          child: PageWindow(
+            range: range,
+            canBack: back,
+            canForward: forward,
+            previousLabel: previous,
+            nextLabel: next,
+            onStep: onStep,
+            style: const TextStyle(fontSize: 14),
+            chevronExtent: 36,
+          ),
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final side = constraints.maxWidth;
@@ -185,7 +204,7 @@ class UnitWindow extends StatelessWidget {
   }
 }
 
-class ChoiceWords extends StatelessWidget {
+class ChoiceWords extends StatelessWidget implements WorkspaceFieldContent {
   const ChoiceWords({
     required this.choices,
     required this.selected,
@@ -205,6 +224,26 @@ class ChoiceWords extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.findAncestorWidgetOfExactType<WorkspacePage>() != null) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final choice in choices)
+              ChoiceChip(
+                label: Text(choice.label),
+                selected: selected(choice.id),
+                onSelected: (_) => onTap(choice.id),
+                shape: BeveledRectangleBorder(
+                  borderRadius: BorderRadius.circular(5),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final side = constraints.maxWidth;

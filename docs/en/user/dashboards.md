@@ -5,15 +5,15 @@ A Pepeunit dashboard is published to [Grafana](/deployment/dependencies/grafana)
 ## Creating
 
 1. Open `Dashboards` → `Add dashboard`, enter a name, and tap `Create dashboard`. Names use 4 to 20 ASCII letters, digits, `_`, `.`, or `-`.
-2. In the dashboard open `Panels` → `Add`. Enter a title using the same rules, select the `Type`, and tap `Create`.
-3. In the panel, open `Inputs and outputs` → `Add` and choose your Unit and a `UnitIO` with DataPipe enabled and configured.
-4. Before tapping `Link`, choose `Only last value` to show one value or `Value as JSON` to parse a value as JSON, when needed.
+2. Tap `Add panel` above the list on the dashboard page. Enter a title using the same rules, select a type, and tap `Create`.
+3. On the panel page, tap `Connect a node`. Choose a Unit and a `UnitIO` with DataPipe enabled and configured.
+4. On the same page, choose `Only last value` to show one value or `Value as JSON` to parse a value as JSON, when needed. Tap `Link`.
 5. Return to the dashboard and tap `Send to Grafana`, then `Open in Grafana`.
 
 `pu_datapipe_limit_unit_io_per_one_panel` caps the IOs per visualization. The default is 10. History depends on the pipeline policy. With `LastValue`, the datasource contains the last record.
 
 ## Working
 
-`Information` shows sync status and time and the Grafana version. After changing the dashboard structure, send it to Grafana again. Charts read data from active pipelines over the API. You sign in to Grafana [through Pepeunit](/development-pepeunit/mechanics/authentication#signing-in-to-grafana).
+The dashboard page shows the current sync status and time, the Grafana version, and the list of panels. After changing the dashboard structure, send it to Grafana again. Charts read data from active pipelines over the API. You sign in to Grafana [through Pepeunit](/development-pepeunit/mechanics/authentication#signing-in-to-grafana).
 
-To remove an assignment, open the panel, select `Inputs and outputs`, and tap the linked IO. This removes it from the visualization. `Delete dashboard` asks for confirmation and removes the dashboard and its visualizations.
+To remove an assignment, open the panel and select `Remove link` next to the node. `Delete dashboard` asks for confirmation and removes the dashboard and its visualizations.

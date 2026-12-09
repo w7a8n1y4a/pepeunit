@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
-import '../../hive/hex_scene.dart';
-import '../../instances/network_view.dart';
+import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../units/unit.dart';
 import '../../units/unit_read.dart';
-import '../hex_page.dart';
-import '../network/line_cell.dart';
-import 'units_chrome.dart';
-import '../../locale/languages.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
+import '../workspace/workspace_page.dart';
 
 /// Firmware tags, network, memory and clock of a unit.
 class UnitInfoPage extends StatefulWidget {
@@ -24,139 +22,91 @@ class UnitInfoPage extends StatefulWidget {
 class _UnitInfoPageState extends State<UnitInfoPage> {
   Unit? _unit;
   String? _failure;
-  var _open = false;
   var _loading = true;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    const ids = ['updates', 'network', 'ram', 'flash', 'time', 'freq'];
-    final placed = cardBoard(ids, wide: wide);
-    final slots = <HexSlot>[for (final slot in placed) _slot(slot, language)];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(
-      slots: slots,
-      onTap: (id) {
-        if (id == 'back') popOrHome(context);
-        if (id == 'error') setState(() => _open = true);
-      },
-    );
-  }
-
-  HexSlot _slot(BoardSlot slot, String language) {
     final unit = _unit;
-    final color = unitsColor;
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      case 'updates':
-        return _facts(
-          slot,
-          language,
-          'Обновления',
-          'Updates',
-          unit == null ? const ['—'] : updateLines(unit, language),
-        );
-      case 'network':
-        final lines = unit == null ? const ['—'] : networkLines(unit, language);
-        return _facts(slot, language, 'Сеть', 'Network', lines);
-      case 'ram':
-        return _facts(
-          slot,
-          language,
-          'RAM',
-          'RAM',
-          unit == null ? const ['—'] : ramLines(unit, language),
-        );
-      case 'flash':
-        return _facts(
-          slot,
-          language,
-          'Flash',
-          'Flash',
-          unit == null ? const ['—'] : flashLines(unit, language),
-        );
-      case 'time':
-        return _facts(
-          slot,
-          language,
-          'Время',
-          'Time',
-          deviceTimeLines(unit?.state, language),
-        );
-      case 'freq':
-        return _facts(
-          slot,
-          language,
-          'Процессор',
-          'CPU',
-          cpuLines(unit?.state, language),
-        );
-      default:
-        return HexSlot(
-          id: slot.id,
-          title: slot.id,
-          color: color,
-          q: slot.q,
-          r: slot.r,
-        );
-    }
-  }
-
-  HexSlot _facts(
-    BoardSlot slot,
-    String language,
-    String ru,
-    String en,
-    List<String> lines,
-  ) {
-    return HexSlot(
-      id: slot.id,
-      title: localized(language, ru, en),
-      color: unitsColor,
-      busy: _loading && slot.id == 'updates',
-      q: slot.q,
-      r: slot.r,
-      tappable: false,
-      body: MetricsCell(lines: lines),
+    return WorkspacePage(
+      title: localized(language, 'Информация', 'Information'),
+      onBack: () => popOrHome(context),
+      child: _loading
+          ? const LinearProgressIndicator(minHeight: 2)
+          : unit != null
+          ? UnitFacts(unit: unit, language: language)
+          : CatalogError(language: language, error: _failure!, retry: _load),
     );
   }
 
   Future<void> _load() async {
     final model = AppScope.of(context);
-    if (!model.signedIn) {
-      setState(() {
-        _loading = false;
-        _failure = model.notSignedIn;
-      });
-      return;
-    }
+    setState(() {
+      _loading = true;
+      _failure = null;
+    });
     try {
       final unit = await model.readUnit(widget.uuid);
-      if (!mounted) return;
-      setState(() {
-        _unit = unit;
-        _loading = false;
-      });
+      if (mounted) setState(() => _unit = unit);
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _failure = '$error';
-      });
+      if (mounted) setState(() => _failure = '$error');
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
+  }
+}
+
+class UnitFacts extends StatelessWidget {
+  const UnitFacts({required this.unit, required this.language, super.key});
+
+  final Unit unit;
+  final String language;
+
+  @override
+  Widget build(BuildContext context) {
+    final sections = [
+      ('Обновления', 'Updates', updateLines(unit, language)),
+      ('Сеть', 'Network', networkLines(unit, language)),
+      ('RAM', 'RAM', ramLines(unit, language)),
+      ('Flash', 'Flash', flashLines(unit, language)),
+      ('Время', 'Time', deviceTimeLines(unit.state, language)),
+      ('Процессор', 'CPU', cpuLines(unit.state, language)),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 12.0;
+        final width = constraints.maxWidth >= 540
+            ? (constraints.maxWidth - gap) / 2
+            : constraints.maxWidth;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final (ru, en, lines) in sections)
+              SizedBox(
+                width: width,
+                child: DetailSection(
+                  title: localized(language, ru, en),
+                  child: SelectionArea(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 5,
+                      children: [for (final line in lines) Text(line)],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 }

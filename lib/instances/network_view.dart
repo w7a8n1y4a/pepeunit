@@ -77,12 +77,7 @@ class NetworkQuery {
 
   void toggleTrust(String status) {
     if (!trustStatuses.contains(status)) return;
-    if (trust.contains(status)) {
-      if (trust.length == 1) return;
-      trust.remove(status);
-    } else {
-      trust.add(status);
-    }
+    if (!trust.remove(status)) trust.add(status);
   }
 }
 
@@ -110,12 +105,7 @@ class UserQuery {
 
   bool _toggle(Set<String> selected, List<String> allowed, String value) {
     if (!allowed.contains(value)) return false;
-    if (selected.contains(value)) {
-      if (selected.length == 1) return false;
-      selected.remove(value);
-    } else {
-      selected.add(value);
-    }
+    if (!selected.remove(value)) selected.add(value);
     return true;
   }
 }

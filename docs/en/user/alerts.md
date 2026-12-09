@@ -4,28 +4,25 @@ The `Alerts` section is available after signing in if the instance has the `pu_f
 
 ## List
 
-New notifications appear on their own, there is no need to refresh the screen. Each cell shows the type, the time, and a short text. A tap opens the full text and marks the notification as read.
+New notifications appear on their own, there is no need to refresh the screen. Each row shows the type, the time, and a short text. Select a notification to mark it as read and open its text beside the list. On a narrow screen, its text opens on a separate page.
 
-Cell | What it does
--- | --
-`Filter` | Shows unread, read, or all. `Read all` and page flipping are here too
-`Visible types` | Turns types on and off in the list. The list of types depends on the role
+Text search, pagination, and `Read all` are above the list. Open `Filters` to choose read status or notification types. Available types depend on your role.
 
-The time is shown in the time zone from `Account` → `Settings` → `Application`.
+The time is shown in the time zone from `Account` → `Application`.
 
 ## Settings
 
-`Account` → `Settings` → `Notifications`:
+`Account` → `Notifications`:
 
-Cell | What it means
+Setting | What it means
 -- | --
-`Summaries` | Receive `UnitDailySummary` and `InstanceDailyState`
-`UTC time` | When to send the summaries. The arrows change the time in steps
+`Daily summaries` | Receive `UnitDailySummary` and `InstanceDailyState`
+`UTC time` | When to send the summaries. Select hours and minutes separately
 `DataPipe` | Receive `DataPipeAlert`: an [alerts](/user/datapipe/datapipe#alerts) rule fired. The rule itself does not change
-`Telegram` | Duplicate notifications to the Telegram bot of the instance
+`Send a copy to Telegram` | Duplicate notifications to the Telegram bot of the instance
 
 Operation results cannot be turned off.
 
-The owner receives `InstanceResourceLimit` when CPU, RAM, network speed, or database usage exceeds 90% of the relevant limit. Hide the type through `Visible types`. Usage history and monthly traffic are available in [instance resources](/deployment/instance-settings#resources).
+The owner receives `InstanceResourceLimit` when CPU, RAM, network speed, or database usage exceeds 90% of the relevant limit. Hide the type through `Filters` → `Notification type`. Usage history and monthly traffic are available in [instance resources](/deployment/instance-settings#resources).
 
-If the instance has the Telegram bot enabled (`pu_ff_telegram_bot_enable`), link it: `Network` → the card of the favorite instance → `Telegram Bot`, then turn on `Telegram`. Linking is described in [Key sign-in](/development-pepeunit/mechanics/authentication#telegram).
+If the instance has the Telegram bot enabled (`pu_ff_telegram_bot_enable`), link it: `Network` → the card of the favorite instance → `Telegram Bot`, then turn on `Send a copy to Telegram`. Linking is described in [Key sign-in](/development-pepeunit/mechanics/authentication#telegram).

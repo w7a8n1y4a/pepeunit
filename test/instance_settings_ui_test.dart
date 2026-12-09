@@ -1,0 +1,223 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:pepeunit_client/account/key_file_port.dart';
+import 'package:pepeunit_client/account/vault_store.dart';
+import 'package:pepeunit_client/api/pepeunit_api.dart';
+import 'package:pepeunit_client/app_model.dart';
+import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/network/instance_page.dart';
+import 'package:pepeunit_client/features/network/setting_category_page.dart';
+import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/instances/portrait.dart';
+
+void main() {
+  test('a previous instance cannot refill the active settings cache', () async {
+    final oldSettings = Completer<Map<String, Object?>>();
+    final previous = _SettingsApi(settingsRead: oldSettings.future);
+    final next = _SettingsApi();
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      api: (origin) => origin == previous.origin ? previous : next,
+    );
+    await model.load();
+    addTearDown(model.dispose);
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 't',
+        role: 'Owner',
+        userUuid: 'owner',
+        active: true,
+      ),
+    );
+
+    final staleRead = model.loadSettings();
+    await model.selectTarget('https://another.example');
+    oldSettings.complete({'pu_instance_user_max_count': 123});
+    await staleRead;
+    expect(model.targetSettings, isNull);
+  });
+
+  testWidgets('owner uploads an avatar directly on the instance overview', (
+    tester,
+  ) async {
+    final api = _SettingsApi();
+    final bytes = File('web/icons/Icon-192.png').readAsBytesSync();
+    final files = MemoryKeyFilePort()..nextPick = bytes;
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      files: files,
+      api: (_) => api,
+    );
+    await model.load();
+    addTearDown(model.dispose);
+    final target = InstanceRecord(
+      url: devInstanceUrl,
+      token: 't',
+      role: 'Owner',
+      userUuid: 'owner',
+      active: true,
+    );
+    model.vault.instances.add(target);
+    model.portraits[devInstanceUrl] = const InstancePortrait(
+      url: devInstanceUrl,
+      version: '1.6.0',
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: InstancePage(url: devInstanceUrl)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final avatar = find.byKey(const ValueKey('instance-avatar'));
+    expect(tester.getSize(avatar), const Size(192, 192));
+
+    await tester.tap(avatar);
+    await tester.pumpAndSettle();
+    expect(api.uploadedIcon, bytes);
+    expect(find.text('Аватар сохранён'), findsOneWidget);
+
+    target.role = 'Admin';
+    model.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(avatar, findsNothing);
+    expect(find.text('Обзор инстанса'), findsOneWidget);
+  });
+
+  testWidgets('a phone opens settings groups and validates a field inline', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = _SettingsApi();
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    await model.load();
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 't',
+        role: 'Owner',
+        userUuid: 'owner',
+        active: true,
+      ),
+    );
+    addTearDown(model.dispose);
+    final router = GoRouter(
+      initialLocation: '/peers/tune/settings',
+      routes: [
+        GoRoute(
+          path: '/peers/tune/:category',
+          builder: (_, state) => SettingCategoryPage(
+            categoryId: state.pathParameters['category']!,
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final field = find.byKey(
+      const ValueKey(('setting-pu_instance_user_max_count', '10')),
+    );
+    expect(field, findsOneWidget);
+    await tester.ensureVisible(field);
+    expect(tester.widget<TextFormField>(field).initialValue, '10');
+
+    await tester.enterText(field, '0');
+    await tester.pump();
+    expect(find.text('Вне диапазона 1..1000000'), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(api.lastPatch, isNull);
+
+    await tester.enterText(field, '24');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(api.lastPatch, {'pu_instance_user_max_count': 24});
+    expect(find.text('Изменения сохранены'), findsOneWidget);
+    expect(find.byType(Dialog), findsNothing);
+
+    final sections = find.byKey(const ValueKey('instance-sections'));
+    await tester.tap(sections);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DataPipe').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Базовые'), findsOneWidget);
+    expect(find.text('DataPipe Вкл ?'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(api.lastPatch, {'pu_ff_datapipe_enable': true});
+    expect(find.text('Базовые'), findsOneWidget);
+    expect(find.byType(TextFormField), findsWidgets);
+  });
+}
+
+class _SettingsApi extends PepeunitApi {
+  _SettingsApi({this.settingsRead}) : super('https://devunit.pepeunit.com');
+
+  final Future<Map<String, Object?>>? settingsRead;
+
+  final _settings = <String, Object?>{
+    'pu_ff_datapipe_enable': false,
+    'pu_instance_user_max_count': 10,
+    'pu_instance_user_auth_token_expiration': 600,
+  };
+  Map<String, Object?>? lastPatch;
+  Uint8List? uploadedIcon;
+
+  @override
+  Future<String?> uploadInstanceIcon(String token, Uint8List png) async {
+    uploadedIcon = png;
+    return 'instance-avatar';
+  }
+
+  @override
+  Future<Map<String, Object?>> settings(String token) async =>
+      settingsRead ?? {..._settings};
+
+  @override
+  Future<Map<String, Object?>> patchSettings(
+    String token,
+    Map<String, Object?> patch,
+  ) async {
+    lastPatch = patch;
+    _settings.addAll(patch);
+    return {..._settings};
+  }
+
+  @override
+  Future<InstancePortrait> portrait() async =>
+      InstancePortrait(url: devInstanceUrl, version: '1.6.0');
+
+  @override
+  Future<Map<String, Object?>> errorCodes() async => {};
+
+  @override
+  Future<({int total, List<String> items})> peerUrls({
+    required int offset,
+    required int limit,
+  }) async => (total: 0, items: const <String>[]);
+
+  @override
+  Future<({int total, List<PeerHead> items})> peers({
+    required int offset,
+    required int limit,
+  }) async => (total: 0, items: const <PeerHead>[]);
+}

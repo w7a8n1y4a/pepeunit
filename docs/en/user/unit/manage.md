@@ -1,14 +1,15 @@
 # Managing a Unit
 
-Open `Units` → `Search` and select a Unit. Search by name and filter your Units or all accessible Units by visibility and update mode.
+Open the `Units` catalog and select a Unit. Search by name and filter your Units or all accessible Units by visibility and update mode.
 
-Cell | What it does | Who can use it
+Section or action | What it does | Who can use it
 -- | -- | --
-`Unit card` | Name, visibility, and tag. Tap to refresh | Anyone who can see the Unit
+`Overview` | Name, visibility, tag, status, and nodes. Select `Refresh` to reload | Anyone who can see the Unit
 `Information` | Version, device state, and update result | Anyone who can see the Unit
-`Repo card` | Opens the Unit's repository | Subject to repository access
-`Inputs and outputs` | Opens [UnitIO](/user/unit/io) | Anyone who can see the Unit
-`Settings` | Avatar, name, visibility, branch, updates | Creator
+`Repository` | The link below the avatar opens the parent repository | Subject to repository access
+`Avatar` | Click the image to upload a 192 × 192 PNG | Creator
+`Inputs and outputs` | Shows [UnitIO](/user/unit/io) on the overview. Topic search, direction filters, and page controls are above the list | Anyone who can see the Unit
+`Settings` | Name, visibility, branch, update mode, version, and release asset | Creator
 `Control unit` | Logs, files, storage, and deletion | Creator
 `Environment variables` | [JSON editor for the device environment](/user/unit/create-physic-unit#environment-variables) | Creator
 `Access` | [Grants access](/development-pepeunit/mechanics/permission) to a private Unit | Creator
@@ -25,7 +26,7 @@ Making a Unit more private can also change the visibility of its UnitIO. [Visibi
 
 ## Control unit
 
-Cell | What it does
+Action | What it does
 -- | --
 `Logs` | Filters messages by level. Scroll up to load older messages. The log can be downloaded
 `Unit files` | Downloads [the environment, topic map, and selected release asset](/developer/files/struct-archive-update)

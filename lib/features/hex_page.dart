@@ -1,20 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../app_scope.dart';
 import '../hive/hex_motion.dart';
 import '../hive/hex_order.dart';
 import '../hive/hex_scene.dart';
+import '../library/screen_tree.dart';
 import '../locale/failure.dart';
 import '../locale/languages.dart';
-import '../navigation/escape.dart';
 import 'account/error_reader.dart';
+import 'workspace/slot_page.dart';
+import 'workspace/workspace_page.dart';
 
-/// The shared hex renderer. The background is under the router.
+/// A workspace page backed by a feature's existing action and field data.
 class HexPage extends StatelessWidget {
   const HexPage({
     required this.slots,
     required this.onTap,
     this.wrap,
-    this.frame,
+    this.list = false,
     this.echo,
     super.key,
   });
@@ -23,31 +27,75 @@ class HexPage extends StatelessWidget {
   final ValueChanged<String> onTap;
   final HexSlotWrap? wrap;
 
-  /// Result of a command or a sync. A new object plays one echo.
+  /// Result of a command or a sync.
   final HexEcho? echo;
 
-  /// Wraps the scene after the background, for example with a zoom frame.
-  final Widget Function(Widget scene)? frame;
+  final bool list;
 
   @override
   Widget build(BuildContext context) {
-    final scene = HexScene(slots: slots, onTap: onTap, wrap: wrap, echo: echo);
+    final language =
+        context
+            .dependOnInheritedWidgetOfExactType<AppScope>()
+            ?.notifier
+            ?.vault
+            .language ??
+        'en';
+    ScreenNode? screen;
+    if (GoRouter.maybeOf(context) != null) {
+      try {
+        screen = screenMap.node(GoRouterState.of(context).fullPath ?? '');
+      } on GoError {
+        // A widget can also be hosted on a Navigator route without a GoRoute.
+      }
+    }
     final back = slots
         .where(
           (slot) =>
               slot.id == 'back' || slot.icon == 'assets/icons/actions/back.svg',
         )
         .firstOrNull;
-    // Transparent, but it still takes every tap and gesture in the gaps.
-    return EscapeTarget(
-      kind: EscapeKind.back,
-      onEscape:
-          back != null && back.enabled && back.tappable && back.body == null
-          ? () => onTap(back.id)
-          : null,
-      child: ColoredBox(
-        color: const Color(0x00000000),
-        child: frame == null ? scene : frame!(scene),
+    final content = slots.where((slot) => slot != back).toList();
+    final card = content.where((slot) => slot.id == 'card').firstOrNull;
+    final form = screen?.kind == ScreenKind.form;
+    final catalog =
+        list ||
+        const {
+          ScreenKind.list,
+          ScreenKind.pick,
+          ScreenKind.search,
+        }.contains(screen?.kind);
+    final canGoBack =
+        back != null && back.enabled && back.tappable && back.body == null;
+    return WorkspacePage(
+      title: card != null && card.title.isNotEmpty
+          ? card.title
+          : screen?.title(language) ?? 'Pepeunit',
+      onBack: canGoBack ? () => onTap(back.id) : null,
+      maxWidth: form ? 760 : 1280,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (echo?.ok == true && !content.any((slot) => slot.busy))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  localized(language, 'Готово', 'Done'),
+                  style: const TextStyle(color: addColor),
+                ),
+              ),
+            ),
+          SlotPageContent(
+            slots: content,
+            onTap: onTap,
+            language: language,
+            list: catalog,
+            form: form,
+            wrap: wrap,
+          ),
+        ],
       ),
     );
   }
@@ -68,10 +116,7 @@ HexSlot backSlot(String language, {required int q, required int r}) {
 /// White while a file is dragged over the cell, otherwise [color].
 Color dropColor(bool hot, Color color) => hot ? const Color(0xFFFFFFFF) : color;
 
-/// Error cell in the next free slot. Nothing is added when [message] is null.
-///
-/// The slot stays inside the current scale tick. A full tick may grow by one
-/// so the error still appears. The query tick does not change.
+/// Adds a localized error and keeps its raw details available to copy.
 void appendError(
   List<HexSlot> slots, {
   required String? message,
@@ -92,15 +137,13 @@ void appendError(
       q: spot.$1,
       r: spot.$2,
       icon: 'assets/icons/status/error.svg',
-      body: open
-          ? ErrorCell(
-              message: shown,
-              detail: shown == message || LocalFailure.read(message) != null
-                  ? null
-                  : message,
-              copyLabel: localized(language, 'Скопировать', 'Copy'),
-            )
-          : null,
+      body: ErrorCell(
+        message: shown,
+        detail: shown == message || LocalFailure.read(message) != null
+            ? null
+            : message,
+        copyLabel: localized(language, 'Скопировать', 'Copy'),
+      ),
     ),
   );
 }

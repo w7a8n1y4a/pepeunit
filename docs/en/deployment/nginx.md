@@ -4,7 +4,7 @@ The web client, API, and Grafana share the instance address. HTTP and MQTT are s
 
 ## Nginx Docker Compose
 
-`make_env.py` generates `data/nginx/nginx.conf` from its template. Nginx sends `/` to `frontend:80`, the API and documentation paths `/api/v1`, `/docs`, and `/redoc` to `pepeunit-http:5000` on a dedicated Compose network, and `/grafana/` to `grafana:3000`. Prometheus scrapes `/metrics` directly on the Compose network. [Nginx template](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/data/nginx/nginx.conf.template)
+`make_env.py` generates `data/nginx/nginx.conf` from its template. Nginx sends `/` to `frontend:80`, the API and documentation paths `/api/v1`, `/docs`, and `/redoc` to `pepeunit-http:5000` on a dedicated Compose network, and `/grafana/` to `grafana:3000`. Prometheus scrapes `/api/v1/metrics` directly on the Compose network. [Nginx template](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/data/nginx/nginx.conf.template)
 
 The bundled Nginx allows 30 requests per second per IP address and 2000 requests per second total on the main API routes. The request body limit is 50 MiB. Nginx sends `X-Real-IP` from `172.29.65.2` on a dedicated Compose network. When [starting the Backend from the console](/deployment/dependencies/backend#starting-from-the-console), pass the address your proxy connects from in `--trusted-proxy`.
 

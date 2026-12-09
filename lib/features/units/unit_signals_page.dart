@@ -163,39 +163,30 @@ class _UnitSignalsPageState extends State<UnitSignalsPage> {
       language: language,
       wide: wide,
     );
-    final scene = HexPage(
+    final editor = _editor;
+    if (editor != null && scope != null) {
+      return SignalEditor(
+        scope: scope,
+        signal: editor.signal,
+        saved: editor.saved,
+        onClose: () => setState(() => _editor = null),
+        onSaved: () {
+          setState(() {
+            _editor = null;
+            _loading = true;
+            _failure = null;
+            _failureOpen = false;
+          });
+          unawaited(_load(model, scope));
+        },
+        onSent: () => setState(() => _echo = HexEcho(ok: true)),
+      );
+    }
+    return HexPage(
       slots: slots,
       onTap: (id) => _tap(id, model, signals[id], input),
       echo: _echo,
-      frame: (scene) => ScopeFrame(
-        scope: widget.tick,
-        canZoomIn: board.canZoomIn,
-        path: unitSignalsPath(widget.unit, widget.input),
-        child: scene,
-      ),
-    );
-    final editor = _editor;
-    if (editor == null || scope == null) return scene;
-    return Stack(
-      children: [
-        scene,
-        SignalEditor(
-          scope: scope,
-          signal: editor.signal,
-          saved: editor.saved,
-          onClose: () => setState(() => _editor = null),
-          onSaved: () {
-            setState(() {
-              _editor = null;
-              _loading = true;
-              _failure = null;
-              _failureOpen = false;
-            });
-            unawaited(_load(model, scope));
-          },
-          onSent: () => setState(() => _echo = HexEcho(ok: true)),
-        ),
-      ],
+      list: true,
     );
   }
 

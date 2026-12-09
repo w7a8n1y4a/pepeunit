@@ -34,15 +34,6 @@ void main() {
     expect(dashboardNameOk('meter_1'), isTrue);
     expect(dashboardNameOk('bad name'), isFalse);
     expect(dashboardNameOk('x' * 21), isFalse);
-    expect(dashboardMenuIds, [
-      'card',
-      'info',
-      'panels',
-      'sync',
-      'open',
-      'delete',
-    ]);
-    expect(panelMenuIds, ['card', 'nodes', 'delete']);
   });
 
   test('a dashboard opens in the user organization', () {
@@ -157,8 +148,7 @@ void main() {
     await _show(tester, api, const DashboardsPage(scope: searchScaleTick));
     expect(api.order, 'desc');
     expect(find.bySemanticsLabel('meter'), findsOneWidget);
-    expect(find.bySemanticsLabel('Создать панель'), findsNothing);
-    expect(find.bySemanticsLabel('Добавить панель'), findsNothing);
+    expect(find.text('Добавить панель'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -185,7 +175,7 @@ void main() {
       ),
     );
     expect(find.bySemanticsLabel('Назад'), findsOneWidget);
-    expect(find.bySemanticsLabel('Страница'), findsOneWidget);
+    expect(find.text('Страница'), findsOneWidget);
     expect(find.bySemanticsLabel('Time series'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Следующие'));
     await tester.pumpAndSettle();
@@ -208,8 +198,63 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Отправить в Grafana'));
     await tester.pumpAndSettle();
     expect(api.synced, 1);
-    expect(find.bySemanticsLabel('Ошибка'), findsWidgets);
+    expect(find.text('datasource is down'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a dashboard shows panels and creates another on the same page', (
+    tester,
+  ) async {
+    final api = _DashApi()
+      ..panels.add(
+        const DashboardPanel(
+          uuid: 'p1',
+          type: 'stat',
+          title: 'weather',
+          created: '',
+          dashboardUuid: 'd1',
+        ),
+      );
+    await _show(tester, api, const DashboardPage(uuid: 'd1'));
+
+    expect(find.text('weather'), findsOneWidget);
+    expect(find.textContaining('Stat'), findsOneWidget);
+    await tester.tap(find.text('Добавить визуализацию'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('panel-title')), 'wind');
+    await tester.tap(find.text('Создать'));
+    await tester.pumpAndSettle();
+    expect(api.created, (dashboard: 'd1', title: 'wind', type: 'timeseries'));
+    expect(find.text('wind'), findsOneWidget);
+    expect(find.text('weather'), findsOneWidget);
+  });
+
+  testWidgets('linked IO has an explicit unlink button on the panel page', (
+    tester,
+  ) async {
+    final api = _DashApi();
+    final io = await api.readUnitIo('t', 'i1');
+    api.panels.add(
+      DashboardPanel(
+        uuid: 'p1',
+        type: 'stat',
+        title: 'weather',
+        created: '',
+        dashboardUuid: 'd1',
+        links: [
+          PanelLink(io: io, name: 'sensor@temp', lastOnly: true, asJson: true),
+        ],
+      ),
+    );
+    await _show(tester, api, const PanelPage(dashboardUuid: 'd1', uuid: 'p1'));
+
+    expect(find.text('temp'), findsOneWidget);
+    expect(find.textContaining('sensor'), findsOneWidget);
+    await tester.tap(find.byTooltip('Убрать связь'));
+    await tester.pumpAndSettle();
+    expect(api.unlinked, (panel: 'p1', io: 'i1'));
+    expect(find.text('Нет связанных узлов'), findsOneWidget);
   });
 
   testWidgets('a link takes the flags chosen on the form', (tester) async {
@@ -219,17 +264,11 @@ void main() {
       api,
       const PanelNodeFormPage(panelUuid: 'p1', ioUuid: 'i1'),
     );
-    expect(find.bySemanticsLabel('Только последнее'), findsOneWidget);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Только последнее')).value,
-      'выкл',
-    );
-    await tester.tap(find.bySemanticsLabel('Только последнее'));
+    final toggle = find.widgetWithText(SwitchListTile, 'Только последнее');
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    await tester.tap(toggle);
     await tester.pump();
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Только последнее')).value,
-      'вкл',
-    );
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
     await tester.tap(find.bySemanticsLabel('Связать'));
     await tester.pumpAndSettle();
     expect(api.linked, (panel: 'p1', io: 'i1', last: true, json: false));
@@ -308,6 +347,8 @@ class _DashApi extends PepeunitApi {
   String? orgId;
   String? openedPath;
   var synced = 0;
+  final panels = <DashboardPanel>[];
+  ({String panel, String io})? unlinked;
   ({String panel, String io, bool last, bool json})? linked;
   ({String dashboard, String title, String type})? created;
 
@@ -343,7 +384,26 @@ class _DashApi extends PepeunitApi {
   Future<List<DashboardPanel>> dashboardPanels(
     String token,
     String uuid,
-  ) async => const [];
+  ) async => panels;
+
+  @override
+  Future<void> deletePanelLink(
+    String token, {
+    required String panelUuid,
+    required String ioUuid,
+  }) async {
+    unlinked = (panel: panelUuid, io: ioUuid);
+    final index = panels.indexWhere((panel) => panel.uuid == panelUuid);
+    final panel = panels[index];
+    panels[index] = DashboardPanel(
+      uuid: panel.uuid,
+      type: panel.type,
+      title: panel.title,
+      created: panel.created,
+      dashboardUuid: panel.dashboardUuid,
+      links: panel.links.where((link) => link.io.uuid != ioUuid).toList(),
+    );
+  }
 
   @override
   Future<Dashboard> syncDashboard(String token, String uuid) async {

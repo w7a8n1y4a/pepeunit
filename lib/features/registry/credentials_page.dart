@@ -1,19 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
-import '../../hive/hex_scene.dart';
-import '../../instances/network_view.dart';
+import '../../locale/failure.dart';
+import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../registry/repo.dart';
-import '../hex_page.dart';
-import '../line_input.dart';
-import 'registry_chrome.dart';
-import '../../locale/languages.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
 
 class CredentialsPage extends StatefulWidget {
-  const CredentialsPage({required this.uuid, super.key});
+  const CredentialsPage({required this.uuid, this.embedded = false, super.key});
 
   final String uuid;
+  final bool embedded;
 
   @override
   State<CredentialsPage> createState() => _CredentialsPageState();
@@ -22,267 +21,165 @@ class CredentialsPage extends StatefulWidget {
 class _CredentialsPageState extends State<CredentialsPage> {
   final _name = TextEditingController();
   final _token = TextEditingController();
-  final _nameFocus = FocusNode();
-  final _tokenFocus = FocusNode();
   String? _status;
   String? _failure;
-  var _open = false;
-  String? _pending;
-  var _loading = true;
-  var _revision = 0;
+  bool _saving = false;
+  bool _loading = true;
+  bool _showToken = false;
+  bool _saved = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   @override
   void dispose() {
     _name.dispose();
     _token.dispose();
-    _nameFocus.dispose();
-    _tokenFocus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final model = AppScope.of(context);
-    final language = model.vault.language;
-    final color = registryColor;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final placed = cardBoard(const ['name', 'token'], wide: wide);
+    final language = AppScope.of(context).vault.language;
     final status = credentialStatusLabel(language, _status ?? '');
-    final slots = <HexSlot>[
-      for (final slot in placed)
-        switch (slot.id) {
-          'back' => backSlot(language, q: slot.q, r: slot.r),
-          'name' => HexSlot(
-            id: 'name',
-            title: localized(language, 'Имя', 'Name'),
-            color: color,
-            busy: _loading || _pending == 'name',
-            q: slot.q,
-            r: slot.r,
-            tappable: false,
-            body: _Field(
-              color: color,
-              controller: _name,
-              focusNode: _nameFocus,
-              fieldKey: const ValueKey('repo-name'),
-              hint: localized(language, 'имя', 'name'),
-              language: language,
-              revision: _revision,
-              onSubmit: () => _save('name'),
+    final enabled = !_loading && !_saving;
+    final tokenLabel = localized(language, 'Токен', 'Token');
+    final showLabel = _showToken
+        ? localized(language, 'Скрыть токен', 'Hide token')
+        : localized(language, 'Показать токен', 'Show token');
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 14,
+      children: [
+        Text(
+          localized(
+            language,
+            'Эти данные используются для доступа к приватному репозиторию.',
+            'These credentials are used to access the private repository.',
+          ),
+        ),
+        if (_loading || _saving) const LinearProgressIndicator(minHeight: 2),
+        if (_failure case final error?)
+          CatalogError(language: language, error: error),
+        if (status.isNotEmpty) Text(status),
+        TextField(
+          key: const ValueKey('repo-name'),
+          controller: _name,
+          enabled: enabled,
+          onChanged: (_) => setState(() => _saved = false),
+          decoration: InputDecoration(
+            labelText: localized(language, 'Имя', 'Name'),
+            isCollapsed: false,
+            border: const OutlineInputBorder(),
+            enabledBorder: const OutlineInputBorder(
+              borderSide: BorderSide(color: workspaceBorder),
+            ),
+            contentPadding: const EdgeInsets.all(12),
+          ),
+        ),
+        TextField(
+          key: const ValueKey('repo-token'),
+          controller: _token,
+          enabled: enabled,
+          obscureText: !_showToken,
+          autocorrect: false,
+          enableSuggestions: false,
+          onChanged: (_) => setState(() => _saved = false),
+          onSubmitted: enabled ? (_) => _save() : null,
+          decoration: InputDecoration(
+            labelText: tokenLabel,
+            isCollapsed: false,
+            border: const OutlineInputBorder(),
+            enabledBorder: const OutlineInputBorder(
+              borderSide: BorderSide(color: workspaceBorder),
+            ),
+            contentPadding: const EdgeInsets.all(12),
+            suffixIcon: IconButton(
+              tooltip: showLabel,
+              onPressed: () => setState(() => _showToken = !_showToken),
+              icon: Icon(_showToken ? Icons.visibility_off : Icons.visibility),
             ),
           ),
-          'token' => HexSlot(
-            id: 'token',
-            title: localized(language, 'Токен', 'Token'),
-            footer: status.isEmpty ? null : status,
-            footerColor: _status == 'Error'
-                ? errorColor
-                : const Color(0xFFFFFFFF),
-            color: color,
-            busy: _loading || _pending == 'token',
-            q: slot.q,
-            r: slot.r,
-            tappable: false,
-            body: _Field(
-              color: color,
-              controller: _token,
-              focusNode: _tokenFocus,
-              fieldKey: const ValueKey('repo-token'),
-              hint: localized(language, 'токен', 'token'),
-              language: language,
-              revision: _revision,
-              onSubmit: () => _save('token'),
+        ),
+        CatalogButton(
+          label: localized(language, 'Сохранить', 'Save'),
+          icon: Icons.check,
+          hint: 'button-save',
+          primary: true,
+          onPressed: enabled ? _save : null,
+        ),
+        if (_saved)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              localized(
+                language,
+                'Учётные данные сохранены.',
+                'Credentials saved.',
+              ),
             ),
           ),
-          _ => HexSlot(
-            id: slot.id,
-            title: slot.id,
-            color: color,
-            q: slot.q,
-            r: slot.r,
-          ),
-        },
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
+      ],
     );
-    return HexPage(
-      slots: slots,
-      onTap: (id) {
-        switch (id) {
-          case 'back':
-            popOrHome(context);
-          case 'error':
-            setState(() => _open = true);
-        }
-      },
+    if (widget.embedded) return content;
+    return WorkspacePage(
+      title: localized(language, 'Учётные данные', 'Credentials'),
+      maxWidth: 700,
+      onBack: () => popOrHome(context),
+      child: WorkspaceSurface(
+        padding: const EdgeInsets.all(16),
+        child: content,
+      ),
     );
   }
 
   Future<void> _load() async {
     final model = AppScope.of(context);
-    if (!model.signedIn) {
-      setState(() {
-        _loading = false;
-        _failure = model.notSignedIn;
-      });
-      return;
-    }
-    setState(() {
-      _loading = true;
-      _failure = null;
-      _open = false;
-    });
     try {
       final credentials = await model.readRepoCredentials(widget.uuid);
       if (!mounted) return;
-      if (!_nameFocus.hasFocus) _name.text = credentials?.username ?? '';
-      if (!_tokenFocus.hasFocus) _token.text = credentials?.token ?? '';
-      setState(() {
-        _status = credentials?.status;
-        _loading = false;
-        _revision++;
-      });
+      _name.text = credentials?.username ?? '';
+      _token.text = credentials?.token ?? '';
+      setState(() => _status = credentials?.status);
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _failure = '$error';
-      });
+      if (mounted) setState(() => _failure = '$error');
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _save(String field) async {
-    if (_pending != null) return;
-    final model = AppScope.of(context);
-    final language = model.vault.language;
+  Future<void> _save() async {
+    if (_saving || _loading) return;
     final username = _name.text.trim();
-    final pat = _token.text.trim();
-    if (username.isEmpty || pat.isEmpty) {
-      setState(() {
-        _failure = localized(
-          language,
-          'Нужны имя и токен',
-          'Name and token are required',
-        );
-        _open = false;
-      });
+    final token = _token.text.trim();
+    if (username.isEmpty || token.isEmpty) {
+      const problem = LocalFailure(
+        'Нужны имя и токен',
+        'Name and token are required',
+      );
+      setState(() => _failure = '$problem');
       return;
     }
+    final model = AppScope.of(context);
     setState(() {
-      _pending = field;
+      _saving = true;
       _failure = null;
-      _open = false;
+      _saved = false;
     });
     try {
-      await model.saveRepoCredentials(widget.uuid, username, pat);
+      await model.saveRepoCredentials(widget.uuid, username, token);
       if (!mounted) return;
-      setState(() => _pending = null);
+      setState(() => _saved = true);
       await _load();
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _pending = null;
-        _failure = '$error';
-      });
+      if (mounted) setState(() => _failure = '$error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-  }
-}
-
-class _Field extends StatefulWidget {
-  const _Field({
-    required this.color,
-    required this.controller,
-    required this.focusNode,
-    required this.fieldKey,
-    required this.hint,
-    required this.language,
-    required this.revision,
-    required this.onSubmit,
-  });
-
-  final Color color;
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final Key fieldKey;
-  final String hint;
-  final String language;
-  final int revision;
-  final VoidCallback onSubmit;
-
-  @override
-  State<_Field> createState() => _FieldState();
-}
-
-class _FieldState extends State<_Field> {
-  var _dirty = false;
-
-  @override
-  void didUpdateWidget(_Field oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.revision != oldWidget.revision) _dirty = false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ready = widget.controller.text.trim().isNotEmpty;
-    return LineInput(
-      color: widget.color,
-      controller: widget.controller,
-      focusNode: widget.focusNode,
-      fieldKey: widget.fieldKey,
-      hint: widget.hint,
-      issue: '',
-      lineColor: _dirty ? const Color(0xFFFFFFFF) : widget.color,
-      caption: _dirty && ready ? _ok() : null,
-      onChanged: (_) {
-        if (!_dirty) setState(() => _dirty = true);
-      },
-      onSubmitted: (_) => widget.onSubmit(),
-    );
-  }
-
-  Widget _ok() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final band = constraints.maxHeight;
-        final font = band.isFinite
-            ? (band * 0.42).clamp(10.0, 18.0).toDouble()
-            : 14.0;
-        return Semantics(
-          button: true,
-          label: localized(widget.language, 'Сохранить', 'Save'),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onSubmit,
-            child: HoverPop(
-              child: Align(
-                alignment: Alignment.center,
-                child: Text(
-                  'OK',
-                  style: TextStyle(
-                    color: widget.color,
-                    fontFamily: 'OpenGost Type B',
-                    fontSize: font,
-                    height: 1,
-                    decoration: TextDecoration.none,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
   }
 }

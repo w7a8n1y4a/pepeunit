@@ -8,7 +8,7 @@ import '../../hive/grain.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../code/code_modal.dart';
-import 'library_menu_page.dart';
+import 'library_theme.dart';
 import 'search_panel.dart';
 import '../../locale/languages.dart';
 

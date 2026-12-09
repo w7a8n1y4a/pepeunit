@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app_scope.dart';
@@ -10,6 +9,10 @@ import '../../navigation/pick.dart';
 import '../../registry/repo.dart';
 import '../../units/unit.dart';
 import '../hex_page.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
+import '../workspace/workspace_page.dart';
+import 'unit_editor_fields.dart';
 import 'unit_form_parts.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
@@ -27,12 +30,10 @@ class UnitCreatePage extends StatefulWidget {
 
 class _UnitCreatePageState extends State<UnitCreatePage> {
   final _name = TextEditingController();
-  final _nameFocus = FocusNode();
   final _form = UnitFormFields();
   RegistryRepo? _repo;
   String? _failure;
   String? _issue;
-  var _open = false;
   var _loading = false;
   var _busy = false;
 
@@ -54,133 +55,88 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
   @override
   void dispose() {
     _name.dispose();
-    _nameFocus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final model = AppScope.of(context);
-    final language = model.vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    const ids = ['repo', 'name', 'visibility', 'branch', 'updates', 'create'];
-    final placed = cardBoard(ids, wide: wide);
-    final image = model.cachedIcon(_repo?.iconUuid);
-    final slots = <HexSlot>[
-      for (final slot in placed) _slot(slot, language, image),
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(slots: slots, onTap: _tap);
-  }
-
-  HexSlot _slot(BoardSlot slot, String language, Uint8List? image) {
-    final color = unitsColor;
-    final ready = _ready;
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      case 'repo':
-        final caption = _repo == null
-            ? null
-            : repoCaption(_repo!.repositoryUrl);
-        return HexSlot(
-          id: 'repo',
-          title: localized(
-            language,
-            'Выбрать репозиторий',
-            'Select repository',
+    final language = AppScope.of(context).vault.language;
+    final repo = _repo;
+    return WorkspacePage(
+      title: localized(language, 'Создать аппарат', 'Create unit'),
+      maxWidth: 970,
+      onBack: () => popOrHome(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          if (_loading || _busy) const LinearProgressIndicator(minHeight: 2),
+          if (_failure case final failure?)
+            CatalogError(language: language, error: failure),
+          DetailLayout(
+            side: DetailSection(
+              title: localized(language, 'Репозиторий', 'Repository'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 10,
+                children: [
+                  if (repo != null) Text(repoCaption(repo.repositoryUrl)),
+                  CatalogButton(
+                    label: localized(
+                      language,
+                      'Выбрать репозиторий',
+                      'Select repository',
+                    ),
+                    icon: Icons.code,
+                    hint: 'repo',
+                    onPressed: _loading || _busy ? null : _selectRepo,
+                  ),
+                ],
+              ),
+            ),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 16,
+              children: [
+                UnitIdentityFields(
+                  name: _name,
+                  fields: _form,
+                  language: language,
+                  enabled: !_busy,
+                  issue: _issue,
+                  onVisibility: (value) =>
+                      setState(() => _form.visibility = value),
+                ),
+                UnitReleaseFields(
+                  repoUuid: repo?.uuid ?? '',
+                  branches: repo?.branches ?? const [],
+                  fields: _form,
+                  language: language,
+                  enabled: _ready && !_busy,
+                  onChange: () => setState(() {}),
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: CatalogButton(
+                    label: localized(language, 'Создать', 'Create'),
+                    icon: Icons.add,
+                    hint: 'create',
+                    primary: true,
+                    onPressed: _ready && !_busy ? _create : null,
+                  ),
+                ),
+              ],
+            ),
           ),
-          footer: caption,
-          color: color,
-          busy: _loading,
-          q: slot.q,
-          r: slot.r,
-          icon: image == null ? 'assets/icons/objects/repo.svg' : null,
-          image: image,
-        );
-      case 'name':
-        return unitFormNameSlot(
-          slot,
-          language,
-          controller: _name,
-          focusNode: _nameFocus,
-          issue: _issue,
-          enabled: ready,
-        );
-      case 'visibility':
-        return unitFormVisibilitySlot(
-          slot,
-          language,
-          fields: _form,
-          enabled: ready,
-          onPick: (id) => setState(() => _form.visibility = id),
-        );
-      case 'branch':
-        return unitFormBranchSlot(
-          slot,
-          language,
-          fields: _form,
-          enabled: ready,
-        );
-      case 'updates':
-        return unitFormUpdatesSlot(
-          slot,
-          language,
-          fields: _form,
-          enabled: ready,
-        );
-      case 'create':
-        return HexSlot(
-          id: 'create',
-          title: localized(language, 'Создать', 'Create'),
-          color: unitAddColor,
-          busy: _busy,
-          enabled: ready,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/actions/unit_add.svg',
-        );
-      default:
-        return unitFormFallbackSlot(slot);
-    }
+        ],
+      ),
+    );
   }
 
-  Future<void> _tap(String id) async {
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-      case 'error':
-        setState(() => _open = true);
-      case 'repo':
-        if (_loading) return;
-        final picked = await openPick<RegistryRepo>(context, '/units/new/repo');
-        if (picked == null || !mounted) return;
-        setState(() => _takeRepo(picked));
-      case 'branch':
-        final repo = _repo;
-        if (!_ready || repo == null) return;
-        final picked = await openPick<String>(
-          context,
-          '/units/new/branch?repo=${repo.uuid}',
-          items: [for (final name in repo.branches) (id: name, label: name)],
-        );
-        if (picked == null || !mounted) return;
-        setState(() => _form.takeBranch(picked));
-      case 'updates':
-        final repo = _repo;
-        if (!_ready || repo == null || _form.branch.isEmpty) return;
-        final picked = await _form.pickUpdates(context, repo.uuid);
-        if (picked == null || !mounted) return;
-        setState(() => _form.takeUpdates(picked));
-      case 'create':
-        await _create();
-    }
+  Future<void> _selectRepo() async {
+    final picked = await openPick<RegistryRepo>(context, '/units/new/repo');
+    if (picked == null || !mounted) return;
+    setState(() => _takeRepo(picked));
   }
 
   Future<void> _loadRepo(String uuid) async {
@@ -195,7 +151,6 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
     setState(() {
       _loading = true;
       _failure = null;
-      _open = false;
     });
     try {
       final repo = await model.readRepo(uuid);
@@ -218,7 +173,6 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
     _repo = repo;
     _loading = false;
     _failure = null;
-    _open = false;
   }
 
   Future<void> _create() async {
@@ -249,7 +203,6 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
       _busy = true;
       _issue = null;
       _failure = null;
-      _open = false;
     });
     try {
       final unit = await model.createUnit({

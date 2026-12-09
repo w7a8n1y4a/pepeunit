@@ -44,6 +44,18 @@ class SyncReport {
   bool get empty => reached == 0 && problems.isEmpty;
 }
 
+class _SignInProfile {
+  _SignInProfile(Vault vault)
+    : login = vault.login,
+      icon = vault.iconPng,
+      alerts = vault.alerts;
+
+  final String login;
+  final String? icon;
+  final AlertPrefs alerts;
+  bool started = false;
+}
+
 /// One row of a name picker: the value it answers with and its label.
 typedef PickItem = ({String id, String label});
 
@@ -73,6 +85,8 @@ class AppModel extends ChangeNotifier {
   bool ready = false;
   bool networkBusy = false;
   String? networkFailure;
+  String? profileLoadFailure;
+  bool get profileLoading => _signInProfile != null;
 
   /// One HTTP client is shared by every origin the model talks to, so a
   /// page or an icon does not open a fresh pool and handshake per call.
@@ -135,6 +149,10 @@ class AppModel extends ChangeNotifier {
   Map<String, Object?>? targetSettings;
   Future<void> _pending = Future<void>.value();
   var _ticket = 0;
+  var _targetEpoch = 0;
+  var _accountEpoch = 0;
+  ({int epoch, Future<void> ready})? _sessionRefresh;
+  _SignInProfile? _signInProfile;
   var _disposed = false;
   var _notifyScheduled = false;
 
@@ -270,7 +288,7 @@ class AppModel extends ChangeNotifier {
   Future<void> load({String? hostedUrl, bool waitForNetwork = true}) async {
     vault = await store.read();
     final hosted = hostedUrl ?? await this.hostedUrl();
-    final chosen = _canonicalOrNull(hosted);
+    final chosen = _canonicalHostedUrl(hosted);
     final current = vault.target;
     if (chosen != null &&
         (current == null ||
@@ -307,21 +325,56 @@ class AppModel extends ChangeNotifier {
     return _commit();
   }
 
-  Future<void> adoptIdentity(Identity identity) {
-    vault.publicKey = identity.publicKeyBase64;
-    vault.secretKey = identity.secretKeyBase64;
-    final pending = _commit();
-    if (vault.target != null) {
-      return pending.then((_) => refreshTarget());
+  Future<void> adoptIdentity(
+    Identity identity, {
+    bool loadProfile = false,
+  }) async {
+    final publicKey = identity.publicKeyBase64;
+    if (vault.publicKey != publicKey &&
+        (vault.publicKey != null ||
+            vault.instances.any((record) => record.signedIn))) {
+      _clearIdentity();
     }
-    return pending;
+    vault.publicKey = publicKey;
+    vault.secretKey = identity.secretKeyBase64;
+    _signInProfile = null;
+    profileLoadFailure = null;
+    final profile = loadProfile && target != null
+        ? _SignInProfile(vault)
+        : null;
+    final epoch = _targetEpoch;
+    await _commit();
+    if (_disposed ||
+        epoch != _targetEpoch ||
+        vault.publicKey != publicKey ||
+        target == null) {
+      return;
+    }
+    if (loadProfile) {
+      _signInProfile = profile;
+      unawaited(refreshTarget());
+    } else {
+      await refreshTarget();
+    }
   }
 
   Future<void> signOut() {
+    _clearIdentity();
+    return _commit();
+  }
+
+  void _clearIdentity() {
+    _ticket++;
+    _targetEpoch++;
+    _accountEpoch++;
+    _clearCatalogs();
     vault.clearSession();
     targetSettings = null;
+    _signInProfile = null;
+    profileLoadFailure = null;
+    networkBusy = false;
+    networkFailure = null;
     _syncNoticeStream();
-    return _commit();
   }
 
   Future<void> setLogin(String login) {
@@ -481,10 +534,9 @@ class AppModel extends ChangeNotifier {
   Future<bool> loadDirectory({required int offset, required int limit}) async {
     final current = _signedTarget();
     final ticket = ++_directoryTicket;
-    final page = await _clientFor(current.url).directoryUsers(
-      token: current.token!,
+    final page = await listUsers(
       offset: offset,
-      limit: cappedLimit(limit),
+      limit: limit,
       search: userQuery.text,
       roles: [
         for (final role in userRoles)
@@ -508,15 +560,16 @@ class AppModel extends ChangeNotifier {
   Future<bool> loadRegistry({required int offset, required int limit}) async {
     final current = _signedTarget();
     final ticket = ++_registryTicket;
-    final page = await _clientFor(current.url).repos(
-      token: current.token!,
-      offset: offset,
-      limit: cappedLimit(limit),
-      search: repoQuery.text,
-      order: repoQuery.order,
-      public: repoQuery.publicOnly,
-      hasManifest: repoQuery.hasManifest,
-    );
+    final page = repoQuery.kinds.isEmpty
+        ? (count: 0, repos: const <RegistryRepo>[])
+        : await listRepos(
+            offset: offset,
+            limit: limit,
+            search: repoQuery.text,
+            order: repoQuery.order,
+            public: repoQuery.publicOnly,
+            hasManifest: repoQuery.hasManifest,
+          );
     if (ticket != _registryTicket) return false;
     registry = page;
     notifyListeners();
@@ -570,6 +623,31 @@ class AppModel extends ChangeNotifier {
     ];
   }
 
+  /// Reads the selected notification types and status without replacing the
+  /// live list. Archive search uses this while walking older pages.
+  Future<({int count, List<Notice> items})> listNotices({
+    required int offset,
+    required int limit,
+  }) {
+    final current = _signedTarget();
+    alignNoticeTypes(current.role);
+    final types = _selectedNoticeTypes(current.role);
+    if (types.isEmpty) {
+      return Future.value((count: 0, items: const <Notice>[]));
+    }
+    return _clientFor(current.url).notices(
+      token: current.token!,
+      offset: offset,
+      limit: cappedLimit(limit),
+      isRead: switch (noticeQuery.read) {
+        'read' => true,
+        'unread' => false,
+        _ => null,
+      },
+      types: types,
+    );
+  }
+
   Future<bool> loadNotices({
     required int offset,
     required int limit,
@@ -577,24 +655,10 @@ class AppModel extends ChangeNotifier {
   }) async {
     final current = _signedTarget();
     final token = current.token!;
-    alignNoticeTypes(current.role);
-    final types = _selectedNoticeTypes(current.role);
     final ticket = ++_noticeLoad;
     final revision = noticeRevision;
     final before = notices;
-    final page = types.isEmpty
-        ? (count: 0, items: const <Notice>[])
-        : await _clientFor(current.url).notices(
-            token: token,
-            offset: offset,
-            limit: cappedLimit(limit),
-            isRead: switch (noticeQuery.read) {
-              'read' => true,
-              'unread' => false,
-              _ => null,
-            },
-            types: types,
-          );
+    final page = await listNotices(offset: offset, limit: limit);
     // Keep an update from the stream or a read action that overtook a poll.
     if (_disposed ||
         ticket != _noticeLoad ||
@@ -618,8 +682,9 @@ class AppModel extends ChangeNotifier {
 
   Future<void> markNoticeRead(String uuid) async {
     final current = _signedTarget();
-    final updated = await _clientFor(current.url)
-        .markNoticeRead(current.token!, uuid);
+    final token = current.token!;
+    final updated = await _clientFor(current.url).markNoticeRead(token, uuid);
+    if (target?.url != current.url || target?.token != token) return;
     final page = notices;
     if (page != null) {
       final hide = noticeQuery.read == 'unread' && updated.isRead;
@@ -641,10 +706,11 @@ class AppModel extends ChangeNotifier {
         items: items,
       );
     }
-    final wasUnread = page?.items.any(
-      (item) => item.uuid == uuid && !item.isRead,
-    );
-    if ((wasUnread ?? true) && updated.isRead && unreadCount > 0) {
+    final wasRead = page?.items
+        .where((item) => item.uuid == uuid)
+        .firstOrNull
+        ?.isRead;
+    if (wasRead != true && updated.isRead && unreadCount > 0) {
       unreadCount -= 1;
     }
     notifyListeners();
@@ -652,7 +718,9 @@ class AppModel extends ChangeNotifier {
 
   Future<void> markAllNoticesRead() async {
     final current = _signedTarget();
-    await _clientFor(current.url).markAllNoticesRead(current.token!);
+    final token = current.token!;
+    await _clientFor(current.url).markAllNoticesRead(token);
+    if (target?.url != current.url || target?.token != token) return;
     unreadCount = 0;
     final page = notices;
     if (page != null) {
@@ -890,6 +958,46 @@ class AppModel extends ChangeNotifier {
 
   String get _token => _signedTarget().token!;
 
+  Future<({int count, List<DirectoryUser> users})> listUsers({
+    required int offset,
+    required int limit,
+    required String search,
+    List<String> roles = userRoles,
+    List<String> statuses = userStatuses,
+    String order = 'desc',
+  }) {
+    final token = _token;
+    if (roles.isEmpty || statuses.isEmpty) {
+      return Future.value((count: 0, users: const <DirectoryUser>[]));
+    }
+    return _api.directoryUsers(
+      token: token,
+      offset: offset,
+      limit: cappedLimit(limit),
+      search: search,
+      roles: roles,
+      statuses: statuses,
+      order: order,
+    );
+  }
+
+  Future<({int count, List<RegistryRepo> repos})> listRepos({
+    required int offset,
+    required int limit,
+    required String search,
+    String order = 'asc',
+    bool? public,
+    bool? hasManifest,
+  }) => _api.repos(
+    token: _token,
+    offset: offset,
+    limit: cappedLimit(limit),
+    search: search,
+    order: order,
+    public: public,
+    hasManifest: hasManifest,
+  );
+
   Future<({int count, List<Unit> units})> listUnits({
     required int offset,
     required int limit,
@@ -900,7 +1008,11 @@ class AppModel extends ChangeNotifier {
     List<String>? ioTypes,
   }) {
     final current = query ?? unitQuery;
-    final mine = current.owner == 'mine' ? _signedTarget().userUuid : null;
+    final target = _signedTarget();
+    if (current.visibility.isEmpty || current.autos.isEmpty) {
+      return Future.value((count: 0, units: const <Unit>[]));
+    }
+    final mine = current.owner == 'mine' ? target.userUuid : null;
     return _api.units(
       token: _token,
       offset: offset,
@@ -1148,6 +1260,21 @@ class AppModel extends ChangeNotifier {
     page.ios.forEach(_noteIo);
     return page;
   }
+
+  Future<({int count, List<UnitIo> ios})> searchIos({
+    required int offset,
+    required int limit,
+    required String search,
+    String? unitUuid,
+    List<String>? types,
+  }) => _api.unitIos(
+    token: _token,
+    offset: offset,
+    limit: cappedLimit(limit),
+    search: search,
+    unitUuid: unitUuid,
+    types: types,
+  );
 
   Future<UnitIo> readUnitIo(String uuid) async {
     final io = await _api.readUnitIo(_token, uuid);
@@ -1527,10 +1654,14 @@ class AppModel extends ChangeNotifier {
 
   Future<void> clearTarget() async {
     _ticket++;
+    _targetEpoch++;
+    _clearCatalogs();
     for (final instance in vault.instances) {
       instance.active = false;
     }
     targetSettings = null;
+    _signInProfile = null;
+    profileLoadFailure = null;
     networkFailure = null;
     networkBusy = false;
     _syncNoticeStream();
@@ -1588,7 +1719,15 @@ class AppModel extends ChangeNotifier {
       portraits[current.url] = effective;
       _applyFlags(current, effective);
       await _ensureTargetSession(current, client);
-      if (ticket != _ticket) return;
+      if (ticket != _ticket || _disposed) return;
+      final profile = _signInProfile;
+      if (profile != null &&
+          !profile.started &&
+          current.signedIn &&
+          current.userUuid != null) {
+        profile.started = true;
+        unawaited(_restoreProfile(profile, current, client));
+      }
       await _commit();
       final limit = effective.pagination < 1 ? 100 : effective.pagination;
       final pageLimit = cappedLimit(limit);
@@ -1646,15 +1785,33 @@ class AppModel extends ChangeNotifier {
         {...discovered, current.url}.where((url) => url != current.url),
       );
     } catch (error) {
-      if (ticket != _ticket) return;
+      if (ticket != _ticket || _disposed) return;
       networkFailure = '$error';
+      if (_signInProfile case _SignInProfile(started: false)) {
+        _signInProfile = null;
+        profileLoadFailure = _problem(instanceHost(current.url), error);
+      }
     } finally {
-      if (ticket == _ticket) {
+      if (ticket == _ticket && !_disposed) {
         networkBusy = false;
         _syncNoticeStream();
         notifyListeners();
       }
     }
+  }
+
+  Future<void> _restoreProfile(
+    _SignInProfile profile,
+    InstanceRecord record,
+    PepeunitApi client,
+  ) async {
+    final report = await _receiveProfile(record, client, restore: profile);
+    if (_disposed || !identical(_signInProfile, profile)) return;
+    _signInProfile = null;
+    profileLoadFailure = report.problems.isEmpty
+        ? null
+        : report.problems.join('\n');
+    notifyListeners();
   }
 
   /// Pushes the avatar, login, and notification prefs to the favorite instance.
@@ -1706,15 +1863,46 @@ class AppModel extends ChangeNotifier {
     if (!vault.hasKey) return const SyncReport(0, ['no-key']);
     final current = vault.target;
     if (current == null) return const SyncReport(0, []);
+    _signInProfile = null;
+    profileLoadFailure = null;
+    final epoch = _targetEpoch;
     final url = current.url;
-    final host = instanceHost(url);
     try {
       final identity = Identity.fromParts(vault.publicKey!, vault.secretKey!);
-      final record = _ensureRecord(url);
       final client = _clientFor(url);
-      await _open(record, client, identity);
-      final token = record.token!;
-      final user = await client.readDirectoryUser(token, record.userUuid!);
+      await _open(current, client, identity);
+      if (_disposed || epoch != _targetEpoch) return const SyncReport(0, []);
+      return await _receiveProfile(current, client);
+    } catch (error) {
+      return SyncReport(0, [_problem(instanceHost(url), error)]);
+    }
+  }
+
+  /// Reads the profile using a session that already belongs to this account.
+  /// A pull started at sign-in also leaves any edits made while it ran intact.
+  Future<SyncReport> _receiveProfile(
+    InstanceRecord record,
+    PepeunitApi client, {
+    _SignInProfile? restore,
+  }) async {
+    final epoch = _targetEpoch;
+    final token = record.token!;
+    final userUuid = record.userUuid!;
+    final publicKey = vault.publicKey;
+    final url = record.url;
+    final host = instanceHost(url);
+    bool active() =>
+        !_disposed &&
+        epoch == _targetEpoch &&
+        identical(target, record) &&
+        vault.publicKey == publicKey &&
+        (restore == null || identical(_signInProfile, restore)) &&
+        record.token == token &&
+        record.userUuid == userUuid;
+
+    try {
+      final user = await client.readDirectoryUser(token, userUuid);
+      if (!active()) return const SyncReport(0, []);
       final problems = <String>[];
       Uint8List? png;
       AlertPrefs? alerts;
@@ -1744,11 +1932,20 @@ class AppModel extends ChangeNotifier {
       }
 
       await Future.wait([pullIcon(), pullAlerts()]);
+      if (!active()) return const SyncReport(0, []);
+      if (restore == null || vault.login == restore.login) {
+        vault.login = user.login ?? '';
+      }
       final savedPng = png;
+      if (savedPng != null &&
+          (restore == null || vault.iconPng == restore.icon)) {
+        vault.iconPng = base64.encode(savedPng);
+      }
       final savedAlerts = alerts;
-      vault.login = user.login ?? '';
-      if (savedPng != null) vault.iconPng = base64.encode(savedPng);
-      if (savedAlerts != null) vault.alerts = savedAlerts;
+      if (savedAlerts != null &&
+          (restore == null || vault.alerts == restore.alerts)) {
+        vault.alerts = savedAlerts;
+      }
       await _commit();
       return SyncReport(problems.isEmpty ? 1 : 0, problems);
     } catch (error) {
@@ -1840,28 +2037,34 @@ class AppModel extends ChangeNotifier {
 
   Future<void> loadSettings() async {
     final current = _ownerTarget();
-    targetSettings = await _clientFor(current.url).settings(current.token!);
-    final existing = portraits[current.url];
-    if (existing != null && targetSettings != null) {
-      final updated = existing.applySettings(targetSettings!);
-      portraits[current.url] = updated;
-      _applyFlags(current, updated);
-    }
+    final epoch = _targetEpoch;
+    final settings = await _clientFor(current.url).settings(current.token!);
+    if (epoch != _targetEpoch || _disposed) return;
+    _applyTargetSettings(current, settings);
     notifyListeners();
   }
 
   Future<void> patchSettings(Map<String, Object?> patch) async {
     final current = _ownerTarget();
-    targetSettings = await _clientFor(current.url)
+    final epoch = _targetEpoch;
+    final settings = await _clientFor(current.url)
         .patchSettings(current.token!, patch);
-    final existing = portraits[current.url];
-    if (existing != null && targetSettings != null) {
-      final updated = existing.applySettings(targetSettings!);
-      portraits[current.url] = updated;
-      _applyFlags(current, updated);
-    }
+    if (epoch != _targetEpoch || _disposed) return;
+    _applyTargetSettings(current, settings);
     await _commit();
-    await refreshTarget();
+    if (epoch == _targetEpoch && !_disposed) await refreshTarget();
+  }
+
+  void _applyTargetSettings(
+    InstanceRecord current,
+    Map<String, Object?> settings,
+  ) {
+    targetSettings = settings;
+    final existing = portraits[current.url];
+    if (existing == null) return;
+    final updated = existing.applySettings(settings);
+    portraits[current.url] = updated;
+    _applyFlags(current, updated);
   }
 
   Future<void> reboot() async {
@@ -1891,6 +2094,7 @@ class AppModel extends ChangeNotifier {
 
   Future<void> setInstanceIcon(Uint8List png) async {
     final current = _ownerTarget();
+    final epoch = _targetEpoch;
     final newUuid = await _clientFor(current.url)
         .uploadInstanceIcon(current.token!, png);
     final uuid = newUuid ?? portraits[current.url]?.iconUuid;
@@ -1900,10 +2104,11 @@ class AppModel extends ChangeNotifier {
       if (existing != null) {
         portraits[current.url] = existing.copyWith(iconUuid: uuid);
       }
-      if (targetSettings != null) {
+      if (epoch == _targetEpoch && targetSettings != null) {
         targetSettings = {...targetSettings!, 'icon_uuid': uuid};
       }
     }
+    if (epoch != _targetEpoch || _disposed) return;
     notifyListeners();
     await refreshTarget();
   }
@@ -2049,10 +2254,20 @@ class AppModel extends ChangeNotifier {
     return current;
   }
 
-  String? _canonicalOrNull(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return null;
+  String? _canonicalHostedUrl(String? raw) {
+    final value = raw?.trim();
+    if (value == null || value.isEmpty) return null;
     try {
-      return canonicalInstanceUrl(raw);
+      final uri = Uri.parse(value.contains('://') ? value : 'https://$value');
+      final path = uri.path.endsWith('/')
+          ? uri.path.substring(0, uri.path.length - 1)
+          : uri.path;
+      final source = switch (path) {
+        '/pepeunit/api/v1/instances/current' || '/api/v1/instances/current' =>
+          uri.replace(path: instancePath).toString(),
+        _ => value,
+      };
+      return canonicalInstanceUrl(source);
     } catch (_) {
       return null;
     }
@@ -2064,6 +2279,13 @@ class AppModel extends ChangeNotifier {
   }
 
   void _activate(String url) {
+    if (target?.url != url) {
+      _targetEpoch++;
+      _ticket++;
+      _clearCatalogs();
+      _signInProfile = null;
+      profileLoadFailure = null;
+    }
     var found = false;
     for (final instance in vault.instances) {
       instance.active = instance.url == url;
@@ -2072,6 +2294,14 @@ class AppModel extends ChangeNotifier {
     if (!found) {
       vault.instances.add(InstanceRecord(url: url, active: true));
     }
+  }
+
+  void _clearCatalogs() {
+    _directoryTicket++;
+    _registryTicket++;
+    directory = null;
+    registry = null;
+    directoryOffset = 0;
   }
 
   InstanceRecord _ensureRecord(String url) {
@@ -2087,18 +2317,47 @@ class AppModel extends ChangeNotifier {
     PepeunitApi client,
   ) async {
     if (!vault.hasKey) return;
-    if (record.signedIn && record.userUuid != null) {
+    final epoch = _targetEpoch;
+    if (_sessionRefresh case (epoch: final activeEpoch, :final ready)
+        when epoch == activeEpoch) {
+      return ready;
+    }
+    final ready = _validateOrOpenSession(record, client);
+    _sessionRefresh = (epoch: epoch, ready: ready);
+    try {
+      await ready;
+    } finally {
+      if (_sessionRefresh?.ready == ready) _sessionRefresh = null;
+    }
+  }
+
+  Future<void> _validateOrOpenSession(
+    InstanceRecord record,
+    PepeunitApi client,
+  ) async {
+    final epoch = _accountEpoch;
+    final publicKey = vault.publicKey!;
+    final token = record.token;
+    final userUuid = record.userUuid;
+    bool sameSession() =>
+        !_disposed &&
+        epoch == _accountEpoch &&
+        vault.publicKey == publicKey &&
+        record.token == token &&
+        record.userUuid == userUuid;
+    if (record.signedIn && token != null && userUuid != null) {
       try {
-        final user = await client.user(record.token!, record.userUuid!);
-        record.role = user.role;
+        final user = await client.user(token, userUuid);
+        if (sameSession()) record.role = user.role;
         return;
       } on ApiException catch (error) {
+        if (!sameSession()) return;
         if (error.status != 401 && error.status != 403) rethrow;
         record.token = null;
         record.role = null;
       }
     }
-    final identity = Identity.fromParts(vault.publicKey!, vault.secretKey!);
+    final identity = Identity.fromParts(publicKey, vault.secretKey!);
     await _open(record, client, identity);
   }
 
@@ -2107,7 +2366,17 @@ class AppModel extends ChangeNotifier {
     PepeunitApi client,
     Identity identity,
   ) async {
+    final epoch = _accountEpoch;
     final session = await openSession(client, identity);
+    if (_disposed ||
+        epoch != _accountEpoch ||
+        vault.publicKey != identity.publicKeyBase64 ||
+        !identical(vault.recordFor(record.url), record)) {
+      throw const LocalFailure(
+        'Вход отменён, потому что аккаунт изменился.',
+        'Sign-in was cancelled because the account changed.',
+      );
+    }
     record.token = session.token;
     record.userUuid = session.uuid;
     record.role = session.role;

@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/alerts/notice.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
@@ -108,21 +108,22 @@ void main() {
         ),
     ];
     final model = await _signedIn(api);
+    final platform = tester.binding.platformDispatcher;
+    platform.defaultRouteNameTestValue = '/alerts';
+    addTearDown(platform.clearDefaultRouteNameTestValue);
     model.setNoticeRead('read');
     model.toggleNoticeType('UnitDailySummary');
     await tester.pumpWidget(
       AppScope(model: model, child: const PepeunitApp(background: false)),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Уведомления'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Следующие'));
+    await tester.tap(find.byTooltip('Следующие'));
     await tester.pumpAndSettle();
     final request = api.requests.last;
-    expect(request.offset, 10);
+    expect(request.offset, 12);
     expect(request.isRead, isTrue);
     expect(request.types, isNot(contains('UnitDailySummary')));
-    expect(find.text('row 9'), findsNothing);
+    expect(find.text('row 11'), findsNothing);
 
     api.rows.insert(0, api.notice.copyWith(isRead: true));
     await tester.pump(const Duration(seconds: 7));
@@ -131,9 +132,10 @@ void main() {
     expect(api.requests.last.limit, request.limit);
     expect(api.requests.last.isRead, request.isRead);
     expect(api.requests.last.types, request.types);
-    expect(find.text('row 9'), findsOneWidget);
+    expect(find.text('row 11'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Видимые типы'));
+    final router = GoRouter.of(tester.element(find.byType(AlertsPage)));
+    unawaited(router.push('/alerts/types'));
     await tester.pumpAndSettle();
     final paused = api.requests.length;
     await tester.pump(const Duration(seconds: 14));
@@ -147,11 +149,48 @@ void main() {
     expect(api.requests.last.offset, 0);
     expect(find.text('1-3 из 3'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Назад'));
+    router.go('/');
     await tester.pumpAndSettle();
     final closed = api.requests.length;
     await tester.pump(const Duration(seconds: 7));
     expect(api.requests, hasLength(closed));
+  });
+
+  testWidgets('alert search finds matches beyond the first archive page', (
+    tester,
+  ) async {
+    final api = _NoticeApi()
+      ..rows = [
+        for (var index = 0; index < 123; index++)
+          Notice(
+            uuid: 'n-$index',
+            created: '',
+            type: 'DataPipeAlert',
+            smallText: index >= 110 ? 'needle $index' : 'row $index',
+            tableText: '',
+            isRead: false,
+          ),
+      ];
+    final model = await _signedIn(api);
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: AlertsPage(scope: searchScaleTick)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'needle');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(api.requests.map((request) => request.offset), [0, 0, 100]);
+    expect(find.text('1-12 из 13'), findsOneWidget);
+    expect(find.text('needle 110'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Следующие'));
+    await tester.pumpAndSettle();
+    expect(find.text('13-13 из 13'), findsOneWidget);
+    expect(find.text('needle 122'), findsOneWidget);
+    expect(api.requests, hasLength(3));
   });
 
   testWidgets('a slow refresh cannot restore a notice marked read', (
@@ -173,7 +212,7 @@ void main() {
     await tester.pump(const Duration(seconds: 7));
     expect(api.requests, hasLength(2));
 
-    await tester.tap(find.bySemanticsLabel('DataPipeAlert'));
+    await tester.tap(find.bySemanticsLabel('Оповещение DataPipe'));
     await tester.pumpAndSettle();
     expect(api.marked, ['n-1']);
     pending.complete((count: 1, items: [api.notice]));
@@ -202,21 +241,70 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('К прочтению'), findsOneWidget);
+    expect(find.text('К прочтению'), findsNothing);
     expect(find.text('Прочитать все'), findsOneWidget);
+    await tester.tap(find.text('Фильтры'));
+    await tester.pumpAndSettle();
+    expect(find.text('К прочтению'), findsOneWidget);
+    await tester.tap(find.text('Фильтры'));
+    await tester.pumpAndSettle();
     expect(find.text('boom'), findsOneWidget);
-    _expectReadEnumOnRule(tester);
-    await tester.tap(find.bySemanticsLabel('DataPipeAlert'));
+    await tester.tap(find.bySemanticsLabel('Оповещение DataPipe'));
     await tester.pumpAndSettle();
     expect(find.text('unit | 1'), findsOneWidget);
     expect(api.marked, ['n-1']);
     expect(model.unreadCount, 0);
-    await tester.tap(find.bySemanticsLabel('Закрыть'));
+    await tester.tap(find.text('Назад'));
     await tester.pumpAndSettle();
     expect(find.text('unit | 1'), findsNothing);
   });
 
-  testWidgets('a tap on the table leaves it open and close dismisses it', (
+  testWidgets(
+    'wide inbox keeps the list and the newly selected message visible',
+    (tester) async {
+      tester.view.physicalSize = const Size(1400, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const second = Notice(
+        uuid: 'n-2',
+        created: '',
+        type: 'UpdateRepo',
+        smallText: 'another notification',
+        tableText: 'repository details',
+        isRead: true,
+      );
+      final api = _NoticeApi();
+      final pending = Completer<Notice>();
+      api.rows.add(second);
+      api.nextRead = pending.future;
+      final model = await _signedIn(api);
+      model.setNoticeRead('all');
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(home: AlertsPage(scope: searchScaleTick)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('notice:n-1')));
+      await tester.pump();
+      expect(find.text('unit | 1'), findsOneWidget);
+      expect(find.text('another notification'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('notice:n-2')));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.text('repository details'), findsOneWidget);
+      pending.complete(api.notice.copyWith(isRead: true));
+      await tester.pumpAndSettle();
+      expect(find.text('repository details'), findsOneWidget);
+      expect(find.text('unit | 1'), findsNothing);
+      expect(api.marked, ['n-1']);
+    },
+  );
+
+  testWidgets('copy and a tap on the table leave the notice open', (
     tester,
   ) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -238,20 +326,22 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('DataPipeAlert'));
+    await tester.tap(find.bySemanticsLabel('Оповещение DataPipe'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Скопировать'));
+    await tester.tap(find.text('Скопировать'));
     await tester.pumpAndSettle();
     expect(find.text('unit | 1'), findsOneWidget);
     await tester.tap(find.text('unit | 1'));
     await tester.pumpAndSettle();
     expect(find.text('unit | 1'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Закрыть'));
+    await tester.tap(find.text('Назад'));
     await tester.pumpAndSettle();
     expect(find.text('unit | 1'), findsNothing);
   });
 
-  testWidgets('a tap outside the table closes it', (tester) async {
+  testWidgets('a tap outside the table leaves the workspace open', (
+    tester,
+  ) async {
     final api = _NoticeApi();
     final model = await _signedIn(api);
     await tester.pumpWidget(
@@ -261,10 +351,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('DataPipeAlert'));
+    await tester.tap(find.bySemanticsLabel('Оповещение DataPipe'));
     await tester.pumpAndSettle();
     expect(find.text('unit | 1'), findsOneWidget);
     await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.text('unit | 1'), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('unit | 1'), findsNothing);
   });
@@ -291,62 +384,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('IntegrationTests'));
+    await tester.tap(find.bySemanticsLabel('Интеграционные тесты'));
     await tester.pumpAndSettle();
     expect(find.text('Результаты тестов'), findsOneWidget);
     expect(find.text('alpha'), findsOneWidget);
     expect(find.text('beta'), findsOneWidget);
-    expect(find.bySemanticsLabel('Закрыть'), findsOneWidget);
+    expect(find.text('Назад'), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
-    expect(find.bySemanticsLabel('Скопировать'), findsOneWidget);
-    expect(find.byKey(const ValueKey('notice-sheet')), findsNothing);
-    await tester.tapAt(const Offset(4, 4));
+    expect(find.text('Скопировать'), findsOneWidget);
+    await tester.tap(find.text('Назад'));
     await tester.pumpAndSettle();
     expect(find.text('alpha'), findsNothing);
     expect(api.marked, ['n-1']);
   });
-}
-
-/// The read enum stays on the rule, and the rule keeps a gap inside the hex.
-void _expectReadEnumOnRule(WidgetTester tester) {
-  final rule = tester.getRect(find.byKey(const ValueKey('notice-filter-rule')));
-  for (final label in ['К прочтению', 'Прочитанные', 'Все']) {
-    final word = tester.getRect(find.bySemanticsLabel(label));
-    expect(word.left, greaterThanOrEqualTo(rule.left - 1));
-    expect(word.right, lessThanOrEqualTo(rule.right + 1));
-  }
-  final readAll = tester.getRect(find.byKey(const ValueKey('notice-read-all')));
-  expect(readAll.left, greaterThanOrEqualTo(rule.left - 1));
-  expect(readAll.right, lessThanOrEqualTo(rule.right + 1));
-
-  final cell = _cellBox(
-    tester.renderObject<RenderBox>(
-      find.byKey(const ValueKey('notice-filter-rule')),
-    ),
-  );
-  final origin = cell.localToGlobal(Offset.zero);
-  final side = cell.size.width;
-  final flat = side * (1 - sqrt(3) / 2) / 2;
-  final gap = rule.left - origin.dx - flat;
-  expect(gap, greaterThan(side * 0.07));
-  expect(rule.right, lessThan(origin.dx + side - flat - side * 0.07));
-  expect(rule.width, greaterThan(side * 0.64));
-}
-
-RenderBox _cellBox(RenderBox start) {
-  RenderObject? current = start;
-  while (current != null) {
-    if (current is RenderBox) {
-      final size = current.size;
-      if ((size.width - size.height).abs() < 0.5 &&
-          size.width > start.size.width + 8) {
-        return current;
-      }
-    }
-    current = current.parent;
-  }
-  throw StateError('filter cell not found');
 }
 
 Future<AppModel> _signedIn(_NoticeApi api) async {
@@ -375,6 +426,7 @@ class _NoticeApi extends PepeunitApi {
   final Notice notice;
   List<Notice> rows;
   Future<({int count, List<Notice> items})>? nextPage;
+  Future<Notice>? nextRead;
   final requests =
       <({int offset, int limit, bool? isRead, List<String>? types})>[];
   final marked = <String>[];
@@ -397,6 +449,9 @@ class _NoticeApi extends PepeunitApi {
   @override
   Future<Notice> markNoticeRead(String token, String uuid) async {
     marked.add(uuid);
-    return notice.copyWith(isRead: true);
+    final pending = nextRead;
+    nextRead = null;
+    if (pending != null) return pending;
+    return rows.firstWhere((item) => item.uuid == uuid).copyWith(isRead: true);
   }
 }

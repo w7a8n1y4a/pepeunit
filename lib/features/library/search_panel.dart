@@ -8,7 +8,7 @@ import '../../hive/bevel.dart';
 import '../../hive/grain.dart';
 import '../../hive/hex_scene.dart';
 import '../code/code_modal.dart';
-import 'library_menu_page.dart';
+import 'library_theme.dart';
 
 /// Text of the search panels, sized by the panel font.
 TextStyle searchStyle(double size, Color color, {double? height}) => TextStyle(

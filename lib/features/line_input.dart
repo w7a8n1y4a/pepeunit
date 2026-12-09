@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../hive/hex_scene.dart';
+import 'workspace/workspace_page.dart';
 
 /// Side inset of a roomy search cell, as a share of the cell.
 const roomySideInset = 0.10;
@@ -24,7 +25,7 @@ double searchLineWidth(double captionWidth) {
 
 /// Centered cell field: accent stroke and a validation line under it.
 /// Material's outline is not drawn.
-class LineInput extends StatefulWidget {
+class LineInput extends StatefulWidget implements WorkspaceFieldContent {
   const LineInput({
     required this.color,
     required this.controller,
@@ -156,6 +157,10 @@ class _LineInputState extends State<LineInput>
 
   @override
   Widget build(BuildContext context) {
+    if (context.findAncestorWidgetOfExactType<WorkspacePage>() != null &&
+        !widget.roomyCaption) {
+      return _workspaceInput(context);
+    }
     final showBand = widget.issue != null || widget.caption != null;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -297,6 +302,54 @@ class _LineInputState extends State<LineInput>
           ),
         );
       },
+    );
+  }
+
+  Widget _workspaceInput(BuildContext context) {
+    const border = UnderlineInputBorder(
+      borderSide: BorderSide(color: workspaceBorder),
+    );
+    final issue = widget.issue?.trim();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: widget.fieldKey,
+          controller: widget.controller,
+          focusNode: _focus,
+          autocorrect: false,
+          enableSuggestions: false,
+          smartDashesType: SmartDashesType.disabled,
+          smartQuotesType: SmartQuotesType.disabled,
+          cursorColor: Theme.of(context).colorScheme.onSurface,
+          style: Theme.of(context).textTheme.bodyLarge,
+          inputFormatters: widget.inputFormatters,
+          onChanged: widget.onChanged,
+          onSubmitted: widget.onSubmitted,
+          decoration: InputDecoration(
+            isCollapsed: false,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            prefixIcon: widget.leading == null
+                ? null
+                : const Icon(Icons.search, color: workspaceSecondary, size: 20),
+            hintText: widget.hint,
+            hintStyle: const TextStyle(color: workspaceSecondary),
+            enabledBorder: border,
+            border: border,
+            focusedBorder: const UnderlineInputBorder(
+              borderSide: BorderSide(color: workspaceSecondary),
+            ),
+          ),
+        ),
+        if (widget.caption case final caption?)
+          SizedBox(height: 44, child: caption)
+        else if (issue != null && issue.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(issue, style: const TextStyle(color: errorColor)),
+          ),
+      ],
     );
   }
 

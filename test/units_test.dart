@@ -15,6 +15,7 @@ import 'package:pepeunit_client/features/units/unit_create_page.dart';
 import 'package:pepeunit_client/features/units/unit_panels.dart';
 import 'package:pepeunit_client/features/units/units_menu_page.dart';
 import 'package:pepeunit_client/features/units/units_page.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/units/unit.dart';
@@ -23,7 +24,7 @@ import 'package:pepeunit_client/instances/network_view.dart';
 import 'package:pepeunit_client/units/unit_view.dart';
 
 void main() {
-  test('own units stay on and the last filter cannot be cleared', () {
+  test('own units stay on and all types can be cleared', () {
     final query = UnitQuery();
     expect(query.owner, 'mine');
     expect(query.visibilityFilter, isNull);
@@ -33,11 +34,12 @@ void main() {
     expect(query.owner, 'all');
     expect(query.toggleVisibility('Public'), isTrue);
     expect(query.toggleVisibility('Internal'), isTrue);
-    expect(query.toggleVisibility('Private'), isFalse);
-    expect(query.visibility, {'Private'});
+    expect(query.toggleVisibility('Private'), isTrue);
+    expect(query.visibilityFilter, isEmpty);
     expect(query.toggleAuto('on'), isTrue);
-    expect(query.toggleAuto('off'), isFalse);
     expect(query.autoOnly, isFalse);
+    expect(query.toggleAuto('off'), isTrue);
+    expect(query.autos, isEmpty);
     expect(unitNameOk('ab'), isFalse);
     expect(unitNameOk('room.1'), isTrue);
     expect(unitNameOk('bad name'), isFalse);
@@ -157,14 +159,55 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Свои'), findsOneWidget);
+    expect(find.text('Свои'), findsNothing);
+    await tester.tap(find.text('Фильтры'));
+    await tester.pumpAndSettle();
+    expect(find.text('Свои'), findsOneWidget);
     expect(api.creator, 'me');
     expect(find.bySemanticsLabel('pump'), findsOneWidget);
   });
 
+  testWidgets('the unit catalog shows square cards across three widths', (
+    tester,
+  ) async {
+    final api = _UnitsApi(unitCount: 6);
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    await model.load();
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 't',
+        role: 'User',
+        active: true,
+      ),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: UnitsPage(scope: searchScaleTick)),
+      ),
+    );
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final card = find.byKey(const ValueKey('unit:u1'));
+    for (final (width, columns) in [(390.0, 1), (760.0, 2), (1280.0, 4)]) {
+      await tester.binding.setSurfaceSize(Size(width, 820));
+      await tester.pumpAndSettle();
+      final grid = tester.widget<GridView>(find.byType(GridView));
+      final layout =
+          grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+      expect(layout.crossAxisCount, columns);
+      final size = tester.getSize(card);
+      expect(size.width, closeTo(size.height, 0.1));
+      expect(
+        tester.getBottomLeft(find.byType(CatalogPagination)).dy,
+        lessThan(tester.getTopLeft(card).dy),
+      );
+    }
+  });
+
   for (final page in [
-    (path: '/units/search?scope=1', count: 5, limit: 3),
-    (path: '/units/search', count: 12, limit: 9),
+    (path: '/units/search?scope=1', count: 13, limit: 12),
+    (path: '/units/search', count: 17, limit: 12),
   ]) {
     testWidgets('unit search pages the results at ${page.path}', (
       tester,
@@ -188,18 +231,16 @@ void main() {
         AppScope(model: model, child: const PepeunitApp(background: false)),
       );
       await tester.pumpAndSettle();
-      final next = find.bySemanticsLabel('Следующие');
-      final previous = find.bySemanticsLabel('Предыдущие');
+      final next = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == 'Следующие',
+      );
+      final previous = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == 'Предыдущие',
+      );
       final firstRange = find.text('1-${page.limit} из ${page.count}');
       expect(firstRange, findsOneWidget);
-      expect(
-        tester.getSemantics(next).flagsCollection.isEnabled,
-        Tristate.isTrue,
-      );
-      expect(
-        tester.getSemantics(previous).flagsCollection.isEnabled,
-        Tristate.isFalse,
-      );
+      expect(tester.widget<IconButton>(next).onPressed, isNotNull);
+      expect(tester.widget<IconButton>(previous).onPressed, isNull);
 
       await tester.tap(next);
       await tester.pumpAndSettle();
@@ -208,10 +249,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.bySemanticsLabel('pump ${page.limit + 1}'), findsOneWidget);
-      expect(
-        tester.getSemantics(next).flagsCollection.isEnabled,
-        Tristate.isFalse,
-      );
+      expect(tester.widget<IconButton>(next).onPressed, isNull);
 
       await tester.tap(previous);
       await tester.pumpAndSettle();
@@ -421,55 +459,19 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Выбрать репозиторий'), findsOneWidget);
-    expect(find.bySemanticsLabel('Имя'), findsOneWidget);
-    expect(find.bySemanticsLabel('Видимость'), findsOneWidget);
-    expect(find.bySemanticsLabel('Ветка'), findsOneWidget);
-    expect(find.bySemanticsLabel('Обновления'), findsOneWidget);
-    expect(find.bySemanticsLabel('Создать'), findsOneWidget);
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Создать'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Ветка'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Обновления'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Обновления')).value,
-      'Руками',
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Выбрать репозиторий'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isTrue,
-    );
-    final cell = tester.getRect(find.byKey(const ValueKey('visibility')));
-    final words = ['Публичный', 'Внутренний', 'Приватный'];
-    var union = tester.getRect(find.bySemanticsLabel(words.first));
-    for (final word in words.skip(1)) {
-      union = union.expandToInclude(
-        tester.getRect(find.bySemanticsLabel(word)),
-      );
+    TextButton button(String title) =>
+        tester.widget<TextButton>(find.widgetWithText(TextButton, title));
+
+    expect(find.text('Имя'), findsOneWidget);
+    expect(find.text('Видимость'), findsOneWidget);
+    expect(find.text('Обновления'), findsOneWidget);
+    expect(button('Выбрать репозиторий').onPressed, isNotNull);
+    expect(button('Создать').onPressed, isNull);
+    expect(button('Ветка').onPressed, isNull);
+    expect(button('Выбрать версию').onPressed, isNull);
+    for (final visibility in ['Публичный', 'Внутренний', 'Приватный']) {
+      expect(find.widgetWithText(ChoiceChip, visibility), findsOneWidget);
     }
-    expect((union.center - cell.center).distance, lessThan(cell.width * 0.12));
-    expect(union.left, greaterThan(cell.left + cell.width * 0.08));
-    expect(union.right, lessThan(cell.right - cell.width * 0.08));
     expect(tester.takeException(), isNull);
   });
 
@@ -561,7 +563,9 @@ void main() {
     expect(api.releasesOnly, isFalse);
     expect(api.branch, 'main');
     expect(find.bySemanticsLabel('v1'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Все версии'));
+    final filter = find.bySemanticsLabel('Только релизы');
+    await tester.ensureVisible(filter);
+    await tester.tap(filter);
     await tester.pumpAndSettle();
     expect(api.releasesOnly, isTrue);
     await tester.enterText(find.byKey(const ValueKey('tag-search')), 'abc');

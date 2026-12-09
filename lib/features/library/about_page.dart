@@ -1,155 +1,188 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../app_scope.dart';
 import '../../client_version.dart';
-import '../../hive/hex_motion.dart';
 import '../../hive/hex_scene.dart';
-import '../../instances/link.dart';
-import '../../instances/network_view.dart';
 import '../../library/updates.dart';
-import '../../navigation/back.dart';
-import '../code/code_modal.dart';
-import '../hex_page.dart';
-import 'library_menu_page.dart';
-import 'library_modal.dart';
 import '../../locale/languages.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
+import 'about_text.dart';
+import 'support_page.dart';
 
 class AboutPage extends StatefulWidget {
-  const AboutPage({super.key});
+  const AboutPage({this.showSupport = false, super.key});
+
+  final bool showSupport;
 
   @override
   State<AboutPage> createState() => _AboutPageState();
 }
 
 class _AboutPageState extends State<AboutPage> {
+  final _supportKey = GlobalKey();
   var _checking = false;
   var _updating = false;
   UpdateCheck? _result;
   String? _failure;
-  var _failureOpen = false;
   String? _note;
   var _noteOk = false;
-  HexEcho? _echo;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.showSupport) _scrollToSupport();
+  }
+
+  @override
+  void didUpdateWidget(AboutPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.showSupport && !oldWidget.showSupport) _scrollToSupport();
+  }
+
+  void _scrollToSupport() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _supportKey.currentContext;
+      if (target != null) Scrollable.ensureVisible(target);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final board = cardBoard(const [
-      'version',
-      'updates',
-      'apps',
-      'social',
-      'support',
-    ], wide: wide);
-    final slots = [
-      for (final slot in board)
-        switch (slot.id) {
-          'back' => backSlot(language, q: slot.q, r: slot.r),
-          'version' => HexSlot(
-            id: 'version',
-            title: localized(language, 'Версия клиента', 'Client version'),
-            color: libraryColor,
-            q: slot.q,
-            r: slot.r,
-            center: clientVersion,
-            centerScale: 2.2,
-            tappable: false,
-          ),
-          'updates' => HexSlot(
-            id: 'updates',
-            title: localized(language, 'Проверить обновления', 'Check updates'),
-            color: libraryColor,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/actions/updates.svg',
-            busy: _checking,
-          ),
-          'apps' => HexSlot(
-            id: 'apps',
-            title: localized(language, 'Нативные приложения', 'Native apps'),
-            color: libraryColor,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/objects/platform.svg',
-          ),
-          'social' => HexSlot(
-            id: 'social',
-            title: localized(language, 'Соцсети', 'Social'),
-            color: libraryColor,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/objects/links.svg',
-          ),
-          _ => HexSlot(
-            id: 'support',
-            title: localized(
-              language,
-              'Поддержать проект',
-              'Support the project',
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    final theme = Theme.of(context).textTheme;
+    return WorkspacePage(
+      title: localized(language, 'О приложении', 'About'),
+      maxWidth: 1000,
+      child: WorkspaceSurface(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: Image.asset('web/icons/Icon-192.png', width: 76),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Pepeunit',
+                        style: theme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        localized(language, 'Версия клиента', 'Client version'),
+                        style: theme.bodyMedium?.copyWith(
+                          color: workspaceSecondary,
+                        ),
+                      ),
+                      const SelectableText(clientVersion),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            color: libraryColor,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/services/bitcoin.svg',
-          ),
-        },
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _failureOpen,
-      language: language,
-      wide: wide,
-    );
-    final scene = HexPage(
-      slots: slots,
-      echo: _echo,
-      onTap: (id) {
-        switch (id) {
-          case 'back':
-            popOrHome(context);
-          case 'updates':
-            _checkUpdates(language);
-          case 'apps':
-            context.push('/library/about/apps');
-          case 'social':
-            context.push('/library/about/social');
-          case 'support':
-            context.push('/library/about/support');
-          case 'error':
-            setState(() => _failureOpen = true);
-        }
-      },
-    );
-    final result = _result;
-    if (result == null) return scene;
-    return Stack(
-      children: [
-        scene,
-        Material(
-          type: MaterialType.transparency,
-          child: _modal(result, language),
+            const SizedBox(height: 16),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: CatalogButton(
+                label: _checking
+                    ? localized(language, 'Проверяем…', 'Checking…')
+                    : localized(
+                        language,
+                        'Проверить обновления',
+                        'Check updates',
+                      ),
+                icon: Icons.refresh,
+                hint: 'updates',
+                busy: _checking,
+                onPressed: _checking || _updating
+                    ? null
+                    : () => _checkUpdates(language),
+              ),
+            ),
+            if (_failure case final failure?) ...[
+              const SizedBox(height: 12),
+              Semantics(
+                liveRegion: true,
+                child: Text(failure, style: const TextStyle(color: errorColor)),
+              ),
+            ],
+            if (_result case final result?) ...[
+              const SizedBox(height: 16),
+              _updateStatus(result, language),
+            ],
+            const Divider(height: 36, color: workspaceBorder),
+            Text(
+              localized(language, 'Нативные приложения', 'Native apps'),
+              style: theme.titleMedium,
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (id, name) in _platforms)
+                  CatalogButton(
+                    label: name,
+                    icon: Icons.download_outlined,
+                    hint: id,
+                    onPressed: nativePackageSuffixes.containsKey(id)
+                        ? () => model.openExternal(
+                            assetUri(gitlabSource, clientVersion, id),
+                          )
+                        : null,
+                  ),
+              ],
+            ),
+            const Divider(height: 36, color: workspaceBorder),
+            Text(
+              localized(
+                language,
+                'Репозитории и сообщества',
+                'Source and communities',
+              ),
+              style: theme.titleMedium,
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (id, name, url) in _links)
+                  CatalogButton(
+                    label: name,
+                    icon: Icons.open_in_new,
+                    hint: id,
+                    onPressed: () => model.openExternal(Uri.parse(url)),
+                  ),
+              ],
+            ),
+            const Divider(height: 36, color: workspaceBorder),
+            ProjectSupport(
+              key: _supportKey,
+              language: language,
+              initiallyOpen: widget.showSupport,
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 
-  Widget _modal(UpdateCheck result, String language) {
+  Widget _updateStatus(UpdateCheck result, String language) {
     final binary = result.binary;
-    final native = nativePlatform() != null;
-    final title = switch (result.state) {
-      UpdateState.available => localized(
-        language,
-        'Версия ${result.latest}',
-        'Version ${result.latest}',
-      ),
-      _ => localized(language, 'Обновления', 'Updates'),
-    };
-    final source = switch (result.state) {
+    final summary = switch (result.state) {
       UpdateState.current => localized(
         language,
         'Установлена последняя версия: $clientVersion.',
@@ -157,112 +190,108 @@ class _AboutPageState extends State<AboutPage> {
       ),
       UpdateState.noAssets => localized(
         language,
-        'Вышла версия ${result.latest}, но у неё пока нет файлов. '
-            'Попробуйте позже.',
-        'Version ${result.latest} is out, but it has no files yet. '
-            'Try again later.',
+        'Вышла версия ${result.latest}. Файлы релиза ещё не опубликованы.',
+        'Version ${result.latest} is out. Release files are pending.',
       ),
-      UpdateState.available =>
-        result.notes ??
+      UpdateState.available => localized(
+        language,
+        'Доступна версия ${result.latest}',
+        'Version ${result.latest} is available',
+      ),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 10,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(summary, style: Theme.of(context).textTheme.titleSmall),
+        ),
+        if (result.notes case final notes?)
+          AboutText(
+            key: ValueKey(notes),
+            title: localized(language, 'Описание изменений', 'Release notes'),
+            source: notes,
+          )
+        else if (result.state == UpdateState.available)
+          Text(
             localized(
               language,
               'Описание изменений недоступно.',
               'The release notes are not available.',
             ),
-    };
-    final missing =
-        result.state == UpdateState.available && native && binary == null;
-    return LibraryModal(
-      title: title,
-      color: libraryColor,
-      source: source,
-      onClose: _closeModal,
-      note:
-          _note ??
-          (missing
-              ? localized(
-                  language,
-                  'В релизе нет файла для этой платформы.',
-                  'The release has no file for this platform.',
-                )
-              : null),
-      noteColor: _note != null && _noteOk ? addColor : errorColor,
-      footer: binary == null
-          ? null
-          : (font) => [
-              CodeWordButton(
-                label: localized(
-                  language,
-                  'Обновиться до ${result.latest}',
-                  'Update to ${result.latest}',
-                ),
-                font: font,
-                color: libraryColor,
-                busy: _updating,
-                enabled: !_updating,
-                onTap: () => _update(binary, language),
-                hint: 'button-update',
-              ),
-            ],
+          ),
+        if (binary != null)
+          CatalogButton(
+            label: _updating
+                ? localized(language, 'Скачиваем…', 'Downloading…')
+                : localized(
+                    language,
+                    'Обновиться до ${result.latest}',
+                    'Update to ${result.latest}',
+                  ),
+            icon: Icons.download_outlined,
+            hint: 'button-update',
+            busy: _updating,
+            onPressed: _updating ? null : () => _update(binary, language),
+          ),
+        if (result.state == UpdateState.available &&
+            nativePlatform() != null &&
+            binary == null)
+          Text(
+            localized(
+              language,
+              'В релизе нет файла для этой платформы.',
+              'The release has no file for this platform.',
+            ),
+          ),
+        if (_note case final note?)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              note,
+              style: TextStyle(color: _noteOk ? addColor : errorColor),
+            ),
+          ),
+      ],
     );
   }
 
-  void _closeModal() {
-    if (_updating) return;
-    setState(() {
-      _result = null;
-      _note = null;
-    });
-  }
-
-  void _fail(String message) {
-    setState(() {
-      _checking = false;
-      _failure = message;
-      _failureOpen = false;
-      _echo = HexEcho(ok: false);
-    });
-  }
-
   Future<void> _checkUpdates(String language) async {
-    if (_checking) return;
+    if (_checking || _updating) return;
     final model = AppScope.of(context);
     setState(() {
       _checking = true;
+      _result = null;
       _failure = null;
-      _failureOpen = false;
       _note = null;
     });
     try {
       final result = await model.checkUpdates();
-      if (!mounted) return;
-      setState(() {
-        _checking = false;
-        _result = result;
-        _echo = HexEcho(ok: true);
-      });
+      if (mounted) setState(() => _result = result);
     } on TimeoutException {
       if (!mounted) return;
-      _fail(
-        localized(
+      setState(() {
+        _failure = localized(
           language,
           'Проверка заняла больше минуты',
           'The check took longer than a minute',
-        ),
-      );
+        );
+      });
     } catch (_) {
       if (!mounted) return;
-      _fail(
-        localized(
+      setState(() {
+        _failure = localized(
           language,
           'Не удалось проверить обновления',
           'Updates could not be checked',
-        ),
-      );
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _checking = false);
     }
   }
 
-  /// Downloads the package of this platform for installation.
   Future<void> _update(ReleaseAsset binary, String language) async {
     if (_updating) return;
     final model = AppScope.of(context);
@@ -270,160 +299,49 @@ class _AboutPageState extends State<AboutPage> {
       _updating = true;
       _note = null;
     });
-    String? note;
-    var ok = false;
     try {
       final bytes = await model
           .downloadFile(Uri.parse(binary.url))
           .timeout(const Duration(minutes: 10));
       if (!mounted) return;
-      if (await model.saveBytes(binary.name, bytes)) {
-        ok = true;
-        note = localized(
+      final saved = await model.saveBytes(binary.name, bytes);
+      if (!mounted || !saved) return;
+      setState(() {
+        _noteOk = true;
+        _note = localized(
           language,
           'Файл сохранён. Установите его, чтобы обновиться.',
           'The file is saved. Install it to update.',
         );
-      }
+      });
     } catch (_) {
-      note = localized(
-        language,
-        'Не удалось скачать обновление',
-        'The update could not be downloaded',
-      );
+      if (!mounted) return;
+      setState(() {
+        _noteOk = false;
+        _note = localized(
+          language,
+          'Не удалось скачать обновление',
+          'The update could not be downloaded',
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _updating = false);
     }
-    if (!mounted) return;
-    setState(() {
-      _updating = false;
-      _note = note;
-      _noteOk = ok;
-      if (note != null) _echo = HexEcho(ok: ok);
-    });
   }
 }
 
-const _platforms = <({String id, String title, String icon})>[
-  (id: 'android', title: 'Android', icon: 'assets/icons/services/android.svg'),
-  (id: 'ios', title: 'iOS', icon: 'assets/icons/services/ios.svg'),
-  (id: 'linux', title: 'Linux', icon: 'assets/icons/services/linux.svg'),
-  (id: 'macos', title: 'macOS', icon: 'assets/icons/services/macos.svg'),
-  (id: 'windows', title: 'Windows', icon: 'assets/icons/services/windows.svg'),
+const _platforms = [
+  ('android', 'Android'),
+  ('ios', 'iOS'),
+  ('linux', 'Linux'),
+  ('macos', 'macOS'),
+  ('windows', 'Windows'),
 ];
 
-class NativeAppsPage extends StatelessWidget {
-  const NativeAppsPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final board = cardBoard([
-      for (final platform in _platforms) platform.id,
-    ], wide: wide);
-    return HexPage(
-      slots: [
-        for (final slot in board)
-          if (slot.id == 'back')
-            backSlot(language, q: slot.q, r: slot.r)
-          else
-            HexSlot(
-              id: slot.id,
-              title: _platforms.firstWhere((item) => item.id == slot.id).title,
-              color: libraryColor,
-              q: slot.q,
-              r: slot.r,
-              icon: _platforms.firstWhere((item) => item.id == slot.id).icon,
-              footer: clientVersion,
-              footerLeft: switch (slot.id) {
-                'linux' => '.tar.gz',
-                'windows' => '.zip',
-                _ => '.${platformExtensions[slot.id]}',
-              },
-              enabled: slot.id != 'macos' && slot.id != 'ios',
-            ),
-      ],
-      onTap: (id) {
-        if (id == 'back') {
-          popOrHome(context);
-          return;
-        }
-        if (id == 'macos' || id == 'ios') return;
-        if (!nativePackageSuffixes.containsKey(id)) return;
-        launchExternal(assetUri(gitlabSource, clientVersion, id));
-      },
-    );
-  }
-}
-
-const _socialLinks = <({String id, String title, String icon, String url})>[
-  (
-    id: 'gitlab',
-    title: 'GitLab',
-    icon: 'assets/icons/services/gitlab.svg',
-    url: 'https://git.pepemoss.com/pepe/pepeunit/pepeunit',
-  ),
-  (
-    id: 'github',
-    title: 'GitHub',
-    icon: 'assets/icons/services/github.svg',
-    url: 'https://github.com/w7a8n1y4a/pepeunit',
-  ),
-  (
-    id: 'discord',
-    title: 'Discord',
-    icon: 'assets/icons/services/discord.svg',
-    url: 'https://discord.gg/bTAF2mxzuN',
-  ),
-  (
-    id: 'telegram',
-    title: 'Telegram',
-    icon: 'assets/icons/services/telegram.svg',
-    url: 'https://t.me/pepeunit',
-  ),
-  (
-    id: 'youtube',
-    title: 'YouTube',
-    icon: 'assets/icons/services/youtube.svg',
-    url: 'https://www.youtube.com/@pepeunit',
-  ),
+final _links = [
+  ('gitlab', 'GitLab', gitlabSource.repository),
+  ('github', 'GitHub', githubSource.repository),
+  ('discord', 'Discord', 'https://discord.gg/bTAF2mxzuN'),
+  ('telegram', 'Telegram', 'https://t.me/pepeunit'),
+  ('youtube', 'YouTube', 'https://www.youtube.com/@pepeunit'),
 ];
-
-class SocialLinksPage extends StatelessWidget {
-  const SocialLinksPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final board = cardBoard([
-      for (final link in _socialLinks) link.id,
-    ], wide: wide);
-    return HexPage(
-      slots: [
-        for (final slot in board)
-          if (slot.id == 'back')
-            backSlot(language, q: slot.q, r: slot.r)
-          else
-            HexSlot(
-              id: slot.id,
-              title: _socialLinks
-                  .firstWhere((link) => link.id == slot.id)
-                  .title,
-              color: libraryColor,
-              q: slot.q,
-              r: slot.r,
-              icon: _socialLinks.firstWhere((link) => link.id == slot.id).icon,
-            ),
-      ],
-      onTap: (id) {
-        if (id == 'back') {
-          popOrHome(context);
-          return;
-        }
-        for (final link in _socialLinks) {
-          if (link.id == id) launchExternal(Uri.parse(link.url));
-        }
-      },
-    );
-  }
-}

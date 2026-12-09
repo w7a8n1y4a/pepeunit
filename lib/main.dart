@@ -24,26 +24,18 @@ import 'features/dashboards/panel_pages.dart';
 import 'features/home/home_page.dart';
 import 'features/library/about_page.dart';
 import 'features/library/docs_page.dart';
-import 'features/library/library_menu_page.dart';
-import 'features/library/presentation_page.dart';
 import 'features/library/tip_modal.dart';
-import 'features/library/support_page.dart';
 import 'features/library/tools_page.dart';
-import 'features/library/tree_page.dart';
 import 'features/menu/placeholder_page.dart';
 import 'features/network/instance_page.dart';
-import 'features/network/instance_resources_page.dart';
 import 'features/network/instance_settings_page.dart';
 import 'features/network/member_page.dart';
 import 'features/network/setting_category_page.dart';
 import 'features/network/network_add_page.dart';
-import 'features/network/network_chrome.dart';
 import 'features/network/network_lists_page.dart';
 import 'features/network/network_page.dart';
 import 'features/network/network_search_page.dart';
 import 'features/network/users_page.dart';
-import 'features/registry/branches_page.dart';
-import 'features/registry/credentials_page.dart';
 import 'features/registry/registry_create_page.dart';
 import 'features/registry/registry_creds_page.dart';
 import 'features/registry/registry_menu_page.dart';
@@ -54,14 +46,14 @@ import 'features/units/name_pick_page.dart';
 import 'features/units/unit_access_page.dart';
 import 'features/units/unit_signals_page.dart';
 import 'features/units/unit_create_page.dart';
-import 'features/units/unit_forms.dart';
-import 'features/units/unit_info_page.dart';
 import 'features/units/unit_io_pages.dart';
 import 'features/units/unit_pipe_pages.dart';
 import 'features/units/unit_page.dart';
 import 'features/units/unit_work_pages.dart';
 import 'features/units/units_menu_page.dart';
 import 'features/units/units_page.dart';
+import 'features/workspace/app_shell.dart';
+import 'features/workspace/entity_search_page.dart';
 import 'dashboards/dashboard.dart';
 import 'hive/background.dart';
 import 'hive/grain.dart';
@@ -74,6 +66,8 @@ import 'library/library.dart';
 import 'locale/languages.dart';
 import 'registry/registry_view.dart';
 import 'registry/repo.dart';
+
+const workspaceListScope = scaleTickMax;
 
 Future<void> main() async {
   // push and replace are how every screen opens. Without this the web
@@ -146,6 +140,7 @@ class PepeunitApp extends StatefulWidget {
 
 class _PepeunitAppState extends State<PepeunitApp> {
   DesktopControls? _desktop;
+  final _pipeEditorExit = PipeEditorExit();
 
   @override
   void initState() {
@@ -159,7 +154,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
         while (model.pickOpen) {
           model.finishPick(null);
         }
-        _router.go('/units');
+        _router.go(workspaceSectionPath('units'));
       })..start();
     });
   }
@@ -167,6 +162,10 @@ class _PepeunitAppState extends State<PepeunitApp> {
   late final GoRouter _router = GoRouter(
     routes: [
       GoRoute(path: '/', builder: (context, state) => const HomePage()),
+      GoRoute(
+        path: '/search',
+        builder: (context, state) => const EntitySearchPage(),
+      ),
       // Only the scene under the router: the grain and the mosaic. Web only,
       // elsewhere the address leads home.
       GoRoute(
@@ -205,13 +204,14 @@ class _PepeunitAppState extends State<PepeunitApp> {
       ),
       GoRoute(
         path: '/peers',
+        redirect: (_, state) =>
+            state.uri.path == '/peers' ? '/peers/search' : null,
         builder: (context, state) => const NetworkPage(),
         routes: [
           GoRoute(
             path: 'search',
-            builder: (context, state) => NetworkSearchPage(
-              scope: scaleTickOf(state.uri, fallback: searchScaleTick),
-            ),
+            builder: (context, state) =>
+                NetworkSearchPage(scope: workspaceListScope),
             routes: [
               GoRoute(
                 path: 'settings',
@@ -222,12 +222,12 @@ class _PepeunitAppState extends State<PepeunitApp> {
           GoRoute(
             path: 'allow',
             builder: (context, state) =>
-                NetworkListPage(deny: false, scope: scaleTickOf(state.uri)),
+                NetworkListPage(deny: false, scope: workspaceListScope),
           ),
           GoRoute(
             path: 'deny',
             builder: (context, state) =>
-                NetworkListPage(deny: true, scope: scaleTickOf(state.uri)),
+                NetworkListPage(deny: true, scope: workspaceListScope),
           ),
           GoRoute(
             path: 'add',
@@ -239,14 +239,15 @@ class _PepeunitAppState extends State<PepeunitApp> {
           ),
           GoRoute(
             path: 'instance',
-            builder: (context, state) =>
-                InstancePage(url: state.uri.queryParameters['url'] ?? ''),
+            builder: (context, state) => InstancePage(
+              url: state.uri.queryParameters['url'] ?? '',
+              initialSection:
+                  state.uri.queryParameters['section'] ?? 'overview',
+            ),
           ),
           GoRoute(
             path: 'users',
-            builder: (context, state) => UsersPage(
-              scope: scaleTickOf(state.uri, fallback: searchScaleTick),
-            ),
+            builder: (context, state) => UsersPage(scope: workspaceListScope),
             routes: [
               GoRoute(
                 path: 'member',
@@ -261,7 +262,10 @@ class _PepeunitAppState extends State<PepeunitApp> {
             routes: [
               GoRoute(
                 path: 'resources',
-                builder: (context, state) => const InstanceResourcesPage(),
+                builder: (context, state) => InstancePage(
+                  url: AppScope.of(context).target?.url ?? '',
+                  initialSection: 'resources',
+                ),
               ),
               GoRoute(
                 path: ':category',
@@ -275,13 +279,14 @@ class _PepeunitAppState extends State<PepeunitApp> {
       ),
       GoRoute(
         path: '/registry',
+        redirect: (_, state) =>
+            state.uri.path == '/registry' ? '/registry/search' : null,
         builder: (context, state) => const RegistryMenuPage(),
         routes: [
           GoRoute(
             path: 'search',
-            builder: (context, state) => RegistryPage(
-              scope: scaleTickOf(state.uri, fallback: searchScaleTick),
-            ),
+            builder: (context, state) =>
+                RegistryPage(scope: workspaceListScope),
           ),
           GoRoute(
             path: 'new',
@@ -307,35 +312,22 @@ class _PepeunitAppState extends State<PepeunitApp> {
             routes: [
               GoRoute(
                 path: 'credentials',
-                builder: (context, state) =>
-                    CredentialsPage(uuid: state.pathParameters['uuid']!),
+                builder: (context, state) => RepoPage(
+                  uuid: state.pathParameters['uuid']!,
+                  showCredentials: true,
+                ),
               ),
               GoRoute(
                 path: 'versions',
-                builder: (context, state) {
-                  final uuid = state.pathParameters['uuid']!;
-                  final branch = state.uri.queryParameters['branch'];
-                  return RepositoryTagsPage(
-                    repoUuid: uuid,
-                    branch: branch,
-                    pick: false,
-                    path: Uri(
-                      path: '/registry/repo/$uuid/versions',
-                      queryParameters: {'branch': ?branch},
-                    ).toString(),
-                    scope: scaleTickOf(state.uri, fallback: searchScaleTick),
-                  );
-                },
+                builder: (context, state) => RepoPage(
+                  uuid: state.pathParameters['uuid']!,
+                  initialBranch: state.uri.queryParameters['branch'],
+                ),
               ),
               GoRoute(
                 path: 'branches',
-                builder: (context, state) => BranchesPage(
-                  uuid: state.pathParameters['uuid']!,
-                  scope: scaleTickOf(state.uri),
-                  repo: state.extra is RegistryRepo
-                      ? state.extra as RegistryRepo
-                      : null,
-                ),
+                builder: (context, state) =>
+                    RepoPage(uuid: state.pathParameters['uuid']!),
               ),
             ],
           ),
@@ -343,9 +335,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
       ),
       GoRoute(
         path: '/alerts',
-        builder: (context, state) => AlertsPage(
-          scope: scaleTickOf(state.uri, fallback: searchScaleTick),
-        ),
+        builder: (context, state) => AlertsPage(scope: workspaceListScope),
         routes: [
           GoRoute(
             path: 'types',
@@ -355,18 +345,18 @@ class _PepeunitAppState extends State<PepeunitApp> {
       ),
       GoRoute(
         path: '/units',
+        redirect: (_, state) =>
+            state.uri.path == '/units' ? '/units/search' : null,
         builder: (context, state) => const UnitsMenuPage(),
         routes: [
           GoRoute(
             path: 'search',
-            builder: (context, state) => UnitsPage(
-              scope: scaleTickOf(state.uri, fallback: searchScaleTick),
-            ),
+            builder: (context, state) => UnitsPage(scope: workspaceListScope),
           ),
           GoRoute(
             path: 'pick',
             builder: (context, state) => UnitsPage(
-              scope: scaleTickOf(state.uri, fallback: searchScaleTick),
+              scope: workspaceListScope,
               pick: true,
               outputsOnly: state.uri.queryParameters['outputs'] == '1',
               anyNode: state.uri.queryParameters['nodes'] == '1',
@@ -374,16 +364,14 @@ class _PepeunitAppState extends State<PepeunitApp> {
           ),
           GoRoute(
             path: 'pick-user',
-            builder: (context, state) => UsersPage(
-              scope: scaleTickOf(state.uri, fallback: searchScaleTick),
-              pick: true,
-            ),
+            builder: (context, state) =>
+                UsersPage(scope: workspaceListScope, pick: true),
           ),
           GoRoute(
             path: 'outputs',
             builder: (context, state) => UnitIoListPage(
               uuid: state.uri.queryParameters['unit'] ?? '',
-              scope: scaleTickOf(state.uri),
+              scope: workspaceListScope,
               pickOutput: true,
               anyNode: state.uri.queryParameters['nodes'] == '1',
             ),
@@ -396,7 +384,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
             path: 'pipe/:uuid/data',
             builder: (context, state) => UnitPipeDataPage(
               uuid: state.pathParameters['uuid']!,
-              scope: scaleTickOf(state.uri),
+              scope: workspaceListScope,
               initialType: state.uri.queryParameters['type'],
             ),
           ),
@@ -411,10 +399,8 @@ class _PepeunitAppState extends State<PepeunitApp> {
             routes: [
               GoRoute(
                 path: 'repo',
-                builder: (context, state) => RegistryPage(
-                  scope: scaleTickOf(state.uri, fallback: searchScaleTick),
-                  forUnit: true,
-                ),
+                builder: (context, state) =>
+                    RegistryPage(scope: workspaceListScope, forUnit: true),
               ),
               GoRoute(
                 path: 'branch',
@@ -426,7 +412,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                       'Ветка',
                       'Branch',
                     ),
-                    scope: scaleTickOf(state.uri),
+                    scope: workspaceListScope,
                     path: '/units/new/branch?repo=$repo',
                     load: () async {
                       final read = await AppScope.of(context).readRepo(repo);
@@ -454,7 +440,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                           },
                         )
                         .toString(),
-                    scope: scaleTickOf(state.uri, fallback: searchScaleTick),
+                    scope: workspaceListScope,
                   );
                 },
               ),
@@ -489,7 +475,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                     title: localized(language, 'Файл релиза', 'Release asset'),
                     icon: 'assets/icons/objects/file.svg',
                     paged: true,
-                    scope: scaleTickOf(state.uri),
+                    scope: workspaceListScope,
                     path: state.uri
                         .replace(
                           queryParameters: {
@@ -528,13 +514,17 @@ class _PepeunitAppState extends State<PepeunitApp> {
             routes: [
               GoRoute(
                 path: 'settings',
-                builder: (context, state) =>
-                    UnitSettingsPage(uuid: state.pathParameters['uuid']!),
+                builder: (context, state) => UnitPage(
+                  uuid: state.pathParameters['uuid']!,
+                  initialView: UnitView.settings,
+                ),
               ),
               GoRoute(
                 path: 'info',
-                builder: (context, state) =>
-                    UnitInfoPage(uuid: state.pathParameters['uuid']!),
+                builder: (context, state) => UnitPage(
+                  uuid: state.pathParameters['uuid']!,
+                  initialView: UnitView.information,
+                ),
               ),
               GoRoute(
                 path: 'work',
@@ -558,7 +548,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                 builder: (context, state) => AccessPage(
                   resourceUuid: state.pathParameters['uuid']!,
                   resourceType: 'Unit',
-                  scope: scaleTickOf(state.uri),
+                  scope: workspaceListScope,
                   path: '/units/${state.pathParameters['uuid']}/access',
                 ),
               ),
@@ -566,7 +556,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                 path: 'io',
                 builder: (context, state) => UnitIoListPage(
                   uuid: state.pathParameters['uuid']!,
-                  scope: scaleTickOf(state.uri),
+                  scope: workspaceListScope,
                 ),
                 routes: [
                   GoRoute(
@@ -585,7 +575,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                           )),
                           unit: state.pathParameters['uuid']!,
                           input: state.pathParameters['io']!,
-                          tick: scaleTickOf(state.uri),
+                          tick: workspaceListScope,
                         ),
                       ),
                       GoRoute(
@@ -605,13 +595,29 @@ class _PepeunitAppState extends State<PepeunitApp> {
                         path: 'pipe',
                         builder: (context, state) =>
                             UnitPipePage(uuid: state.pathParameters['io']!),
+                        routes: [
+                          GoRoute(
+                            path: 'editor',
+                            onExit: (_, state) =>
+                                _pipeEditorExit.confirmRoute(state.pageKey),
+                            builder: (context, state) {
+                              final uuid = state.pathParameters['io']!;
+                              return UnitPipeEditorPage(
+                                key: ValueKey(uuid),
+                                uuid: uuid,
+                                exit: _pipeEditorExit,
+                                routeKey: state.pageKey,
+                              );
+                            },
+                          ),
+                        ],
                       ),
                       GoRoute(
                         path: 'access',
                         builder: (context, state) => AccessPage(
                           resourceUuid: state.pathParameters['io']!,
                           resourceType: 'UnitIO',
-                          scope: scaleTickOf(state.uri),
+                          scope: workspaceListScope,
                           path:
                               '/units/${state.pathParameters['uuid']}/io/${state.pathParameters['io']}/access',
                         ),
@@ -626,13 +632,14 @@ class _PepeunitAppState extends State<PepeunitApp> {
       ),
       GoRoute(
         path: '/dashboards',
+        redirect: (_, state) =>
+            state.uri.path == '/dashboards' ? '/dashboards/search' : null,
         builder: (context, state) => const DashboardsMenuPage(),
         routes: [
           GoRoute(
             path: 'search',
-            builder: (context, state) => DashboardsPage(
-              scope: scaleTickOf(state.uri, fallback: searchScaleTick),
-            ),
+            builder: (context, state) =>
+                DashboardsPage(scope: workspaceListScope),
           ),
           GoRoute(
             path: 'new',
@@ -648,7 +655,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
               ),
               icon: 'assets/icons/objects/brick.svg',
               color: dashboardsColor,
-              scope: scaleTickOf(state.uri),
+              scope: workspaceListScope,
               path: '/dashboards/type',
               paged: true,
               load: () async => [
@@ -671,7 +678,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                 path: 'panels',
                 builder: (context, state) => PanelsPage(
                   uuid: state.pathParameters['uuid']!,
-                  scope: scaleTickOf(state.uri),
+                  scope: workspaceListScope,
                 ),
                 routes: [
                   GoRoute(
@@ -691,7 +698,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                         builder: (context, state) => PanelNodesPage(
                           dashboardUuid: state.pathParameters['uuid']!,
                           uuid: state.pathParameters['pid']!,
-                          scope: scaleTickOf(state.uri),
+                          scope: workspaceListScope,
                         ),
                         routes: [
                           GoRoute(
@@ -713,43 +720,26 @@ class _PepeunitAppState extends State<PepeunitApp> {
       ),
       GoRoute(
         path: '/library',
-        builder: (context, state) => const LibraryMenuPage(),
+        redirect: (_, state) =>
+            state.uri.path == '/library' ? '/library/about' : null,
         routes: [
           GoRoute(
-            path: 'presentation',
-            builder: (context, state) => PresentationPage(
-              language: AppScope.of(context).vault.language,
-              onClose: () => closeLibrary(context, '/library'),
-              onDocs: () => context.go('/library/docs?doc=user/start'),
-              onHome: () => context.go('/'),
-            ),
-          ),
-          GoRoute(
             path: 'about',
-            builder: (context, state) => const AboutPage(),
+            builder: (context, state) => AboutPage(
+              showSupport: state.uri.queryParameters['section'] == 'support',
+            ),
             routes: [
-              GoRoute(
-                path: 'apps',
-                builder: (context, state) => const NativeAppsPage(),
-              ),
-              GoRoute(
-                path: 'social',
-                builder: (context, state) => const SocialLinksPage(),
-              ),
+              GoRoute(path: 'apps', redirect: (_, _) => '/library/about'),
+              GoRoute(path: 'social', redirect: (_, _) => '/library/about'),
               GoRoute(
                 path: 'support',
-                builder: (context, state) => const SupportPage(),
+                redirect: (_, _) => '/library/about?section=support',
               ),
             ],
           ),
           GoRoute(
             path: 'tools',
             builder: (context, state) => const ToolsPage(),
-          ),
-          GoRoute(
-            path: 'tree',
-            builder: (context, state) =>
-                TreePage(node: state.uri.queryParameters['node'] ?? '/'),
           ),
           GoRoute(
             path: 'docs',
@@ -783,7 +773,8 @@ class _PepeunitAppState extends State<PepeunitApp> {
     try {
       return GoRouterState.of(context).fullPath ?? '';
     } catch (_) {
-      return _router.routerDelegate.currentConfiguration.fullPath;
+      final configuration = _router.routerDelegate.currentConfiguration;
+      return configuration.isEmpty ? '' : (_router.state.fullPath ?? '');
     }
   }
 
@@ -809,8 +800,12 @@ class _PepeunitAppState extends State<PepeunitApp> {
     final text = await library.text(key);
     final tree = await library.docs(language);
     if (!context.mounted) return;
+    final dialogContext = Navigator.maybeOf(context) == null
+        ? _router.routerDelegate.navigatorKey.currentContext
+        : context;
+    if (dialogContext == null) return;
     await showGeneralDialog<void>(
-      context: context,
+      context: dialogContext,
       barrierDismissible: true,
       barrierLabel: localized(language, 'Закрыть подсказку', 'Close the tip'),
       barrierColor: const Color(0x00000000),
@@ -835,6 +830,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
       scrollBehavior: const UniformScrollBehavior(),
       theme: ThemeData(
         brightness: Brightness.dark,
+        splashFactory: InkRipple.splashFactory,
         fontFamily: 'OpenGost Type B',
         // Material reads these from the platform: a compact density on the
         // desktop, tap targets that shrink there, the text geometry of the
@@ -881,7 +877,16 @@ class _PepeunitAppState extends State<PepeunitApp> {
           tile: sceneGrain,
           child: Stack(
             fit: StackFit.expand,
-            children: [if (widget.background) const HiveBackground(), ?child],
+            children: [
+              if (widget.background) const HiveBackground(),
+              if (child != null)
+                WorkspaceShell(
+                  router: _router,
+                  confirmInstanceChange: _pipeEditorExit.confirmInstanceChange,
+                  replaceSearch: () => _pipeEditorExit.isOpen,
+                  child: child,
+                ),
+            ],
           ),
         ),
       ),

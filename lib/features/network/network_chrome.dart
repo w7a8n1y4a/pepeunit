@@ -7,12 +7,12 @@ import 'package:go_router/go_router.dart';
 import '../../account/key_mark.dart';
 import '../../hive/hex_order.dart';
 import '../../hive/hex_scene.dart';
-import '../../hive/marks.dart';
 import '../../instances/directory_user.dart';
 import '../../instances/instance.dart';
 import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../navigation/sections.dart';
+import '../workspace/slot_page.dart';
 
 Color get networkColor => sectionById('peers')!.color;
 
@@ -137,7 +137,7 @@ HexSlot pageStepSlot({
   required bool enabled,
   VoidCallback? onTap,
 }) {
-  return HexSlot(
+  return WorkspacePageStep(
     id: id,
     title: left
         ? localized(language, 'Предыдущие', 'Previous')
@@ -147,25 +147,8 @@ HexSlot pageStepSlot({
     q: q,
     r: r,
     enabled: enabled,
-    body: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
-      child: Center(
-        child: HoverPop(
-          enabled: enabled,
-          child: FractionallySizedBox(
-            widthFactor: 0.34,
-            heightFactor: 0.34,
-            child: CustomPaint(
-              painter: ChevronMarkPainter(
-                left: left,
-                color: enabled ? const Color(0xFFFFFFFF) : hexMuted,
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
+    previous: left,
+    activate: onTap,
   );
 }
 

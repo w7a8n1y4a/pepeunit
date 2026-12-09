@@ -4,56 +4,8 @@ import '../locale/languages.dart';
 /// no route of its own: a button, a field, a switch, a panel it opens.
 enum ScreenKind { menu, search, list, form, card, pick, text, cell }
 
-String screenKindLabel(String language, ScreenKind kind) {
-  switch (kind) {
-    case ScreenKind.menu:
-      return localized(language, 'Меню', 'Menu');
-    case ScreenKind.search:
-      return localized(language, 'Поиск', 'Search');
-    case ScreenKind.list:
-      return localized(language, 'Список', 'List');
-    case ScreenKind.form:
-      return localized(language, 'Форма', 'Form');
-    case ScreenKind.card:
-      return localized(language, 'Карточка', 'Card');
-    case ScreenKind.pick:
-      return localized(language, 'Выбор', 'Pick');
-    case ScreenKind.text:
-      return localized(language, 'Текст', 'Text');
-    case ScreenKind.cell:
-      return localized(language, 'Сота', 'Cell');
-  }
-}
-
 /// Who may use a screen or a cell, from the least to the most.
 enum ScreenNeed { open, signedIn, creator, staff, owner }
-
-String screenNeedLabel(String language, ScreenNeed need) {
-  switch (need) {
-    case ScreenNeed.open:
-      return localized(language, 'Всем', 'Anyone');
-    case ScreenNeed.signedIn:
-      return localized(language, 'Нужен вход в аккаунт', 'A sign-in is needed');
-    case ScreenNeed.creator:
-      return localized(
-        language,
-        'Нужен вход, создателю записи',
-        'A sign-in, for the creator of the record',
-      );
-    case ScreenNeed.staff:
-      return localized(
-        language,
-        'Нужна роль Admin или Owner',
-        'The Admin or Owner role is needed',
-      );
-    case ScreenNeed.owner:
-      return localized(
-        language,
-        'Нужна роль Owner',
-        'The Owner role is needed',
-      );
-  }
-}
 
 /// One screen of the client, a route pattern of `lib/main.dart`, or one cell
 /// of a screen: the address of the screen, `#`, and the id of the cell.
@@ -123,21 +75,118 @@ const screenTree = <ScreenNode>[
     'Background only',
     open: true,
   ),
-  ScreenNode('/people', ScreenKind.menu, 'Аккаунт', 'Account', open: true),
+  ScreenNode('/people', ScreenKind.form, 'Аккаунт', 'Account', open: true),
   ScreenNode(
-    '/people#profile',
+    '/people#profile-avatar',
     ScreenKind.cell,
-    'Профиль',
-    'Profile',
+    'Загрузить аватар',
+    'Upload avatar',
     need: ScreenNeed.signedIn,
   ),
-  ScreenNode('/people#key', ScreenKind.cell, 'Скачать ключ', 'Download key'),
+  ScreenNode(
+    '/people#profile-login',
+    ScreenKind.cell,
+    'Логин',
+    'Login',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/people#save',
+    ScreenKind.cell,
+    'Сохранить логин',
+    'Save login',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/people#profile-reset',
+    ScreenKind.cell,
+    'Сбросить правки логина',
+    'Reset login changes',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/people#profile-send',
+    ScreenKind.cell,
+    'Отправить профиль',
+    'Send profile',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/people#profile-receive',
+    ScreenKind.cell,
+    'Загрузить профиль',
+    'Load profile',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/people#profile-summaries',
+    ScreenKind.cell,
+    'Ежедневные сводки',
+    'Daily summaries',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/people#profile-time',
+    ScreenKind.cell,
+    'Время UTC',
+    'UTC time',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/people#profile-data-pipe',
+    ScreenKind.cell,
+    'DataPipe',
+    'DataPipe',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/people#profile-telegram',
+    ScreenKind.cell,
+    'Дублировать в Telegram',
+    'Send a copy to Telegram',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/people#profile-language',
+    ScreenKind.cell,
+    'Язык интерфейса',
+    'Interface language',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/people#profile-time-zone',
+    ScreenKind.cell,
+    'Часовой пояс',
+    'Time zone',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/people#profile-shortcut',
+    ScreenKind.cell,
+    'Сочетание для открытия аппаратов',
+    'Shortcut to open Units',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/people#key',
+    ScreenKind.cell,
+    'Скачать ключ',
+    'Download key',
+    need: ScreenNeed.signedIn,
+  ),
   ScreenNode(
     '/people#signout',
     ScreenKind.cell,
     'Выход',
     'Sign out',
     need: ScreenNeed.signedIn,
+  ),
+  ScreenNode('/people#login', ScreenKind.cell, 'Вход', 'Sign in'),
+  ScreenNode(
+    '/people#registration',
+    ScreenKind.cell,
+    'Регистрация',
+    'Registration',
   ),
   ScreenNode('/people/login', ScreenKind.form, 'Вход', 'Sign in', open: true),
   ScreenNode(
@@ -161,9 +210,9 @@ const screenTree = <ScreenNode>[
   ),
   ScreenNode(
     '/people/settings',
-    ScreenKind.menu,
-    'Настройки',
-    'Settings',
+    ScreenKind.form,
+    'Приложение',
+    'Application',
     open: true,
   ),
   ScreenNode(
@@ -279,6 +328,25 @@ const screenTree = <ScreenNode>[
   ),
   ScreenNode('/units/new#name', ScreenKind.cell, 'Имя', 'Name'),
   ScreenNode(
+    '/units/new#repo',
+    ScreenKind.cell,
+    'Выбрать репозиторий',
+    'Select repository',
+  ),
+  ScreenNode('/units/new#branch', ScreenKind.cell, 'Ветка', 'Branch'),
+  ScreenNode(
+    '/units/new#versions',
+    ScreenKind.cell,
+    'Выбрать версию',
+    'Choose version',
+  ),
+  ScreenNode(
+    '/units/new#asset',
+    ScreenKind.cell,
+    'Выбрать файл релиза',
+    'Choose release asset',
+  ),
+  ScreenNode(
     '/units/new#visibility',
     ScreenKind.cell,
     'Видимость',
@@ -326,6 +394,51 @@ const screenTree = <ScreenNode>[
     'Release asset',
   ),
   ScreenNode('/units/:uuid', ScreenKind.menu, 'Аппарат', 'Unit'),
+  ScreenNode('/units/:uuid#overview', ScreenKind.cell, 'Обзор', 'Overview'),
+  ScreenNode('/units/:uuid#info', ScreenKind.cell, 'Информация', 'Information'),
+  ScreenNode(
+    '/units/:uuid#settings',
+    ScreenKind.cell,
+    'Настройки',
+    'Settings',
+    need: ScreenNeed.creator,
+  ),
+  ScreenNode(
+    '/units/:uuid#access',
+    ScreenKind.cell,
+    'Доступы',
+    'Access',
+    need: ScreenNeed.creator,
+  ),
+  ScreenNode(
+    '/units/:uuid#logs',
+    ScreenKind.cell,
+    'Логи',
+    'Logs',
+    need: ScreenNeed.creator,
+  ),
+  ScreenNode(
+    '/units/:uuid#state',
+    ScreenKind.cell,
+    'Хранилище',
+    'Storage',
+    need: ScreenNeed.creator,
+  ),
+  ScreenNode(
+    '/units/:uuid#files',
+    ScreenKind.cell,
+    'Файлы аппарата',
+    'Unit files',
+    need: ScreenNeed.creator,
+  ),
+  ScreenNode(
+    '/units/:uuid#delete',
+    ScreenKind.cell,
+    'Удалить аппарат',
+    'Delete unit',
+    need: ScreenNeed.creator,
+    tone: 'danger',
+  ),
   ScreenNode(
     '/units/:uuid#card',
     ScreenKind.cell,
@@ -451,6 +564,13 @@ const screenTree = <ScreenNode>[
   ScreenNode('/units/:uuid/io/:io#card', ScreenKind.cell, 'Топик', 'Topic'),
   ScreenNode('/units/:uuid/io/:io#value', ScreenKind.cell, 'Значение', 'Value'),
   ScreenNode(
+    '/units/:uuid/io/:io#editor',
+    ScreenKind.cell,
+    'Редактировать YAML',
+    'Edit YAML',
+    need: ScreenNeed.creator,
+  ),
+  ScreenNode(
     '/units/:uuid/io/:io#signals',
     ScreenKind.cell,
     'Сигналы',
@@ -546,6 +666,14 @@ const screenTree = <ScreenNode>[
     ScreenKind.cell,
     'Редактор',
     'Editor',
+  ),
+  ScreenNode(
+    '/units/:uuid/io/:io/pipe/editor',
+    ScreenKind.form,
+    'Редактор DataPipe',
+    'DataPipe editor',
+    tone: 'pipe',
+    need: ScreenNeed.creator,
   ),
   ScreenNode(
     '/units/:uuid/io/:io/pipe#data',
@@ -704,6 +832,41 @@ const screenTree = <ScreenNode>[
     'Instance',
   ),
   ScreenNode('/peers/instance#metrics', ScreenKind.cell, 'Сводка', 'Summary'),
+  ScreenNode(
+    '/peers/instance#instance-avatar',
+    ScreenKind.cell,
+    'Загрузить аватар',
+    'Upload avatar',
+    need: ScreenNeed.owner,
+  ),
+  ScreenNode(
+    '/peers/instance#settings',
+    ScreenKind.cell,
+    'Настройки',
+    'Settings',
+    need: ScreenNeed.owner,
+  ),
+  ScreenNode(
+    '/peers/instance#ops',
+    ScreenKind.cell,
+    'Команды инстанса',
+    'Instance commands',
+    need: ScreenNeed.staff,
+  ),
+  ScreenNode(
+    '/peers/instance#resources',
+    ScreenKind.cell,
+    'Ресурсы инстанса',
+    'Instance resources',
+    need: ScreenNeed.owner,
+  ),
+  ScreenNode(
+    '/peers/instance#users',
+    ScreenKind.cell,
+    'Пользователи инстанса',
+    'Instance users',
+    need: ScreenNeed.signedIn,
+  ),
   ScreenNode(
     '/peers/instance#target',
     ScreenKind.cell,
@@ -1000,6 +1163,12 @@ const screenTree = <ScreenNode>[
     'Summary',
   ),
   ScreenNode(
+    '/registry/repo/:uuid#credentials',
+    ScreenKind.cell,
+    'Учётные данные',
+    'Credentials',
+  ),
+  ScreenNode(
     '/registry/repo/:uuid#unit',
     ScreenKind.cell,
     'Создать аппарат',
@@ -1121,6 +1290,35 @@ const screenTree = <ScreenNode>[
     'Открыть в Grafana',
     'Open in Grafana',
   ),
+  ScreenNode(
+    '/dashboards/:uuid#panels',
+    ScreenKind.cell,
+    'Добавить визуализацию',
+    'Add panel',
+    tone: 'add',
+  ),
+  ScreenNode(
+    '/dashboards/:uuid#panel',
+    ScreenKind.cell,
+    'Визуализация',
+    'Panel',
+  ),
+  ScreenNode('/dashboards/:uuid#name', ScreenKind.cell, 'Название', 'Title'),
+  ScreenNode('/dashboards/:uuid#type', ScreenKind.cell, 'Тип', 'Type'),
+  ScreenNode(
+    '/dashboards/:uuid#create',
+    ScreenKind.cell,
+    'Создать визуализацию',
+    'Create panel',
+    tone: 'add',
+  ),
+  ScreenNode(
+    '/dashboards/:uuid#delete',
+    ScreenKind.cell,
+    'Удалить панель',
+    'Delete dashboard',
+    tone: 'danger',
+  ),
   ScreenNode('/dashboards/:uuid/delete', ScreenKind.form, 'Удаление', 'Delete'),
   ScreenNode(
     '/dashboards/:uuid/delete#confirm',
@@ -1155,6 +1353,12 @@ const screenTree = <ScreenNode>[
     'Title',
   ),
   ScreenNode(
+    '/dashboards/:uuid/panels/new#type',
+    ScreenKind.cell,
+    'Тип',
+    'Type',
+  ),
+  ScreenNode(
     '/dashboards/:uuid/panels/new#create',
     ScreenKind.cell,
     'Создать',
@@ -1179,6 +1383,38 @@ const screenTree = <ScreenNode>[
     'Удалить',
     'Delete',
     tone: 'danger',
+  ),
+  ScreenNode(
+    '/dashboards/:uuid/panels/:pid#add',
+    ScreenKind.cell,
+    'Подключить узел',
+    'Connect a node',
+    tone: 'add',
+  ),
+  ScreenNode(
+    '/dashboards/:uuid/panels/:pid#last',
+    ScreenKind.cell,
+    'Только последнее',
+    'Only last value',
+  ),
+  ScreenNode(
+    '/dashboards/:uuid/panels/:pid#json',
+    ScreenKind.cell,
+    'Значение как JSON',
+    'Value as JSON',
+  ),
+  ScreenNode(
+    '/dashboards/:uuid/panels/:pid#create',
+    ScreenKind.cell,
+    'Связать',
+    'Link',
+    tone: 'add',
+  ),
+  ScreenNode(
+    '/dashboards/:uuid/panels/:pid#remove-link',
+    ScreenKind.cell,
+    'Убрать связь',
+    'Remove link',
   ),
   ScreenNode(
     '/dashboards/:uuid/panels/:pid/nodes',
@@ -1233,6 +1469,12 @@ const screenTree = <ScreenNode>[
     open: true,
     need: ScreenNeed.signedIn,
   ),
+  ScreenNode(
+    '/alerts#settings',
+    ScreenKind.cell,
+    'Настройки уведомлений',
+    'Alert settings',
+  ),
   ScreenNode('/alerts/types', ScreenKind.list, 'Типы', 'Types', open: true),
   ScreenNode(
     '/alerts/types#type:InstanceResourceLimit',
@@ -1243,15 +1485,8 @@ const screenTree = <ScreenNode>[
   ),
   ScreenNode('/library', ScreenKind.menu, 'Библиотека', 'Library', open: true),
   ScreenNode(
-    '/library/presentation',
-    ScreenKind.text,
-    'Презентация',
-    'Presentation',
-    open: true,
-  ),
-  ScreenNode(
     '/library/about',
-    ScreenKind.menu,
+    ScreenKind.card,
     'О приложении',
     'About',
     open: true,
@@ -1275,21 +1510,11 @@ const screenTree = <ScreenNode>[
     'Native apps',
     open: true,
   ),
-  ScreenNode(
-    '/library/about/apps#android',
-    ScreenKind.cell,
-    'Android',
-    'Android',
-  ),
-  ScreenNode('/library/about/apps#ios', ScreenKind.cell, 'iOS', 'iOS'),
-  ScreenNode('/library/about/apps#linux', ScreenKind.cell, 'Linux', 'Linux'),
-  ScreenNode('/library/about/apps#macos', ScreenKind.cell, 'macOS', 'macOS'),
-  ScreenNode(
-    '/library/about/apps#windows',
-    ScreenKind.cell,
-    'Windows',
-    'Windows',
-  ),
+  ScreenNode('/library/about#android', ScreenKind.cell, 'Android', 'Android'),
+  ScreenNode('/library/about#ios', ScreenKind.cell, 'iOS', 'iOS'),
+  ScreenNode('/library/about#linux', ScreenKind.cell, 'Linux', 'Linux'),
+  ScreenNode('/library/about#macos', ScreenKind.cell, 'macOS', 'macOS'),
+  ScreenNode('/library/about#windows', ScreenKind.cell, 'Windows', 'Windows'),
   ScreenNode(
     '/library/about/social',
     ScreenKind.list,
@@ -1297,36 +1522,16 @@ const screenTree = <ScreenNode>[
     'Social',
     open: true,
   ),
+  ScreenNode('/library/about#discord', ScreenKind.cell, 'Discord', 'Discord'),
+  ScreenNode('/library/about#github', ScreenKind.cell, 'GitHub', 'GitHub'),
+  ScreenNode('/library/about#gitlab', ScreenKind.cell, 'GitLab', 'GitLab'),
   ScreenNode(
-    '/library/about/social#discord',
-    ScreenKind.cell,
-    'Discord',
-    'Discord',
-  ),
-  ScreenNode(
-    '/library/about/social#github',
-    ScreenKind.cell,
-    'GitHub',
-    'GitHub',
-  ),
-  ScreenNode(
-    '/library/about/social#gitlab',
-    ScreenKind.cell,
-    'GitLab',
-    'GitLab',
-  ),
-  ScreenNode(
-    '/library/about/social#telegram',
+    '/library/about#telegram',
     ScreenKind.cell,
     'Telegram',
     'Telegram',
   ),
-  ScreenNode(
-    '/library/about/social#youtube',
-    ScreenKind.cell,
-    'YouTube',
-    'YouTube',
-  ),
+  ScreenNode('/library/about#youtube', ScreenKind.cell, 'YouTube', 'YouTube'),
   ScreenNode(
     '/library/about/support',
     ScreenKind.menu,
@@ -1334,26 +1539,21 @@ const screenTree = <ScreenNode>[
     'Support',
     open: true,
   ),
+  ScreenNode('/library/about#bitcoin', ScreenKind.cell, 'Bitcoin', 'Bitcoin'),
   ScreenNode(
-    '/library/about/support#bitcoin',
-    ScreenKind.cell,
-    'Bitcoin',
-    'Bitcoin',
-  ),
-  ScreenNode(
-    '/library/about/support#ethereum',
+    '/library/about#ethereum',
     ScreenKind.cell,
     'Ethereum',
     'Ethereum',
   ),
   ScreenNode(
-    '/library/about/support#rules',
+    '/library/about#rules',
     ScreenKind.cell,
     'Правила расходов',
     'Spending rules',
   ),
   ScreenNode(
-    '/library/about/support#report',
+    '/library/about#report',
     ScreenKind.cell,
     'Скачать отчётность',
     'Download report',
@@ -1386,12 +1586,16 @@ const screenTree = <ScreenNode>[
     open: true,
   ),
   ScreenNode(
-    '/library/tree',
-    ScreenKind.list,
-    'Дерево 6 путей',
-    'Tree of 6 paths',
+    '/search',
+    ScreenKind.search,
+    'Глобальный поиск',
+    'Global search',
     open: true,
   ),
+  ScreenNode('/search#search-filter', ScreenKind.cell, 'Фильтр', 'Filter'),
+  ScreenNode('/search#search-clear', ScreenKind.cell, 'Очистить', 'Clear'),
+  ScreenNode('/search#search-result', ScreenKind.cell, 'Результат', 'Result'),
+  ScreenNode('/search#search-retry', ScreenKind.cell, 'Повторить', 'Retry'),
 ];
 
 /// The tree over [screenTree]: who is above a row, who is below it.

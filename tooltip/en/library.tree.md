@@ -1,1 +1,0 @@
-Opens the tree of 6 paths: all screens and cells of the client on one map. The main menu is in the center, surrounded by section branches. Path search is at the top; the current role and the availability bar for screens and cells are at the bottom right.

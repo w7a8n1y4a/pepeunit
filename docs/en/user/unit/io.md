@@ -22,7 +22,7 @@ The server stores commands for each account and input. Tap a signal to send it. 
 
 The `env_update`, `io_topics_update`, `log_sync`, and `reset` inputs have fixed signals. The `update` input includes an update to the latest published tag for the configured branch and release asset. You can add custom signals that follow the input contract.
 
-On desktop, enter a local shortcut in the signal editor. Set the shortcut that opens `Units` under `Account` → `Settings` → `Application` → `Shortcuts`. Closing the window keeps the desktop client running in the background.
+On desktop, enter a local shortcut in the signal editor. Set the shortcut that opens `Units` under `Account` → `Application`. Closing the window keeps the desktop client running in the background.
 
 ## Value
 

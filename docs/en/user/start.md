@@ -1,10 +1,10 @@
 # Getting started
 
-Open Pepeunit in a browser at the instance address or find the app for Linux, macOS, Windows, Android, and iOS in `Library` → `About` → `Native apps`. This client release requires a 1.6.x server.
+Open Pepeunit in a browser at the instance address. Find installers in About. This client release requires a 1.6.x server.
 
 ## Choosing an instance
 
-The web build picks an instance automatically when the deployment sets `INSTANCE_URL`. To pick it yourself, open `Network` → `Search instances` → the instance card → `Make favorite`. The app uses that instance for its working sections. [Choosing an instance](/user/network#favorite-instance).
+The web build picks an instance automatically when the deployment sets `INSTANCE_URL`. To switch to a known instance, use the switcher above the sections in the sidebar. On a phone, the switcher is in the top bar. Open `Network` to find a new instance. The workspace uses the selected instance. [Choosing an instance](/user/network#favorite-instance).
 
 ## Account
 
@@ -22,7 +22,9 @@ Section | What it is for | When it is available
 -- | -- | --
 `Account` | Key, profile, app settings | Always
 `Network` | Choosing an instance, users, management | Always
-`Library` | Documentation, client update | Always
+`Documentation` | Usage and deployment guides | Always
+`Tools` | Manifest validation, README generator | Always
+`About` | Version, updates, client downloads | Always
 `Repositories` | [Repo](/user/repo) with programs for devices | After signing in on the favorite instance
 `Units` | [Unit](/user/unit/create-unit), their inputs, outputs, and data | After signing in on the favorite instance
 `Dashboards` | [Grafana](/user/dashboards) charts | After signing in, if Grafana is enabled on the instance
@@ -39,11 +41,9 @@ What a `User` can do, and what `Admin` and `Owner` can: [Roles](/development-pep
 
 ## How the screen works
 
-Every screen is a set of hexagonal cells.
+The workspace sections are in the left sidebar. On a phone, open them with the menu button. The account is at the bottom of the sidebar or on the right of the top bar on a phone.
 
-- `Back` - the return cell. It also closes an open window
-- A tip for a cell: a long press, a long click, or a mouse wheel click
-- The mouse wheel or a two-finger pinch changes how many cells fit on the screen. In menus the number of cells does not change
-- A long list is paged with the arrows of the cell with the range of records, and the sorting is changed there too
-- An error is shown as a separate cell: tap it to read and copy the text
-- All screens on one map: `Library` → `Tree of 6 paths`
+- Open global search from the navigation panel or press Ctrl/Cmd+K. Find records on the selected instance and instances known to the client.
+- Search, filters, and pagination are above the cards.
+- The DataPipe editor has its own page and shows YAML errors as you work.
+- Open a tip for an action with a long press or a mouse wheel click.

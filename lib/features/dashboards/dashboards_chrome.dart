@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../alerts/notice.dart';
-import '../../dashboards/dashboard.dart';
 import '../../hive/hex_scene.dart';
 import '../../locale/languages.dart';
 import '../../navigation/sections.dart';
@@ -41,53 +39,3 @@ String dashboardNameIssue(String language) => localized(
 
 /// Menu of the section: add a dashboard, then search.
 const dashboardsMenuIds = ['add', 'search'];
-
-/// Cells of one dashboard card, around Back. Opening it in Grafana needs a
-/// sync first, so that cell stays in place and is only switched off.
-const dashboardMenuIds = ['card', 'info', 'panels', 'sync', 'open', 'delete'];
-
-/// Cells of one panel card, around Back.
-const panelMenuIds = ['card', 'nodes', 'delete'];
-
-/// Search card and the identity cell of one dashboard: name above, the sync
-/// state on the lower right and the Grafana version on the lower left.
-HexSlot dashboardMark({
-  required String id,
-  required Dashboard dashboard,
-  required String language,
-  required int q,
-  required int r,
-  bool tappable = true,
-  bool busy = false,
-}) {
-  return HexSlot(
-    id: id,
-    title: dashboard.name,
-    footer: dashboardStatusLabel(language, dashboard.syncStatus),
-    footerColor: dashboardStatusColor(dashboard.syncStatus),
-    footerLeft: dashboard.version == null ? null : 'v${dashboard.version}',
-    color: dashboardsColor,
-    q: q,
-    r: r,
-    icon: 'assets/icons/sections/panel.svg',
-    tappable: tappable,
-    busy: busy,
-  );
-}
-
-/// Lines of the dashboard info cell: state, Grafana version, last sync.
-List<String> dashboardLines(
-  Dashboard? dashboard,
-  String language,
-  String zoneMinutes,
-) {
-  if (dashboard == null) return const ['—', '—', '—'];
-  final when = dashboard.syncAt == null
-      ? ''
-      : noticeWhen(dashboard.syncAt!, zoneMinutes);
-  return [
-    dashboardStatusLabel(language, dashboard.syncStatus),
-    dashboard.version == null ? '—' : 'Grafana v${dashboard.version}',
-    when.isEmpty ? '—' : when,
-  ];
-}

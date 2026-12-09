@@ -14,11 +14,12 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/client_version.dart';
 import 'package:pepeunit_client/features/code/code_modal.dart';
+import 'package:pepeunit_client/features/home/home_page.dart';
 import 'package:pepeunit_client/features/library/doc_find_bar.dart';
+import 'package:pepeunit_client/features/library/about_text.dart';
 import 'package:pepeunit_client/features/library/doc_search_panel.dart';
 import 'package:pepeunit_client/features/library/docs_page.dart';
 import 'package:pepeunit_client/features/library/library_modal.dart';
-import 'package:pepeunit_client/features/library/presentation_page.dart';
 import 'package:pepeunit_client/features/library/tip_modal.dart';
 import 'package:pepeunit_client/hive/bevel.dart';
 import 'package:pepeunit_client/hive/hex_motion.dart';
@@ -376,7 +377,7 @@ void main() {
   group('screens', () {
     // Controlled texts keep these gesture tests independent of the copy.
     final tips = {
-      'tooltip/ru/home.library.md': 'Подсказка библиотеки.',
+      'tooltip/ru/common.shell-section.md': 'Подсказка раздела.',
       'tooltip/ru/common.back.md': 'Подсказка возврата.',
     };
 
@@ -423,19 +424,13 @@ void main() {
       tester,
     ) async {
       await start(tester);
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
-      await tester.pumpAndSettle();
-      for (final label in [
-        'Документация',
-        'Дерево 6 путей',
-        'Презентация',
-        'Инструменты',
-        'О приложении',
-      ]) {
-        expect(find.bySemanticsLabel(label), findsOneWidget);
+      for (final label in ['Документация', 'Инструменты', 'О приложении']) {
+        expect(find.text(label), findsOneWidget);
       }
-      expect(find.text('.md'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Документация'));
+      for (final removed in ['Библиотека', 'Дерево 6 путей', 'Презентация']) {
+        expect(find.text(removed), findsNothing);
+      }
+      await tester.tap(find.text('Документация'));
       await settle(tester);
       // No cells: the sidebar, the first article, the bar.
       expect(find.byType(DocsPage), findsOneWidget);
@@ -462,21 +457,19 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Назад'));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Назад'), findsNothing);
-      // Close returns to the Library menu.
+      // Close returns to the workspace.
       await tester.tap(find.bySemanticsLabel('Закрыть'));
       await settle(tester);
       expect(find.byType(DocsPage), findsNothing);
-      expect(find.bySemanticsLabel('Документация'), findsOneWidget);
+      expect(find.text('Документация'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
     Future<void> openDocs(WidgetTester tester, Size size) async {
       await start(tester);
+      final router = GoRouter.of(tester.element(find.byType(HomePage)));
       tester.view.physicalSize = size;
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Документация'));
+      router.go('/library/docs');
       await settle(tester);
     }
 
@@ -701,7 +694,7 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await settle(tester);
         expect(find.byType(DocsPage), findsNothing);
-        expect(find.bySemanticsLabel('Документация'), findsOneWidget);
+        expect(find.byType(HomePage), findsOneWidget);
       });
     }
 
@@ -723,9 +716,7 @@ void main() {
       tester,
     ) async {
       await start(tester);
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Документация'));
+      await tester.tap(find.text('Документация'));
       await settle(tester);
       String? doc() =>
           GoRouterState.of(tester.element(find.byType(DocsPage)))
@@ -758,7 +749,7 @@ void main() {
           files: files,
           openLink: (uri) async => opened.add(uri),
         );
-        GoRouter.of(tester.element(find.bySemanticsLabel('Библиотека')))
+        GoRouter.of(tester.element(find.byType(HomePage)))
             .go('/library/docs?doc=guide%2Farticle');
         await tester.pumpAndSettle();
         expect(find.text('.md'), findsOneWidget);
@@ -809,9 +800,7 @@ void main() {
         ),
       );
       await start(tester);
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Документация'));
+      await tester.tap(find.text('Документация'));
       await settle(tester);
       await tester.tap(find.text('Конфигурации Nginx'));
       await settle(tester);
@@ -835,13 +824,7 @@ void main() {
     testWidgets('Library: on a phone the text has room and rows are big', (
       tester,
     ) async {
-      await start(tester);
-      tester.view.physicalSize = const Size(420, 800);
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Документация'));
-      await settle(tester);
+      await openDocs(tester, const Size(420, 800));
       final inText = find.descendant(
         of: find.byType(MdView),
         matching: find.byType(RichText),
@@ -859,9 +842,7 @@ void main() {
       tester,
     ) async {
       await start(tester);
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Документация'));
+      await tester.tap(find.text('Документация'));
       await settle(tester);
       // "Grafana Мониторинг" links to Prometheus, which sits in a folded
       // group: following the link unfolds it.
@@ -893,13 +874,7 @@ void main() {
     testWidgets('Library: on a narrow screen the sidebar opens over the text', (
       tester,
     ) async {
-      await start(tester);
-      tester.view.physicalSize = const Size(500, 800);
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Документация'));
-      await settle(tester);
+      await openDocs(tester, const Size(500, 800));
       expect(find.text('Конфигурации Nginx'), findsNothing);
       await tester.tap(find.bySemanticsLabel('Разделы'));
       await tester.pumpAndSettle();
@@ -930,26 +905,25 @@ void main() {
         ),
       );
       await start(tester);
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('О приложении'));
+      await tester.tap(find.text('О приложении'));
       await tester.pumpAndSettle();
       expect(find.byType(LibraryModal), findsNothing);
       expect(find.text(clientVersion), findsOneWidget);
-      expect(find.bySemanticsLabel('Проверить обновления'), findsOneWidget);
-      expect(find.bySemanticsLabel('Нативные приложения'), findsOneWidget);
-      expect(find.bySemanticsLabel('Соцсети'), findsOneWidget);
-      expect(find.bySemanticsLabel('Поддержать проект'), findsOneWidget);
+      expect(find.text('Проверить обновления'), findsOneWidget);
+      expect(find.text('Нативные приложения'), findsOneWidget);
+      expect(find.text('Репозитории и сообщества'), findsOneWidget);
+      expect(find.text('Поддержать проект'), findsOneWidget);
 
-      await tester.tap(find.bySemanticsLabel('Нативные приложения'));
-      await tester.pumpAndSettle();
       const apps = {
         'Android': 'pepeunit-$clientVersion-android-arm64-v8a.apk',
         'Linux': 'pepeunit-$clientVersion-linux-amd64.tar.gz',
         'Windows': 'pepeunit-$clientVersion-windows-amd64.zip',
       };
       for (final app in apps.entries) {
-        await tester.tap(find.bySemanticsLabel(app.key));
+        final download = find.text(app.key);
+        await tester.ensureVisible(download);
+        await tester.pumpAndSettle();
+        await tester.tap(download);
         await tester.pump();
       }
       expect(
@@ -961,11 +935,6 @@ void main() {
         ],
       );
       launches.clear();
-      await tester.tap(find.bySemanticsLabel('Назад'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.bySemanticsLabel('Соцсети'));
-      await tester.pumpAndSettle();
       const urls = {
         'GitLab': 'https://git.pepemoss.com/pepe/pepeunit/pepeunit',
         'GitHub': 'https://github.com/w7a8n1y4a/pepeunit',
@@ -974,15 +943,15 @@ void main() {
         'YouTube': 'https://www.youtube.com/@pepeunit',
       };
       for (final link in urls.entries) {
-        await tester.tap(find.bySemanticsLabel(link.key));
+        final social = find.text(link.key);
+        await tester.ensureVisible(social);
+        await tester.pumpAndSettle();
+        await tester.tap(social);
         await tester.pump();
       }
       expect([
         for (final call in launches) call.arguments['url'],
       ], urls.values.toList());
-      await tester.tap(find.bySemanticsLabel('Назад'));
-      await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Соцсети'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -1022,23 +991,19 @@ void main() {
         return http.Response.bytes([7, 7], 200);
       });
       await start(tester, files: files, client: client);
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
+      await tester.tap(find.text('О приложении'));
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('О приложении'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Проверить обновления'));
+      await tester.tap(find.text('Проверить обновления'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(LibraryModal), findsOneWidget);
+      expect(find.byType(AboutText), findsOneWidget);
       expect(find.textContaining('Добавили чудо'), findsOneWidget);
       await tester.tap(find.text('Обновиться до 9.9.9'));
       await tester.pumpAndSettle();
       expect(requests.last, download);
       expect(files.savedName, package);
       expect(files.saved, [7, 7]);
-      await tester.tap(find.bySemanticsLabel('Закрыть'));
-      await tester.pumpAndSettle();
-      expect(find.byType(LibraryModal), findsNothing);
+      expect(find.textContaining('Файл сохранён'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -1054,13 +1019,11 @@ void main() {
         );
       });
       await start(tester, client: client);
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
+      await tester.tap(find.text('О приложении'));
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('О приложении'));
+      await tester.tap(find.text('Проверить обновления'));
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Проверить обновления'));
-      await tester.pumpAndSettle();
-      expect(find.byType(LibraryModal), findsOneWidget);
+      expect(find.byType(AboutText), findsNothing);
       expect(
         find.textContaining('Установлена последняя версия'),
         findsOneWidget,
@@ -1074,14 +1037,12 @@ void main() {
     ) async {
       final client = MockClient((request) async => http.Response('no', 500));
       await start(tester, client: client);
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
+      await tester.tap(find.text('О приложении'));
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('О приложении'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Проверить обновления'));
+      await tester.tap(find.text('Проверить обновления'));
       await tester.pumpAndSettle();
       expect(find.byType(LibraryModal), findsNothing);
-      expect(find.bySemanticsLabel('Ошибка'), findsOneWidget);
+      expect(find.text('Не удалось проверить обновления'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -1113,37 +1074,43 @@ void main() {
           ),
         );
         await start(tester, files: files, client: client);
-        await tester.tap(find.bySemanticsLabel('Библиотека'));
+        await tester.tap(find.text('О приложении'));
         await tester.pumpAndSettle();
-        await tester.tap(find.bySemanticsLabel('О приложении'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.bySemanticsLabel('Поддержать проект'));
+        final details = find.bySemanticsLabel('Подробнее');
+        await tester.ensureVisible(details);
+        await tester.tap(details);
         await tester.pumpAndSettle();
 
         expect(find.text(bitcoin), findsOneWidget);
         expect(find.text(ethereum), findsOneWidget);
-        expect(find.text('.csv'), findsOneWidget);
-        await tester.tap(find.bySemanticsLabel('Скопировать').first);
+        final copy = find.bySemanticsLabel('Скопировать');
+        await tester.ensureVisible(copy.first);
+        await tester.tap(copy.first);
         await tester.pump();
         expect(copied, bitcoin);
-        await tester.tap(find.bySemanticsLabel('Скопировать').last);
+        await tester.ensureVisible(copy.last);
+        await tester.tap(copy.last);
         await tester.pump();
         expect(copied, ethereum);
 
-        await tester.tap(find.bySemanticsLabel('Правила расходов'));
+        final rules = find.text('Правила расходов').first;
+        await tester.ensureVisible(rules);
+        await tester.tap(rules);
         await tester.pumpAndSettle();
-        expect(find.byType(LibraryModal), findsOneWidget);
+        expect(find.byType(AboutText), findsOneWidget);
         expect(
           find.textContaining(
             'Монеты будут расходоваться на улучшение проекта',
           ),
           findsOneWidget,
         );
-        await tester.tap(find.bySemanticsLabel('Закрыть'));
+        await tester.tap(rules);
         await tester.pumpAndSettle();
-        expect(find.byType(LibraryModal), findsNothing);
+        expect(find.byType(AboutText), findsNothing);
 
-        await tester.tap(find.bySemanticsLabel('Скачать Отчётность'));
+        final report = find.text('Скачать отчёт CSV');
+        await tester.ensureVisible(report);
+        await tester.tap(report);
         await tester.pumpAndSettle();
         expect(
           reportRequest.url.toString(),
@@ -1155,56 +1122,32 @@ void main() {
       },
     );
 
-    testWidgets('Library: tools hold the generator', (tester) async {
-      await start(tester);
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Инструменты'));
-      await tester.pumpAndSettle();
-      for (final label in ['Генератор README', 'Назад']) {
-        expect(find.bySemanticsLabel(label), findsOneWidget);
-      }
-      expect(find.bySemanticsLabel('Дерево 6 путей'), findsNothing);
-      expect(find.bySemanticsLabel('Поиск пути'), findsNothing);
-      // Without a sign-in the generator says so and opens no file dialog.
-      await tester.tap(find.bySemanticsLabel('Генератор README'));
-      await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Ошибка'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Назад'));
-      await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Инструменты'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('Library: the presentation cell opens a full page', (
+    testWidgets('the support address opens directly on a phone', (
       tester,
     ) async {
       await start(tester);
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
+      final router = GoRouter.of(tester.element(find.byType(HomePage)));
+      tester.view.physicalSize = const Size(320, 800);
+      router.go('/library/about/support');
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Презентация'));
-      await settle(tester);
-      expect(find.byType(PresentationPage), findsOneWidget);
-      expect(find.byType(LibraryModal), findsNothing);
-      expect(find.text('От кода\nк работающей системе'), findsOneWidget);
-      expect(
-        tester.getSize(find.byType(PresentationPage)),
-        const Size(1000, 800),
-      );
-      await tester.tap(find.byTooltip('Закрыть'));
-      await settle(tester);
-      expect(find.byType(PresentationPage), findsNothing);
-      expect(find.bySemanticsLabel('Презентация'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Презентация'));
-      await settle(tester);
-      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+
+      expect(router.state.uri.queryParameters['section'], 'support');
+      expect(find.text('Скачать отчёт CSV').hitTestable(), findsOneWidget);
+      expect(find.text('Bitcoin'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Library: tools hold the generator', (tester) async {
+      await start(tester);
+      await tester.tap(find.text('Инструменты'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.bySemanticsLabel('В главное меню'));
-      await tester.tap(find.bySemanticsLabel('В главное меню'));
+      expect(find.text('Генератор README'), findsOneWidget);
+      expect(find.text('Проверка манифеста'), findsOneWidget);
+      expect(find.text('Дерево 6 путей'), findsNothing);
+      // Without a sign-in the generator opens no file dialog.
+      await tester.tap(find.text('Выбрать unit.yml').first);
       await tester.pumpAndSettle();
-      expect(find.byType(PresentationPage), findsNothing);
-      expect(find.bySemanticsLabel('Аккаунт'), findsOneWidget);
-      expect(find.bySemanticsLabel('Библиотека'), findsOneWidget);
+      expect(find.text('Скопировать'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -1212,7 +1155,7 @@ void main() {
       tester,
     ) async {
       await start(tester, withTips: tips);
-      final cell = tester.getCenter(find.bySemanticsLabel('Библиотека'));
+      final cell = tester.getCenter(find.text('О приложении'));
       final middle = await tester.createGesture(
         kind: PointerDeviceKind.mouse,
         buttons: kMiddleMouseButton,
@@ -1221,17 +1164,17 @@ void main() {
       await middle.up();
       await settle(tester);
       expect(find.byType(TipModal), findsOneWidget);
-      expect(find.textContaining('Подсказка библиотеки'), findsOneWidget);
+      expect(find.textContaining('Подсказка раздела'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Закрыть'));
       await settle(tester);
       expect(find.byType(TipModal), findsNothing);
       // Still the home screen: the click did not open the section.
-      expect(find.bySemanticsLabel('Аккаунт'), findsOneWidget);
+      expect(find.text('Аккаунт'), findsOneWidget);
     });
 
     testWidgets('a tip is a small card with no source switch', (tester) async {
       await start(tester, withTips: tips);
-      await tester.longPress(find.bySemanticsLabel('Библиотека'));
+      await tester.longPress(find.text('О приложении'));
       await settle(tester);
       final card = tester.getSize(find.byType(TipModal));
       final frame = tester.getSize(
@@ -1263,7 +1206,7 @@ void main() {
 
     testWidgets('a cursor resting on a cell opens nothing', (tester) async {
       await start(tester, withTips: tips);
-      final cell = tester.getCenter(find.bySemanticsLabel('Сеть'));
+      final cell = tester.getCenter(find.bySemanticsLabel('Сеть инстансов'));
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       await mouse.moveTo(cell);
@@ -1279,7 +1222,7 @@ void main() {
       tester,
     ) async {
       await start(tester, withTips: tips);
-      final cell = tester.getCenter(find.bySemanticsLabel('Библиотека'));
+      final cell = tester.getCenter(find.text('О приложении'));
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.down(cell);
       await tester.pump(const Duration(seconds: 1));
@@ -1288,26 +1231,28 @@ void main() {
       expect(find.byType(TipModal), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Закрыть'));
       await settle(tester);
-      expect(find.bySemanticsLabel('Аккаунт'), findsOneWidget);
+      expect(find.text('Аккаунт'), findsOneWidget);
     });
 
     testWidgets('a long touch opens the tip and does not open the cell', (
       tester,
     ) async {
       await start(tester, withTips: tips);
-      await tester.longPress(find.bySemanticsLabel('Библиотека'));
+      await tester.longPress(find.text('О приложении'));
       await settle(tester);
       expect(find.byType(TipModal), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Закрыть'));
       await settle(tester);
-      expect(find.bySemanticsLabel('Аккаунт'), findsOneWidget);
+      expect(find.text('Аккаунт'), findsOneWidget);
     });
 
-    testWidgets('the shared tip of Back opens on the menu', (tester) async {
+    testWidgets('the shared Back tip opens on the login screen', (
+      tester,
+    ) async {
       await start(tester, withTips: tips);
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
+      final context = tester.element(find.byType(HomePage));
+      GoRouter.of(context).go('/people/login');
       await tester.pumpAndSettle();
-      // The menu cells have tips, Back has the shared one.
       final back = tester.getCenter(find.bySemanticsLabel('Назад'));
       final middle = await tester.createGesture(
         kind: PointerDeviceKind.mouse,
@@ -1326,30 +1271,22 @@ void main() {
         tester,
         withTips: {
           ...tips,
-          'tooltip/ru/library.docs.md': 'Подсказка документации.',
-          'tooltip/ru/library.about.version.md': 'Подсказка версии.',
+          'tooltip/ru/library.about.updates.md': 'Подсказка обновления.',
         },
       );
-      await tester.tap(find.bySemanticsLabel('Библиотека'));
+      final context = tester.element(find.byType(HomePage));
+      GoRouter.of(context).push('/library/about');
       await tester.pumpAndSettle();
-      await tester.longPress(find.bySemanticsLabel('Документация'));
+      await tester.longPress(find.text('Проверить обновления'));
       await settle(tester);
-      expect(find.textContaining('Подсказка документации'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Закрыть'));
-      await settle(tester);
-      // One level deeper, still by push.
-      await tester.tap(find.bySemanticsLabel('О приложении'));
-      await tester.pumpAndSettle();
-      await tester.longPress(find.bySemanticsLabel('Версия клиента'));
-      await settle(tester);
-      expect(find.textContaining('Подсказка версии'), findsOneWidget);
+      expect(find.textContaining('Подсказка обновления'), findsOneWidget);
     });
 
     testWidgets('a cell with no tip does nothing on a click of the wheel', (
       tester,
     ) async {
       await start(tester, withTips: const {});
-      final cell = tester.getCenter(find.bySemanticsLabel('Библиотека'));
+      final cell = tester.getCenter(find.text('О приложении'));
       final middle = await tester.createGesture(
         kind: PointerDeviceKind.mouse,
         buttons: kMiddleMouseButton,

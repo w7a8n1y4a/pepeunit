@@ -1,13 +1,5 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-
-import '../../hive/hex_scene.dart';
-import '../../instances/network_view.dart';
 import '../../locale/languages.dart';
-import '../../navigation/pick.dart';
 import '../../units/unit.dart';
-import '../line_input.dart';
-import 'units_chrome.dart';
 
 class UnitUpdateDraft {
   const UnitUpdateDraft({
@@ -50,30 +42,8 @@ class UnitFormFields {
     asset = null;
   }
 
-  void takeUpdates(UnitUpdateDraft draft) {
-    auto = draft.auto;
-    tag = draft.tag;
-    tagUuid = draft.tagUuid;
-    asset = draft.asset;
-  }
-
   bool needsManualPreview(Unit unit) =>
       !auto && tagUuid != unit.selectedTagUuid;
-
-  Future<UnitUpdateDraft?> pickUpdates(BuildContext context, String repo) {
-    final path = Uri(
-      path: '/units/new/updates',
-      queryParameters: {
-        'repo': repo,
-        'branch': branch,
-        'auto': auto ? '1' : '0',
-        'tag': ?tag,
-        'tag_uuid': ?tagUuid,
-        'asset': ?asset,
-      },
-    );
-    return openPick<UnitUpdateDraft>(context, path.toString());
-  }
 
   UnitFormProblem? problem(String language, String name) {
     if (!unitNameOk(name)) {
@@ -111,111 +81,4 @@ class UnitFormFields {
     if (!auto) 'repository_tag_uuid': tagUuid,
     'target_firmware_asset': asset,
   };
-}
-
-HexSlot unitFormNameSlot(
-  BoardSlot slot,
-  String language, {
-  required TextEditingController controller,
-  required FocusNode focusNode,
-  required String? issue,
-  required bool enabled,
-}) {
-  final color = unitsColor;
-  return HexSlot(
-    id: 'name',
-    title: localized(language, 'Имя', 'Name'),
-    color: color,
-    q: slot.q,
-    r: slot.r,
-    tappable: false,
-    enabled: enabled,
-    body: LineInput(
-      color: color,
-      controller: controller,
-      focusNode: focusNode,
-      fieldKey: const ValueKey('unit-name'),
-      hint: localized(language, 'имя', 'name'),
-      issue: issue ?? '',
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_.-]')),
-        LengthLimitingTextInputFormatter(20),
-      ],
-    ),
-  );
-}
-
-HexSlot unitFormVisibilitySlot(
-  BoardSlot slot,
-  String language, {
-  required UnitFormFields fields,
-  required bool enabled,
-  required ValueChanged<String> onPick,
-}) {
-  return HexSlot(
-    id: 'visibility',
-    title: localized(language, 'Видимость', 'Visibility'),
-    color: unitsColor,
-    q: slot.q,
-    r: slot.r,
-    tappable: false,
-    enabled: enabled,
-    body: ChoiceWords(
-      center: true,
-      choices: [
-        for (final level in unitVisibilities)
-          (id: level, label: unitVisibilityLabel(language, level)),
-      ],
-      selected: (id) => fields.visibility == id,
-      onTap: onPick,
-    ),
-  );
-}
-
-HexSlot unitFormBranchSlot(
-  BoardSlot slot,
-  String language, {
-  required UnitFormFields fields,
-  required bool enabled,
-}) {
-  return HexSlot(
-    id: 'branch',
-    title: localized(language, 'Ветка', 'Branch'),
-    footer: fields.branch.isEmpty ? null : fields.branch,
-    color: unitsColor,
-    enabled: enabled,
-    q: slot.q,
-    r: slot.r,
-    icon: 'assets/icons/objects/repo.svg',
-  );
-}
-
-HexSlot unitFormUpdatesSlot(
-  BoardSlot slot,
-  String language, {
-  required UnitFormFields fields,
-  required bool enabled,
-}) {
-  return HexSlot(
-    id: 'updates',
-    title: localized(language, 'Обновления', 'Updates'),
-    footer: unitHandsLabel(language, fields.auto),
-    footerLeft: fields.auto ? fields.asset : fields.tag,
-    color: unitsColor,
-    enabled: enabled && fields.branch.isNotEmpty,
-    q: slot.q,
-    r: slot.r,
-    icon: 'assets/icons/actions/updates.svg',
-  );
-}
-
-/// A cell the form does not know: its id as the title.
-HexSlot unitFormFallbackSlot(BoardSlot slot) {
-  return HexSlot(
-    id: slot.id,
-    title: slot.id,
-    color: unitsColor,
-    q: slot.q,
-    r: slot.r,
-  );
 }

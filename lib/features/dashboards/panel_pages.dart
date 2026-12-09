@@ -1,569 +1,54 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app_scope.dart';
 import '../../dashboards/dashboard.dart';
-import '../../hive/hex_motion.dart';
-import '../../hive/hex_scene.dart';
-import '../../instances/network_view.dart';
+import '../../hive/hint.dart';
 import '../../locale/failure.dart';
-import '../../navigation/back.dart';
-import '../../navigation/pick.dart';
-import '../../registry/repo.dart';
-import '../../units/unit.dart';
-import '../../units/unit_view.dart';
-import '../hex_page.dart';
-import '../line_input.dart';
-import '../network/network_chrome.dart';
-import '../units/units_chrome.dart';
-import 'dashboards_chrome.dart';
 import '../../locale/languages.dart';
+import '../../navigation/pick.dart';
+import '../../units/unit.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
+import '../units/units_chrome.dart';
+import 'dashboard_page.dart';
+import 'dashboards_chrome.dart';
+import 'panel_creation_form.dart';
 
-/// Panel card in a list: title above, type on the lower right and the count
-/// of linked nodes along the right edge.
-HexSlot panelMark({
-  required String id,
-  required DashboardPanel panel,
-  required String language,
-  required int q,
-  required int r,
-  bool tappable = true,
-  bool busy = false,
-}) {
-  return HexSlot(
-    id: id,
-    hint: id == 'card' ? null : 'panel',
-    title: panel.title,
-    footer: panelTypeLabel(panel.type),
-    sideRight: pieceCount(language, panel.links.length),
-    color: dashboardsColor,
-    q: q,
-    r: r,
-    icon: 'assets/icons/objects/brick.svg',
-    tappable: tappable,
-    busy: busy,
-  );
-}
-
-/// Border of a link card: the unit's color and the node's direction, half each.
-List<Color> panelLinkRim(bool input) =>
-    rimMix([(unitsColor, 1), (unitIoTone(input), 1)])!;
-
-/// Panels of one dashboard. The backend sends them whole, so the screen pages
-/// them itself: tick 1 first, growing while another card still fits.
-class PanelsPage extends StatefulWidget {
+class PanelsPage extends StatelessWidget {
   const PanelsPage({required this.uuid, required this.scope, super.key});
 
   final String uuid;
   final int scope;
 
   @override
-  State<PanelsPage> createState() => _PanelsPageState();
+  Widget build(BuildContext context) => DashboardPage(uuid: uuid);
 }
 
-class _PanelsPageState extends State<PanelsPage> {
-  List<DashboardPanel> _panels = const [];
-  String? _failure;
-  var _open = false;
-  var _loading = true;
-  var _page = 0;
-  var _current = false;
-  var _seen = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final now = ModalRoute.of(context)?.isCurrent ?? true;
-    if (now && !_current && _seen) _load();
-    _current = now;
-  }
-
-  @override
-  void didUpdateWidget(PanelsPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.scope != widget.scope) _page = 0;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final board = tailBoard(
-      tick: widget.scope,
-      page: _page,
-      head: const ['add'],
-      ids: [for (final panel in _panels) panel.uuid],
-      wide: wide,
-    );
-    final slots = <HexSlot>[
-      for (final slot in board.slots) _slot(slot, language, board),
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(
-      slots: slots,
-      onTap: (id) {
-        if (id == 'back') {
-          popOrHome(context);
-        } else if (id == 'error') {
-          setState(() => _open = true);
-        } else if (id == 'add') {
-          context.push('/dashboards/${widget.uuid}/panels/new');
-        } else if (_panels.any((panel) => panel.uuid == id)) {
-          context.push('/dashboards/${widget.uuid}/panels/$id');
-        }
-      },
-      frame: (scene) => ScopeFrame(
-        scope: widget.scope,
-        canZoomIn: board.canZoomIn,
-        path: '/dashboards/${widget.uuid}/panels',
-        child: scene,
-      ),
-    );
-  }
-
-  HexSlot _slot(BoardSlot slot, String language, NetworkBoard board) {
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      case 'add':
-        return HexSlot(
-          id: 'add',
-          title: localized(language, 'Добавить', 'Add'),
-          color: addColor,
-          busy: _loading,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/actions/plus.svg',
-        );
-      case 'prev' || 'next':
-        final forward = slot.id == 'next';
-        return pageStepSlot(
-          id: slot.id,
-          left: !forward,
-          language: language,
-          color: dashboardsColor,
-          q: slot.q,
-          r: slot.r,
-          page: board.page,
-          pages: board.pages,
-          enabled: forward ? board.page < board.pages - 1 : board.page > 0,
-          onTap: () => setState(() => _page = board.page + (forward ? 1 : -1)),
-        );
-    }
-    for (final panel in _panels) {
-      if (panel.uuid != slot.id) continue;
-      return panelMark(
-        id: slot.id,
-        panel: panel,
-        language: language,
-        q: slot.q,
-        r: slot.r,
-      );
-    }
-    return HexSlot(
-      id: slot.id,
-      hint: 'panel',
-      title: '',
-      color: dashboardsColor,
-      q: slot.q,
-      r: slot.r,
-    );
-  }
-
-  Future<void> _load() async {
-    final model = AppScope.of(context);
-    if (!model.signedIn) {
-      setState(() {
-        _loading = false;
-        _seen = true;
-        _failure = model.notSignedIn;
-      });
-      return;
-    }
-    setState(() {
-      _loading = true;
-      _failure = null;
-      _open = false;
-    });
-    try {
-      final panels = await model.dashboardPanels(widget.uuid);
-      if (!mounted) return;
-      setState(() {
-        _panels = panels;
-        _loading = false;
-        _seen = true;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _seen = true;
-        _failure = '$error';
-      });
-    }
-  }
-}
-
-/// Title and type of a new panel. Created, it opens on its own card.
-class PanelCreatePage extends StatefulWidget {
+class PanelCreatePage extends StatelessWidget {
   const PanelCreatePage({required this.uuid, super.key});
 
   final String uuid;
 
   @override
-  State<PanelCreatePage> createState() => _PanelCreatePageState();
-}
-
-class _PanelCreatePageState extends State<PanelCreatePage> {
-  final _title = TextEditingController();
-  String _type = panelTypes.first.value;
-  String? _failure;
-  String? _issue;
-  var _open = false;
-  var _busy = false;
-
-  @override
-  void dispose() {
-    _title.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final placed = cardBoard(const ['name', 'type', 'create'], wide: wide);
-    final slots = <HexSlot>[
-      for (final slot in placed)
-        switch (slot.id) {
-          'back' => backSlot(language, q: slot.q, r: slot.r),
-          'name' => HexSlot(
-            id: 'name',
-            title: localized(language, 'Название', 'Title'),
-            color: dashboardsColor,
-            q: slot.q,
-            r: slot.r,
-            tappable: false,
-            body: LineInput(
-              color: dashboardsColor,
-              controller: _title,
-              fieldKey: const ValueKey('panel-title'),
-              hint: localized(language, 'название', 'title'),
-              issue: _issue ?? '',
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_.-]')),
-                LengthLimitingTextInputFormatter(20),
-              ],
-              onSubmitted: (_) => _create(),
-            ),
-          ),
-          'type' => HexSlot(
-            id: 'type',
-            title: localized(language, 'Тип', 'Type'),
-            footer: panelTypeLabel(_type),
-            color: dashboardsColor,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/objects/brick.svg',
-          ),
-          'create' => HexSlot(
-            id: 'create',
-            title: localized(language, 'Создать', 'Create'),
-            color: addColor,
-            busy: _busy,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/actions/plus.svg',
-          ),
-          _ => HexSlot(
-            id: slot.id,
-            title: slot.id,
-            color: dashboardsColor,
-            q: slot.q,
-            r: slot.r,
-          ),
-        },
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
+    final path = '/dashboards/$uuid';
+    return WorkspacePage(
+      title: localized(language, 'Новая визуализация', 'New panel'),
+      maxWidth: 700,
+      onBack: () => _back(context, path),
+      child: PanelCreationForm(
+        dashboardUuid: uuid,
+        onCreated: (panel) =>
+            context.pushReplacement('$path/panels/${panel.uuid}'),
+      ),
     );
-    return HexPage(slots: slots, onTap: _tap);
-  }
-
-  Future<void> _tap(String id) async {
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-      case 'error':
-        setState(() => _open = true);
-      case 'type':
-        final picked = await openPick<String>(context, '/dashboards/type');
-        if (picked == null || !mounted) return;
-        setState(() => _type = picked);
-      case 'create':
-        await _create();
-    }
-  }
-
-  Future<void> _create() async {
-    if (_busy) return;
-    final model = AppScope.of(context);
-    final title = _title.text.trim();
-    if (!dashboardNameOk(title)) {
-      setState(() {
-        _issue = dashboardNameIssue(model.vault.language);
-        _failure = null;
-      });
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _issue = null;
-      _failure = null;
-      _open = false;
-    });
-    try {
-      final panel = await model.createPanel(
-        dashboardUuid: widget.uuid,
-        title: title,
-        type: _type,
-      );
-      if (!mounted) return;
-      context.pushReplacement(
-        '/dashboards/${widget.uuid}/panels/${panel.uuid}',
-      );
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _failure = '$error';
-      });
-    }
   }
 }
 
-/// One panel: its identity, the nodes it reads and the delete. The backend has
-/// no read of a single panel, so the card finds itself in the dashboard's list.
-class PanelPage extends StatefulWidget {
-  const PanelPage({required this.dashboardUuid, required this.uuid, super.key});
-
-  final String dashboardUuid;
-  final String uuid;
-
-  @override
-  State<PanelPage> createState() => _PanelPageState();
-}
-
-class _PanelPageState extends State<PanelPage> {
-  DashboardPanel? _panel;
-  String? _failure;
-  var _open = false;
-  var _loading = true;
-  HexEcho? _echo;
-  var _deleting = false;
-  var _current = false;
-  var _seen = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final now = ModalRoute.of(context)?.isCurrent ?? true;
-    if (now && !_current && _seen) _load();
-    _current = now;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final placed = cardBoard(panelMenuIds, wide: wide);
-    final panel = _panel;
-    final slots = <HexSlot>[
-      for (final slot in placed)
-        switch (slot.id) {
-          'back' => backSlot(language, q: slot.q, r: slot.r),
-          'card' =>
-            panel == null
-                ? HexSlot(
-                    id: 'card',
-                    title: localized(language, 'Визуализация', 'Panel'),
-                    color: dashboardsColor,
-                    busy: _loading,
-                    q: slot.q,
-                    r: slot.r,
-                    icon: 'assets/icons/objects/brick.svg',
-                  )
-                : panelMark(
-                    id: 'card',
-                    panel: panel,
-                    language: language,
-                    q: slot.q,
-                    r: slot.r,
-                    busy: _loading,
-                  ),
-          'nodes' => HexSlot(
-            id: 'nodes',
-            title: localized(language, 'Входы и выходы', 'Inputs and outputs'),
-            footer: panel == null
-                ? null
-                : pieceCount(language, panel.links.length),
-            color: unitIoColor,
-            rim: panel == null
-                ? null
-                : rimMix([
-                    (unitIoColor, panel.inputs),
-                    (unitOutputColor, panel.outputs),
-                  ]),
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/objects/io.svg',
-          ),
-          'delete' => HexSlot(
-            id: 'delete',
-            title: localized(language, 'Удалить', 'Delete'),
-            color: errorColor,
-            busy: _deleting,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/actions/trash.svg',
-          ),
-          _ => HexSlot(
-            id: slot.id,
-            title: slot.id,
-            color: dashboardsColor,
-            q: slot.q,
-            r: slot.r,
-          ),
-        },
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(
-      slots: slots,
-      echo: _echo,
-      onTap: (id) async {
-        switch (id) {
-          case 'back':
-            popOrHome(context);
-          case 'error':
-            setState(() => _open = true);
-          case 'card':
-            await _reloadCard();
-          case 'nodes':
-            context.push(
-              '/dashboards/${widget.dashboardUuid}/panels/${widget.uuid}/nodes',
-            );
-          case 'delete':
-            await _delete();
-        }
-      },
-    );
-  }
-
-  /// A tap on the card reads the entity again and shows how it went.
-  Future<void> _reloadCard() async {
-    await _load();
-    if (!mounted) return;
-    setState(() => _echo = HexEcho(ok: _failure == null));
-  }
-
-  Future<void> _load() async {
-    final model = AppScope.of(context);
-    if (!model.signedIn) {
-      setState(() {
-        _loading = false;
-        _seen = true;
-        _failure = model.notSignedIn;
-      });
-      return;
-    }
-    setState(() {
-      _loading = true;
-      _failure = null;
-      _open = false;
-    });
-    try {
-      final panels = await model.dashboardPanels(widget.dashboardUuid);
-      if (!mounted) return;
-      DashboardPanel? found;
-      for (final panel in panels) {
-        if (panel.uuid == widget.uuid) found = panel;
-      }
-      setState(() {
-        _panel = found;
-        _loading = false;
-        _seen = true;
-        if (found == null) {
-          _failure = localized(
-            model.vault.language,
-            'Визуализация не найдена',
-            'Panel not found',
-          );
-        }
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _seen = true;
-        _failure = '$error';
-      });
-    }
-  }
-
-  Future<void> _delete() async {
-    if (_deleting) return;
-    setState(() {
-      _deleting = true;
-      _failure = null;
-      _open = false;
-    });
-    try {
-      await AppScope.of(context).deletePanel(widget.uuid);
-      if (!mounted) return;
-      context.go('/dashboards/${widget.dashboardUuid}/panels');
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _deleting = false;
-        _failure = '$error';
-      });
-    }
-  }
-}
-
-/// Nodes linked to one panel. A card names the unit above and the topic
-/// below. «Добавить» picks a node of any unit, and a tap on a card removes the
-/// link, as on the links of an input.
-class PanelNodesPage extends StatefulWidget {
+class PanelNodesPage extends StatelessWidget {
   const PanelNodesPage({
     required this.dashboardUuid,
     required this.uuid,
@@ -576,235 +61,319 @@ class PanelNodesPage extends StatefulWidget {
   final int scope;
 
   @override
-  State<PanelNodesPage> createState() => _PanelNodesPageState();
+  Widget build(BuildContext context) =>
+      PanelPage(dashboardUuid: dashboardUuid, uuid: uuid);
 }
 
-class _PanelNodesPageState extends State<PanelNodesPage> {
-  List<PanelLink> _links = const [];
-  String? _failure;
-  var _open = false;
-  var _loading = true;
-  var _page = 0;
-  var _current = false;
-  var _seen = false;
+class PanelPage extends StatefulWidget {
+  const PanelPage({required this.dashboardUuid, required this.uuid, super.key});
 
-  /// Node uuid of the link being removed.
-  String? _deleting;
-
-  String get _path =>
-      '/dashboards/${widget.dashboardUuid}/panels/${widget.uuid}/nodes';
+  final String dashboardUuid;
+  final String uuid;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
+  State<PanelPage> createState() => _PanelPageState();
+}
+
+class _PanelPageState extends State<PanelPage> {
+  DashboardPanel? _panel;
+  String? _draft;
+  String? _failure;
+  String? _pending;
+  var _current = false;
+  var _loading = true;
+  var _confirmDelete = false;
+  var _ticket = 0;
+  final _form = GlobalKey();
+
+  String get _dashboardPath => '/dashboards/${widget.dashboardUuid}';
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final now = ModalRoute.of(context)?.isCurrent ?? true;
-    if (now && !_current && _seen) _load();
-    _current = now;
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (current && !_current) _scheduleLoad();
+    _current = current;
   }
 
   @override
-  void didUpdateWidget(PanelNodesPage oldWidget) {
+  void didUpdateWidget(PanelPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.scope != widget.scope) _page = 0;
+    if (oldWidget.uuid == widget.uuid &&
+        oldWidget.dashboardUuid == widget.dashboardUuid) {
+      return;
+    }
+    _ticket++;
+    _panel = null;
+    _draft = null;
+    _pending = null;
+    _confirmDelete = false;
+    _loading = true;
+    _scheduleLoad();
+  }
+
+  void _scheduleLoad() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _current) _load();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final board = tailBoard(
-      tick: widget.scope,
-      page: _page,
-      head: const ['add'],
-      ids: [for (final link in _links) 'link:${link.io.uuid}'],
-      wide: wide,
-    );
-    final slots = <HexSlot>[
-      for (final slot in board.slots) _slot(slot, language, board),
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(
-      slots: slots,
-      onTap: _tap,
-      frame: (scene) => ScopeFrame(
-        scope: widget.scope,
-        canZoomIn: board.canZoomIn,
-        path: _path,
-        child: scene,
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    final panel = _panel;
+    final limit = model.panelNodeLimit;
+    final full = limit != null && (panel?.links.length ?? 0) >= limit;
+    final busy = _pending != null;
+    final addLabel = localized(language, 'Подключить узел', 'Connect a node');
+    return WorkspacePage(
+      title: panel?.title ?? localized(language, 'Визуализация', 'Panel'),
+      subtitle: panel == null ? null : panelTypeLabel(panel.type),
+      onBack: () => _back(context, _dashboardPath),
+      actions: [
+        CatalogButton(
+          label: localized(language, 'Обновить', 'Refresh'),
+          icon: Icons.refresh,
+          hint: 'card',
+          onPressed: busy || _loading ? null : _load,
+        ),
+        if (panel != null)
+          CatalogButton(
+            label: addLabel,
+            icon: Icons.add,
+            hint: 'add',
+            primary: true,
+            onPressed:
+                busy ||
+                    _draft != null ||
+                    _loading ||
+                    full ||
+                    GoRouter.maybeOf(context) == null
+                ? null
+                : _chooseNode,
+          ),
+      ],
+      child: Column(
+        spacing: 14,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_loading || busy) const LinearProgressIndicator(minHeight: 2),
+          if (_failure case final failure?)
+            CatalogError(language: language, error: failure),
+          if (panel != null) ...[
+            Text(
+              localized(language, 'Входы и выходы', 'Inputs and outputs'),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            if (full)
+              Text(
+                localized(
+                  language,
+                  'Достигнут предел инстанса: $limit узлов на визуализацию.',
+                  'Instance limit reached: $limit nodes per panel.',
+                ),
+                style: const TextStyle(color: workspaceSecondary),
+              ),
+            if (_draft case final uuid?)
+              PanelLinkForm(
+                key: _form,
+                panelUuid: widget.uuid,
+                ioUuid: uuid,
+                onLinked: _linked,
+                onCancel: () => setState(() => _draft = null),
+              ),
+            if (panel.links.isEmpty && _draft == null)
+              WorkspaceSurface(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  localized(language, 'Нет связанных узлов', 'No linked nodes'),
+                ),
+              ),
+            if (panel.links.isNotEmpty)
+              WorkspaceSurface(
+                child: Column(
+                  children: [
+                    for (final (index, link) in panel.links.indexed) ...[
+                      if (index > 0)
+                        const Divider(height: 1, color: workspaceBorder),
+                      _linkRow(link, language, busy),
+                    ],
+                  ],
+                ),
+              ),
+            if (_confirmDelete)
+              _deletePrompt(language)
+            else
+              Align(
+                alignment: Alignment.centerRight,
+                child: _danger(
+                  localized(language, 'Удалить визуализацию', 'Delete panel'),
+                  busy || _draft != null
+                      ? null
+                      : () => setState(() => _confirmDelete = true),
+                ),
+              ),
+          ],
+        ],
       ),
     );
   }
 
-  HexSlot _slot(BoardSlot slot, String language, NetworkBoard board) {
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      case 'add':
-        return HexSlot(
-          id: 'add',
-          title: localized(language, 'Добавить', 'Add'),
-          color: addColor,
-          busy: _loading,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/actions/plus.svg',
-        );
-      case 'prev' || 'next':
-        final forward = slot.id == 'next';
-        return pageStepSlot(
-          id: slot.id,
-          left: !forward,
-          language: language,
-          color: unitIoColor,
-          q: slot.q,
-          r: slot.r,
-          page: board.page,
-          pages: board.pages,
-          enabled: forward ? board.page < board.pages - 1 : board.page > 0,
-          onTap: () => setState(() => _page = board.page + (forward ? 1 : -1)),
-        );
-    }
-    final link = _find(slot.id);
-    final input = link?.io.input ?? true;
-    final flags = [
-      if (link != null && link.lastOnly)
-        localized(language, 'Последнее', 'Last'),
-      if (link != null && link.asJson) 'JSON',
-    ];
-    return HexSlot(
-      id: slot.id,
-      title: link?.unitName ?? '',
-      footer: link?.io.topic,
-      sideRight: link == null ? null : unitIoTypeLabel(language, link.io.type),
-      sideLeft: flags.isEmpty ? null : flags.join(' · '),
-      color: unitIoTone(input),
-      rim: panelLinkRim(input),
-      busy: link != null && link.io.uuid == _deleting,
-      q: slot.q,
-      r: slot.r,
-      icon: unitIoIcon(input),
+  Widget _linkRow(PanelLink link, String language, bool busy) {
+    final remove = localized(language, 'Убрать связь', 'Remove link');
+    return ListTile(
+      leading: SvgPicture.asset(
+        unitIoIcon(link.io.input),
+        width: 23,
+        height: 23,
+      ),
+      title: Text(link.io.topic),
+      subtitle: Text(
+        [
+          link.unitName,
+          unitIoTypeLabel(language, link.io.type),
+          if (link.lastOnly)
+            localized(language, 'Последнее значение', 'Last value'),
+          if (link.asJson) 'JSON',
+        ].join(' · '),
+      ),
+      trailing: CatalogButton(
+        label: remove,
+        hint: 'remove-link',
+        icon: Icons.link_off,
+        iconOnly: true,
+        onPressed: busy || _draft != null ? null : () => _remove(link),
+      ),
     );
   }
 
-  PanelLink? _find(String id) {
-    final uuid = id.startsWith('link:') ? id.substring(5) : id;
-    for (final link in _links) {
-      if (link.io.uuid == uuid) return link;
-    }
-    return null;
-  }
+  Widget _danger(String label, VoidCallback? pressed) => CatalogButton(
+    label: label,
+    hint: 'delete',
+    icon: Icons.delete_outline,
+    danger: true,
+    onPressed: pressed,
+  );
 
-  Future<void> _tap(String id) async {
-    if (id == 'back') {
-      popOrHome(context);
-      return;
-    }
-    if (id == 'error') {
-      setState(() => _open = true);
-      return;
-    }
-    if (id == 'add') {
-      await _add();
-      return;
-    }
-    final link = _find(id);
-    if (link != null) await _delete(link);
-  }
+  Widget _deletePrompt(String language) => WorkspaceSurface(
+    padding: const EdgeInsets.all(14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        Text(
+          localized(language, 'Удалить визуализацию?', 'Delete this panel?'),
+        ),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            CatalogButton(
+              label: localized(language, 'Отмена', 'Cancel'),
+              icon: Icons.close,
+              hint: 'cancel',
+              onPressed: _pending == null
+                  ? () => setState(() => _confirmDelete = false)
+                  : null,
+            ),
+            _danger(
+              localized(language, 'Удалить', 'Delete'),
+              _pending == null ? _delete : null,
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 
-  /// Search shows units that have a node. Its card opens the nodes of that
-  /// unit, and the chosen node comes back here to get its two flags.
-  Future<void> _add() async {
-    // `pu_datapipe_limit_unit_io_per_one_panel`: the backend refuses the
-    // link after the pick, so the pick is not worth opening.
-    final limit = AppScope.of(context).panelNodeLimit;
-    if (limit != null && _links.length >= limit) {
-      setState(() {
-        _failure = LocalFailure(
-          'Предел инстанса — узлов на панель: $limit. '
-              'Удалите узел, чтобы добавить другой.',
-          'The instance limit is $limit nodes per panel. '
-              'Remove a node to add another.',
-        ).toString();
-        _open = true;
-      });
-      return;
-    }
+  Future<void> _chooseNode() async {
     final node = await openPick<String>(context, '/units/pick?nodes=1');
-    if (node == null || !mounted) return;
-    context.push('$_path/new?io=$node');
+    if (!mounted || node == null) return;
+    if (_panel?.links.any((link) => link.io.uuid == node) == true) {
+      setState(
+        () => _failure = const LocalFailure(
+          'Узел уже подключён к этой визуализации.',
+          'This node is already linked to the panel.',
+        ).toString(),
+      );
+      return;
+    }
+    setState(() {
+      _draft = node;
+      _failure = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_form.currentContext case final form?) Scrollable.ensureVisible(form);
+    });
   }
 
-  Future<void> _delete(PanelLink link) async {
-    if (_deleting != null) return;
-    setState(() {
-      _deleting = link.io.uuid;
-      _failure = null;
-      _open = false;
-    });
-    try {
-      await AppScope.of(context)
-          .deletePanelLink(panelUuid: widget.uuid, ioUuid: link.io.uuid);
-      if (!mounted) return;
-      setState(() => _deleting = null);
-      await _load();
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _deleting = null;
-        _failure = '$error';
-      });
-    }
+  void _linked() {
+    setState(() => _draft = null);
+    _load();
   }
 
   Future<void> _load() async {
     final model = AppScope.of(context);
-    if (!model.signedIn) {
-      setState(() {
-        _loading = false;
-        _seen = true;
-        _failure = model.notSignedIn;
-      });
-      return;
-    }
+    final ticket = ++_ticket;
+    final uuid = widget.uuid;
+    setState(() {
+      _loading = true;
+      _failure = null;
+    });
     try {
+      if (!model.signedIn) throw model.notSignedIn;
       final panels = await model.dashboardPanels(widget.dashboardUuid);
-      if (!mounted) return;
-      var links = const <PanelLink>[];
-      for (final panel in panels) {
-        if (panel.uuid == widget.uuid) links = panel.links;
+      if (!mounted || ticket != _ticket) return;
+      final panel = panels.where((panel) => panel.uuid == uuid).firstOrNull;
+      if (panel == null) {
+        throw const LocalFailure('Визуализация не найдена', 'Panel not found');
       }
-      setState(() {
-        _links = links;
-        _loading = false;
-        _seen = true;
-        _failure = null;
-      });
+      setState(() => _panel = panel);
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _seen = true;
-        _failure = '$error';
-      });
+      if (mounted && ticket == _ticket) setState(() => _failure = '$error');
+    } finally {
+      if (mounted && ticket == _ticket) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _remove(PanelLink link) async {
+    final model = AppScope.of(context);
+    final uuid = widget.uuid;
+    await _run('unlink', () async {
+      await model.deletePanelLink(panelUuid: uuid, ioUuid: link.io.uuid);
+      if (mounted && widget.uuid == uuid) await _load();
+    });
+  }
+
+  Future<void> _delete() async {
+    final model = AppScope.of(context);
+    final uuid = widget.uuid;
+    await _run('delete', () async {
+      await model.deletePanel(uuid);
+      if (mounted && widget.uuid == uuid) _back(context, _dashboardPath);
+    });
+  }
+
+  Future<void> _run(String operation, Future<void> Function() action) async {
+    if (_pending != null) return;
+    final uuid = widget.uuid;
+    setState(() {
+      _pending = operation;
+      _failure = null;
+    });
+    try {
+      await action();
+    } catch (error) {
+      if (mounted && widget.uuid == uuid) setState(() => _failure = '$error');
+    } finally {
+      if (mounted && widget.uuid == uuid) setState(() => _pending = null);
     }
   }
 }
 
-/// The two flags of a link, chosen once: the backend has no call to change
-/// them later. Create sends the link and returns to the nodes.
-class PanelNodeFormPage extends StatefulWidget {
+class PanelNodeFormPage extends StatelessWidget {
   const PanelNodeFormPage({
     required this.panelUuid,
     required this.ioUuid,
@@ -815,156 +384,138 @@ class PanelNodeFormPage extends StatefulWidget {
   final String ioUuid;
 
   @override
-  State<PanelNodeFormPage> createState() => _PanelNodeFormPageState();
+  Widget build(BuildContext context) {
+    final language = AppScope.of(context).vault.language;
+    return WorkspacePage(
+      title: localized(language, 'Подключить узел', 'Connect a node'),
+      maxWidth: 700,
+      onBack: () => _back(context, '/dashboards/search'),
+      child: PanelLinkForm(
+        panelUuid: panelUuid,
+        ioUuid: ioUuid,
+        onLinked: () => _back(context, '/dashboards/search'),
+      ),
+    );
+  }
 }
 
-class _PanelNodeFormPageState extends State<PanelNodeFormPage> {
+class PanelLinkForm extends StatefulWidget {
+  const PanelLinkForm({
+    required this.panelUuid,
+    required this.ioUuid,
+    required this.onLinked,
+    this.onCancel,
+    super.key,
+  });
+
+  final String panelUuid;
+  final String ioUuid;
+  final VoidCallback onLinked;
+  final VoidCallback? onCancel;
+
+  @override
+  State<PanelLinkForm> createState() => _PanelLinkFormState();
+}
+
+class _PanelLinkFormState extends State<PanelLinkForm> {
   UnitIo? _io;
   var _last = false;
   var _json = false;
   String? _failure;
-  var _open = false;
   var _loading = true;
   var _busy = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final placed = cardBoard(const [
-      'node',
-      'last',
-      'json',
-      'create',
-    ], wide: wide);
     final io = _io;
     final ready = io != null && !_busy;
-    final slots = <HexSlot>[
-      for (final slot in placed)
-        switch (slot.id) {
-          'back' => backSlot(language, q: slot.q, r: slot.r),
-          'node' => HexSlot(
-            id: 'node',
-            title: io?.topic ?? localized(language, 'Узел', 'Node'),
-            sideRight: io == null ? null : unitIoTypeLabel(language, io.type),
-            footer: io == null
-                ? null
-                : unitVisibilityLabel(language, io.visibility),
-            color: unitIoTone(io?.input ?? true),
-            busy: _loading,
-            tappable: false,
-            q: slot.q,
-            r: slot.r,
-            icon: unitIoIcon(io?.input ?? true),
-          ),
-          'last' => _flag(
-            slot,
-            language,
+    return WorkspaceSurface(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        spacing: 8,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_loading || _busy) const LinearProgressIndicator(minHeight: 2),
+          if (_failure case final failure?)
+            CatalogError(language: language, error: failure),
+          if (io != null)
+            Text(
+              '${io.topic} · ${unitIoTypeLabel(language, io.type)}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          _option(
+            'last',
             localized(language, 'Только последнее', 'Only last value'),
             _last,
-            ready,
+            ready ? (value) => setState(() => _last = value) : null,
           ),
-          'json' => _flag(
-            slot,
-            language,
+          _option(
+            'json',
             localized(language, 'Значение как JSON', 'Value as JSON'),
             _json,
-            ready,
+            ready ? (value) => setState(() => _json = value) : null,
           ),
-          'create' => HexSlot(
-            id: 'create',
-            title: localized(language, 'Связать', 'Link'),
-            color: addColor,
-            busy: _busy,
-            enabled: ready,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/actions/plus.svg',
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              CatalogButton(
+                label: localized(language, 'Связать', 'Link'),
+                icon: Icons.add_link,
+                hint: 'create',
+                primary: true,
+                onPressed: ready ? _create : null,
+              ),
+              if (widget.onCancel != null)
+                CatalogButton(
+                  label: localized(language, 'Отмена', 'Cancel'),
+                  icon: Icons.close,
+                  hint: 'button-close',
+                  onPressed: _busy ? null : widget.onCancel,
+                ),
+            ],
           ),
-          _ => HexSlot(
-            id: slot.id,
-            title: slot.id,
-            color: dashboardsColor,
-            q: slot.q,
-            r: slot.r,
-          ),
-        },
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(
-      slots: slots,
-      onTap: (id) async {
-        switch (id) {
-          case 'back':
-            popOrHome(context);
-          case 'error':
-            setState(() => _open = true);
-          case 'last':
-            if (ready) setState(() => _last = !_last);
-          case 'json':
-            if (ready) setState(() => _json = !_json);
-          case 'create':
-            await _create();
-        }
-      },
+        ],
+      ),
     );
   }
 
-  HexSlot _flag(
-    BoardSlot slot,
-    String language,
-    String title,
-    bool on,
-    bool enabled,
-  ) {
-    return HexSlot(
-      id: slot.id,
-      title: title,
-      footer: localized(language, on ? 'вкл' : 'выкл', on ? 'on' : 'off'),
-      color: on ? dashboardsColor : hexMuted,
-      enabled: enabled,
-      q: slot.q,
-      r: slot.r,
-      icon: on
-          ? 'assets/icons/status/flag.svg'
-          : 'assets/icons/actions/close.svg',
-    );
-  }
+  Widget _option(
+    String id,
+    String label,
+    bool value,
+    ValueChanged<bool>? onChanged,
+  ) => HintTarget(
+    id: id,
+    title: label,
+    color: dashboardsColor,
+    child: SwitchListTile(
+      title: Text(label),
+      contentPadding: EdgeInsets.zero,
+      value: value,
+      onChanged: onChanged,
+    ),
+  );
 
   Future<void> _load() async {
     final model = AppScope.of(context);
-    if (!model.signedIn) {
-      setState(() {
-        _loading = false;
-        _failure = model.notSignedIn;
-      });
-      return;
-    }
     try {
+      if (!model.signedIn) throw model.notSignedIn;
       final io = await model.readUnitIo(widget.ioUuid);
-      if (!mounted) return;
-      setState(() {
-        _io = io;
-        _loading = false;
-      });
+      if (mounted) setState(() => _io = io);
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _failure = '$error';
-      });
+      if (mounted) setState(() => _failure = '$error');
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -973,7 +524,6 @@ class _PanelNodeFormPageState extends State<PanelNodeFormPage> {
     setState(() {
       _busy = true;
       _failure = null;
-      _open = false;
     });
     try {
       await AppScope.of(context).linkPanelIo(
@@ -982,14 +532,21 @@ class _PanelNodeFormPageState extends State<PanelNodeFormPage> {
         lastOnly: _last,
         asJson: _json,
       );
-      if (!mounted) return;
-      popOrHome(context);
+      if (mounted) widget.onLinked();
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _failure = '$error';
-      });
+      if (mounted) setState(() => _failure = '$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
+  }
+}
+
+void _back(BuildContext context, String fallback) {
+  final router = GoRouter.maybeOf(context);
+  if (router == null) return;
+  if (router.canPop()) {
+    router.pop();
+  } else {
+    router.go(fallback);
   }
 }

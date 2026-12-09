@@ -66,6 +66,7 @@ class _SignalEditorState extends State<SignalEditor> with CodePanelState {
         chord == widget.signal.shortcut;
     final success = _sent && failure == null && !failed;
     return CodeModal(
+      fullPage: true,
       title: '${input.unitName} / ${input.topic}',
       color: unitsColor,
       onClose: () {

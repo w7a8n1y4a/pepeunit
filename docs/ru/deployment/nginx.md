@@ -4,7 +4,7 @@
 
 ## Nginx Docker Compose
 
-`make_env.py` генерирует `data/nginx/nginx.conf` из шаблона. Nginx направляет `/` к `frontend:80`, пути API и документации `/api/v1`, `/docs` и `/redoc` к `pepeunit-http:5000` в отдельной сети Compose, а `/grafana/` к `grafana:3000`. Prometheus читает `/metrics` напрямую внутри сети Compose. [Шаблон Nginx](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/data/nginx/nginx.conf.template)
+`make_env.py` генерирует `data/nginx/nginx.conf` из шаблона. Nginx направляет `/` к `frontend:80`, пути API и документации `/api/v1`, `/docs` и `/redoc` к `pepeunit-http:5000` в отдельной сети Compose, а `/grafana/` к `grafana:3000`. Prometheus читает `/api/v1/metrics` напрямую внутри сети Compose. [Шаблон Nginx](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/data/nginx/nginx.conf.template)
 
 Штатный Nginx пропускает до 30 запросов в секунду с одного IP и до 2000 запросов в секунду суммарно по основным маршрутам API. Предел тела запроса составляет 50 МиБ. Nginx передаёт `X-Real-IP` по отдельной сети Compose со своего адреса `172.29.65.2`. При [запуске Backend из консоли](/deployment/dependencies/backend#запуск-из-консоли) передайте во флаге `--trusted-proxy` адрес, с которого подключается ваш прокси.
 

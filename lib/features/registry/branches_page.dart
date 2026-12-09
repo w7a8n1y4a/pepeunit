@@ -130,14 +130,7 @@ class _BranchesPageState extends State<BranchesPage> {
             );
         }
       },
-      frame: board == null
-          ? null
-          : (scene) => ScopeFrame(
-              scope: widget.scope,
-              canZoomIn: board.canZoomIn,
-              path: '/registry/repo/${widget.uuid}/branches',
-              child: scene,
-            ),
+      list: true,
     );
   }
 

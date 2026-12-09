@@ -3,20 +3,17 @@ import 'package:flutter/material.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
-import '../../instances/network_view.dart';
+import '../../hive/hint.dart';
+import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../navigation/pick.dart';
 import '../../registry/repo.dart';
 import '../../units/unit.dart';
-import '../hex_page.dart';
 import '../paged_search.dart';
-import '../line_input.dart';
-import '../network/network_chrome.dart';
-import '../registry/registry_chrome.dart';
-import 'units_chrome.dart';
-import '../../locale/languages.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
 
-/// Repository tags and their release status.
+/// Browse releases in a repository or return a tag to a unit form.
 class RepositoryTagsPage extends StatefulWidget {
   const RepositoryTagsPage({
     required this.repoUuid,
@@ -24,14 +21,18 @@ class RepositoryTagsPage extends StatefulWidget {
     required this.pick,
     required this.scope,
     required this.path,
+    this.branches = const [],
+    this.embedded = false,
     super.key,
   });
 
   final String repoUuid;
   final String? branch;
+  final List<String> branches;
   final bool pick;
   final String path;
   final int scope;
+  final bool embedded;
 
   @override
   State<RepositoryTagsPage> createState() => _RepositoryTagsPageState();
@@ -39,14 +40,11 @@ class RepositoryTagsPage extends StatefulWidget {
 
 class _RepositoryTagsPageState extends State<RepositoryTagsPage>
     with PagedSearch<RepositoryTagsPage> {
-  static const _head = 3;
-
   var _count = 0;
   var _search = '';
   var _releasesOnly = false;
+  late String? _branch = widget.branch;
   List<RepoTag> _rows = const [];
-
-  Color get _color => widget.pick ? unitsColor : registryColor;
 
   @override
   int scopeOf(RepositoryTagsPage widget) => widget.scope;
@@ -54,212 +52,183 @@ class _RepositoryTagsPageState extends State<RepositoryTagsPage>
   @override
   bool canLoad(AppModel model) => model.signedIn && widget.repoUuid.isNotEmpty;
 
-  int _limit(AppModel model) =>
-      model.cappedLimit(headPageLimit(widget.scope, head: _head));
-
-  int _capacity() =>
-      AppScope.of(context)
-          .pageCapacity(headPageLimit(scaleTickMax, head: _head));
+  @override
+  void didUpdateWidget(RepositoryTagsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.branch == oldWidget.branch) return;
+    _branch = widget.branch;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) retune();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    final board = listBoard(
-      tick: widget.scope,
-      head: const ['query', 'releases', 'window'],
-      ids: [for (final row in _rows) row.uuid],
-      prefix: 'tag:',
-      total: _count,
-      wide: wide,
-    );
-    final limit = _limit(model);
-    final slots = <HexSlot>[
-      for (final slot in board.slots) _slot(slot, language, limit),
-    ];
-    appendError(
-      slots,
-      message: failure,
-      open: failureOpen,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(
-      slots: slots,
-      onTap: _tap,
-      frame: (scene) => ScopeFrame(
-        scope: widget.scope,
-        canZoomIn: board.canZoomIn,
-        path: widget.path,
-        child: scene,
-      ),
-    );
-  }
-
-  HexSlot _slot(BoardSlot slot, String language, int limit) {
-    final color = _color;
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      case 'query':
-        return HexSlot(
-          id: 'query',
-          title: localized(language, 'Поиск', 'Search'),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          body: _QueryCell(
-            color: color,
-            onSearch: (text) {
+    final limit = model.cappedLimit(catalogPageSize);
+    final branches = {...widget.branches, ?_branch}.toList();
+    final branchLabel = localized(language, 'Ветка', 'Branch');
+    final title = localized(language, 'Версии', 'Versions');
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        CatalogToolbar(
+          search: CatalogSearchField(
+            label: localized(language, 'Поиск по тегу', 'Search by tag'),
+            fieldKey: const ValueKey('tag-search'),
+            value: _search,
+            onChanged: (text) {
               _search = text;
               searchLater();
             },
           ),
-        );
-      case 'releases':
-        return HexSlot(
-          id: 'releases',
-          title: _releasesOnly
-              ? localized(language, 'С релизом', 'With release')
-              : localized(language, 'Все версии', 'All versions'),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/status/flag.svg',
-        );
-      case 'window':
-        return HexSlot(
-          id: 'window',
-          title: localized(language, 'Страница', 'Page'),
-          color: color,
-          busy: loading,
-          q: slot.q,
-          r: slot.r,
-          body: UnitWindow(
-            language: language,
-            offset: offset,
-            limit: limit,
-            count: _count,
-            capacity: _capacity(),
-            onStep: _step,
+          controls: [
+            if (widget.branches.isNotEmpty)
+              WorkspaceSurface(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: DropdownButton<String>(
+                  value: _branch ?? '',
+                  isDense: true,
+                  underline: const SizedBox.shrink(),
+                  selectedItemBuilder: (context) => [
+                    Center(
+                      child: Text(
+                        localized(language, 'Все ветки', 'All branches'),
+                      ),
+                    ),
+                    for (final branch in branches)
+                      Center(child: Text(tailText(branch, 24))),
+                  ],
+                  items: [
+                    DropdownMenuItem(
+                      value: '',
+                      child: Text(
+                        localized(language, 'Все ветки', 'All branches'),
+                      ),
+                    ),
+                    for (final branch in branches)
+                      DropdownMenuItem(
+                        value: branch,
+                        child: Text(tailText(branch, 32)),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    _branch = value == '' ? null : value;
+                    retune();
+                  },
+                ),
+              )
+            else if (_branch case final branch?)
+              Text('$branchLabel · $branch'),
+            CatalogButton(
+              hint: 'releases',
+              label: localized(language, 'Только релизы', 'Releases only'),
+              icon: Icons.flag_outlined,
+              selected: _releasesOnly,
+              onPressed: () {
+                _releasesOnly = !_releasesOnly;
+                retune();
+              },
+            ),
+          ],
+          pagination: _count > 0
+              ? CatalogPagination(
+                  language: language,
+                  offset: offset,
+                  limit: limit,
+                  count: _count,
+                  busy: loading,
+                  onStep: (direction) => step(
+                    direction,
+                    limit: limit,
+                    count: _count,
+                    capacity: limit,
+                  ),
+                )
+              : null,
+        ),
+        if (loading) const LinearProgressIndicator(minHeight: 2),
+        if (failure case final error?)
+          CatalogError(language: language, error: error, retry: load),
+        if (_rows.isNotEmpty)
+          WorkspaceSurface(
+            child: Column(
+              children: [
+                for (var index = 0; index < _rows.length; index++) ...[
+                  if (index != 0)
+                    const Divider(height: 1, color: workspaceBorder),
+                  _tag(_rows[index], language),
+                ],
+              ],
+            ),
+          )
+        else if (!loading && failure == null)
+          Text(localized(language, 'Версии не найдены', 'No versions found')),
+      ],
+    );
+    if (widget.embedded) return content;
+    return WorkspacePage(
+      title: title,
+      onBack: widget.pick
+          ? () => givePick(context, null)
+          : () => popOrHome(context),
+      child: content,
+    );
+  }
+
+  Widget _tag(RepoTag row, String language) {
+    final status = row.hasRelease
+        ? localized(language, 'Релиз', 'Release')
+        : localized(language, 'Без релиза', 'No release');
+    final date = row.releasePublishDatetime?.toIso8601String().split('T').first;
+    final metadata = [
+      status,
+      if (row.hasRelease) pieceCount(language, row.assetCount),
+      if (row.hasRelease && date != null) date,
+    ].join(' · ');
+    final onTap = widget.pick && !loading ? () => givePick(context, row) : null;
+    return HintTarget(
+      id: 'tag',
+      title: row.tag,
+      color: hexMuted,
+      child: Semantics(
+        label: row.tag,
+        value: metadata,
+        button: widget.pick,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: ListTile(
+          leading: Icon(
+            row.hasRelease ? Icons.new_releases_outlined : Icons.label_outline,
+            color: row.hasRelease ? addColor : hexMuted,
           ),
-        );
-      default:
-        if (!slot.id.startsWith('tag:')) {
-          return HexSlot(
-            id: slot.id,
-            title: '',
-            color: color,
-            q: slot.q,
-            r: slot.r,
-          );
-        }
-        final tag = slot.id.substring(4);
-        final row = _rows.firstWhere((row) => row.uuid == tag);
-        final footer = row.hasRelease
-            ? localized(language, 'Релиз', 'Release')
-            : localized(language, 'Без релиза', 'No release');
-        return HexSlot(
-          id: slot.id,
-          hint: 'tag',
-          title: tailText(row.tag, 24),
-          footer: footer,
-          footerLeft: row.hasRelease ? row.assetCount.toString() : null,
-          sideRight: (row.hasRelease ? row.releasePublishDatetime : null)
-              ?.toIso8601String()
-              .split('T')
-              .first,
-          color: color,
-          tappable: widget.pick && !loading,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/objects/commit.svg',
-        );
-    }
+          title: Text(row.tag),
+          subtitle: Text(metadata),
+          trailing: widget.pick ? const Icon(Icons.chevron_right) : null,
+          onTap: onTap,
+        ),
+      ),
+    );
   }
-
-  void _tap(String id) {
-    if (widget.pick && id.startsWith('tag:')) {
-      if (loading) return;
-      final row = _rows.firstWhere((row) => row.uuid == id.substring(4));
-      givePick(context, row);
-      return;
-    }
-    switch (id) {
-      case 'back':
-        if (widget.pick) {
-          givePick(context, null);
-        } else {
-          popOrHome(context);
-        }
-      case 'error':
-        setState(() => failureOpen = true);
-      case 'releases':
-        _releasesOnly = !_releasesOnly;
-        retune();
-    }
-  }
-
-  void _step(int direction) => step(
-    direction,
-    limit: _limit(AppScope.of(context)),
-    count: _count,
-    capacity: _capacity(),
-  );
 
   @override
   Future<VoidCallback?> fetch(AppModel model) async {
     final page = await model.repositoryTags(
       widget.repoUuid,
-      branch: widget.branch,
+      branch: _branch,
       releasesOnly: _releasesOnly,
       search: _search,
       offset: offset,
-      limit: _limit(model),
+      limit: model.cappedLimit(catalogPageSize),
     );
     return () {
       _rows = page.tags;
       _count = page.count;
     };
-  }
-}
-
-class _QueryCell extends StatefulWidget {
-  const _QueryCell({required this.onSearch, required this.color});
-
-  final ValueChanged<String> onSearch;
-  final Color color;
-
-  @override
-  State<_QueryCell> createState() => _QueryCellState();
-}
-
-class _QueryCellState extends State<_QueryCell> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    return LineInput(
-      color: widget.color,
-      controller: _controller,
-      fieldKey: const ValueKey('tag-search'),
-      hint: localized(language, 'Тег', 'Tag'),
-      leading: 'assets/icons/actions/search.svg',
-      onChanged: widget.onSearch,
-    );
   }
 }

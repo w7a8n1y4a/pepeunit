@@ -1,1 +1,1 @@
-Opens the YAML editor for the DataPipe policy. The cell shows the current policy type.
+Open the YAML editor for this input or output. The current storage policy appears by the editor action.

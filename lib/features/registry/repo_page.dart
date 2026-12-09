@@ -1,26 +1,36 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/link.dart';
 
 import '../../account/alerts.dart';
-import '../../app_model.dart';
 import '../../app_scope.dart';
-import '../../hive/hex_motion.dart';
+import '../../hive/hex_order.dart';
 import '../../hive/hex_scene.dart';
-import '../../instances/network_view.dart';
-import '../../navigation/back.dart';
-import '../../registry/registry_view.dart';
-import '../../registry/repo.dart';
-import '../hex_page.dart';
-import '../network/line_cell.dart';
-import 'registry_chrome.dart';
+import '../../hive/hint.dart';
 import '../../locale/languages.dart';
+import '../../navigation/back.dart';
+import '../../registry/repo.dart';
+import '../units/repository_tags_page.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
+import '../workspace/workspace_page.dart';
+import 'credentials_page.dart';
+import 'registry_chrome.dart';
 
 class RepoPage extends StatefulWidget {
-  const RepoPage({required this.uuid, super.key});
+  const RepoPage({
+    required this.uuid,
+    this.initialBranch,
+    this.showCredentials = false,
+    super.key,
+  });
 
   final String uuid;
+  final String? initialBranch;
+  final bool showCredentials;
 
   @override
   State<RepoPage> createState() => _RepoPageState();
@@ -29,9 +39,9 @@ class RepoPage extends StatefulWidget {
 class _RepoPageState extends State<RepoPage> {
   RegistryRepo? _repo;
   String? _failure;
-  var _open = false;
+  late var _credentials = widget.showCredentials;
+  var _confirmDelete = false;
   String? _pending;
-  HexEcho? _echo;
   var _loading = true;
   Timer? _clock;
   Timer? _poll;
@@ -50,6 +60,9 @@ class _RepoPageState extends State<RepoPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.uuid == widget.uuid) return;
     _stopWatch();
+    _repo = null;
+    _credentials = widget.showCredentials;
+    _confirmDelete = false;
     _load();
   }
 
@@ -63,191 +76,275 @@ class _RepoPageState extends State<RepoPage> {
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
-    final color = registryColor;
-    final wide = hexWide(MediaQuery.sizeOf(context));
     final repo = _repo;
-    final placed = cardBoard(
-      repoMenuIds(
-        private: repo != null && !repo.public,
-        owned: repoOwnedBy(repo, model.target?.userUuid),
+    final private = repo?.public == false;
+    final owned = repoOwnedBy(repo, model.target?.userUuid);
+    final title = repo == null
+        ? localized(language, 'Репозиторий', 'Repository')
+        : repoCaption(repo.repositoryUrl, maxLength: null);
+    final label = localized(
+      language,
+      'Синхронизировать репо',
+      'Synchronize repo',
+    );
+    final credentials = _credentials && private;
+    final versionsTitle = localized(
+      language,
+      'Ветки и версии',
+      'Branches and versions',
+    );
+    final credentialsTitle = localized(
+      language,
+      'Учётные данные',
+      'Credentials',
+    );
+    final status = _syncFooter(language, repo);
+    return WorkspacePage(
+      title: title,
+      onBack: () => popOrHome(context),
+      actions: [
+        if (repo != null) ...[
+          Semantics(
+            value: status,
+            child: CatalogButton(
+              label: label,
+              icon: Icons.sync,
+              hint: 'sync',
+              onPressed: _pending != null || _syncUntil != null ? null : _sync,
+            ),
+          ),
+        ],
+        CatalogButton(
+          label: localized(language, 'Обновить', 'Refresh'),
+          icon: Icons.refresh,
+          hint: 'card',
+          onPressed: _loading || _pending != null ? null : _refresh,
+        ),
+        if (repo != null)
+          CatalogButton(
+            label: localized(language, 'Создать аппарат', 'Create unit'),
+            icon: Icons.add,
+            hint: 'unit',
+            primary: true,
+            onPressed: !model.signedIn
+                ? null
+                : () => context.push(
+                    '/units/new?repo=${widget.uuid}',
+                    extra: repo,
+                  ),
+          ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          if (_loading || _pending != null)
+            const LinearProgressIndicator(minHeight: 2),
+          if (_failure case final failure?)
+            CatalogError(language: language, error: failure),
+          if (repo != null)
+            DetailLayout(
+              side: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: [
+                  _summary(repo, language, status),
+                  if (private)
+                    WorkspaceSurface(
+                      padding: const EdgeInsets.all(6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          DetailLink(
+                            label: versionsTitle,
+                            icon: Icons.sell_outlined,
+                            hint: 'versions',
+                            selected: !credentials,
+                            onPressed: () =>
+                                setState(() => _credentials = false),
+                          ),
+                          DetailLink(
+                            label: credentialsTitle,
+                            icon: Icons.key_outlined,
+                            hint: 'credentials',
+                            selected: credentials,
+                            onPressed: () =>
+                                setState(() => _credentials = true),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              content: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: [
+                  if (credentials)
+                    DetailSection(
+                      title: credentialsTitle,
+                      child: CredentialsPage(uuid: widget.uuid, embedded: true),
+                    )
+                  else
+                    DetailSection(
+                      title: versionsTitle,
+                      child: RepositoryTagsPage(
+                        repoUuid: widget.uuid,
+                        branch: widget.initialBranch,
+                        branches: repo.branches,
+                        pick: false,
+                        scope: scaleTickMax,
+                        path: '/registry/repo/${widget.uuid}/versions',
+                        embedded: true,
+                      ),
+                    ),
+                  if (owned && repo.childUnitCount == 0) _deletion(language),
+                ],
+              ),
+            ),
+        ],
       ),
-      wide: wide,
     );
-    final slots = <HexSlot>[
-      for (final slot in placed) _slot(slot, language, color, model),
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
-    );
-    return HexPage(slots: slots, onTap: _tap, echo: _echo);
   }
 
-  HexSlot _slot(BoardSlot slot, String language, Color color, AppModel model) {
-    final repo = _repo;
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      case 'card':
-        if (repo == null) {
-          return HexSlot(
-            id: 'card',
-            title: localized(language, 'Репозиторий', 'Repository'),
-            color: color,
-            busy: _loading || _pending == 'card',
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/objects/repo.svg',
-          );
-        }
-        return repoMark(
-          id: 'card',
-          repo: repo,
-          language: language,
-          q: slot.q,
-          r: slot.r,
-          image: model.cachedIcon(repo.iconUuid),
-          busy: _loading || _pending == 'card',
-        );
-      case 'summary':
-        final pages = repo == null
-            ? const <SummaryPage>[]
-            : [
-                for (final page in repoSummaries(repo, language))
-                  SummaryPage(
-                    title: page.title,
-                    lines: page.lines,
-                    firstLineUrl: page.firstLineUrl,
+  Widget _summary(RegistryRepo repo, String language, String? status) {
+    final model = AppScope.of(context);
+    final summaries = repoSummaries(repo, language);
+    final source = Uri.tryParse(repo.repositoryUrl);
+    return DetailPortrait(
+      image: model.cachedIcon(repo.iconUuid),
+      icon: 'assets/icons/objects/repo.svg',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Text(
+            repoAccessLabel(language, repo.public),
+            style: const TextStyle(color: workspaceSecondary),
+          ),
+          if (source != null &&
+              (source.isScheme('https') || source.isScheme('http')))
+            Link(
+              uri: source,
+              target: LinkTarget.blank,
+              builder: (context, follow) => TextButton(
+                onPressed: follow,
+                style: TextButton.styleFrom(
+                  alignment: AlignmentDirectional.centerStart,
+                  foregroundColor: Color.lerp(
+                    registryColor,
+                    Colors.white,
+                    0.46,
                   ),
-              ];
-        return HexSlot(
-          id: 'summary',
-          title: localized(language, 'Сводка', 'Summary'),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          tappable: false,
-          body: MetricsCell(
-            lines: pages.isEmpty ? const ['—'] : pages.first.lines,
-            pages: pages,
-            linkColor: color,
-            prevLabel: localized(
-              language,
-              'Предыдущая сводка',
-              'Previous summary',
+                  padding: EdgeInsets.zero,
+                ),
+                child: Text(
+                  localized(language, 'Открыть в Git', 'Open in Git'),
+                  softWrap: true,
+                ),
+              ),
             ),
-            nextLabel: localized(language, 'Следующая сводка', 'Next summary'),
+          if (repo.repositoryUrl.isNotEmpty)
+            HintTarget(
+              id: 'button-copy',
+              title: localized(language, 'Копировать адрес', 'Copy address'),
+              color: hexMuted,
+              child: TextButton.icon(
+                onPressed: () =>
+                    Clipboard.setData(ClipboardData(text: repo.repositoryUrl)),
+                icon: const Icon(Icons.copy_outlined, size: 15),
+                label: Text(
+                  localized(language, 'Копировать адрес', 'Copy address'),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: workspaceSecondary,
+                  padding: EdgeInsets.zero,
+                ),
+              ),
+            ),
+          if (status != null)
+            Text(
+              status,
+              key: const ValueKey('repo-sync-status'),
+              style: TextStyle(
+                color: repo.syncStatus == 'Error'
+                    ? errorColor
+                    : workspaceSecondary,
+              ),
+            ),
+          Text(
+            localized(
+              language,
+              'Аппараты · ${repo.childUnitCount}',
+              'Units · ${repo.childUnitCount}',
+            ),
           ),
-        );
-      case 'unit':
-        return HexSlot(
-          id: 'unit',
-          title: localized(language, 'Создать аппарат', 'Create unit'),
-          color: addColor,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/actions/unit_add.svg',
-          enabled: model.target?.signedIn == true,
-        );
-      case 'sync':
-        final watching = _syncUntil != null;
-        return HexSlot(
-          id: 'sync',
-          title: localized(
-            language,
-            'Синхронизировать репо',
-            'Synchronize repo',
+          if (repo.latestRelease case final latest?)
+            Text(
+              localized(
+                language,
+                'Последний релиз · ${latest.tag}',
+                'Latest release · ${latest.tag}',
+              ),
+            ),
+          for (final summary in summaries.skip(1))
+            if (summary.lines.isNotEmpty)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 8),
+                title: Text(summary.title),
+                children: [
+                  for (final line in summary.lines) SelectableText(line),
+                ],
+              ),
+        ],
+      ),
+    );
+  }
+
+  Widget _deletion(String language) => WorkspaceSurface(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    child: Wrap(
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (_confirmDelete) ...[
+          Text(
+            localized(
+              language,
+              'Удалить репозиторий из Pepeunit?',
+              'Delete this repository from Pepeunit?',
+            ),
           ),
-          footer: _syncFooter(language, repo),
-          color: watching
-              ? hexMuted
-              : (repo?.syncStatus == 'Error' ? errorColor : color),
-          enabled: !watching,
-          busy: _pending == 'sync',
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/actions/reload.svg',
-        );
-      case 'credentials':
-        return HexSlot(
-          id: 'credentials',
-          title: localized(language, 'Креды', 'Credentials'),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/objects/key.svg',
-        );
-      case 'branches':
-        final count = repo?.branches.length;
-        return HexSlot(
-          id: 'branches',
-          title: localized(language, 'Ветки', 'Branches'),
-          footer: count == null ? null : pieceCount(language, count),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/objects/repo.svg',
-        );
-      case 'versions':
-        final release = repo?.latestRelease;
-        return HexSlot(
-          id: 'versions',
-          title: localized(language, 'Версии', 'Versions'),
-          footer: release == null ? null : tailText(release.tag, 12),
-          footerLeft: release?.assetCount.toString(),
-          color: color,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/objects/commit.svg',
-        );
-      case 'delete':
-        return HexSlot(
+          TextButton(
+            onPressed: _pending == null ? _delete : null,
+            style: TextButton.styleFrom(foregroundColor: errorColor),
+            child: Text(
+              localized(language, 'Подтвердить удаление', 'Confirm deletion'),
+            ),
+          ),
+        ],
+        HintTarget(
           id: 'delete',
           title: localized(language, 'Удалить', 'Delete'),
           color: errorColor,
-          busy: _pending == 'delete',
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/actions/trash.svg',
-        );
-      default:
-        return HexSlot(
-          id: slot.id,
-          title: slot.id,
-          color: color,
-          q: slot.q,
-          r: slot.r,
-        );
-    }
-  }
-
-  Future<void> _tap(String id) async {
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-      case 'error':
-        setState(() => _open = true);
-      case 'card':
-        await _refresh();
-      case 'sync':
-        if (_syncUntil != null) return;
-        await _sync();
-      case 'delete':
-        await _delete();
-      case 'credentials':
-        context.push('/registry/repo/${widget.uuid}/credentials');
-      case 'branches':
-        context.push('/registry/repo/${widget.uuid}/branches', extra: _repo);
-      case 'versions':
-        context.push('/registry/repo/${widget.uuid}/versions');
-      case 'unit':
-        if (AppScope.of(context).target?.signedIn != true) return;
-        context.push('/units/new?repo=${widget.uuid}', extra: _repo);
-    }
-  }
+          child: TextButton(
+            onPressed: _pending == null
+                ? () => setState(() => _confirmDelete = !_confirmDelete)
+                : null,
+            style: TextButton.styleFrom(
+              foregroundColor: _confirmDelete ? workspaceSecondary : errorColor,
+            ),
+            child: Text(
+              _confirmDelete
+                  ? localized(language, 'Отмена', 'Cancel')
+                  : localized(language, 'Удалить', 'Delete'),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Future<void> _load() async {
     final model = AppScope.of(context);
@@ -261,7 +358,6 @@ class _RepoPageState extends State<RepoPage> {
     setState(() {
       _loading = true;
       _failure = null;
-      _open = false;
     });
     try {
       final repo = await model.readRepo(widget.uuid);
@@ -285,7 +381,6 @@ class _RepoPageState extends State<RepoPage> {
     setState(() {
       _pending = 'card';
       _failure = null;
-      _open = false;
     });
     try {
       final repo = await model.readRepo(widget.uuid);
@@ -293,14 +388,12 @@ class _RepoPageState extends State<RepoPage> {
       setState(() {
         _repo = repo;
         _pending = null;
-        _echo = HexEcho(ok: true);
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _pending = null;
         _failure = '$error';
-        _echo = HexEcho(ok: false);
       });
     }
   }
@@ -311,7 +404,6 @@ class _RepoPageState extends State<RepoPage> {
     setState(() {
       _pending = 'delete';
       _failure = null;
-      _open = false;
     });
     try {
       await model.deleteRepo(widget.uuid);
@@ -390,7 +482,6 @@ class _RepoPageState extends State<RepoPage> {
     setState(() {
       _pending = 'sync';
       _failure = null;
-      _open = false;
     });
     try {
       await model.updateLocalRepo(widget.uuid);
@@ -399,7 +490,6 @@ class _RepoPageState extends State<RepoPage> {
       _syncUntil = DateTime.now().add(const Duration(minutes: 1));
       setState(() {
         _pending = null;
-        _echo = HexEcho(ok: true);
       });
       _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tickWatch());
       _poll = Timer.periodic(const Duration(seconds: 10), (_) {
@@ -411,7 +501,6 @@ class _RepoPageState extends State<RepoPage> {
       setState(() {
         _pending = null;
         _failure = '$error';
-        _echo = HexEcho(ok: false);
       });
     }
   }

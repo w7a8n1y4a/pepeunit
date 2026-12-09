@@ -5,15 +5,13 @@ import 'package:http/http.dart' as http;
 
 /// The favorite instance `INSTANCE_URL` names, or null when it is not set.
 ///
-/// A compile-time `INSTANCE_URL` wins on every platform. Web otherwise reads
-/// `instance-config.json`, which the container writes from `INSTANCE_URL` at
-/// start. An empty value means no favorite: the origin that served the page is
-/// not guessed, and the person picks one in the instance search. Desktop and
-/// mobile behave the same way, they only rarely have the variable.
+/// The published web client reads `instance-config.json`, which the container
+/// writes at startup. Native builds and local web debugging can use a Dart
+/// define.
 Future<String?> readHostedInstanceUrl({http.Client? client}) async {
   const defined = String.fromEnvironment('INSTANCE_URL');
-  if (defined.trim().isNotEmpty) return defined.trim();
-  if (!kIsWeb) return null;
+  final local = defined.trim();
+  if (!kIsWeb) return local.isEmpty ? null : local;
   final httpClient = client ?? http.Client();
   final close = client == null;
   try {
@@ -34,5 +32,5 @@ Future<String?> readHostedInstanceUrl({http.Client? client}) async {
   } finally {
     if (close) httpClient.close();
   }
-  return null;
+  return kDebugMode && local.isNotEmpty ? local : null;
 }

@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pepeunit_client/hive/marks.dart';
 import 'package:url_launcher/link.dart';
 import 'package:pepeunit_client/features/network/line_cell.dart';
 import 'package:pepeunit_client/registry/repo.dart';
@@ -13,8 +11,6 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
-import 'package:pepeunit_client/features/network/network_chrome.dart';
-import 'package:pepeunit_client/hive/hex_scene.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 
@@ -249,125 +245,73 @@ void main() {
     expect(launches.single.arguments['useWebView'], isFalse);
   });
 
-  testWidgets(
-    'instance summary omits UnitIO and pins its address above the rule',
-    (tester) async {
-      await (FontLoader(
-            'OpenGost Type B',
-          )..addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf')))
-          .load();
-      final model = AppModel(store: MemoryVaultStore());
-      await model.load();
-      model.portraits[devInstanceUrl] = const InstancePortrait(
-        url: devInstanceUrl,
-        users: 12,
-        units: 34,
-        repos: 56,
-        unitIos: 78,
-        email: 'contact@example.com',
-      );
-      final launches = <MethodCall>[];
-      const channel = MethodChannel('plugins.flutter.io/url_launcher');
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
-        call,
-      ) async {
-        launches.add(call);
-        return true;
-      });
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          channel,
-          null,
-        ),
-      );
-      await tester.pumpWidget(
-        AppScope(
-          model: model,
-          child: const MaterialApp(home: InstancePage(url: devInstanceUrl)),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.textContaining('UnitIO'), findsNothing);
-      final address = find.textContaining('Адрес');
-      final text = tester.widget<Text>(address);
-      expect(text.style?.color, networkColor);
-      expect(text.style?.decoration, TextDecoration.none);
-      final copyIcon = find.descendant(
-        of: find.byType(MetricsCell),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is CustomPaint && widget.painter is CopyMarkPainter,
-        ),
-      );
-      expect(
-        tester.getSize(copyIcon).height,
-        closeTo(text.style!.fontSize! * 1000 / 1700, 0.01),
-      );
-      final paragraph = tester.renderObject<RenderParagraph>(
-        find.descendant(of: address, matching: find.byType(RichText)),
-      );
-      final letter = paragraph
-          .getBoxesForSelection(
-            const TextSelection(baseOffset: 1, extentOffset: 2),
-          )
-          .single;
-      expect(
-        tester.getTopRight(copyIcon).dx,
-        lessThan(paragraph.localToGlobal(Offset(letter.left, 0)).dx),
-      );
-      final metrics = TextPainter(
-        text: TextSpan(text: 'Адрес', style: paragraph.text.style),
-        textDirection: paragraph.textDirection,
-        textScaler: paragraph.textScaler,
-      )..layout();
-      final baseline = paragraph
-          .localToGlobal(
-            Offset(0, metrics.computeLineMetrics().single.baseline),
-          )
-          .dy;
-      metrics.dispose();
-      expect(tester.getBottomLeft(copyIcon).dy, closeTo(baseline, 0.01));
-      final rule = find.descendant(
-        of: find.byType(MetricsCell),
-        matching: find.byWidgetPredicate(
-          (widget) => widget is Container && widget.color == hexMuted,
-        ),
-      );
-      expect(
-        tester.getBottomLeft(address).dy,
-        lessThanOrEqualTo(tester.getTopLeft(rule).dy),
-      );
-      expect(
-        tester.getTopLeft(address).dy,
-        greaterThan(tester.getTopLeft(find.byType(MetricsCell)).dy),
-      );
-      await copySelection(tester);
-      expect(clipboard, 'Юзеры 12\nАппараты 34\nРепозитории 56');
-      await tester.tap(address);
-      await tester.pumpAndSettle();
-      expect(clipboard, devInstanceUrl);
-      expect(launches, isEmpty);
-      const copiedColor = Color(0xFF4CAF50);
-      expect(tester.widget<Text>(address).style?.color, copiedColor);
-      expect(
-        (tester.widget<CustomPaint>(copyIcon).painter as CopyMarkPainter).color,
-        copiedColor,
-      );
-      await tester.pump(const Duration(seconds: 1));
-      expect(tester.widget<Text>(address).style?.color, networkColor);
-      expect(
-        (tester.widget<CustomPaint>(copyIcon).painter as CopyMarkPainter).color,
-        networkColor,
-      );
-      clipboard = null;
-      await tester.tap(copyIcon);
-      await tester.pump();
-      expect(clipboard, devInstanceUrl);
-      expect(tester.widget<Text>(address).style?.color, copiedColor);
-      await tester.tap(find.bySemanticsLabel('Следующая сводка'));
-      await tester.pumpAndSettle();
-      expect(address, findsNothing);
-      expect(find.text('contact@example.com'), findsOneWidget);
-    },
-  );
+  testWidgets('the instance overview shows counts and copies its address', (
+    tester,
+  ) async {
+    const botUrl = 'https://example.com/instance-bot';
+    final model = AppModel(store: MemoryVaultStore());
+    await model.load();
+    addTearDown(model.dispose);
+    model.portraits[devInstanceUrl] = const InstancePortrait(
+      url: devInstanceUrl,
+      version: '1.6.0',
+      users: 12,
+      units: 34,
+      repos: 56,
+      unitIos: 78,
+      email: 'contact@example.com',
+      telegram: true,
+      telegramBot: botUrl,
+    );
+    final launches = <MethodCall>[];
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      launches.add(call);
+      return true;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: InstancePage(url: devInstanceUrl)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Обзор инстанса'), findsOneWidget);
+    expect(find.text(devInstanceUrl), findsOneWidget);
+    expect(find.textContaining('v1.6.0'), findsOneWidget);
+    expect(find.text('contact@example.com'), findsOneWidget);
+    for (final (label, value) in [
+      ('Пользователи', '12'),
+      ('Аппараты', '34'),
+      ('Репозитории', '56'),
+    ]) {
+      expect(find.text(label), findsOneWidget);
+      expect(find.text(value), findsOneWidget);
+    }
+    expect(find.textContaining('UnitIO'), findsNothing);
+    expect(find.text('78'), findsNothing);
+
+    final copy = find.bySemanticsLabel('Скопировать адрес');
+    await tester.ensureVisible(copy);
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    expect(clipboard, devInstanceUrl);
+    expect(find.text('Адрес скопирован'), findsOneWidget);
+    expect(launches, isEmpty);
+
+    final bot = find.bySemanticsLabel('Телеграм бот');
+    await tester.ensureVisible(bot);
+    await tester.tap(bot);
+    await tester.pumpAndSettle();
+    expect(launches.single.arguments['url'], botUrl);
+    expect(tester.takeException(), isNull);
+  });
 }

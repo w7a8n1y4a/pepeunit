@@ -48,7 +48,11 @@ void main() {
     );
   });
 
-  testWidgets('home opens a section and comes back', (tester) async {
+  testWidgets('sidebar gates working sections and opens About', (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final model = AppModel(store: MemoryVaultStore());
     await model.load();
     await tester.pumpWidget(
@@ -56,49 +60,38 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.bySemanticsLabel('Аккаунт'), findsOneWidget);
-    final units = tester.getSemantics(find.bySemanticsLabel('Аппараты'));
-    expect(units.flagsCollection.isEnabled, Tristate.isFalse);
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Репозитории'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Уведомления'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Панели'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-    expect(find.bySemanticsLabel('Сеть'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Библиотека'));
-    await tester.pumpAndSettle();
+    for (final section in [
+      'Аппараты',
+      'Репозитории',
+      'Уведомления',
+      'Панели',
+    ]) {
+      final button = tester.widget<TextButton>(
+        find.ancestor(
+          of: find.text(section),
+          matching: find.byType(TextButton),
+        ),
+      );
+      expect(button.onPressed, isNull);
+    }
 
-    expect(find.bySemanticsLabel('Назад'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Назад'));
+    expect(find.text('Библиотека'), findsNothing);
+    expect(find.text('Документация'), findsOneWidget);
+    expect(find.text('Инструменты'), findsOneWidget);
+    await tester.tap(find.text('О приложении'));
     await tester.pumpAndSettle();
+    expect(find.text('О приложении'), findsAtLeastNWidgets(2));
+    await tester.tap(find.text('Главная'));
+    await tester.pumpAndSettle();
+    expect(find.text('Инстанс не выбран'), findsOneWidget);
 
-    expect(find.bySemanticsLabel('Аккаунт'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Аккаунт'));
+    await tester.tap(find.text('Аккаунт'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Вход'), findsOneWidget);
     expect(find.bySemanticsLabel('Регистрация'), findsOneWidget);
-    expect(find.bySemanticsLabel('Назад'), findsOneWidget);
-    expect(find.bySemanticsLabel('Аккаунт'), findsNothing);
-    expect(find.bySemanticsLabel('Скоро'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('Назад'));
+    await tester.tap(find.text('Назад'));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Аккаунт'), findsOneWidget);
+    expect(find.text('Инстанс не выбран'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -210,17 +203,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.bySemanticsLabel('Аккаунт'));
+    await tester.tap(find.text('Аккаунт'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Регистрация'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Генерация ключа'));
-    await _waitFor(tester, 'Настройки');
+    await _waitFor(tester, 'Профиль');
 
     expect(model.vault.hasKey, isTrue);
     expect(find.bySemanticsLabel('Вход'), findsNothing);
-    expect(find.bySemanticsLabel('Отправить в избранный'), findsNothing);
-    expect(find.bySemanticsLabel('Логин'), findsOneWidget);
+    expect(find.bySemanticsLabel('Отправить в избранный'), findsOneWidget);
+    expect(find.text('Логин'), findsOneWidget);
     expect(find.bySemanticsLabel('Скачать ключ'), findsOneWidget);
     expect(find.bySemanticsLabel('Выход'), findsOneWidget);
     expect(find.bySemanticsLabel('Регистрация'), findsNothing);
@@ -238,13 +231,13 @@ void main() {
     final locked = tester.getSemantics(find.bySemanticsLabel('Регистрация'));
     expect(locked.flagsCollection.isEnabled, Tristate.isFalse);
     expect(locked.value, matches(RegExp(r'^\d+:\d{2}$')));
-    expect(find.bySemanticsLabel('Настройки'), findsNothing);
+    expect(find.bySemanticsLabel('Профиль'), findsNothing);
 
     files.nextPick = files.saved;
     await tester.tap(find.bySemanticsLabel('Вход'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Загрузка ключа'));
-    await _waitFor(tester, 'Настройки');
+    await _waitFor(tester, 'Профиль');
     expect(model.vault.publicKey, publicKey);
     expect(base64.decode(model.vault.secretKey!), secret);
 
@@ -254,12 +247,11 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Вход'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Загрузка ключа'));
-    await _waitFor(tester, 'Ошибка');
-    expect(find.text('Это не приватный ключ ML-DSA-87'), findsNothing);
-
-    await tester.tap(find.bySemanticsLabel('Ошибка'));
-    await tester.pump();
-    expect(find.byType(SelectableText), findsNothing);
+    await _until(
+      tester,
+      () => find.text('Это не приватный ключ ML-DSA-87').evaluate().isNotEmpty,
+    );
+    expect(find.byType(SelectableText), findsOneWidget);
     expect(find.text('Это не приватный ключ ML-DSA-87'), findsOneWidget);
     expect(find.bySemanticsLabel('Загрузка ключа'), findsOneWidget);
     expect(find.bySemanticsLabel('Назад'), findsOneWidget);
@@ -274,7 +266,7 @@ void main() {
         return null;
       },
     );
-    await tester.tap(find.bySemanticsLabel('Скопировать'));
+    await tester.tap(find.widgetWithIcon(IconButton, Icons.copy_outlined));
     await tester.pump();
     expect(copied, 'Это не приватный ключ ML-DSA-87');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -287,8 +279,6 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('Это не приватный ключ ML-DSA-87'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('Ошибка'));
-    await tester.pump();
     expect(find.text('Файл пустой'), findsOneWidget);
     expect(find.bySemanticsLabel('Загрузка ключа'), findsOneWidget);
     expect(tester.takeException(), isNull);

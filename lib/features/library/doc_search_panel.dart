@@ -4,7 +4,7 @@ import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../library/doc_search.dart';
 import '../../locale/languages.dart';
-import 'library_menu_page.dart';
+import 'library_theme.dart';
 import 'search_panel.dart';
 
 /// The search of the documentation, the way the local search of VitePress

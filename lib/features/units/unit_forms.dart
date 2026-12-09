@@ -1,25 +1,35 @@
-import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../account/icon_file.dart';
 import '../../app_scope.dart';
-import '../../hive/hex_scene.dart';
-import '../../instances/network_view.dart';
+import '../../locale/failure.dart';
 import '../../navigation/back.dart';
-import '../../navigation/pick.dart';
 import '../../units/unit.dart';
 import '../code/code_modal.dart';
-import '../file_drop.dart';
-import '../hex_page.dart';
+import '../workspace/avatar_editor.dart';
+import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
+import 'unit_editor_fields.dart';
 import 'unit_form_parts.dart';
 import 'units_chrome.dart';
 import '../../locale/languages.dart';
 
 class UnitSettingsPage extends StatefulWidget {
-  const UnitSettingsPage({required this.uuid, super.key});
+  const UnitSettingsPage({
+    required this.uuid,
+    this.embedded = false,
+    this.initialUnit,
+    this.branches = const [],
+    this.onSaved,
+    super.key,
+  });
 
   final String uuid;
+  final bool embedded;
+  final Unit? initialUnit;
+  final List<String> branches;
+  final ValueChanged<Unit>? onSaved;
 
   @override
   State<UnitSettingsPage> createState() => _UnitSettingsPageState();
@@ -27,28 +37,41 @@ class UnitSettingsPage extends StatefulWidget {
 
 class _UnitSettingsPageState extends State<UnitSettingsPage> {
   final _name = TextEditingController();
-  final _nameFocus = FocusNode();
   final _form = UnitFormFields();
   Unit? _unit;
   String? _failure;
   String? _issue;
-  var _open = false;
   var _loading = true;
   var _busy = false;
-  var _hot = false;
+  var _confirming = false;
+  var _saved = false;
+  List<String> _branches = const [];
 
-  bool get _ready => _unit != null && !_loading && !_busy;
+  bool get _ready => _unit != null && !_loading && !_busy && !_confirming;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    final initial = widget.initialUnit;
+    if (initial != null) {
+      _name.text = initial.name;
+      _unit = initial;
+      _form.takeUnit(initial);
+      _loading = false;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (initial == null) {
+        _load();
+      } else if (widget.branches.isEmpty) {
+        _readBranches(initial.repoUuid);
+      }
+    });
   }
 
   @override
   void dispose() {
     _name.dispose();
-    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -56,126 +79,77 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
-    final wide = hexWide(MediaQuery.sizeOf(context));
-    const ids = ['avatar', 'name', 'visibility', 'branch', 'updates', 'save'];
-    final placed = cardBoard(ids, wide: wide);
-    final image = model.cachedIcon(_unit?.iconUuid);
-    final slots = <HexSlot>[
-      for (final slot in placed) _slot(slot, language, image),
-    ];
-    appendError(
-      slots,
-      message: _failure,
-      open: _open,
-      language: language,
-      wide: wide,
+    final title = localized(language, 'Настройки аппарата', 'Unit settings');
+    final unit = _unit;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: [
+        if (_loading || _busy) const LinearProgressIndicator(minHeight: 2),
+        if (_failure case final failure?)
+          CatalogError(language: language, error: failure),
+        if (unit != null) ...[
+          UnitIdentityFields(
+            name: _name,
+            fields: _form,
+            enabled: _ready,
+            language: language,
+            issue: _issue,
+            onVisibility: (value) => setState(() => _form.visibility = value),
+          ),
+          UnitReleaseFields(
+            repoUuid: unit.repoUuid,
+            branches: widget.branches.isEmpty ? _branches : widget.branches,
+            fields: _form,
+            language: language,
+            enabled: _ready,
+            onChange: () => setState(() {}),
+          ),
+          if (!widget.embedded)
+            UnitAvatar(
+              unit: unit,
+              editable: unitOwnedBy(unit.creatorUuid, model.target?.userUuid),
+              enabled: _ready,
+              onSaved: (updated) => setState(() => _unit = updated),
+            ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: CatalogButton(
+              label: localized(language, 'Сохранить', 'Save'),
+              icon: Icons.check,
+              hint: 'save',
+              primary: true,
+              onPressed: _ready ? _save : null,
+            ),
+          ),
+          if (_saved)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                localized(language, 'Изменения сохранены.', 'Changes saved.'),
+              ),
+            ),
+        ],
+      ],
     );
-    return HexPage(
-      slots: slots,
-      onTap: _tap,
-      wrap: (slot, child) {
-        if (slot.id != 'avatar') return child;
-        return FileDrop(
-          enable: _ready,
-          hot: _hot,
-          onHot: (hot) => setState(() => _hot = hot),
-          onDrop: _drop,
-          child: child,
-        );
-      },
+    if (widget.embedded) return content;
+    return WorkspacePage(
+      title: title,
+      onBack: () => popOrHome(context),
+      maxWidth: 760,
+      child: content,
     );
   }
 
-  HexSlot _slot(BoardSlot slot, String language, Uint8List? image) {
-    final color = unitsColor;
-    final ready = _ready;
-    switch (slot.id) {
-      case 'back':
-        return backSlot(language, q: slot.q, r: slot.r);
-      case 'avatar':
-        return HexSlot(
-          id: 'avatar',
-          title: localized(language, 'Загрузить аватар', 'Upload avatar'),
-          color: dropColor(_hot, color),
-          busy: _loading,
-          enabled: ready,
-          q: slot.q,
-          r: slot.r,
-          icon: image == null ? 'assets/icons/actions/icon_load.svg' : null,
-          image: image,
-        );
-      case 'name':
-        return unitFormNameSlot(
-          slot,
-          language,
-          controller: _name,
-          focusNode: _nameFocus,
-          issue: _issue,
-          enabled: ready,
-        );
-      case 'visibility':
-        return unitFormVisibilitySlot(
-          slot,
-          language,
-          fields: _form,
-          enabled: ready,
-          onPick: (id) => setState(() => _form.visibility = id),
-        );
-      case 'branch':
-        return unitFormBranchSlot(
-          slot,
-          language,
-          fields: _form,
-          enabled: ready,
-        );
-      case 'updates':
-        return unitFormUpdatesSlot(
-          slot,
-          language,
-          fields: _form,
-          enabled: ready,
-        );
-      case 'save':
-        return HexSlot(
-          id: 'save',
-          title: localized(language, 'Сохранить', 'Save'),
-          color: unitAddColor,
-          busy: _busy,
-          enabled: ready,
-          q: slot.q,
-          r: slot.r,
-          icon: 'assets/icons/actions/check.svg',
-        );
-      default:
-        return unitFormFallbackSlot(slot);
-    }
-  }
-
-  Future<void> _tap(String id) async {
-    switch (id) {
-      case 'back':
-        popOrHome(context);
-      case 'error':
-        setState(() => _open = true);
-      case 'avatar':
-        if (!_ready) return;
-        await _pickIcon();
-      case 'branch':
-        final repo = _unit?.repoUuid ?? '';
-        if (!_ready || repo.isEmpty) return;
-        final picked = await openPick<String>(
-          context,
-          '/units/new/branch?repo=$repo',
-        );
-        if (picked == null || !mounted) return;
-        setState(() => _form.takeBranch(picked));
-      case 'updates':
-        if (!_ready || _form.branch.isEmpty) return;
-        final picked = await _form.pickUpdates(context, _unit?.repoUuid ?? '');
-        if (picked == null || !mounted) return;
-        setState(() => _form.takeUpdates(picked));
-      case 'save':
-        await _save();
+  Future<void> _readBranches(String uuid) async {
+    if (uuid.isEmpty) return;
+    try {
+      final repo = await AppScope.of(context).readRepo(uuid);
+      if (mounted && _unit?.repoUuid == uuid) {
+        setState(() => _branches = repo.branches);
+      }
+    } catch (_) {
+      // The selected branch remains usable with the unit's own data.
     }
   }
 
@@ -191,12 +165,19 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
     try {
       final unit = await model.readUnit(widget.uuid);
       if (!mounted) return;
+      if (!unitOwnedBy(unit.creatorUuid, model.target?.userUuid)) {
+        throw const LocalFailure(
+          'Изменять аппарат может его создатель.',
+          'Only the unit creator can edit it.',
+        );
+      }
       _name.text = unit.name;
       setState(() {
         _unit = unit;
         _form.takeUnit(unit);
         _loading = false;
       });
+      if (widget.branches.isEmpty) await _readBranches(unit.repoUuid);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -229,19 +210,25 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
     final previewNeeded = _form.needsManualPreview(_unit!);
     setState(() {
       _busy = true;
+      _saved = false;
       _issue = null;
       _failure = null;
-      _open = false;
     });
     try {
       if (previewNeeded) {
         final preview = await model.checkManualUpdate(widget.uuid, patch);
         if (!mounted) return;
         if (preview.warnings.isNotEmpty) {
-          setState(() => _busy = false);
+          setState(() {
+            _busy = false;
+            _confirming = true;
+          });
           final confirmed = await _confirmUpdate(preview, language);
           if (!confirmed || !mounted) return;
-          setState(() => _busy = true);
+          setState(() {
+            _busy = true;
+            _confirming = false;
+          });
         }
         if (model.target?.url != targetUrl || model.target?.token != token) {
           return;
@@ -253,11 +240,18 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
       setState(() {
         _unit = unit;
         _form.takeUnit(unit);
+        _saved = true;
       });
+      widget.onSaved?.call(unit);
     } catch (error) {
       if (mounted) setState(() => _failure = '$error');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _confirming = false;
+        });
+      }
     }
   }
 
@@ -292,41 +286,92 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
     final types = before != null && after != null ? ' ($before → $after)' : '';
     return '$action $path$types';
   }
+}
 
-  Future<void> _pickIcon() async {
+class UnitAvatar extends StatefulWidget {
+  const UnitAvatar({
+    required this.unit,
+    required this.editable,
+    required this.onSaved,
+    this.enabled = true,
+    super.key,
+  });
+
+  final Unit unit;
+  final bool editable;
+  final bool enabled;
+  final ValueChanged<Unit> onSaved;
+
+  @override
+  State<UnitAvatar> createState() => _UnitAvatarState();
+}
+
+class _UnitAvatarState extends State<UnitAvatar> {
+  var _uploading = false;
+  String? _failure;
+
+  @override
+  Widget build(BuildContext context) {
     final model = AppScope.of(context);
-    final bytes = await model.files.pick(
-      dialogTitle: localized(model.vault.language, 'Аватар', 'Avatar'),
+    final language = model.vault.language;
+    final enabled = widget.editable && widget.enabled && !_uploading;
+    return Column(
+      spacing: 8,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AvatarEditor(
+          image: model.cachedIcon(widget.unit.iconUuid),
+          icon: 'assets/icons/sections/micro.svg',
+          language: language,
+          hint: 'avatar',
+          editable: widget.editable,
+          busy: _uploading,
+          onPick: enabled
+              ? () => _upload(
+                  () => model.files.pick(
+                    dialogTitle: localized(language, 'Аватар', 'Avatar'),
+                  ),
+                )
+              : null,
+          onDrop: enabled ? _upload : null,
+        ),
+        if (_failure case final failure?)
+          CatalogError(language: language, error: failure),
+      ],
     );
-    if (bytes == null) return;
-    await _storeIcon(bytes);
   }
 
-  Future<void> _drop(DropDoneDetails details) async {
-    setState(() => _hot = false);
-    if (details.files.isEmpty) return;
+  Future<void> _upload(Future<Uint8List?> Function() getBytes) async {
+    if (_uploading || !widget.editable || !widget.enabled) return;
+    final model = AppScope.of(context);
+    final uuid = widget.unit.uuid;
+    final session = (model.target?.url, model.target?.token);
+    bool current() =>
+        mounted &&
+        widget.unit.uuid == uuid &&
+        session == (model.target?.url, model.target?.token);
+    setState(() {
+      _uploading = true;
+      _failure = null;
+    });
     try {
-      await _storeIcon(await details.files.first.readAsBytes());
+      final bytes = await getBytes();
+      if (bytes == null || !current() || !widget.editable) return;
+      final problem = iconProblem(bytes);
+      if (problem != null) {
+        throw LocalFailure(
+          iconProblemText(problem, 'ru') ?? problem,
+          iconProblemText(problem, 'en') ?? problem,
+        );
+      }
+      await model.uploadEntityIcon(uuid, 'Unit', bytes);
+      if (!current()) return;
+      final updated = await model.readUnit(uuid);
+      if (current()) widget.onSaved(updated);
     } catch (error) {
-      if (!mounted) return;
-      setState(() => _failure = '$error');
-    }
-  }
-
-  Future<void> _storeIcon(Uint8List bytes) async {
-    final language = AppScope.of(context).vault.language;
-    final problem = iconProblemText(iconProblem(bytes), language);
-    if (problem != null) {
-      setState(() => _failure = problem);
-      return;
-    }
-    try {
-      await AppScope.of(context).uploadEntityIcon(widget.uuid, 'Unit', bytes);
-      if (!mounted) return;
-      await _load();
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _failure = '$error');
+      if (current()) setState(() => _failure = '$error');
+    } finally {
+      if (mounted) setState(() => _uploading = false);
     }
   }
 }

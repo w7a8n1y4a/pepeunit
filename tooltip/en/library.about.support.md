@@ -1,1 +1,1 @@
-Opens the addresses for supporting the project, the spending rules, and the reporting.
+Shows wallet addresses, spending rules, and the financial report.

@@ -82,16 +82,7 @@ class _AccessPageState extends State<AccessPage> {
       language: language,
       wide: wide,
     );
-    return HexPage(
-      slots: slots,
-      onTap: (id) => _tap(id),
-      frame: (scene) => ScopeFrame(
-        scope: widget.scope,
-        canZoomIn: board.canZoomIn,
-        path: widget.path,
-        child: scene,
-      ),
-    );
+    return HexPage(slots: slots, onTap: (id) => _tap(id), list: true);
   }
 
   HexSlot _slot(BoardSlot slot, String language, NetworkBoard board) {
@@ -323,7 +314,7 @@ class AccessKindPage extends StatelessWidget {
     }
     if (id != 'User' && id != 'Unit') return;
     final uuid = id == 'User'
-        ? await context.push<String>('/units/pick-user')
+        ? await openPick<String>(context, '/units/pick-user')
         : await openPick<String>(context, '/units/pick');
     if (uuid == null || !context.mounted) return;
     final AccessPick picked = (kind: id, uuid: uuid);

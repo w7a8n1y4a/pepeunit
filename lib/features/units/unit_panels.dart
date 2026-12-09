@@ -67,6 +67,7 @@ class _UnitLogPanelState extends State<UnitLogPanel> with CodePanelState {
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     return CodeModal(
+      fullPage: true,
       title: localized(language, 'Логи', 'Logs'),
       color: unitsColor,
       onClose: widget.onClose,
@@ -238,6 +239,7 @@ class _UnitStoragePanelState extends State<UnitStoragePanel>
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     return CodeModal(
+      fullPage: true,
       title: localized(language, 'Хранилище аппарата', 'Unit storage'),
       color: unitsColor,
       onClose: widget.onClose,
@@ -317,6 +319,7 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
             'Maximum of $maxChars characters in the environment',
           );
     return CodeModal(
+      fullPage: true,
       title: localized(
         language,
         'Переменные окружения',
@@ -430,6 +433,7 @@ class _UnitIoValuePanelState extends State<UnitIoValuePanel>
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     return CodeModal(
+      fullPage: true,
       title: localized(language, 'Значение', 'Value'),
       color: unitIoTone(widget.input),
       onClose: widget.onClose,

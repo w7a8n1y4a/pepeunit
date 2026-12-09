@@ -212,6 +212,7 @@ class _MetricsCellState extends State<MetricsCell> {
                             title: widget.copyLabel ?? 'Copy',
                             color: hexMuted,
                             child: Semantics(
+                              container: true,
                               button: true,
                               label: widget.copyLabel ?? 'Copy',
                               child: GestureDetector(

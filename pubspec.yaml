@@ -73,6 +73,7 @@ flutter:
   uses-material-design: true
   assets:
     - web/favicon.png
+    - web/icons/Icon-192.png
     - assets/icons/actions/
     - assets/icons/objects/
     - assets/icons/sections/

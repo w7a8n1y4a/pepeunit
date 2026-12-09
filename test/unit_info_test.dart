@@ -9,7 +9,6 @@ import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/units/unit_info_page.dart';
-import 'package:pepeunit_client/hive/hex_scene.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 
 void main() {
@@ -39,8 +38,7 @@ void main() {
     expect(find.text('Занято 16 КБ (40%)'), findsOneWidget);
     expect(find.text('Шлюз 192.0.2.1'), findsOneWidget);
     expect(find.text('Выбрано —'), findsOneWidget);
-    final scene = tester.widget<HexScene>(find.byType(HexScene));
-    expect(scene.slots.any((slot) => slot.id == 'error'), isFalse);
+    expect(find.text('Ошибка'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

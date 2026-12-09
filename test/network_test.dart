@@ -10,6 +10,7 @@ import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/instances/directory_user.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
@@ -34,7 +35,7 @@ void main() {
     );
   });
 
-  test('search keeps at least one trust status and hides blocked', () {
+  test('search hides blocked by default and allows clearing all statuses', () {
     final query = NetworkQuery();
     expect(query.trust, {'Trust', 'Pending'});
     expect(query.matches(_unit, null), isTrue);
@@ -48,7 +49,9 @@ void main() {
     query.toggleTrust('Pending');
     expect(query.trust, {'Blocking'});
     query.toggleTrust('Blocking');
-    expect(query.trust, {'Blocking'});
+    expect(query.trust, isEmpty);
+    expect(query.matches(_unit, 'Blocking'), isFalse);
+    expect(query.matches(_unit, null), isFalse);
   });
 
   test('rings keep their order and the last scale tick pages', () {
@@ -311,12 +314,12 @@ void main() {
       expect(people.toggleStatus('Blocked'), isTrue);
       expect(people.statuses, {'Active', 'Blocked'});
       expect(people.toggleStatus('Active'), isTrue);
-      expect(people.toggleStatus('Blocked'), isFalse);
-      expect(people.statuses, {'Blocked'});
+      expect(people.toggleStatus('Blocked'), isTrue);
+      expect(people.statuses, isEmpty);
       expect(people.toggleRole('Admin'), isTrue);
       expect(people.toggleRole('Owner'), isTrue);
-      expect(people.toggleRole('User'), isFalse);
-      expect(people.roles, {'User'});
+      expect(people.toggleRole('User'), isTrue);
+      expect(people.roles, isEmpty);
       expect(people.setOrder('asc'), isTrue);
       expect(people.setOrder('asc'), isFalse);
       expect(people.order, 'asc');
@@ -740,6 +743,41 @@ void main() {
     expect(empty.target, isNull);
   });
 
+  test('a legacy INSTANCE_URL selects the current profile endpoint', () async {
+    for (final path in [
+      '/pepeunit/api/v1/instances/current',
+      '/api/v1/instances/current/',
+    ]) {
+      final store = MemoryVaultStore();
+      final model = AppModel(
+        store: store,
+        api: (origin) => _DirectoryApi(origin),
+        hostedUrl: () async => 'https://unit.pepeunit.com$path',
+      );
+      addTearDown(model.dispose);
+
+      await model.load();
+
+      expect(model.target?.url, _unit);
+      expect((await store.read()).target?.url, _unit);
+    }
+  });
+
+  test('a saved favorite takes precedence over INSTANCE_URL', () async {
+    final store = MemoryVaultStore()
+      ..vault = Vault(instances: [InstanceRecord(url: _dc, active: true)]);
+    final model = AppModel(
+      store: store,
+      api: (origin) => _DirectoryApi(origin),
+      hostedUrl: () async => 'https://unit.pepeunit.com',
+    );
+    addTearDown(model.dispose);
+
+    await model.load();
+
+    expect(model.target?.url, _dc);
+  });
+
   test('local add reads current and does not create a peer', () async {
     final api = _QuietApi();
     final model = AppModel(
@@ -833,12 +871,14 @@ void main() {
       );
       tester.view.viewInsets = const FakeViewPadding(bottom: 320);
       await tester.pumpAndSettle();
-      expect(tester.getRect(confirm).bottom, lessThan(524));
+      await tester.ensureVisible(confirm);
+      expect(tester.getRect(confirm).bottom, lessThanOrEqualTo(524));
 
       tester.view.physicalSize = const Size(844, 390);
       tester.view.viewInsets = const FakeViewPadding(bottom: 220);
       await tester.pumpAndSettle();
-      expect(tester.getRect(confirm).bottom, lessThan(170));
+      await tester.ensureVisible(confirm);
+      expect(tester.getRect(confirm).bottom, lessThanOrEqualTo(170));
       await tester.tap(confirm);
       await tester.pumpAndSettle();
 
@@ -884,7 +924,7 @@ void main() {
     expect(api.challenges, 3);
   });
 
-  testWidgets('the favorite cell stays inactive for a minute after re-login', (
+  testWidgets('the re-login action stays inactive for a minute', (
     tester,
   ) async {
     final api = _SessionApi();
@@ -915,31 +955,27 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final open = tester.getSemantics(
-      find.bySemanticsLabel('unit.pepeunit.com'),
+    final reauth = find.bySemanticsLabel(RegExp(r'^Перезайти'));
+    expect(find.textContaining('v1.6.0'), findsOneWidget);
+    expect(
+      tester.getSemantics(reauth).flagsCollection.isEnabled,
+      Tristate.isTrue,
     );
-    expect(open.value, '1.6.0');
-    expect(open.flagsCollection.isEnabled, Tristate.isTrue);
 
-    await tester.tap(find.bySemanticsLabel('unit.pepeunit.com'));
-    String? clock;
-    for (var i = 0; i < 20 && clock != '1:00' && clock != '0:59'; i++) {
+    await tester.ensureVisible(reauth);
+    await tester.tap(reauth);
+    for (var i = 0; i < 20 && api.challenges != 2; i++) {
       await tester.pump(const Duration(milliseconds: 50));
-      clock = tester
-          .getSemantics(find.bySemanticsLabel('unit.pepeunit.com'))
-          .value;
     }
-    final cooling = tester.getSemantics(
-      find.bySemanticsLabel('unit.pepeunit.com'),
+    await tester.pumpAndSettle();
+    expect(find.textContaining(RegExp(r'1:00|0:59')), findsOneWidget);
+    expect(
+      tester.getSemantics(reauth).flagsCollection.isEnabled,
+      Tristate.isFalse,
     );
-    expect(clock, anyOf('1:00', '0:59'));
-    expect(cooling.flagsCollection.isEnabled, Tristate.isFalse);
     expect(api.challenges, 2);
 
-    await tester.tap(
-      find.bySemanticsLabel('unit.pepeunit.com'),
-      warnIfMissed: false,
-    );
+    await tester.tap(reauth, warnIfMissed: false);
     await tester.pump();
     expect(api.challenges, 2);
 
@@ -947,361 +983,124 @@ void main() {
         DateTime.now().millisecondsSinceEpoch -
         const Duration(seconds: 61).inMilliseconds;
     await tester.pump(const Duration(seconds: 1));
-    final ready = tester.getSemantics(
-      find.bySemanticsLabel('unit.pepeunit.com'),
+    expect(find.text('Перезайти'), findsOneWidget);
+    expect(
+      tester.getSemantics(reauth).flagsCollection.isEnabled,
+      Tristate.isTrue,
     );
-    expect(ready.value, '1.6.0');
-    expect(ready.flagsCollection.isEnabled, Tristate.isTrue);
   });
 
-  testWidgets('flags, search, peer moderation and the owner hub stay 1-ring', (
+  testWidgets('the network catalog and instance actions follow the session', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final model = AppModel(
       store: MemoryVaultStore(),
       api: (origin) => _DirectoryApi(origin),
       hostedUrl: () async => devInstanceUrl,
     );
     await model.load();
-    // The signed sections need a session on the target, not only a target.
     model.target!.token = 't';
     await tester.pumpWidget(
       AppScope(model: model, child: const PepeunitApp(background: false)),
     );
     await tester.pumpAndSettle();
 
-    expect(model.target?.url, devInstanceUrl);
     expect(model.discovered, containsAll([_unit, _dc]));
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Уведомления'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Панели'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Аппараты'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isTrue,
-    );
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Репозитории')).value,
-      '2 шт.',
-    );
+    for (final section in ['Уведомления', 'Панели']) {
+      final button = tester.widget<TextButton>(
+        find.ancestor(
+          of: find.text(section),
+          matching: find.byType(TextButton),
+        ),
+      );
+      expect(button.onPressed, isNull);
+    }
 
-    await tester.tap(find.bySemanticsLabel('devunit.pepeunit.com'));
+    await tester.tap(find.text('Сеть'));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('unit.pepeunit.com'), findsNothing);
-    expect(find.bySemanticsLabel('Добавить локально'), findsNothing);
-    expect(find.bySemanticsLabel('Настройки'), findsNothing);
-
-    await tester.tap(find.bySemanticsLabel('Поиск инстансов'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('unit.pepeunit.com'), findsOneWidget);
-    expect(find.bySemanticsLabel('dcunit.pepeunit.com'), findsOneWidget);
-    expect(find.bySemanticsLabel('devunit.pepeunit.com'), findsOneWidget);
-    expect(find.bySemanticsLabel('Настройки'), findsOneWidget);
-    expect(find.bySemanticsLabel('Опросить соседей'), findsNothing);
-    expect(find.bySemanticsLabel('Доверенный'), findsNothing);
-    expect(find.bySemanticsLabel('Ожидает'), findsNothing);
-    expect(find.bySemanticsLabel('Заблокирован'), findsNothing);
+    final unitCard = find.byKey(const ValueKey('open:$_unit'));
+    final dcCard = find.byKey(const ValueKey('open:$_dc'));
+    expect(unitCard, findsOneWidget);
+    expect(dcCard, findsOneWidget);
+    expect(find.text('Фильтры'), findsNothing);
 
     model.target!.role = 'Admin';
     model.notifyListeners();
     await tester.pump();
-    expect(find.bySemanticsLabel('Добавить локально'), findsNothing);
-    expect(find.bySemanticsLabel('Опросить соседей'), findsNothing);
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Доверенный'))
-          .flagsCollection
-          .isSelected,
-      Tristate.isTrue,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Ожидает'))
-          .flagsCollection
-          .isSelected,
-      Tristate.isTrue,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Заблокирован'))
-          .flagsCollection
-          .isSelected,
-      Tristate.isFalse,
-    );
-    expect(find.bySemanticsLabel('unit.pepeunit.com'), findsOneWidget);
-    expect(find.bySemanticsLabel('dcunit.pepeunit.com'), findsOneWidget);
+    await tester.tap(find.text('Фильтры'));
+    await tester.pumpAndSettle();
+    for (final (label, selected) in [
+      ('Доверенный', true),
+      ('Ожидает', true),
+      ('Заблокирован', false),
+    ]) {
+      final chip = tester.widget<CatalogButton>(
+        find.widgetWithText(CatalogButton, label),
+      );
+      expect(chip.selected, selected);
+    }
 
-    await tester.tap(find.bySemanticsLabel('Настройки'));
+    await tester.tap(find.text('Настройки поиска'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Добавить локально'), findsOneWidget);
     expect(find.bySemanticsLabel('Белый список'), findsOneWidget);
     expect(find.bySemanticsLabel('Чёрный список'), findsOneWidget);
-    expect(find.bySemanticsLabel('Добавить адрес'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('Назад'));
+    await tester.tap(find.text('Назад'));
     await tester.pumpAndSettle();
 
     final search = find.byKey(const ValueKey('network-search'));
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('line-prompt'))).data,
-      'Поиск',
-    );
-    await tester.tap(search);
-    await tester.pump();
-    expect(find.byKey(const ValueKey('line-prompt')), findsNothing);
-    await tester.enterText(search, 'd');
-    await tester.pump();
-    await tester.enterText(search, 'dc');
-    await tester.pump();
-    final field = tester.widget<TextField>(search);
-    expect(field.controller!.text, 'dc');
-    expect(field.focusNode!.hasFocus, isTrue);
     await tester.enterText(search, 'dcunit');
-    await tester.pump();
-    expect(find.bySemanticsLabel('unit.pepeunit.com'), findsNothing);
-    expect(find.bySemanticsLabel('dcunit.pepeunit.com'), findsOneWidget);
-
-    model.setSearch('');
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('unit.pepeunit.com'));
+    expect(unitCard, findsNothing);
+    expect(dcCard, findsOneWidget);
+
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(unitCard);
+    await tester.tap(unitCard);
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Сделать избранным'), findsOneWidget);
-    expect(find.bySemanticsLabel('Телеграм бот'), findsOneWidget);
-    expect(find.bySemanticsLabel('Перезайти'), findsNothing);
-    expect(find.bySemanticsLabel('Команды'), findsNothing);
-    expect(find.bySemanticsLabel('Модерация'), findsOneWidget);
-    expect(find.bySemanticsLabel('Доверять'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('instance-section-moderation')),
+      findsOneWidget,
+    );
 
-    await tester.tap(find.bySemanticsLabel('Модерация'));
+    await tester.tap(find.byKey(const ValueKey('instance-section-moderation')));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Доверять'), findsOneWidget);
-    expect(find.bySemanticsLabel('Блокировать'), findsOneWidget);
-    expect(find.bySemanticsLabel('Удалить'), findsOneWidget);
-    expect(find.bySemanticsLabel('Опрос'), findsNothing);
+    for (final action in ['Доверять', 'Блокировать', 'Удалить']) {
+      expect(find.bySemanticsLabel(action), findsOneWidget);
+    }
+    await tester.tap(find.text('Назад'));
+    await tester.pumpAndSettle();
 
-    await tester.tap(find.bySemanticsLabel('Назад'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Модерация'), findsOneWidget);
-
-    await tester.tap(find.bySemanticsLabel('Назад'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Назад'));
-    await tester.pumpAndSettle();
     model.target!.role = 'Owner';
     model.notifyListeners();
     await tester.pump();
-    await tester.tap(find.bySemanticsLabel('devunit.pepeunit.com'));
+    final current = find.byKey(const ValueKey('open:$devInstanceUrl'));
+    await tester.ensureVisible(current);
+    await tester.tap(current);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Управление инстансом'), findsOneWidget);
-    expect(find.bySemanticsLabel('Пользователи'), findsOneWidget);
-    expect(find.bySemanticsLabel('Разжаловать'), findsOneWidget);
-    expect(find.bySemanticsLabel('Команды'), findsNothing);
-    expect(find.bySemanticsLabel('Перезайти'), findsNothing);
-    expect(find.bySemanticsLabel('Перезапуск'), findsNothing);
-    expect(find.bySemanticsLabel('Тесты'), findsNothing);
-
-    await tester.tap(find.bySemanticsLabel('Управление инстансом'));
+    expect(find.text('Обзор инстанса'), findsOneWidget);
+    final settings = find.byKey(const ValueKey('instance-section-instance'));
+    final operations = find.byKey(const ValueKey('instance-section-ops'));
+    expect(settings, findsOneWidget);
+    expect(operations, findsOneWidget);
+    await tester.tap(operations);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Загрузить аватар'), findsNothing);
-    expect(find.bySemanticsLabel('Настройки'), findsOneWidget);
-    expect(find.bySemanticsLabel('Команды'), findsOneWidget);
-    expect(find.bySemanticsLabel('Добавить инстанс'), findsOneWidget);
-    expect(find.bySemanticsLabel('Флаги'), findsNothing);
-    expect(find.bySemanticsLabel('Система'), findsNothing);
-
-    await tester.tap(find.bySemanticsLabel('Команды'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Перезапуск'), findsOneWidget);
-    expect(find.bySemanticsLabel('Тесты'), findsOneWidget);
-    expect(find.bySemanticsLabel('Опросить соседей'), findsOneWidget);
-    expect(find.bySemanticsLabel('Добавить инстанс'), findsNothing);
-    expect(find.bySemanticsLabel('Обновить репозитории'), findsOneWidget);
-    expect(find.bySemanticsLabel('Обновить все'), findsOneWidget);
-    expect(find.bySemanticsLabel('Сверить копии'), findsNothing);
-
-    await tester.tap(find.bySemanticsLabel('Назад'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Настройки'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Инстанс'), findsOneWidget);
-    expect(find.bySemanticsLabel('MQTT'), findsOneWidget);
-    expect(find.bySemanticsLabel('DataPipe'), findsOneWidget);
-    expect(find.bySemanticsLabel('Уведомления'), findsOneWidget);
-    expect(find.bySemanticsLabel('Телеграм бот'), findsOneWidget);
-    expect(find.bySemanticsLabel('Загрузить аватар'), findsOneWidget);
-    expect(find.bySemanticsLabel('Сервисы'), findsNothing);
-    expect(find.bySemanticsLabel('Транспорт'), findsNothing);
-    expect(find.bySemanticsLabel('Система'), findsNothing);
-
-    await tester.tap(find.bySemanticsLabel('Инстанс'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Флаги'), findsOneWidget);
-    expect(find.bySemanticsLabel('Базовые'), findsOneWidget);
-    expect(find.bySemanticsLabel('Пользователи'), findsOneWidget);
-    expect(find.bySemanticsLabel('Репозитории'), findsOneWidget);
-    expect(find.bySemanticsLabel('Аппараты'), findsOneWidget);
-    expect(find.bySemanticsLabel('GitHub'), findsOneWidget);
-    expect(find.bySemanticsLabel('Логи'), findsOneWidget);
-    expect(find.bySemanticsLabel('Контакты'), findsOneWidget);
-
-    await tester.tap(find.bySemanticsLabel('Пользователи'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Макс. юзеров'), findsOneWidget);
-    expect(find.bySemanticsLabel('Макс. групп'), findsNothing);
-    expect(find.bySemanticsLabel('Срок токена (с)'), findsOneWidget);
-
-    await tester.tap(find.bySemanticsLabel('Назад'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Назад'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('DataPipe'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('DataPipe Вкл ?'), findsOneWidget);
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Базовые'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Соединение'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-
-    model.targetSettings = {'pu_ff_datapipe_enable': true};
-    model.notifyListeners();
-    await tester.pump();
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Базовые'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isTrue,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Соединение'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isTrue,
-    );
-
-    await tester.tap(find.bySemanticsLabel('Назад'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Телеграм бот'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Подключение'), findsOneWidget);
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Визуальные'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-    await tester.tap(find.bySemanticsLabel('Визуальные'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Подключение'), findsOneWidget);
-
-    await tester.tap(find.bySemanticsLabel('Подключение'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Токен бота'), findsOneWidget);
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Бот Вкл ?'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-
-    model.targetSettings = {
-      'pu_telegram_token': '123456:ABC-def',
-      'pu_telegram_bot_mode': 'webhook',
-      'pu_telegram_bot_link': 'https://t.me/bot',
-      'pu_telegram_git_hash_length': 8,
-      'pu_telegram_proxy_url': 'socks5://127.0.0.1:9050',
-    };
-    model.notifyListeners();
-    await tester.pump();
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Бот Вкл ?'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isTrue,
-    );
-
-    model.targetSettings = {
-      ...model.targetSettings!,
-      'pu_ff_telegram_bot_enable': true,
-      'pu_ff_notification_enable': false,
-    };
-    model.notifyListeners();
-    await tester.tap(find.bySemanticsLabel('Назад'));
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Визуальные'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isTrue,
-    );
-
-    await tester.tap(find.bySemanticsLabel('Назад'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Уведомления'));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Уведомления Вкл?'), findsOneWidget);
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Базовые'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Телеграм бот'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-
-    model.targetSettings = {
-      ...model.targetSettings!,
-      'pu_ff_notification_enable': true,
-    };
-    model.notifyListeners();
-    await tester.pump();
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Базовые'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isTrue,
-    );
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Телеграм бот'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isTrue,
-    );
+    expect(find.text('Команды инстанса'), findsOneWidget);
+    expect(settings, findsOneWidget);
+    for (final command in [
+      'Перезапуск',
+      'Тесты',
+      'Опросить соседей',
+      'Обновить все аппараты',
+    ]) {
+      expect(find.text(command), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../hive/hex_scene.dart';
 import '../hive/hint.dart';
 import '../hive/marks.dart';
+import 'workspace/workspace_page.dart';
 
 /// Previous and next arrows with the `start-end of count` label between them.
 ///
@@ -122,6 +123,37 @@ class OrderWindow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.findAncestorWidgetOfExactType<WorkspacePage>() != null) {
+      return Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final order in orders)
+            ChoiceChip(
+              label: Text(order.label),
+              selected: selected == order.value,
+              onSelected: (_) => onOrder(order.value),
+              shape: BeveledRectangleBorder(
+                borderRadius: BorderRadius.circular(5),
+              ),
+            ),
+          SizedBox(
+            width: 200,
+            child: PageWindow(
+              range: range,
+              canBack: canBack,
+              canForward: canForward,
+              previousLabel: previousLabel,
+              nextLabel: nextLabel,
+              onStep: onStep,
+              style: const TextStyle(fontSize: 14),
+              chevronExtent: 36,
+            ),
+          ),
+        ],
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final side = constraints.maxWidth;
