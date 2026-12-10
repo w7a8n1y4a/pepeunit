@@ -1,1 +1,1 @@
-Opens the creation of a new Grafana dashboard on the favorite instance.
+Creates a dashboard on the selected instance.

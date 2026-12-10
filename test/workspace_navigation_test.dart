@@ -169,7 +169,7 @@ void main() {
       expect(find.text('Войти'), findsNothing);
       expect(find.text('Настройки инстанса'), findsOneWidget);
       expect(find.byKey(units), findsOneWidget);
-      expect(find.byKey(dashboards), findsNothing);
+      expect(find.byKey(dashboards), findsOneWidget);
       expect(find.byKey(alerts), findsNothing);
       expect(tester.takeException(), isNull);
     },

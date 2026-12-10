@@ -9,7 +9,6 @@ import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../instances/instance.dart';
-import '../../instances/network_view.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../locale/roles.dart';
@@ -75,7 +74,7 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
   Timer? _timer;
   _EntityKind? _kind;
   Future<List<_Results>>? _search;
-  (String?, String?, bool?, int)? _session;
+  (String?, String?, int)? _session;
   var _offset = 0;
   var _pending = false;
 
@@ -84,7 +83,7 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
     super.didChangeDependencies();
     final model = AppScope.of(context);
     final target = model.target;
-    final next = (target?.url, target?.token, target?.grafana, model.pageLimit);
+    final next = (target?.url, target?.token, model.pageLimit);
     if (_session == next) return;
     _session = next;
     _offset = 0;
@@ -105,13 +104,7 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
       _EntityKind.nodes,
       _EntityKind.repositories,
       _EntityKind.users,
-      if (menuSectionEnabled(
-        'dashboards',
-        hasTarget: true,
-        signedIn: true,
-        grafana: model.target?.grafana,
-      ))
-        _EntityKind.dashboards,
+      _EntityKind.dashboards,
     ],
     _EntityKind.instances,
   ];

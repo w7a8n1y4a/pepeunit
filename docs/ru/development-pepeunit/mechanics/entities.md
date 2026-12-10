@@ -10,7 +10,7 @@
 | `UnitIO` | Типизированный вход или выход из манифеста или словаря стандартных топиков |
 | `Link` | Маршрут сообщений от `Output` к `Input` внутри инстанса |
 | `Permission` | Выданный создателем [доступ](/development-pepeunit/mechanics/permission) к аппарату или IO |
-| `Dashboard`, `DashboardPanel` | Панель Grafana и её отдельная визуализация с привязками к IO |
+| `Dashboard`, `DashboardPanel` | Панель Pepeunit и её плитка с привязками к IO |
 | `Peer` | Соседний инстанс, известный серверу |
 | `Notification`, `NotificationSettings` | Уведомления и параметры доставки для конкретного пользователя |
 | `OperationTask` | Запись фоновой операции, итог приходит в уведомлении |

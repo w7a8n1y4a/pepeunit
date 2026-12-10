@@ -41,7 +41,7 @@ class _DashboardsPageState extends State<DashboardsPage>
       language: language,
       title: localized(language, 'Панели', 'Dashboards'),
       columnsForWidth: workspaceGridColumns,
-      primaryAction: model.signedIn && model.target?.grafana != false
+      primaryAction: model.signedIn
           ? CatalogButton(
               label: localized(language, 'Добавить панель', 'Add dashboard'),
               icon: Icons.add,
@@ -90,11 +90,6 @@ class _DashboardsPageState extends State<DashboardsPage>
           CatalogCard(
             key: ValueKey('dashboard:${dashboard.uuid}'),
             title: dashboard.name,
-            status: WorkspaceStatus(
-              label: dashboardStatusLabel(language, dashboard.syncStatus),
-              tone: WorkspaceStatusTone.fromResult(dashboard.syncStatus),
-              compact: true,
-            ),
             icon: 'assets/icons/sections/panel.svg',
             hint: 'dashboard',
             onTap: () async {
@@ -177,10 +172,7 @@ class _DashboardCreatePageState extends State<DashboardCreatePage> {
                     borderSide: BorderSide(color: workspaceBorder),
                   ),
                 ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_.-]')),
-                  LengthLimitingTextInputFormatter(20),
-                ],
+                inputFormatters: [LengthLimitingTextInputFormatter(120)],
                 onChanged: (_) {
                   if (_issue != null) setState(() => _issue = null);
                 },

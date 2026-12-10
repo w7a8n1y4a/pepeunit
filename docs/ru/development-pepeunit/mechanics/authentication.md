@@ -21,12 +21,6 @@
 | --- | --- |
 | `Unit` | UUID Unit, бессрочный `PU_AUTH_TOKEN` в окружении |
 | `Backend` | Внутренний токен, привязанный к домену |
-| `Grafana` | Токен пользователя для входа, 120 секунд |
-| `GrafanaUnitIO` | Бессрочный токен источника данных конкретной панели |
-
-## Вход в Grafana
-
-Клиент запрашивает `POST /grafana/login-ticket` и открывает выданный маршрут входа. Одноразовый билет живёт 60 секунд в Redis. Backend обменивает его на вход через OAuth и проверяет `pu_ff_grafana_integration_enable`. [Настройка Grafana](/deployment/dependencies/grafana).
 
 ## Telegram
 

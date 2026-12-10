@@ -21,12 +21,6 @@ Send the token in `x-auth-token`. `pu_instance_user_auth_token_expiration` sets 
 | --- | --- |
 | `Unit` | Unit UUID, non-expiring `PU_AUTH_TOKEN` from the environment |
 | `Backend` | Internal token tied to the instance domain |
-| `Grafana` | User sign-in token, 120 seconds |
-| `GrafanaUnitIO` | Non-expiring datasource token for a specific panel |
-
-## Signing in to Grafana
-
-The client calls `POST /grafana/login-ticket` and opens the returned entrance route. The single-use ticket lives for 60 seconds in Redis. The Backend exchanges it for OAuth sign-in and checks `pu_ff_grafana_integration_enable`. [Grafana configuration](/deployment/dependencies/grafana).
 
 ## Telegram
 

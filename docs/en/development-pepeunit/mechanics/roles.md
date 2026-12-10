@@ -34,10 +34,6 @@ The `Unit` uses its `PU_AUTH_TOKEN` from [`.env`](/developer/files/struct-env-js
 
 This internal server agent is used for broker configuration and server calls. Its JWT is tied to the instance domain.
 
-### Grafana and GrafanaUnitIO
-
-`Grafana` handles user sign-in through a one-time ticket. `GrafanaUnitIO` authorizes data requests for IOs assigned to a specific visualization. [Dashboards](/user/dashboards).
-
 ## Statuses
 
 `Active` permits account use. With `Blocked`, the Backend rejects user tokens during session validation.

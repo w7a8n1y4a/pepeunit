@@ -257,14 +257,20 @@ class UnitIo {
 }
 
 class UnitIoSchema {
-  const UnitIoSchema({required this.yaml, required this.valueTypeYaml});
+  const UnitIoSchema({
+    required this.yaml,
+    required this.valueTypeYaml,
+    this.valueType,
+  });
 
   final String yaml;
   final String valueTypeYaml;
+  final Object? valueType;
 
   factory UnitIoSchema.fromJson(Map<String, Object?> json) => UnitIoSchema(
     yaml: json['yaml'] as String,
     valueTypeYaml: json['value_type_yaml'] as String,
+    valueType: json['value_type'],
   );
 }
 

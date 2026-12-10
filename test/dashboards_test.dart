@@ -1,9 +1,7 @@
 import 'dart:convert';
-import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
@@ -11,145 +9,290 @@ import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
-import 'package:pepeunit_client/features/workspace/workspace_select.dart';
-import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
-import 'package:pepeunit_client/features/units/name_pick_page.dart';
-import 'package:pepeunit_client/features/workspace/catalog_page.dart';
-import 'package:pepeunit_client/hive/hex_order.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_chrome.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_menu_page.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_page.dart';
-import 'package:pepeunit_client/features/dashboards/panel_pages.dart';
+import 'package:pepeunit_client/hive/hex_order.dart';
 import 'package:pepeunit_client/instances/instance.dart';
-import 'package:pepeunit_client/units/unit.dart';
+import 'package:pepeunit_client/locale/failure.dart';
+
+const _dashboard = Dashboard(uuid: 'd1', name: 'Теплица', revision: 3);
 
 void main() {
-  test('panel types, statuses and name rules', () {
-    expect(panelTypes, hasLength(26));
-    expect(panelTypes.map((type) => type.value).toSet(), hasLength(26));
+  test('dashboard names and supported tile types', () {
+    expect(panelTypes.map((type) => type.value).toSet(), hasLength(17));
     expect(panelTypeLabel('timeseries'), 'Time series');
-    expect(panelTypeLabel('unknown'), 'unknown');
-    expect(dashboardStatusLabel('ru', null), 'Черновик');
-    expect(dashboardStatusLabel('ru', 'Success'), 'Отправлена');
-    expect(dashboardStatusLabel('en', 'Error'), 'Error');
-    expect(dashboardNameOk('abc'), isFalse);
-    expect(dashboardNameOk('meter_1'), isTrue);
-    expect(dashboardNameOk('bad name'), isFalse);
-    expect(dashboardNameOk('x' * 21), isFalse);
-  });
-
-  test('a dashboard opens in the user organization', () {
-    expect(
-      dashboardLink(
-        'https://unit.example/',
-        '/grafana/d/abc/meter',
-        orgId: '7',
-      ).toString(),
-      'https://unit.example/grafana/d/abc/meter?orgId=7',
-    );
-    expect(
-      dashboardLink('https://unit.example', 'grafana/d/abc').toString(),
-      'https://unit.example/grafana/d/abc',
-    );
-    expect(
-      dashboardLink(
-        'https://unit.example',
-        'https://other.example/d/abc?x=1',
-        orgId: '2',
-      ).queryParameters,
-      {'x': '1', 'orgId': '2'},
-    );
+    expect(dashboardNameOk('Температура воды'), isTrue);
+    expect(dashboardNameOk('  '), isFalse);
+    expect(dashboardNameOk('x' * 121), isFalse);
   });
 
   test(
-    'the Grafana link is a one-time ticket without cookie or header',
+    'a layout saves signed grid positions through the regular session',
     () async {
-      late http.Request seen;
-      final client = MockClient((request) async {
-        seen = request;
-        return http.Response('{"ticket":"abc","expires_in":60}', 201);
+      final tile = DashboardPanel(
+        uuid: newDashboardTileId(),
+        title: 'Показания',
+        type: 'stat',
+        x: -4,
+        y: 1,
+        w: 4,
+        h: 2,
+        statistic: 'count',
+        sources: const [
+          DashboardSource(unitIoUuid: 'io1', fieldPath: 'reading'),
+        ],
+      );
+      final board = _dashboard.copyWith(tiles: [tile]);
+      final client = MockClient((req) async {
+        expect(req.method, 'PUT');
+        expect(req.url.path, '/api/v1/dashboards/d1');
+        expect(req.headers['x-auth-token'], 'token');
+        expect(jsonDecode(req.body), board.toJson());
+        return http.Response(
+          jsonEncode({...board.toJson(), 'uuid': board.uuid, 'revision': 4}),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
       });
-      final api = PepeunitApi('https://unit.example/', client: client);
-
-      final link = await api.grafanaLink(
-        'jwt',
-        path: '/grafana/d/abc/meter?orgId=7',
-      );
-
-      expect(
-        link.toString(),
-        'https://unit.example/api/v1/grafana/enter?ticket=abc',
-      );
-      expect(seen.method, 'POST');
-      expect(seen.url.path, '/api/v1/grafana/login-ticket');
-      expect(seen.headers['x-auth-token'], 'jwt');
-      expect(seen.headers.containsKey('cookie'), isFalse);
-      expect(jsonDecode(seen.body), {'path': '/grafana/d/abc/meter?orgId=7'});
+      final updated = await PepeunitApi(
+        'https://unit.example',
+        client: client,
+      ).saveDashboard('token', board);
+      expect(updated.revision, 4);
+      expect(updated.tiles.single.x, -4);
+      expect(updated.tiles.single.statistic, 'count');
+      expect(updated.tiles.single.sources.single.fieldPath, 'reading');
     },
   );
 
-  test('a dashboard opens by a ticket link on its own page', () async {
-    final api = _DashApi()..orgId = '7';
-    final model = await _model(api);
+  test(
+    'a range request keeps typed points and selected Unit YAML metadata',
+    () async {
+      final from = DateTime.utc(2026, 12, 10);
+      final to = from.add(const Duration(hours: 1));
+      final client = MockClient((req) async {
+        expect(req.url.path, '/api/v1/dashboards/d1/data');
+        expect(
+          req.url.queryParameters['from'],
+          '${from.millisecondsSinceEpoch}',
+        );
+        expect(req.url.queryParameters['to'], '${to.millisecondsSinceEpoch}');
+        return http.Response(
+          jsonEncode({
+            'tiles': [
+              {
+                'uuid': 'p1',
+                'series': [
+                  {
+                    'unit_io_uuid': 'io1',
+                    'name': 'Температура',
+                    'data_type': 'number',
+                    'sample_count': 17,
+                    'points': [
+                      {'time': from.millisecondsSinceEpoch, 'value': 23.5},
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+      final data = await PepeunitApi(
+        'https://unit.example',
+        client: client,
+      ).dashboardData('token', 'd1', from: from, to: to);
+      final schema = DashboardSourceSchema.fromDefinition({
+        'type': 'object',
+        'fields': {
+          'sensor': {
+            'type': 'object',
+            'fields': {
+              'temperature': {
+                'type': 'float',
+                'unit': '°C',
+                'min': -20,
+                'max': 100,
+              },
+            },
+          },
+        },
+      });
+      final series = data['p1']!.single.withSchema(
+        schema,
+        fieldPath: 'sensor.temperature',
+      );
+      expect(series.unit, '°C');
+      expect(series.min, -20);
+      expect(series.max, 100);
+      expect(series.sampleCount, 17);
+      expect(series.points.single.time, from);
+      expect(series.points.single.value, 23.5);
+    },
+  );
 
-    final uri = await model.dashboardUri(
-      const Dashboard(
-        uuid: 'd1',
-        name: 'meter',
-        created: '',
-        creatorUuid: 'me',
-        url: '/grafana/d/abc/meter',
+  test(
+    'structured values follow the declared schema and text stays literal',
+    () {
+      final series = DashboardSeries(
+        unitIoUuid: 'io1',
+        name: 'state',
+        points: [DashboardPoint(time: DateTime.utc(2026), value: 'true')],
+      );
+      expect(
+        series
+            .withSchema(const DashboardSourceSchema(dataType: 'string'))
+            .points
+            .single
+            .value,
+        'true',
+      );
+      expect(
+        series
+            .withSchema(const DashboardSourceSchema(dataType: 'bool'))
+            .points
+            .single
+            .value,
+        isTrue,
+      );
+    },
+  );
+
+  test('a draft reads unsaved tile data with timestamps using POST', () async {
+    final tile = DashboardPanel(
+      uuid: newDashboardTileId(),
+      title: 'Температура',
+      type: 'histogram',
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 2,
+      sources: const [
+        DashboardSource(unitIoUuid: 'io1', fieldPath: 'readings'),
+      ],
+    );
+    final to = DateTime.utc(2026, 12, 10, 4);
+    final api = PepeunitApi(
+      'https://unit.example',
+      client: MockClient((req) async {
+        expect(req.method, 'POST');
+        expect(req.url.path, '/api/v1/dashboards/d1/data');
+        expect(req.url.queryParameters['to'], '${to.millisecondsSinceEpoch}');
+        expect(req.headers['x-auth-token'], 'token');
+        expect(jsonDecode(req.body), {
+          'time_range_seconds': 3600,
+          'tiles': [tile.toJson()],
+        });
+        return http.Response(
+          jsonEncode({
+            'tiles': [
+              {
+                'uuid': tile.uuid,
+                'series': [
+                  {
+                    'unit_io_uuid': 'io1',
+                    'name': 'Теплица · readings',
+                    'data_type': 'array',
+                    'points': [
+                      {
+                        'time': to.millisecondsSinceEpoch,
+                        'value': [22.2, 23.8],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+    final data = await api.previewDashboardData(
+      'token',
+      'd1',
+      tiles: [tile],
+      timeRangeSeconds: 3600,
+      to: to,
+    );
+    expect(data[tile.uuid]!.single.points.single.time, to);
+    expect(data[tile.uuid]!.single.points.single.value, [22.2, 23.8]);
+  });
+
+  test('a missing preview method asks for an updated server build', () async {
+    final methods = <String>[];
+    final preview = PepeunitApi(
+      'https://unit.example',
+      client: MockClient((req) async {
+        methods.add(req.method);
+        return http.Response('', 405, headers: {'allow': 'GET,HEAD'});
+      }),
+    ).previewDashboardData('token', 'd1', tiles: [], timeRangeSeconds: 3600);
+
+    await expectLater(
+      preview,
+      throwsA(
+        isA<LocalFailure>()
+            .having(
+              (error) => error.ru,
+              'Russian',
+              contains('Обновите серверную сборку'),
+            )
+            .having(
+              (error) => error.en,
+              'English',
+              contains('Update the server build'),
+            ),
       ),
     );
-
-    expect(uri.path, '/api/v1/grafana/enter');
-    expect(uri.queryParameters, {'ticket': 'ticket-1'});
-    expect(api.openedPath, '/grafana/d/abc/meter?orgId=7');
+    expect(methods, ['POST']);
   });
 
-  test('a panel counts its inputs and outputs', () {
-    final panel = DashboardPanel.fromJson({
-      'uuid': 'p1',
-      'type': 'gauge',
-      'title': 'speed',
-      'dashboard_uuid': 'd1',
-      'unit_ios_for_panel': [
-        {
-          'unit_with_unit_io_name': 'pump@in',
-          'is_last_data': true,
-          'unit_io': {'uuid': 'i1', 'type': 'Input', 'topic_name': 'in'},
-        },
-        {
-          'unit_with_unit_io_name': 'pump@out',
-          'is_forced_to_json': true,
-          'unit_io': {'uuid': 'i2', 'type': 'Output', 'topic_name': 'out'},
-        },
-        {
-          'unit_with_unit_io_name': 'pump@out2',
-          'unit_io': {'uuid': 'i3', 'type': 'Output', 'topic_name': 'out2'},
-        },
-      ],
-    });
-    expect(panel.inputs, 1);
-    expect(panel.outputs, 2);
-    expect(panel.links.first.lastOnly, isTrue);
-    expect(panel.links.first.asJson, isFalse);
-    expect(panel.links[1].asJson, isTrue);
-    final dashboard = Dashboard.fromJson({
-      'uuid': 'd1',
-      'name': 'meter',
-      'inc_last_version': 3,
-      'dashboard_url': '',
-    });
-    expect(dashboard.version, 3);
-    expect(dashboard.opens, isFalse);
-  });
+  test(
+    'preview preserves structured feature, permission and validation errors',
+    () async {
+      for (final (status, body) in [
+        (405, '{"error_code":342100,"detail":"Feature disabled"}'),
+        (
+          403,
+          '{"error_code":100110,"detail":"Dashboard belongs to another user"}',
+        ),
+        (422, '{"detail":[{"type":"invalid_dashboard","loc":["body"]}]}'),
+      ]) {
+        final preview =
+            PepeunitApi(
+              'https://unit.example',
+              client: MockClient((_) async => http.Response(body, status)),
+            ).previewDashboardData(
+              'token',
+              'd1',
+              tiles: [],
+              timeRangeSeconds: 3600,
+            );
 
-  testWidgets('the list shows dashboards of the user', (tester) async {
+        await expectLater(
+          preview,
+          throwsA(
+            isA<ApiException>()
+                .having((error) => error.status, 'status', status)
+                .having((error) => error.body, 'response body', body),
+          ),
+        );
+      }
+    },
+  );
+
+  testWidgets('a signed-in user can open panels with admin Grafana disabled', (
+    tester,
+  ) async {
     final api = _DashApi();
     await _show(tester, api, const DashboardsPage(scope: searchScaleTick));
     expect(api.order, 'desc');
-    expect(find.bySemanticsLabel('meter'), findsOneWidget);
+    expect(find.bySemanticsLabel('Теплица'), findsOneWidget);
     expect(find.text('Добавить панель'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -159,165 +302,10 @@ void main() {
     expect(find.bySemanticsLabel('Назад'), findsOneWidget);
     expect(find.bySemanticsLabel('Добавить панель'), findsOneWidget);
     expect(find.bySemanticsLabel('Поиск'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('the type picker uses the catalog pager', (tester) async {
-    await _show(
-      tester,
-      _DashApi(),
-      NamePickPage(
-        title: 'Type',
-        scope: menuScaleTick,
-        path: '/dashboards/type',
-        paged: true,
-        load: () async => [
-          for (final type in panelTypes) (id: type.value, label: type.label),
-        ],
-      ),
-    );
-    expect(find.bySemanticsLabel('Назад'), findsOneWidget);
-    final pager = find.byType(CatalogPagination);
-    expect(tester.widget<CatalogPagination>(pager).offset, 0);
-    expect(find.bySemanticsLabel('Time series'), findsOneWidget);
-    await tester.tap(find.byTooltip('Следующие'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<CatalogPagination>(pager).offset, catalogPageSize);
-    expect(find.bySemanticsLabel('Time series'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('send keeps the grafana error and open waits for a url', (
-    tester,
-  ) async {
-    final api = _DashApi()..syncError = 'datasource is down';
-    await _show(tester, api, const DashboardPage(uuid: 'd1'));
-    expect(
-      tester
-          .getSemantics(find.bySemanticsLabel('Открыть в Grafana'))
-          .flagsCollection
-          .isEnabled,
-      Tristate.isFalse,
-    );
-    await tester.tap(find.bySemanticsLabel('Отправить в Grafana'));
-    await tester.pumpAndSettle();
-    expect(api.synced, 1);
-    expect(find.text('datasource is down'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('a dashboard shows panels and creates another on the same page', (
-    tester,
-  ) async {
-    final api = _DashApi()
-      ..panels.add(
-        const DashboardPanel(
-          uuid: 'p1',
-          type: 'stat',
-          title: 'weather',
-          created: '',
-          dashboardUuid: 'd1',
-        ),
-      );
-    await _show(tester, api, const DashboardPage(uuid: 'd1'));
-
-    expect(find.text('weather'), findsOneWidget);
-    expect(find.textContaining('Stat'), findsOneWidget);
-    await tester.tap(find.text('Добавить визуализацию'));
-    await tester.pumpAndSettle();
-    expect(find.byType(WorkspaceSelect<String>), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('panel-title')), 'wind');
-    await tester.tap(find.text('Создать'));
-    await tester.pumpAndSettle();
-    expect(api.created, (dashboard: 'd1', title: 'wind', type: 'timeseries'));
-    expect(find.text('wind'), findsOneWidget);
-    expect(find.text('weather'), findsOneWidget);
-  });
-
-  testWidgets('linked IO has an explicit unlink button on the panel page', (
-    tester,
-  ) async {
-    final api = _DashApi();
-    final io = await api.readUnitIo('t', 'i1');
-    api.panels.add(
-      DashboardPanel(
-        uuid: 'p1',
-        type: 'stat',
-        title: 'weather',
-        created: '',
-        dashboardUuid: 'd1',
-        links: [
-          PanelLink(io: io, name: 'sensor@temp', lastOnly: true, asJson: true),
-        ],
-      ),
-    );
-    await _show(tester, api, const PanelPage(dashboardUuid: 'd1', uuid: 'p1'));
-
-    expect(find.text('temp'), findsOneWidget);
-    expect(find.textContaining('sensor'), findsOneWidget);
-    await tester.tap(find.byTooltip('Убрать связь'));
-    await tester.pumpAndSettle();
-    expect(api.unlinked, (panel: 'p1', io: 'i1'));
-    expect(find.text('Нет связанных узлов'), findsOneWidget);
-  });
-
-  testWidgets('a link takes the flags chosen on the form', (tester) async {
-    final api = _DashApi();
-    await _show(
-      tester,
-      api,
-      const PanelNodeFormPage(panelUuid: 'p1', ioUuid: 'i1'),
-    );
-    final toggle = find.widgetWithText(SwitchListTile, 'Только последнее');
-    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
-    await tester.tap(toggle);
-    await tester.pump();
-    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
-    await tester.tap(find.bySemanticsLabel('Связать'));
-    await tester.pumpAndSettle();
-    expect(api.linked, (panel: 'p1', io: 'i1', last: true, json: false));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('a panel needs a valid title before it is created', (
-    tester,
-  ) async {
-    final api = _DashApi();
-    final router = GoRouter(
-      initialLocation: '/',
-      routes: [
-        GoRoute(
-          path: '/',
-          builder: (context, state) => const PanelCreatePage(uuid: 'd1'),
-        ),
-        GoRoute(
-          path: '/dashboards/:uuid/panels/:pid',
-          builder: (context, state) => Text(state.pathParameters['pid']!),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-    final model = await _model(api);
-    await tester.pumpWidget(
-      AppScope(
-        model: model,
-        child: MaterialApp.router(routerConfig: router),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Создать'));
-    await tester.pumpAndSettle();
-    expect(api.created, isNull);
-    await tester.enterText(find.byType(TextField), 'speed');
-    await tester.tap(find.bySemanticsLabel('Создать'));
-    await tester.pumpAndSettle();
-    expect(api.created, (dashboard: 'd1', title: 'speed', type: 'timeseries'));
-    expect(find.text('p-new'), findsOneWidget);
-    expect(tester.takeException(), isNull);
   });
 }
 
-Future<AppModel> _model(_DashApi api) async {
+Future<void> _show(WidgetTester tester, _DashApi api, Widget page) async {
   final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
   await model.load();
   model.vault.instances.add(
@@ -327,13 +315,9 @@ Future<AppModel> _model(_DashApi api) async {
       role: 'User',
       userUuid: 'me',
       active: true,
+      grafana: false,
     ),
   );
-  return model;
-}
-
-Future<void> _show(WidgetTester tester, _DashApi api, Widget page) async {
-  final model = await _model(api);
   await tester.pumpWidget(
     AppScope(
       model: model,
@@ -347,14 +331,6 @@ class _DashApi extends PepeunitApi {
   _DashApi() : super('https://devunit.pepeunit.com');
 
   String? order;
-  String? syncError;
-  String? orgId;
-  String? openedPath;
-  var synced = 0;
-  final panels = <DashboardPanel>[];
-  ({String panel, String io})? unlinked;
-  ({String panel, String io, bool last, bool json})? linked;
-  ({String dashboard, String title, String type})? created;
 
   @override
   Future<({int count, List<Dashboard> dashboards})> dashboards({
@@ -365,105 +341,6 @@ class _DashApi extends PepeunitApi {
     String order = 'desc',
   }) async {
     this.order = order;
-    return (count: 1, dashboards: [_dashboard()]);
+    return (count: 1, dashboards: [_dashboard]);
   }
-
-  @override
-  Future<String?> grafanaOrgId(String token, String uuid) async => orgId;
-
-  @override
-  Future<Uri> grafanaLink(String token, {String? path}) async {
-    openedPath = path;
-    return Uri.parse(
-      'https://devunit.pepeunit.com/api/v1/grafana/enter'
-      '?ticket=ticket-1',
-    );
-  }
-
-  @override
-  Future<Dashboard> readDashboard(String token, String uuid) async =>
-      _dashboard();
-
-  @override
-  Future<List<DashboardPanel>> dashboardPanels(
-    String token,
-    String uuid,
-  ) async => panels;
-
-  @override
-  Future<void> deletePanelLink(
-    String token, {
-    required String panelUuid,
-    required String ioUuid,
-  }) async {
-    unlinked = (panel: panelUuid, io: ioUuid);
-    final index = panels.indexWhere((panel) => panel.uuid == panelUuid);
-    final panel = panels[index];
-    panels[index] = DashboardPanel(
-      uuid: panel.uuid,
-      type: panel.type,
-      title: panel.title,
-      created: panel.created,
-      dashboardUuid: panel.dashboardUuid,
-      links: panel.links.where((link) => link.io.uuid != ioUuid).toList(),
-    );
-  }
-
-  @override
-  Future<Dashboard> syncDashboard(String token, String uuid) async {
-    synced++;
-    return Dashboard(
-      uuid: uuid,
-      name: 'meter',
-      created: '2026-01-01T00:00:00Z',
-      creatorUuid: 'me',
-      syncStatus: syncError == null ? 'Success' : 'Error',
-      syncError: syncError,
-    );
-  }
-
-  @override
-  Future<UnitIo> readUnitIo(String token, String uuid) async =>
-      UnitIo.fromJson({
-        'uuid': uuid,
-        'type': 'Output',
-        'topic_name': 'temp',
-        'visibility_level': 'Public',
-      });
-
-  @override
-  Future<PanelLink> linkPanelIo(
-    String token, {
-    required String panelUuid,
-    required String ioUuid,
-    required bool lastOnly,
-    required bool asJson,
-  }) async {
-    linked = (panel: panelUuid, io: ioUuid, last: lastOnly, json: asJson);
-    return PanelLink.fromJson(const {});
-  }
-
-  @override
-  Future<DashboardPanel> createPanel(
-    String token, {
-    required String dashboardUuid,
-    required String title,
-    required String type,
-  }) async {
-    created = (dashboard: dashboardUuid, title: title, type: type);
-    return DashboardPanel(
-      uuid: 'p-new',
-      type: type,
-      title: title,
-      created: '',
-      dashboardUuid: dashboardUuid,
-    );
-  }
-
-  Dashboard _dashboard() => const Dashboard(
-    uuid: 'd1',
-    name: 'meter',
-    created: '2026-01-01T00:00:00Z',
-    creatorUuid: 'me',
-  );
 }

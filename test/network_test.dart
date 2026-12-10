@@ -453,13 +453,8 @@ void main() {
       isFalse,
     );
     expect(
-      menuSectionEnabled(
-        'dashboards',
-        hasTarget: true,
-        signedIn: signed,
-        grafana: false,
-      ),
-      isFalse,
+      menuSectionEnabled('dashboards', hasTarget: true, signedIn: signed),
+      isTrue,
     );
     expect(
       menuSectionEnabled('alerts', hasTarget: true, signedIn: signed),
@@ -1020,7 +1015,7 @@ void main() {
           matching: find.byType(TextButton),
         ),
       );
-      expect(button.onPressed, isNull);
+      expect(button.onPressed, section == 'Панели' ? isNotNull : isNull);
     }
 
     await tester.tap(find.text('Сеть'));

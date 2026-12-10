@@ -1,0 +1,848 @@
+part of 'panel_visualization.dart';
+
+enum _PlotMode { line, bars, histogram, heat, hourly, candles, scatter }
+
+typedef _PlotPoint = ({double x, double? y});
+
+class _ChartSeries {
+  const _ChartSeries(this.source, this.points, {this.item, this.colorOverride});
+
+  final _PlotSeries source;
+  final List<_PlotPoint> points;
+  final int? item;
+  final Color? colorOverride;
+
+  String get name => item == null ? source.name : '${source.name} [$item]';
+  Color get color => colorOverride ?? source.color;
+}
+
+class _Range {
+  const _Range(this.min, this.max);
+
+  factory _Range.enclosing(
+    Iterable<double> values, {
+    double? minimum,
+    double? maximum,
+    bool includeZero = false,
+    bool pad = false,
+  }) {
+    var lower = includeZero ? 0.0 : double.infinity;
+    var upper = includeZero ? 0.0 : double.negativeInfinity;
+    for (final value in values) {
+      if (!value.isFinite) continue;
+      lower = math.min(lower, value);
+      upper = math.max(upper, value);
+    }
+    if (!lower.isFinite) lower = 0;
+    if (!upper.isFinite) upper = 1;
+    final span = upper - lower;
+    if (pad && span > 0 && span.isFinite) {
+      final margin = span * .07;
+      final paddedLower = lower - margin;
+      final paddedUpper = upper + margin;
+      if ((!includeZero || lower != 0) && paddedLower.isFinite) {
+        lower = paddedLower;
+      }
+      if ((!includeZero || upper != 0) && paddedUpper.isFinite) {
+        upper = paddedUpper;
+      }
+    }
+    final min = minimum ?? lower;
+    final max = maximum ?? upper;
+    if (min < max) return _Range(min, max);
+    final anchor = minimum ?? maximum ?? min;
+    final delta = anchor == 0
+        ? 1.0
+        : math.max(anchor.abs() * .05, double.minPositive);
+    final left = anchor - delta;
+    final right = anchor + delta;
+    if (maximum != null || !right.isFinite) return _Range(left, anchor);
+    if (minimum != null || !left.isFinite) return _Range(anchor, right);
+    if (includeZero && anchor == 0) return const _Range(0, 1);
+    return _Range(left, right);
+  }
+
+  final double min;
+  final double max;
+
+  double get width => max - min;
+
+  bool contains(double value) => value >= min && value <= max;
+  double fraction(double value) => width.isFinite
+      ? (value - min) / width
+      : (value / 2 - min / 2) / (max / 2 - min / 2);
+  double at(double fraction) => width.isFinite
+      ? min + width * fraction
+      : min * (1 - fraction) + max * fraction;
+
+  int bin(double value, int bins) {
+    return (fraction(value).clamp(0, 1) * bins).floor().clamp(0, bins - 1);
+  }
+}
+
+class _ChartData {
+  const _ChartData({
+    required this.mode,
+    required this.series,
+    required this.x,
+    required this.y,
+    required this.xLabel,
+    required this.yLabel,
+    required this.description,
+    this.bins = 0,
+    this.xCalendar = false,
+    this.colorRange,
+  });
+
+  final _PlotMode mode;
+  final List<_ChartSeries> series;
+  final _Range x;
+  final _Range y;
+  final String Function(double) xLabel;
+  final String Function(double) yLabel;
+  final String description;
+  final int bins;
+  final bool xCalendar;
+  final _Range? colorRange;
+
+  bool get showsLegend => mode != _PlotMode.heat && mode != _PlotMode.hourly;
+
+  String get timeZone => _timeZone(x);
+
+  String tooltipX(double value) {
+    if (xCalendar) {
+      return _timestampLabel(
+        DateTime.fromMillisecondsSinceEpoch(value.round(), isUtc: true),
+      );
+    }
+    if (mode == _PlotMode.histogram) {
+      final index = x.bin(value, bins);
+      return '${xLabel(x.at(index / bins))}–${xLabel(x.at((index + 1) / bins))}';
+    }
+    return xLabel(value);
+  }
+}
+
+class _NumericChart extends StatefulWidget {
+  const _NumericChart({
+    required this.type,
+    required this.series,
+    required this.language,
+    required this.minimum,
+    required this.maximum,
+    required this.start,
+    required this.end,
+    super.key,
+  });
+
+  final String type;
+  final List<_PlotSeries> series;
+  final String language;
+  final double? minimum;
+  final double? maximum;
+  final DateTime? start;
+  final DateTime? end;
+
+  @override
+  State<_NumericChart> createState() => _NumericChartState();
+}
+
+class _NumericChartState extends State<_NumericChart> {
+  String? _selectedUnit;
+
+  @override
+  Widget build(BuildContext context) {
+    final language = widget.language;
+    final xy = widget.type == 'xychart';
+    final numeric = [
+      for (final source in widget.series)
+        if (xy || source.hasNumbers) source,
+    ];
+    if (numeric.isEmpty) {
+      return _PlotMessage(
+        localized(
+          language,
+          'Выберите числовой источник',
+          'Choose a numeric source',
+        ),
+      );
+    }
+
+    final units = numeric.map((source) => source.unit ?? '').toSet();
+    final currentUnit = units.contains(_selectedUnit)
+        ? _selectedUnit!
+        : units.first;
+    final applicable = xy
+        ? numeric
+        : numeric
+              .where((source) => (source.unit ?? '') == currentUnit)
+              .toList();
+    final data = _data(applicable, currentUnit);
+    if (data == null) {
+      return _PlotMessage(
+        xy
+            ? localized(
+                language,
+                'Нужны значения x и y либо два ряда с общим временем',
+                'Provide x and y values or two series with matching timestamps',
+              )
+            : localized(language, 'Нет числовых значений', 'No numeric values'),
+      );
+    }
+    final compactLegend = data.description.isEmpty && data.series.length <= 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!xy && units.length > 1)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: currentUnit,
+                isDense: true,
+                style: const TextStyle(fontSize: _chartLabelSize),
+                items: [
+                  for (final unit in units)
+                    DropdownMenuItem(
+                      value: unit,
+                      child: Text(
+                        unit.isEmpty
+                            ? localized(language, 'Без единицы', 'No unit')
+                            : dashboardUnitLabel(unit, language: language),
+                      ),
+                    ),
+                ],
+                onChanged: (value) => setState(() => _selectedUnit = value),
+              ),
+            ),
+          ),
+        Expanded(child: _PlotArea(data: data)),
+        if (!compactLegend || data.xCalendar)
+          _PlotFooter(
+            description: data.xCalendar
+                ? (data.description.isEmpty
+                      ? data.timeZone
+                      : '${data.description} · ${data.timeZone}')
+                : data.description,
+            labels: [
+              if (data.showsLegend)
+                for (final source in data.series)
+                  (name: source.name, color: source.color),
+            ],
+          ),
+      ],
+    );
+  }
+
+  _ChartData? _data(List<_PlotSeries> sources, String unit) {
+    final language = widget.language;
+    final mode = switch (widget.type) {
+      'barchart' => _PlotMode.bars,
+      'histogram' => _PlotMode.histogram,
+      'heatmap' => _PlotMode.heat,
+      'hourly-heatmap' => _PlotMode.hourly,
+      'candlestick' => _PlotMode.candles,
+      'xychart' => _PlotMode.scatter,
+      _ => _PlotMode.line,
+    };
+    final trend = widget.type == 'trend';
+    if (mode == _PlotMode.scatter) return _scatterData(sources, unit);
+    final (series, arraysClipped) = _numericSeries(sources, mode, trend: trend);
+    if (series.isEmpty) return null;
+    final time = _timeRange(sources, widget.start, widget.end);
+    final x = switch (mode) {
+      _PlotMode.hourly => _localDays(time),
+      _ when trend => _Range.enclosing(
+        sources.map((source) => (source.points.length - 1).toDouble()),
+        includeZero: true,
+      ),
+      _ => time,
+    };
+    final ranges = _Range.enclosing(
+      series.expand(
+        (channel) => channel.points
+            .where((point) {
+              return mode == _PlotMode.histogram ||
+                  trend ||
+                  time.contains(point.x);
+            })
+            .map((point) => point.y)
+            .whereType<double>(),
+      ),
+      minimum: widget.minimum,
+      maximum: widget.maximum,
+      includeZero: mode == _PlotMode.bars,
+      pad: mode != _PlotMode.histogram,
+    );
+    if (mode == _PlotMode.histogram) {
+      return _histogram(series, ranges, language, unit);
+    }
+    String timeLabel(double value) =>
+        _axisTime(value, x, dayOnly: mode == _PlotMode.hourly);
+    String valueLabel(double value) =>
+        _axisValue(value, unit, language, ranges);
+    final description = switch (mode) {
+      _PlotMode.bars => localized(
+        language,
+        'Среднее по интервалу',
+        'Mean per interval',
+      ),
+      _PlotMode.candles => localized(
+        language,
+        'Первое, минимум, максимум и последнее за интервал',
+        'First, low, high, and last per interval',
+      ),
+      _PlotMode.heat => localized(language, 'Число отсчётов', 'Sample density'),
+      _PlotMode.hourly =>
+        '${localized(language, 'Среднее по часу', 'Hourly mean')} · '
+            '${valueLabel(ranges.min)}–${valueLabel(ranges.max)}',
+      _ when trend => localized(language, 'Порядок отсчётов', 'Sample order'),
+      _ => '',
+    };
+    final y = mode == _PlotMode.hourly ? const _Range(0, 24) : ranges;
+    return _ChartData(
+      mode: mode,
+      series: series,
+      x: x,
+      y: y,
+      xLabel: trend ? (value) => value.round().toString() : timeLabel,
+      yLabel: mode == _PlotMode.hourly
+          ? (value) => '${_pad(value.toInt())}:00'
+          : valueLabel,
+      description: [
+        if (description.isNotEmpty) description,
+        if (arraysClipped)
+          localized(
+            language,
+            'Первые $_arrayLineLimit элементов массива',
+            'First $_arrayLineLimit array elements',
+          ),
+      ].join(' · '),
+      xCalendar: !trend,
+      colorRange: mode == _PlotMode.hourly ? ranges : null,
+    );
+  }
+
+  _ChartData? _scatterData(List<_PlotSeries> sources, String unit) {
+    final language = widget.language;
+    final pairs = <_ChartSeries>[];
+    for (final source in sources) {
+      final points = <_PlotPoint>[];
+      for (final point in source.points) {
+        final value = point.value;
+        if (value is! Map) continue;
+        final x = source.number(value['x']);
+        final y = source.number(value['y']);
+        if (x != null && y != null) points.add((x: x, y: y));
+      }
+      if (points.isNotEmpty) pairs.add(_ChartSeries(source, points));
+    }
+    String? xName;
+    String? yName;
+    if (pairs.isEmpty && sources.length == 2) {
+      final [a, b] = sources;
+      final xRows = {
+        for (final point in a.points) point.time: a.number(point.value),
+      };
+      final points = <_PlotPoint>[];
+      for (final point in b.points) {
+        final x = xRows[point.time];
+        final y = b.number(point.value);
+        if (x != null && y != null) points.add((x: x, y: y));
+      }
+      if (points.isNotEmpty) {
+        pairs.add(_ChartSeries(b, points));
+        xName = a.name;
+        yName = b.name;
+      }
+    }
+    if (pairs.isEmpty) return null;
+    final x = _Range.enclosing(
+      pairs.expand((series) => series.points.map((point) => point.x)),
+      pad: true,
+    );
+    final y = _Range.enclosing(
+      pairs.expand((series) => series.points.map((point) => point.y!)),
+      minimum: widget.minimum,
+      maximum: widget.maximum,
+      pad: true,
+    );
+    return _ChartData(
+      mode: _PlotMode.scatter,
+      series: pairs,
+      x: x,
+      y: y,
+      xLabel: (value) => _axisValue(
+        value,
+        xName == null ? '' : sources.first.unit ?? '',
+        language,
+        x,
+      ),
+      yLabel: (value) => _axisValue(
+        value,
+        yName == null ? unit : sources.last.unit ?? '',
+        language,
+        y,
+      ),
+      description: xName == null ? '' : 'X · $xName    Y · $yName',
+    );
+  }
+}
+
+const _arrayLineLimit = 16;
+
+(List<_ChartSeries>, bool) _numericSeries(
+  List<_PlotSeries> sources,
+  _PlotMode mode, {
+  required bool trend,
+}) {
+  final channels = <_ChartSeries>[];
+  var arraysClipped = false;
+  var colorIndex = 0;
+  for (final source in sources) {
+    final length = mode == _PlotMode.line
+        ? source.points.fold(0, (length, point) {
+            final value = point.value;
+            return value is List ? math.max(length, value.length) : length;
+          })
+        : 0;
+    final color = _seriesColors[colorIndex % _seriesColors.length];
+    if (mode == _PlotMode.line && length > 0) {
+      arraysClipped |= length > _arrayLineLimit;
+      for (var item = 0; item < math.min(length, _arrayLineLimit); item++) {
+        final points = [
+          for (final (index, point) in source.points.indexed)
+            (
+              x: trend ? index.toDouble() : _millis(point.time),
+              y: _lineValue(source, point, item),
+            ),
+        ];
+        if (points.any((point) => point.y != null)) {
+          channels.add(
+            _ChartSeries(
+              source,
+              points,
+              item: item,
+              colorOverride: _seriesColors[colorIndex % _seriesColors.length],
+            ),
+          );
+          colorIndex++;
+        }
+      }
+      continue;
+    }
+
+    final points = <_PlotPoint>[];
+    for (final (index, point) in source.points.indexed) {
+      final x = trend ? index.toDouble() : _millis(point.time);
+      final value = point.value;
+      if (value is List) {
+        for (final item in value.whereType<num>()) {
+          if (item.isFinite) points.add((x: x, y: item.toDouble()));
+        }
+      } else {
+        points.add((x: x, y: source.number(value)));
+      }
+    }
+    if (points.any((point) => point.y != null)) {
+      channels.add(_ChartSeries(source, points, colorOverride: color));
+      colorIndex++;
+    }
+  }
+  return (channels, arraysClipped);
+}
+
+double? _lineValue(_PlotSeries source, DashboardPoint point, int item) {
+  final value = point.value;
+  if (value is! List) return item == 0 ? source.number(value) : null;
+  if (item >= value.length) return null;
+  final entry = value[item];
+  return entry is num && entry.isFinite ? entry.toDouble() : null;
+}
+
+_ChartData _histogram(
+  List<_ChartSeries> input,
+  _Range range,
+  String language,
+  String unit,
+) {
+  final samples = input.fold(
+    0,
+    (total, series) =>
+        total + series.points.where((point) => point.y != null).length,
+  );
+  final bins = math.sqrt(samples).ceil().clamp(4, 24);
+  var maximum = 0;
+  final groups = <_ChartSeries>[];
+  for (final series in input) {
+    final counts = List<int>.filled(bins, 0);
+    for (final point in series.points) {
+      final y = point.y;
+      if (y != null && range.contains(y)) counts[range.bin(y, bins)]++;
+    }
+    for (final count in counts) {
+      maximum = math.max(maximum, count);
+    }
+    groups.add(
+      _ChartSeries(series.source, [
+        for (var index = 0; index < bins; index++)
+          (x: range.at((index + 0.5) / bins), y: counts[index].toDouble()),
+      ], colorOverride: series.color),
+    );
+  }
+  final counts = _Range(0, math.max(1, maximum).toDouble());
+  return _ChartData(
+    mode: _PlotMode.histogram,
+    series: groups,
+    x: range,
+    y: counts,
+    xLabel: (value) => _axisValue(value, unit, language, range),
+    yLabel: (value) => _axisValue(value, '', language, counts),
+    description: localized(language, 'Число отсчётов', 'Sample count'),
+    bins: bins,
+  );
+}
+
+double _millis(DateTime value) => value.millisecondsSinceEpoch.toDouble();
+
+_Range _timeRange(List<_PlotSeries> series, DateTime? start, DateTime? end) {
+  final earliest = series
+      .map((source) => _millis(source.points.first.time))
+      .reduce(math.min);
+  final latest = series
+      .map((source) => _millis(source.points.last.time))
+      .reduce(math.max);
+  final from = start == null ? earliest : _millis(start);
+  final until = end == null ? latest : _millis(end);
+  if (until > from && latest >= from && earliest <= until) {
+    return _Range(from, until);
+  }
+  if (latest > earliest) return _Range(earliest, latest);
+  return _Range(earliest - 1000, earliest + 1000);
+}
+
+DateTime _localAt(double milliseconds) =>
+    DateTime.fromMillisecondsSinceEpoch(milliseconds.round());
+
+_Range _localDays(_Range range) {
+  final start = _localAt(range.min);
+  final end = _localAt(range.max - 1);
+  return _Range(
+    _millis(DateTime(start.year, start.month, start.day)),
+    _millis(DateTime(end.year, end.month, end.day + 1)),
+  );
+}
+
+String _timeZone(_Range range) {
+  final start = _utcOffsetLabel(_localAt(range.min));
+  final end = _utcOffsetLabel(_localAt(range.max));
+  return start == end ? start : '$start → $end';
+}
+
+const _second = Duration.millisecondsPerSecond;
+const _minute = Duration.millisecondsPerMinute;
+const _hour = Duration.millisecondsPerHour;
+const _day = Duration.millisecondsPerDay;
+const _timeSteps = [
+  1,
+  2,
+  5,
+  10,
+  20,
+  50,
+  100,
+  200,
+  500,
+  _second,
+  2 * _second,
+  5 * _second,
+  10 * _second,
+  15 * _second,
+  30 * _second,
+  _minute,
+  2 * _minute,
+  5 * _minute,
+  10 * _minute,
+  15 * _minute,
+  30 * _minute,
+  _hour,
+  2 * _hour,
+  3 * _hour,
+  6 * _hour,
+  12 * _hour,
+  _day,
+  2 * _day,
+  3 * _day,
+  7 * _day,
+  14 * _day,
+  30 * _day,
+];
+
+List<double> _timeTicks(_Range range, int divisions, {bool dayOnly = false}) {
+  final desired = math.max(dayOnly ? _day : 1, range.width / divisions);
+  final step = _timeSteps.firstWhere(
+    (step) => step >= desired,
+    orElse: () => (desired / _day).ceil() * _day,
+  );
+  final start = _localAt(range.min);
+  final ticks = <double>[];
+  if (step >= _day) {
+    var tick = DateTime(start.year, start.month, start.day);
+    while (_millis(tick) <= range.max) {
+      final value = _millis(tick);
+      if (value >= range.min) ticks.add(value);
+      tick = DateTime(tick.year, tick.month, tick.day + step ~/ _day);
+    }
+  } else {
+    final offset = start.timeZoneOffset.inMilliseconds;
+    final first = (((range.min + offset) / step).ceil() * step - offset)
+        .toDouble();
+    for (var tick = first; tick <= range.max; tick += step) {
+      ticks.add(tick);
+    }
+  }
+  return ticks.isEmpty ? [range.min] : ticks;
+}
+
+String _axisTime(double value, _Range range, {bool dayOnly = false}) {
+  final time = _localAt(value);
+  final start = _localAt(range.min);
+  final end = _localAt(range.max);
+  final crossesDate =
+      start.year != end.year ||
+      start.month != end.month ||
+      start.day != end.day;
+  final date = '${_pad(time.day)}.${_pad(time.month)}';
+  if (dayOnly || range.width >= 4 * _day) {
+    return start.year != end.year ? '$date.${time.year}' : date;
+  }
+  final clock = '${_pad(time.hour)}:${_pad(time.minute)}';
+  final detailed = switch (range.width) {
+    < 3000 =>
+      '$clock:${_pad(time.second)}.${time.millisecond.toString().padLeft(3, '0')}',
+    <= 5 * _minute => '$clock:${_pad(time.second)}',
+    _ => clock,
+  };
+  return crossesDate ? '$date $detailed' : detailed;
+}
+
+String _axisValue(double value, String unit, String language, _Range range) =>
+    dashboardNumberLabel(
+      value,
+      language: language,
+      unit: unit,
+      step: range.width / 10,
+    );
+
+class _PlotFooter extends StatelessWidget {
+  const _PlotFooter({required this.description, required this.labels});
+
+  final String description;
+  final List<({String name, Color color})> labels;
+
+  @override
+  Widget build(BuildContext context) {
+    final labelHeight =
+        MediaQuery.textScalerOf(context).scale(_chartLabelSize) * 1.4;
+    return SizedBox(
+      height: labelHeight + 4,
+      child: ListView(
+        primary: false,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        scrollDirection: Axis.horizontal,
+        children: [
+          if (description.isNotEmpty)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 10),
+              child: Text(
+                description,
+                style: const TextStyle(
+                  fontSize: _chartLabelSize,
+                  color: workspaceSecondary,
+                ),
+              ),
+            ),
+          for (final source in labels)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 10),
+              child: Text(
+                source.name,
+                style: TextStyle(
+                  fontSize: _chartLabelSize,
+                  color: source.color,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlotArea extends StatefulWidget {
+  const _PlotArea({required this.data});
+
+  final _ChartData data;
+
+  @override
+  State<_PlotArea> createState() => _PlotAreaState();
+}
+
+class _PlotAreaState extends State<_PlotArea> {
+  Offset? _pointer;
+  (_ChartData, Size, String?, TextScaler)? _lastLayout;
+  _PlotLayout? _layout;
+
+  void _track(Offset? position) {
+    if (position == _pointer) return;
+    setState(() => _pointer = position);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = widget.data;
+    final theme = Theme.of(context);
+    final fontFamily = theme.textTheme.bodySmall?.fontFamily;
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        final layoutKey = (data, size, fontFamily, scaler);
+        if (_lastLayout != layoutKey) {
+          _lastLayout = layoutKey;
+          _layout = _plotLayout(size, data, fontFamily, scaler);
+        }
+        final layout = _layout!;
+        final area = layout.rect;
+        final pointer = _pointer;
+        final selection = pointer == null || !area.contains(pointer)
+            ? null
+            : _selectPoint(data, area, pointer);
+        final plain = RepaintBoundary(
+          child: CustomPaint(
+            painter: _ChartPainter(
+              data: data,
+              layout: layout,
+              fontFamily: fontFamily,
+              scaler: scaler,
+            ),
+            size: Size.infinite,
+          ),
+        );
+        return MouseRegion(
+          onHover: (event) => _track(event.localPosition),
+          onExit: (_) => _track(null),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (details) => _track(details.localPosition),
+            onTapCancel: () => _track(null),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Semantics(
+                  label: data.series.map((series) => series.name).join(', '),
+                  child: plain,
+                ),
+                if (selection != null)
+                  Positioned(
+                    left: selection.offset.dx,
+                    top: area.top,
+                    bottom: size.height - area.bottom,
+                    child: IgnorePointer(
+                      child: ColoredBox(
+                        color: workspaceSecondary.withValues(alpha: .64),
+                        child: const SizedBox(width: 1),
+                      ),
+                    ),
+                  ),
+                if (selection != null)
+                  Positioned(
+                    right: 8,
+                    top: 8,
+                    child: IgnorePointer(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: math.max(30, size.width - 18),
+                        ),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surface,
+                            border: Border.all(color: workspaceBorder),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            child: Text(
+                              '${selection.source.name}\n${data.tooltipX(selection.point.x)} · ${data.yLabel(selection.point.y!)}',
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: _chartValueSize),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+({Offset offset, _PlotPoint point, _ChartSeries source})? _selectPoint(
+  _ChartData data,
+  Rect area,
+  Offset pointer,
+) {
+  if (data.mode != _PlotMode.line &&
+      data.mode != _PlotMode.scatter &&
+      data.mode != _PlotMode.histogram) {
+    return null;
+  }
+  ({Offset offset, _PlotPoint point, _ChartSeries source})? best;
+  var distance = data.mode == _PlotMode.scatter ? 600.0 : double.infinity;
+  final x = data.x.at((pointer.dx - area.left) / area.width);
+  for (final channel in data.series) {
+    final points = switch (data.mode) {
+      _PlotMode.scatter => channel.points,
+      _PlotMode.histogram => [channel.points[data.x.bin(x, data.bins)]],
+      _ => _nearbyPoints(channel.points, x),
+    };
+    for (final point in points) {
+      final y = point.y;
+      if (y == null || !data.x.contains(point.x) || !data.y.contains(y)) {
+        continue;
+      }
+      final offset = Offset(
+        area.left + data.x.fraction(point.x) * area.width,
+        area.bottom - data.y.fraction(y) * area.height,
+      );
+      final next = (offset - pointer).distanceSquared;
+      if (next >= distance) continue;
+      distance = next;
+      best = (offset: offset, point: point, source: channel);
+    }
+  }
+  return best;
+}
+
+Iterable<_PlotPoint> _nearbyPoints(List<_PlotPoint> points, double x) sync* {
+  var begin = 0;
+  var end = points.length;
+  while (begin < end) {
+    final middle = (begin + end) ~/ 2;
+    if (points[middle].x < x) {
+      begin = middle + 1;
+    } else {
+      end = middle;
+    }
+  }
+  if (begin < points.length) yield points[begin];
+  if (begin > 0) yield points[begin - 1];
+}

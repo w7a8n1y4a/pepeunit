@@ -112,10 +112,17 @@ alerts:
 /// backend keeps it as JSON. Null when there is no config or it has no known
 /// policy.
 String? pipePolicyOfStored(String? json) {
+  return _policyType(pipePolicySettingsOfStored(json));
+}
+
+/// A recognized policy and its persisted limits, available without reading samples.
+Map<String, Object?>? pipePolicySettingsOfStored(String? json) {
   if (json == null || json.trim().isEmpty) return null;
   try {
-    return _policyOf(jsonDecode(json));
-  } catch (_) {
+    final block = _policyBlock(jsonDecode(json));
+    if (_policyType(block) == null) return null;
+    return block?.cast<String, Object?>();
+  } on FormatException {
     return null;
   }
 }
@@ -123,17 +130,19 @@ String? pipePolicyOfStored(String? json) {
 /// The same field in YAML text. Null when the text is not a config.
 String? pipePolicyOfYaml(String text) {
   try {
-    return _policyOf(loadYaml(text));
+    return _policyType(_policyBlock(loadYaml(text)));
   } catch (_) {
     return null;
   }
 }
 
-String? _policyOf(Object? config) {
-  if (config is! Map) return null;
-  final policy = config['processing_policy'];
-  if (policy is! Map) return null;
-  final type = policy['policy_type'];
+Map<dynamic, dynamic>? _policyBlock(Object? config) =>
+    config is Map && config['processing_policy'] is Map
+    ? config['processing_policy'] as Map
+    : null;
+
+String? _policyType(Map<dynamic, dynamic>? policy) {
+  final type = policy?['policy_type'];
   if (type is String && pipePolicies.contains(type)) return type;
   return null;
 }
@@ -184,11 +193,23 @@ PipeSyntax? pipeSyntaxIssue(String text) {
 String pipeSyntaxText(String language, PipeSyntax issue) {
   switch (issue.kind) {
     case PipeSyntaxKind.empty:
-      return localized(language, 'YAML: конфиг пуст', 'YAML: the config is empty');
+      return localized(
+        language,
+        'YAML: конфиг пуст',
+        'YAML: the config is empty',
+      );
     case PipeSyntaxKind.notMap:
-      return localized(language, 'YAML: ожидается словарь ключей', 'YAML: a mapping of keys is expected');
+      return localized(
+        language,
+        'YAML: ожидается словарь ключей',
+        'YAML: a mapping of keys is expected',
+      );
     case PipeSyntaxKind.yaml:
-      return localized(language, 'YAML, строка ${issue.line}: ${issue.message}', 'YAML, line ${issue.line}: ${issue.message}');
+      return localized(
+        language,
+        'YAML, строка ${issue.line}: ${issue.message}',
+        'YAML, line ${issue.line}: ${issue.message}',
+      );
   }
 }
 

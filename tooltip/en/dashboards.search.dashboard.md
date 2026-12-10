@@ -1,1 +1,1 @@
-Opens the Grafana dashboard, its panels, and synchronization.
+Opens the dashboard charts.

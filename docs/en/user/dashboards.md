@@ -1,19 +1,11 @@
 # Dashboards
 
-A Pepeunit dashboard is published to [Grafana](/deployment/dependencies/grafana). It contains visualizations (`DashboardPanel`), each of which can read data from several IOs you own. `Dashboards` appears after signing in when the instance enables `pu_ff_grafana_integration_enable`. The data comes from [DataPipe](/user/datapipe/datapipe).
+A Pepeunit dashboard shows stored [DataPipe](/user/datapipe/datapipe) values. Open it after signing in. Each tile can show several I/Os. You can use another owner's source if they granted you access to that I/O and you can see the device.
 
-## Creating
+1. Open `Dashboards` → `Add dashboard` and enter a name.
+2. To add a chart, find a device, expand it and select an I/O with DataPipe configured. For an object, you can select a field from `unit.yml`. A time series preserves each reading's timestamp. A histogram shows how numbers are distributed, including array elements.
+3. Check the preview and choose `Apply`. In edit mode you can also move and resize the tiles. Choose `Done` to save the dashboard.
 
-1. Open `Dashboards` → `Add dashboard`, enter a name, and tap `Create dashboard`. Names use 4 to 20 ASCII letters, digits, `_`, `.`, or `-`.
-2. Tap `Add panel` above the list on the dashboard page. Enter a title using the same rules, select a type, and tap `Create`.
-3. On the panel page, tap `Connect a node`. Choose a Unit and a `UnitIO` with DataPipe enabled and configured.
-4. On the same page, choose `Only last value` to show one value or `Value as JSON` to parse a value as JSON, when needed. Tap `Link`.
-5. Return to the dashboard and tap `Send to Grafana`, then `Open in Grafana`.
+The time range and auto-refresh in the top bar apply to the entire dashboard. Hold Ctrl or Alt and scroll to zoom, or hold Shift and scroll to pan horizontally. The top bar also lets you fit all charts into the view or open the dashboard in full screen.
 
-`pu_datapipe_limit_unit_io_per_one_panel` caps the IOs per visualization. The default is 10. History depends on the pipeline policy. With `LastValue`, the datasource contains the last record.
-
-## Working
-
-The dashboard page shows the current sync status and time, the Grafana version, and the list of panels. After changing the dashboard structure, send it to Grafana again. Charts read data from active pipelines over the API. You sign in to Grafana [through Pepeunit](/development-pepeunit/mechanics/authentication#signing-in-to-grafana).
-
-To remove an assignment, open the panel and select `Remove link` next to the node. `Delete dashboard` asks for confirmation and removes the dashboard and its visualizations.
+A tile uses the type and unit from `unit.yml`. The automatic range follows the readings in the selected period. You can set your own limits and unit in the tile settings. The time axis uses DataPipe timestamps and shows local time with its UTC offset. `Last value only` reads the most recent stored record. The count shows the number of DataPipe records in the selected period.

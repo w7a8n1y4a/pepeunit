@@ -706,6 +706,26 @@ class PepeunitApi {
     return Unit.fromJson(_object(response));
   }
 
+  Future<({int count, List<Unit> units})> dashboardSharedUnits({
+    required String token,
+    required int offset,
+    required int limit,
+    required String search,
+  }) async => _units(
+    await _send(
+      'GET',
+      '/units',
+      token: token,
+      query: {
+        'offset': offset,
+        'limit': limit,
+        'search_string': search,
+        'order_by_unit_name': 'asc',
+        'dashboard_shared': 'true',
+      },
+    ),
+  );
+
   Future<UnitUpdatePreview> checkManualUpdate(
     String token,
     String uuid,
@@ -920,6 +940,26 @@ class PepeunitApi {
       if (outputUuid != null && outputUuid.isNotEmpty)
         'output_uuid=${Uri.encodeQueryComponent(outputUuid)}',
     ];
+    return _unitIoPage(token, pairs);
+  }
+
+  Future<({int count, List<UnitIo> ios})> dashboardIos({
+    required String token,
+    required String unitUuid,
+    required int offset,
+    required int limit,
+  }) => _unitIoPage(token, [
+    'offset=$offset',
+    'limit=$limit',
+    'unit_uuid=${Uri.encodeQueryComponent(unitUuid)}',
+    'order_by_create_date=asc',
+    'dashboard_source=true',
+  ]);
+
+  Future<({int count, List<UnitIo> ios})> _unitIoPage(
+    String token,
+    List<String> pairs,
+  ) async {
     final response = await _send('GET', '/unit-io', token: token, pairs: pairs);
     final page = _page(response, 'unit_ios', (row) {
       final io = UnitIo.fromJson(row);
@@ -1251,7 +1291,7 @@ class PepeunitApi {
   Future<Dashboard> createDashboard(String token, String name) async {
     final response = await _send(
       'POST',
-      '/grafana/dashboards',
+      '/dashboards',
       token: token,
       body: {'name': name},
     );
@@ -1268,7 +1308,7 @@ class PepeunitApi {
   }) async {
     final response = await _send(
       'GET',
-      '/grafana/dashboards',
+      '/dashboards',
       token: token,
       query: {
         'offset': offset,
@@ -1285,125 +1325,84 @@ class PepeunitApi {
   }
 
   Future<Dashboard> readDashboard(String token, String uuid) async {
-    final response = await _send(
-      'GET',
-      '/grafana/dashboards/$uuid',
-      token: token,
-    );
+    final response = await _send('GET', '/dashboards/$uuid', token: token);
     return Dashboard.fromJson(_object(response));
   }
 
-  /// Sends the dashboard to Grafana. The backend checks every linked node
-  /// first, so the call is given more time than a read.
-  Future<Dashboard> syncDashboard(String token, String uuid) async {
+  Future<Dashboard> saveDashboard(String token, Dashboard board) async {
     final response = await _send(
-      'POST',
-      '/grafana/dashboards/sync',
+      'PUT',
+      '/dashboards/${board.uuid}',
       token: token,
-      query: {'uuid': uuid},
-      timeout: const Duration(seconds: 90),
+      body: board.toJson(),
     );
     return Dashboard.fromJson(_object(response));
   }
 
   Future<void> deleteDashboard(String token, String uuid) async {
-    await _send('DELETE', '/grafana/dashboards/$uuid', token: token);
+    await _send('DELETE', '/dashboards/$uuid', token: token);
   }
 
-  /// Every panel of one dashboard with its linked nodes. The backend does not
-  /// page this list.
-  Future<List<DashboardPanel>> dashboardPanels(
+  Future<Map<String, List<DashboardSeries>>> dashboardData(
     String token,
-    String uuid,
-  ) async {
-    final response = await _send(
-      'GET',
-      '/grafana/dashboards/$uuid/panels',
-      token: token,
-    );
-    final page = _page(response, 'panels', (row) {
-      final panel = DashboardPanel.fromJson(row);
-      return panel.uuid.isEmpty ? null : panel;
-    });
-    return page.rows;
+    String uuid, {
+    DateTime? from,
+    DateTime? to,
+  }) => _dashboardData(token, uuid, from: from, to: to);
+
+  Future<Map<String, List<DashboardSeries>>> previewDashboardData(
+    String token,
+    String uuid, {
+    required List<DashboardPanel> tiles,
+    required int timeRangeSeconds,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    try {
+      return await _dashboardData(
+        token,
+        uuid,
+        from: from,
+        to: to,
+        draft: {
+          'time_range_seconds': timeRangeSeconds,
+          'tiles': tiles.map((tile) => tile.toJson()).toList(),
+        },
+      );
+    } on ApiException catch (error) {
+      final body = error.body.trimLeft();
+      if (error.status == 405 &&
+          !body.startsWith('{') &&
+          !body.startsWith('[')) {
+        throw const LocalFailure(
+          'На инстансе недоступен предпросмотр графиков (HTTP 405). '
+              'Обновите серверную сборку и перезапустите инстанс.',
+          'Chart previews are unavailable on this instance (HTTP 405). '
+              'Update the server build and restart the instance.',
+        );
+      }
+      rethrow;
+    }
   }
 
-  Future<DashboardPanel> createPanel(
-    String token, {
-    required String dashboardUuid,
-    required String title,
-    required String type,
+  Future<Map<String, List<DashboardSeries>>> _dashboardData(
+    String token,
+    String uuid, {
+    DateTime? from,
+    DateTime? to,
+    Map<String, Object?>? draft,
   }) async {
     final response = await _send(
-      'POST',
-      '/grafana/panels',
+      draft == null ? 'GET' : 'POST',
+      '/dashboards/$uuid/data',
       token: token,
-      body: {'dashboard_uuid': dashboardUuid, 'title': title, 'type': type},
-    );
-    return DashboardPanel.fromJson(_object(response));
-  }
-
-  Future<void> deletePanel(String token, String uuid) async {
-    await _send('DELETE', '/grafana/panels/$uuid', token: token);
-  }
-
-  Future<PanelLink> linkPanelIo(
-    String token, {
-    required String panelUuid,
-    required String ioUuid,
-    required bool lastOnly,
-    required bool asJson,
-  }) async {
-    final response = await _send(
-      'POST',
-      '/grafana/panel-links',
-      token: token,
-      body: {
-        'unit_io_uuid': ioUuid,
-        'dashboard_panels_uuid': panelUuid,
-        'is_last_data': lastOnly,
-        'is_forced_to_json': asJson,
+      body: draft,
+      query: {
+        if (from != null) 'from': from.millisecondsSinceEpoch.toString(),
+        if (to != null) 'to': to.millisecondsSinceEpoch.toString(),
       },
     );
-    return PanelLink.fromJson(_object(response));
-  }
-
-  Future<void> deletePanelLink(
-    String token, {
-    required String panelUuid,
-    required String ioUuid,
-  }) async {
-    await _send(
-      'DELETE',
-      '/grafana/panel-links',
-      token: token,
-      query: {'unit_io_uuid': ioUuid, 'dashboard_panel_uuid': panelUuid},
-    );
-  }
-
-  /// A one-time link that signs the browser into Grafana and lands on [path].
-  ///
-  /// The link carries a ticket and no cookie or header, so it opens the same
-  /// way in any browser. The backend takes the ticket once, within a minute.
-  Future<Uri> grafanaLink(String token, {String? path}) async {
-    final response = await _send(
-      'POST',
-      '/grafana/login-ticket',
-      token: token,
-      body: {if (path != null && path.isNotEmpty) 'path': path},
-    );
-    final ticket = _object(response)['ticket'];
-    if (ticket is! String || ticket.isEmpty) {
-      throw ApiException(response.statusCode, response.body);
-    }
-    return _uri('/grafana/enter', {'ticket': ticket});
-  }
-
-  /// Grafana organization of a user. It exists after the first sync.
-  Future<String?> grafanaOrgId(String token, String uuid) async {
-    final response = await _send('GET', '/users/$uuid', token: token);
-    final id = _object(response)['grafana_org_id'];
-    return id is String && id.isNotEmpty ? id : null;
+    return DashboardSeries.tiles(_object(response));
   }
 
   Future<Uint8List> icon(String uuid) async {

@@ -8,7 +8,7 @@
 
 ## Grafana Dashboards
 
-Штатные панели мониторинга подключаются из `data/grafana/provisioning/dashboards` в `Main Org` Grafana. Они доступны администратору Grafana. [Панели пользователей](/user/dashboards) создаются в организациях пользователей.
+Штатные панели мониторинга подключаются из `data/grafana/provisioning/dashboards` в `Main Org` Grafana. Они доступны администратору Grafana. [Пользовательские панели DataPipe](/user/dashboards) открываются в Pepeunit.
 
 | Панель | Что показывает |
 | --- | --- |
@@ -20,4 +20,4 @@
 
 ## Выключение мониторинга
 
-Отдельно управляются сбор метрик Prometheus, данные Loki и история ресурсов. Чтобы выключить публикацию метрик сервера, измените `pu_ff_prometheus_enable`. Если убираете Prometheus или Loki из своего Compose, обновите зависимости сервисов и provisioning Grafana. При отключении Logporter сервер теряет источник замеров CPU, RAM и сети. Grafana может продолжать обслуживать пользовательские панели через REST.
+Отдельно управляются сбор метрик Prometheus, данные Loki и история ресурсов. Чтобы выключить публикацию метрик сервера, измените `pu_ff_prometheus_enable`. Если убираете Prometheus или Loki из своего Compose, обновите зависимости сервисов и provisioning Grafana. При отключении Logporter сервер теряет источник замеров CPU, RAM и сети.

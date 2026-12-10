@@ -10,7 +10,7 @@
 
 - **Unit из Git** - `Repo` с кодом, окружением и схемой топиков превращается в устройство; обновление по воздуху, логи и состояние в одном месте
 - **Связи** - выход одного `Unit` подключается к входу другого без кода
-- **Данные** - [DataPipe](https://pepeunit.com/library/docs?doc=user/datapipe/datapipe) собирает значения в `ClickHouse`, панели `Grafana` показывают их
+- **Данные** - [DataPipe](https://pepeunit.com/library/docs?doc=user/datapipe/datapipe) собирает значения в `ClickHouse`, панели `Pepeunit` показывают их
 - **Свой инстанс** - разворачивается одной командой `docker compose`; инстансы объединяются в [федерацию](https://pepeunit.com/library/docs?doc=development-pepeunit/mechanics/federation)
 - **Без паролей** - аккаунт - это файл с приватным ключом, один на все инстансы
 - **Библиотеки** - `Micropython`, `ESP-IDF`, `Python`, `Golang`

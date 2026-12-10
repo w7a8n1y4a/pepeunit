@@ -2,7 +2,7 @@
 
 ## Frontend в широком смысле
 
-Клиент Pepeunit использует REST API [Backend](/deployment/dependencies/backend). [Grafana](/deployment/dependencies/grafana) показывает панели и графики IO по отдельному адресу `/grafana/`.
+Клиент Pepeunit использует REST API [Backend](/deployment/dependencies/backend). [Панели DataPipe](/user/dashboards) открываются в клиенте.
 
 ## Frontend-сервис
 

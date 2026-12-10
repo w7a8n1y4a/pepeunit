@@ -6,7 +6,7 @@ DataPipe processes input and output `UnitIO` messages within the 1.6 server. It 
 
 1. Check that the instance has `pu_ff_datapipe_enable` enabled. Open a Unit you created, then `Inputs and outputs` → the relevant `UnitIO` → `DataPipe`.
 2. Turn on `DataPipe`. Open the `Editor` and configure the YAML. If `pu_datapipe_default_last_value_enable` is on, the server configures `LastValue` for newly created custom IOs.
-3. Save the configuration. Open `Data` and check for samples after publishing a message. [Grafana charts](/user/dashboards) use stored samples.
+3. Save the configuration. Open `Data` and check for samples after publishing a message. [Dashboards](/user/dashboards) use stored samples.
 
 ## Unit logs
 

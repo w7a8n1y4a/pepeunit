@@ -20,7 +20,7 @@ Setting | Default | What it enables
 -- | -- | --
 pu_ff_federation_enable | True | Federation: exchange of profiles and public repositories between peers
 pu_ff_prometheus_enable | True | [Backend](/deployment/dependencies/backend) metrics for [Prometheus](/deployment/dependencies/prometheus)
-pu_ff_grafana_integration_enable | True | Integration with [Grafana](/deployment/dependencies/grafana): sign-in and panels of [Users](/development-pepeunit/mechanics/roles#user). Will not turn on while `PU_GRAFANA_ADMIN_USER` or `PU_GRAFANA_ADMIN_PASSWORD` is empty
+pu_ff_grafana_integration_enable | True | Configure permissions for the monitoring dashboards in [Grafana](/deployment/dependencies/grafana). Will not turn on while `PU_GRAFANA_ADMIN_USER` or `PU_GRAFANA_ADMIN_PASSWORD` is empty
 pu_ff_datapipe_enable | True | [DataPipe](/deployment/dependencies/datapipe) and its settings in the client
 pu_ff_notification_enable | True | Notifications
 pu_ff_telegram_bot_enable | False | Telegram Bot. The bot cannot be enabled until the [connection fields](#telegram-bot) are filled in
@@ -136,7 +136,7 @@ pu_datapipe_buffer_flush_interval | 5 | 1..3600 | How often the buffer is writte
 pu_datapipe_buffer_max_size | 1000 | 1..1000000 | Buffer size at which the write happens ahead of schedule
 pu_datapipe_config_sync_interval | 60 | 1..86400 | How often pipelines are reread from the database, in seconds
 pu_datapipe_default_last_value_enable | True | - | Enable `LastValue` by default for new custom IOs
-pu_datapipe_limit_unit_io_per_one_panel | 10 | 1..32 | Maximum `UnitIO` assignments per Grafana visualization
+pu_datapipe_limit_unit_io_per_one_panel | 10 | 1..32 | Maximum `UnitIO` assignments per dashboard tile
 pu_datapipe_nrecords_cleanup_interval | 3600 | 1..604800 | How often extra records of the `NRecords` policy are deleted, in seconds
 pu_datapipe_mqtt_keepalive | 60 | 1..600 | Period of the connection check with [EMQX](/deployment/dependencies/emqx), in seconds
 

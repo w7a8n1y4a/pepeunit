@@ -10,7 +10,7 @@
 | `UnitIO` | Typed input or output from the manifest or standard topic dictionary |
 | `Link` | Message route from an `Output` to an `Input` within an instance |
 | `Permission` | Creator-granted [access](/development-pepeunit/mechanics/permission) to a Unit or IO |
-| `Dashboard`, `DashboardPanel` | A Grafana dashboard and an individual visualization with IO assignments |
+| `Dashboard`, `DashboardPanel` | A Pepeunit dashboard and a visualization tile with IO assignments |
 | `Peer` | A neighboring instance known to the server |
 | `Notification`, `NotificationSettings` | Notifications and delivery preferences for one user |
 | `OperationTask` | Background operation record, whose result arrives as a notification |

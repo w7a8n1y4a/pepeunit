@@ -1,9 +1,7 @@
 # Grafana
 
-Сервис `grafana` обслуживает `/grafana/` и хранит настройки в томе `grafana_data`. Он рисует [пользовательские панели](/user/dashboards) по данным REST API 1.6 и показывает [мониторинг](/deployment/monitoring) на источниках Prometheus и Loki. Для интеграции включите `pu_ff_grafana_integration_enable` и задайте [реквизиты администратора](/deployment/env-variables/grafana).
+Сервис `grafana` показывает [мониторинг инстанса](/deployment/monitoring) на источниках Prometheus и Loki по адресу `/grafana/`. Его настройки хранятся в томе `grafana_data`. [Пользовательские панели DataPipe](/user/dashboards) открываются в Pepeunit.
 
 ## Вход в Grafana
 
-Пользователь открывает панель из клиента. Pepeunit создаёт отдельную организацию с ролью `Editor` и выполняет вход через [одноразовый билет](/development-pepeunit/mechanics/authentication#вход-в-grafana). Администратор Grafana входит по реквизитам контейнера и управляет панелями мониторинга в `Main Org`.
-
-Сервер использует публичный адрес из `PU_DOMAIN` для запросов к Grafana. Этот адрес и OAuth-адреса API должны открываться из контейнеров. Provisioning для мониторинга хранится в `data/grafana/provisioning`.
+Администратор входит с [реквизитами контейнера](/deployment/env-variables/grafana) и управляет панелями мониторинга в `Main Org`. Флаг `pu_ff_grafana_integration_enable` включает настройку прав на служебные панели при запуске сервера. Backend обращается к Grafana по публичному адресу из `PU_DOMAIN`. Provisioning мониторинга хранится в `data/grafana/provisioning`.

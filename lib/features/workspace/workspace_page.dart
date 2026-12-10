@@ -151,6 +151,8 @@ class WorkspacePage extends StatelessWidget {
     this.onBack,
     this.maxWidth = 1280,
     this.scrollable = true,
+    this.selectable = true,
+    this.dense = false,
     super.key,
   });
 
@@ -165,6 +167,8 @@ class WorkspacePage extends StatelessWidget {
   final Widget child;
   final double maxWidth;
   final bool scrollable;
+  final bool selectable;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -182,8 +186,13 @@ class WorkspacePage extends StatelessWidget {
       header: true,
       child: Text(
         title,
-        style: Theme.of(context).textTheme.headlineMedium
-            ?.copyWith(fontWeight: FontWeight.w700, height: 1.12),
+        maxLines: dense ? 1 : null,
+        overflow: dense ? TextOverflow.ellipsis : null,
+        style:
+            (dense
+                    ? Theme.of(context).textTheme.titleLarge
+                    : Theme.of(context).textTheme.headlineMedium)
+                ?.copyWith(fontWeight: FontWeight.w700, height: 1.12),
       ),
     );
     final page = EscapeTarget(
@@ -197,12 +206,11 @@ class WorkspacePage extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final gap = constraints.maxWidth < 560 ? 16.0 : 28.0;
-              final padding = EdgeInsets.fromLTRB(
-                gap,
-                gap,
-                gap,
-                gap + 12 + MediaQuery.paddingOf(context).bottom,
-              );
+              final bottom = MediaQuery.paddingOf(context).bottom;
+              final inset = constraints.maxWidth < 560 ? 8.0 : 14.0;
+              final padding = dense
+                  ? EdgeInsets.fromLTRB(inset, 8, inset, 6 + bottom)
+                  : EdgeInsets.fromLTRB(gap, gap, gap, gap + 12 + bottom);
               final inlineActions =
                   headerActions.isNotEmpty &&
                   constraints.maxWidth.clamp(0, maxWidth) >= 740;
@@ -236,7 +244,16 @@ class WorkspacePage extends StatelessWidget {
               final headerContent = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (inlineActions)
+                  if (dense)
+                    Row(
+                      spacing: 6,
+                      children: [
+                        Expanded(child: header),
+                        ...headerActions,
+                        ?back,
+                      ],
+                    )
+                  else if (inlineActions)
                     Row(
                       children: [
                         Expanded(flex: 2, child: header),
@@ -274,7 +291,8 @@ class WorkspacePage extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 8),
                       child: description,
                     ),
-                  if (!inlineActions &&
+                  if (!dense &&
+                      !inlineActions &&
                       compact == null &&
                       headerActions.isNotEmpty)
                     Padding(
@@ -293,7 +311,7 @@ class WorkspacePage extends StatelessWidget {
                     padding: EdgeInsetsDirectional.only(end: headerEndInset),
                     child: headerContent,
                   ),
-                  const SizedBox(height: 22),
+                  SizedBox(height: dense ? 6 : 22),
                   if (scrollable) child else Expanded(child: child),
                 ],
               );
@@ -311,7 +329,7 @@ class WorkspacePage extends StatelessWidget {
         ),
       ),
     );
-    return WorkspaceSelection(page);
+    return selectable ? WorkspaceSelection(page) : page;
   }
 }
 

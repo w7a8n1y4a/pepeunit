@@ -750,7 +750,7 @@ class AppModel extends ChangeNotifier {
 
   void _syncDashboardTotal() {
     final current = target;
-    if (current == null || !current.signedIn || current.grafana == false) {
+    if (current == null || !current.signedIn) {
       if (_dashboardKey == null) return;
       _dashboardKey = null;
       _dashboardTicket++;
@@ -1164,66 +1164,49 @@ class AppModel extends ChangeNotifier {
     return dashboard;
   }
 
-  Future<Dashboard> syncDashboard(String uuid) =>
-      _api.syncDashboard(_token, uuid);
+  Future<Dashboard> saveDashboard(Dashboard board) =>
+      _api.saveDashboard(_token, board);
+
+  Future<Map<String, List<DashboardSeries>>> dashboardData(
+    String uuid, {
+    DateTime? from,
+    DateTime? to,
+  }) => _api.dashboardData(_token, uuid, from: from, to: to);
+
+  Future<Map<String, List<DashboardSeries>>> previewDashboardData(
+    String uuid, {
+    required List<DashboardPanel> tiles,
+    required int timeRangeSeconds,
+    DateTime? from,
+    DateTime? to,
+  }) => _api.previewDashboardData(
+    _token,
+    uuid,
+    tiles: tiles,
+    timeRangeSeconds: timeRangeSeconds,
+    from: from,
+    to: to,
+  );
+
+  Future<({int count, List<Unit> units})> listDashboardSharedUnits({
+    required int offset,
+    required int limit,
+    required String search,
+  }) => _api.dashboardSharedUnits(
+    token: _token,
+    offset: offset,
+    limit: cappedLimit(limit),
+    search: search,
+  );
+
+  Future<DashboardSourceSchema> inspectDashboardSource(String uuid) async {
+    final schema = await readUnitIoSchema(uuid);
+    return DashboardSourceSchema.fromDefinition(schema?.valueType);
+  }
 
   Future<void> deleteDashboard(String uuid) async {
     await _api.deleteDashboard(_token, uuid);
     _shiftDashboardTotal(-1);
-  }
-
-  Future<List<DashboardPanel>> dashboardPanels(String uuid) =>
-      _api.dashboardPanels(_token, uuid);
-
-  Future<DashboardPanel> createPanel({
-    required String dashboardUuid,
-    required String title,
-    required String type,
-  }) => _api.createPanel(
-    _token,
-    dashboardUuid: dashboardUuid,
-    title: title,
-    type: type,
-  );
-
-  Future<void> deletePanel(String uuid) => _api.deletePanel(_token, uuid);
-
-  Future<PanelLink> linkPanelIo({
-    required String panelUuid,
-    required String ioUuid,
-    required bool lastOnly,
-    required bool asJson,
-  }) => _api.linkPanelIo(
-    _token,
-    panelUuid: panelUuid,
-    ioUuid: ioUuid,
-    lastOnly: lastOnly,
-    asJson: asJson,
-  );
-
-  Future<void> deletePanelLink({
-    required String panelUuid,
-    required String ioUuid,
-  }) => _api.deletePanelLink(_token, panelUuid: panelUuid, ioUuid: ioUuid);
-
-  /// A one-time browser link that signs into Grafana and opens the dashboard
-  /// in the signed-in user's own organization. Ask for it right before the
-  /// launch: the backend keeps the ticket for a minute.
-  Future<Uri> dashboardUri(Dashboard dashboard) async {
-    final current = _signedTarget();
-    final user = current.userUuid;
-    final orgId = user == null || user.isEmpty
-        ? null
-        : await _api.grafanaOrgId(current.token!, user);
-    final target = dashboardLink(
-      originOf(current.url),
-      dashboard.url ?? '',
-      orgId: orgId,
-    );
-    return _api.grafanaLink(
-      current.token!,
-      path: target.hasQuery ? '${target.path}?${target.query}' : target.path,
-    );
   }
 
   /// Direction of every IO seen so far, so a child screen takes its color
@@ -1250,6 +1233,17 @@ class AppModel extends ChangeNotifier {
     page.ios.forEach(_noteIo);
     return page;
   }
+
+  Future<({int count, List<UnitIo> ios})> listDashboardIos(
+    String unitUuid, {
+    required int offset,
+    required int limit,
+  }) => _api.dashboardIos(
+    token: _token,
+    unitUuid: unitUuid,
+    offset: offset,
+    limit: cappedLimit(limit),
+  );
 
   Future<({int count, List<UnitIo> ios})> searchIos({
     required int offset,

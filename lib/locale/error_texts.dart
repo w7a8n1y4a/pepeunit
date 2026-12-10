@@ -193,27 +193,10 @@ const _ru = <String, String>{
   'GIT_REPO_UNIT_MANIFEST_TOO_LARGE':
       'Файл unit.yml превышает допустимый размер.',
 
-  // Grafana
-  'GRAFANA_NAME_INVALID':
-      'Имя должно быть от 4 до 20 символов: латинские буквы, цифры и _ - .',
-  'GRAFANA_TITLE_INVALID':
-      'Заголовок должен быть от 4 до 20 символов: латинские буквы, цифры '
-      'и _ - .',
-  'GRAFANA_UNIT_IO_NOT_UNIQUE': 'Этот узел уже есть на панели.',
-  'GRAFANA_PANEL_UNIT_IO_LIMIT': 'На одной панели узлов не может быть больше.',
-  'GRAFANA_RETRIES_EXHAUSTED':
-      'Grafana не отвечает. Попытки закончились, повторите позже.',
-  'GRAFANA_VALUE_NOT_SUPPORTED': 'Grafana не умеет показывать это значение.',
-  'GRAFANA_DATA_TYPE_NOT_SUPPORTED':
-      'Этот тип данных нельзя показать на панели.',
-  'GRAFANA_DASHBOARD_HAS_NO_PANELS':
-      'На дашборде нет панелей. Сначала добавьте хотя бы одну.',
-  'GRAFANA_NO_ACTIVE_DATAPIPE':
-      'У узла нет включённого DataPipe, а панели он нужен.',
-  'GRAFANA_INVALID_DATAPIPE_YML':
-      'У узла неверный конфиг DataPipe, панель его не прочитает.',
-  'GRAFANA_NAME_NOT_UNIQUE': 'Дашборд с таким именем уже есть.',
-  'GRAFANA_TITLE_NOT_UNIQUE': 'Дашборд с таким заголовком уже есть.',
+  'DASHBOARD_SETTINGS_INVALID': 'Не удалось сохранить настройки панели.',
+  'DASHBOARD_NAME_NOT_UNIQUE': 'Панель с таким названием уже есть.',
+  'DASHBOARD_REVISION_CONFLICT':
+      'Панель уже изменена. Обновите её перед сохранением.',
 
   // Icon
   'ICON_TOO_LARGE': 'Картинка больше 128 КБ.',
@@ -593,27 +576,10 @@ const _en = <String, String>{
   'GIT_REPO_UNIT_MANIFEST_TOO_LARGE':
       'The unit.yml file exceeds the size limit.',
 
-  // Grafana
-  'GRAFANA_NAME_INVALID':
-      'The name must be 4 to 20 characters: Latin letters, digits and _ - .',
-  'GRAFANA_TITLE_INVALID':
-      'The title must be 4 to 20 characters: Latin letters, digits and '
-      '_ - .',
-  'GRAFANA_UNIT_IO_NOT_UNIQUE': 'This node is already on the panel.',
-  'GRAFANA_PANEL_UNIT_IO_LIMIT': 'A panel cannot hold more nodes.',
-  'GRAFANA_RETRIES_EXHAUSTED':
-      'Grafana does not answer. The attempts ran out, try again later.',
-  'GRAFANA_VALUE_NOT_SUPPORTED': 'Grafana cannot show this value.',
-  'GRAFANA_DATA_TYPE_NOT_SUPPORTED':
-      'This data type cannot be shown on a panel.',
-  'GRAFANA_DASHBOARD_HAS_NO_PANELS':
-      'The dashboard has no panels. Add at least one first.',
-  'GRAFANA_NO_ACTIVE_DATAPIPE':
-      'The node has no active DataPipe, and the panel needs it.',
-  'GRAFANA_INVALID_DATAPIPE_YML':
-      'The node has an invalid DataPipe config, the panel cannot read it.',
-  'GRAFANA_NAME_NOT_UNIQUE': 'A dashboard with this name already exists.',
-  'GRAFANA_TITLE_NOT_UNIQUE': 'A dashboard with this title already exists.',
+  'DASHBOARD_SETTINGS_INVALID': 'The dashboard settings could not be saved.',
+  'DASHBOARD_NAME_NOT_UNIQUE': 'A dashboard with that name already exists.',
+  'DASHBOARD_REVISION_CONFLICT':
+      'This dashboard has changed. Refresh it before saving.',
 
   // Icon
   'ICON_TOO_LARGE': 'The picture is larger than 128 KB.',

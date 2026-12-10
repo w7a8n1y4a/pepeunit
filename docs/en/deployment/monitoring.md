@@ -8,7 +8,7 @@ Once a minute, the server reads Logporter metrics and measures PostgreSQL and Cl
 
 ## Grafana Dashboards
 
-The standard monitoring dashboards are provisioned from `data/grafana/provisioning/dashboards` into Grafana's `Main Org`. They are available to the Grafana administrator. [User dashboards](/user/dashboards) live in user organizations.
+The standard monitoring dashboards are provisioned from `data/grafana/provisioning/dashboards` into Grafana's `Main Org`. They are available to the Grafana administrator. [User DataPipe dashboards](/user/dashboards) open in Pepeunit.
 
 | Dashboard | Shows |
 | --- | --- |
@@ -20,4 +20,4 @@ The standard monitoring dashboards are provisioned from `data/grafana/provisioni
 
 ## Disabling monitoring
 
-Prometheus metrics, Loki data, and resource history can be configured independently. To turn off server metrics, change `pu_ff_prometheus_enable`. If removing Prometheus or Loki from your Compose stack, update service dependencies and Grafana provisioning. Turning off Logporter removes the source for server CPU, RAM, and network samples. Grafana can continue to serve user dashboards through REST.
+Prometheus metrics, Loki data, and resource history can be configured independently. To turn off server metrics, change `pu_ff_prometheus_enable`. If removing Prometheus or Loki from your Compose stack, update service dependencies and Grafana provisioning. Turning off Logporter removes the source for server CPU, RAM, and network samples.

@@ -2,7 +2,7 @@
 
 ## Frontend stack
 
-The Pepeunit client uses the [Backend REST API](/deployment/dependencies/backend). [Grafana](/deployment/dependencies/grafana) displays IO dashboards and charts at the separate `/grafana/` path.
+The Pepeunit client uses the [Backend REST API](/deployment/dependencies/backend). Users can open [DataPipe dashboards](/user/dashboards) in the client.
 
 ## Frontend service
 

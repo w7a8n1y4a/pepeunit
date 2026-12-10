@@ -1,0 +1,204 @@
+import 'package:flutter/material.dart';
+
+import '../../dashboards/dashboard.dart';
+import '../../hive/hex_scene.dart';
+import '../../locale/languages.dart';
+import '../workspace/workspace_page.dart';
+
+class DashboardVisualizationPicker extends StatelessWidget {
+  const DashboardVisualizationPicker({
+    required this.language,
+    required this.selected,
+    required this.supports,
+    super.key,
+  });
+
+  final String language;
+  final String selected;
+  final bool Function(String) supports;
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.all(16),
+    constraints: const BoxConstraints(maxWidth: 1050),
+    backgroundColor: Colors.transparent,
+    child: SizedBox(
+      width: 1050,
+      height: (MediaQuery.sizeOf(context).height * .9).clamp(280, 810),
+      child: WorkspaceSurface(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    localized(language, 'Тип графика', 'Chart type'),
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: localized(language, 'Закрыть', 'Close'),
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, bounds) {
+                  const gap = 10.0;
+                  final columns = bounds.maxWidth >= 630 ? 2 : 1;
+                  final width =
+                      (bounds.maxWidth - (columns - 1) * gap) / columns;
+                  return SingleChildScrollView(
+                    primary: true,
+                    child: Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: [
+                        for (final item in panelTypes)
+                          SizedBox(
+                            width: width,
+                            child: _choice(context, item.value),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _choice(BuildContext context, String type) {
+    final style = _visualizations[type]!;
+    final enabled = supports(type);
+    final current = selected == type;
+    final subtitle = enabled
+        ? localized(language, style.ru, style.en)
+        : type == 'xychart'
+        ? localized(
+            language,
+            'Нужны числовые координаты X и Y',
+            'Numeric X and Y coordinates are required',
+          )
+        : localized(
+            language,
+            'Выберите числовое поле источника',
+            'Choose a numeric source field',
+          );
+    return WorkspaceSurface(
+      color: current ? accessColor : workspaceBorder,
+      child: ListTile(
+        enabled: enabled,
+        selected: current,
+        selectedColor: accessColor,
+        autofocus: current,
+        minTileHeight: 78,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        leading: Icon(style.icon, size: 25),
+        title: Text(
+          panelTypeLabel(type, language: language),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: 15)),
+        trailing: current ? const Icon(Icons.check) : null,
+        onTap: enabled ? () => Navigator.pop(context, type) : null,
+      ),
+    );
+  }
+}
+
+const _visualizations = <String, ({IconData icon, String ru, String en})>{
+  'timeseries': (
+    icon: Icons.show_chart,
+    ru: 'Числовые значения на шкале времени',
+    en: 'Numeric readings on a time axis',
+  ),
+  'barchart': (
+    icon: Icons.bar_chart,
+    ru: 'Числовые значения столбцами по времени',
+    en: 'Numeric readings as bars over time',
+  ),
+  'stat': (
+    icon: Icons.pin_outlined,
+    ru: 'Последнее значение или число записей',
+    en: 'Latest value or number of samples',
+  ),
+  'gauge': (
+    icon: Icons.speed_outlined,
+    ru: 'Последнее число на круговой шкале',
+    en: 'Latest number on a dial',
+  ),
+  'bargauge': (
+    icon: Icons.linear_scale,
+    ru: 'Последнее число на линейной шкале',
+    en: 'Latest number on a linear scale',
+  ),
+  'table': (
+    icon: Icons.table_rows_outlined,
+    ru: 'Время, источник и значение в строках',
+    en: 'Rows with time, source and value',
+  ),
+  'piechart': (
+    icon: Icons.pie_chart_outline,
+    ru: 'Доля каждого источника в общей сумме',
+    en: 'Each source’s share of the total',
+  ),
+  'state-timeline': (
+    icon: Icons.view_timeline_outlined,
+    ru: 'Каждое состояние длится до следующего',
+    en: 'Each state lasts until the next',
+  ),
+  'status-history': (
+    icon: Icons.grid_on,
+    ru: 'Отдельная отметка для каждого значения',
+    en: 'One mark for each recorded state',
+  ),
+  'heatmap': (
+    icon: Icons.blur_on,
+    ru: 'Частота значений в разные моменты',
+    en: 'Frequency of values over time',
+  ),
+  'histogram': (
+    icon: Icons.equalizer,
+    ru: 'Число значений в каждом диапазоне',
+    en: 'Number of readings in each range',
+  ),
+  'text': (
+    icon: Icons.short_text,
+    ru: 'Последнее сообщение каждого источника',
+    en: 'Latest message from each source',
+  ),
+  'logs': (
+    icon: Icons.receipt_long_outlined,
+    ru: 'Сообщения журнала и время записи',
+    en: 'Log messages and timestamps',
+  ),
+  'candlestick': (
+    icon: Icons.candlestick_chart_outlined,
+    ru: 'Минимум, максимум и границы интервала',
+    en: 'Lowest, highest, opening and closing values',
+  ),
+  'hourly-heatmap': (
+    icon: Icons.calendar_view_week_outlined,
+    ru: 'Числовые значения по дням и часам',
+    en: 'Numeric readings by day and hour',
+  ),
+  'trend': (
+    icon: Icons.trending_up,
+    ru: 'Линия общего изменения значений',
+    en: 'Overall change in numeric values',
+  ),
+  'xychart': (
+    icon: Icons.scatter_plot_outlined,
+    ru: 'Точки по двум числовым координатам',
+    en: 'Points on two numeric axes',
+  ),
+};

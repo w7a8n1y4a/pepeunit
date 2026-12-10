@@ -37,7 +37,6 @@ class HomePage extends StatelessWidget {
               hasTarget: target != null,
               signedIn: model.signedIn,
               notifications: target?.notifications,
-              grafana: target?.grafana,
             ))
           _HomeLink(
             id: section.id,

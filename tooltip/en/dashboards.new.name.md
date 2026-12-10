@@ -1,1 +1,1 @@
-Sets the dashboard name: 4 to 20 Latin letters, digits, and the characters `_`, `.`, `-`.
+Enter a dashboard name of up to 120 characters.

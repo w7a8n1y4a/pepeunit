@@ -11,16 +11,15 @@ String dashboardOrderLabel(String language, String order) {
   return localized(language, 'Новые', 'New');
 }
 
-/// Name and title of a dashboard or a panel: `4..20` of letters, digits, `_`,
-/// `.` and `-`. The backend refuses any other text.
-final dashboardNamePattern = RegExp(r'^[A-Za-z0-9_.-]{4,20}$');
-
-bool dashboardNameOk(String name) => dashboardNamePattern.hasMatch(name.trim());
+bool dashboardNameOk(String name) {
+  final length = name.trim().runes.length;
+  return length > 0 && length <= 120;
+}
 
 String dashboardNameIssue(String language) => localized(
   language,
-  'От 4 до 20: буквы, цифры, _ . -',
-  '4 to 20: letters, digits, _ . -',
+  'Введите от 1 до 120 символов',
+  'Enter 1 to 120 characters',
 );
 
 /// Menu of the section: add a dashboard, then search.

@@ -20,7 +20,7 @@
 -- | -- | --
 pu_ff_federation_enable | True | Федерацию: обмен портретами и публичными репозиториями между `Peer`
 pu_ff_prometheus_enable | True | Метрики [Backend](/deployment/dependencies/backend) для [Prometheus](/deployment/dependencies/prometheus)
-pu_ff_grafana_integration_enable | True | Связь с [Grafana](/deployment/dependencies/grafana): вход и панели [Пользователей](/development-pepeunit/mechanics/roles#user). Не включится, пока пусты `PU_GRAFANA_ADMIN_USER` или `PU_GRAFANA_ADMIN_PASSWORD`
+pu_ff_grafana_integration_enable | True | Настройка прав служебных панелей [Grafana](/deployment/dependencies/grafana). Не включится, пока пусты `PU_GRAFANA_ADMIN_USER` или `PU_GRAFANA_ADMIN_PASSWORD`
 pu_ff_datapipe_enable | True | [DataPipe](/deployment/dependencies/datapipe) и его настройки в клиенте
 pu_ff_notification_enable | True | Уведомления
 pu_ff_telegram_bot_enable | False | Telegram Bot. Пока [поля подключения](#telegram-bot) не заполнены, включить бота нельзя
@@ -136,7 +136,7 @@ pu_datapipe_buffer_flush_interval | 5 | 1..3600 | Как часто буфер �
 pu_datapipe_buffer_max_size | 1000 | 1..1000000 | Размер буфера, при котором запись происходит раньше срока
 pu_datapipe_config_sync_interval | 60 | 1..86400 | Как часто конвейеры перечитываются из базы, в секундах
 pu_datapipe_default_last_value_enable | True | - | Включать `LastValue` по умолчанию для новых пользовательских IO
-pu_datapipe_limit_unit_io_per_one_panel | 10 | 1..32 | Сколько `UnitIO` можно привязать к одной визуализации Grafana
+pu_datapipe_limit_unit_io_per_one_panel | 10 | 1..32 | Сколько `UnitIO` можно привязать к одной плитке панели
 pu_datapipe_nrecords_cleanup_interval | 3600 | 1..604800 | Как часто удаляются лишние записи политики `NRecords`, в секундах
 pu_datapipe_mqtt_keepalive | 60 | 1..600 | Период проверки связи с [EMQX](/deployment/dependencies/emqx), в секундах
 

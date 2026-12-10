@@ -17,10 +17,8 @@ import 'features/account/desktop_settings_page.dart';
 import 'features/alerts/alert_types_page.dart';
 import 'features/alerts/alerts_page.dart';
 import 'features/dashboards/dashboard_page.dart';
-import 'features/dashboards/dashboards_chrome.dart';
 import 'features/dashboards/dashboards_menu_page.dart';
 import 'features/dashboards/dashboards_page.dart';
-import 'features/dashboards/panel_pages.dart';
 import 'features/home/home_page.dart';
 import 'features/library/about_page.dart';
 import 'features/library/docs_page.dart';
@@ -54,7 +52,6 @@ import 'features/units/units_page.dart';
 import 'features/workspace/app_shell.dart';
 import 'features/workspace/entity_search_page.dart';
 import 'features/workspace/workspace_page.dart';
-import 'dashboards/dashboard.dart';
 import 'hive/grain.dart';
 import 'hive/hex_order.dart';
 import 'hive/hint.dart';
@@ -661,25 +658,6 @@ class _PepeunitAppState extends State<PepeunitApp> {
             builder: (context, state) => const DashboardCreatePage(),
           ),
           GoRoute(
-            path: 'type',
-            builder: (context, state) => NamePickPage(
-              title: localized(
-                AppScope.of(context).vault.language,
-                'Тип',
-                'Type',
-              ),
-              icon: 'assets/icons/objects/brick.svg',
-              color: dashboardsColor,
-              scope: workspaceListScope,
-              path: '/dashboards/type',
-              paged: true,
-              load: () async => [
-                for (final type in panelTypes)
-                  (id: type.value, label: type.label),
-              ],
-            ),
-          ),
-          GoRoute(
             path: ':uuid',
             builder: (context, state) =>
                 DashboardPage(uuid: state.pathParameters['uuid']!),
@@ -688,46 +666,6 @@ class _PepeunitAppState extends State<PepeunitApp> {
                 path: 'delete',
                 builder: (context, state) =>
                     DashboardDeletePage(uuid: state.pathParameters['uuid']!),
-              ),
-              GoRoute(
-                path: 'panels',
-                builder: (context, state) => PanelsPage(
-                  uuid: state.pathParameters['uuid']!,
-                  scope: workspaceListScope,
-                ),
-                routes: [
-                  GoRoute(
-                    path: 'new',
-                    builder: (context, state) =>
-                        PanelCreatePage(uuid: state.pathParameters['uuid']!),
-                  ),
-                  GoRoute(
-                    path: ':pid',
-                    builder: (context, state) => PanelPage(
-                      dashboardUuid: state.pathParameters['uuid']!,
-                      uuid: state.pathParameters['pid']!,
-                    ),
-                    routes: [
-                      GoRoute(
-                        path: 'nodes',
-                        builder: (context, state) => PanelNodesPage(
-                          dashboardUuid: state.pathParameters['uuid']!,
-                          uuid: state.pathParameters['pid']!,
-                          scope: workspaceListScope,
-                        ),
-                        routes: [
-                          GoRoute(
-                            path: 'new',
-                            builder: (context, state) => PanelNodeFormPage(
-                              panelUuid: state.pathParameters['pid']!,
-                              ioUuid: state.uri.queryParameters['io'] ?? '',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
               ),
             ],
           ),
