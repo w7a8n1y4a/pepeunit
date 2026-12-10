@@ -27,6 +27,25 @@ String workspaceSectionPath(String id) => switch (id) {
   _ => '/$id',
 };
 
+class WorkspaceFullscreen extends InheritedWidget {
+  const WorkspaceFullscreen({
+    required this.active,
+    required this.onChanged,
+    required super.child,
+    super.key,
+  });
+
+  final bool active;
+  final ValueChanged<bool> onChanged;
+
+  static WorkspaceFullscreen? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<WorkspaceFullscreen>();
+
+  @override
+  bool updateShouldNotify(WorkspaceFullscreen oldWidget) =>
+      active != oldWidget.active;
+}
+
 class WorkspaceShell extends StatefulWidget {
   const WorkspaceShell({
     required this.router,
@@ -47,6 +66,7 @@ class WorkspaceShell extends StatefulWidget {
 
 class _WorkspaceShellState extends State<WorkspaceShell> {
   var _drawerOpen = false;
+  var _fullscreen = false;
 
   GoRouter get router => widget.router;
 
@@ -74,7 +94,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     void update() {
       if (!mounted) return;
       final next = _resolvedLocation;
-      if (_location != next) setState(() => _location = next);
+      if (_location != next) {
+        setState(() {
+          if (_location.path != next.path) _fullscreen = false;
+          _location = next;
+        });
+      }
     }
 
     // The delegate may update its route while the Router child is building.
@@ -92,6 +117,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     final path = _location.path;
     final fullScreen = path == '/background-only';
     final readingDocs = path == '/library/docs';
+    final showNavigation = !fullScreen && !_fullscreen;
     final workspace = LayoutBuilder(
       builder: (context, constraints) {
         final mobile = constraints.maxWidth < 760;
@@ -99,7 +125,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         void openSearch() => _search(model);
         return CallbackShortcuts(
           bindings: {
-            if (!fullScreen && !readingDocs) ...{
+            if (showNavigation && !readingDocs) ...{
               const SingleActivator(LogicalKeyboardKey.keyK, control: true):
                   openSearch,
               const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
@@ -112,7 +138,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
               resizeToAvoidBottomInset: false,
               body: Row(
                 children: [
-                  if (!mobile && !fullScreen && !readingDocs)
+                  if (!mobile && showNavigation && !readingDocs)
                     SafeArea(
                       right: false,
                       minimum: const EdgeInsets.all(12),
@@ -130,7 +156,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                   Expanded(
                     child: Column(
                       children: [
-                        if (mobile && !fullScreen)
+                        if (mobile && showNavigation)
                           IgnorePointer(
                             ignoring: _drawerOpen,
                             child: WorkspaceSelection(
@@ -175,9 +201,13 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           )
         : workspace;
     // The persistent navigation is outside the router's overlay.
-    return Overlay.maybeOf(context) == null
-        ? Overlay.wrap(child: content)
-        : content;
+    return WorkspaceFullscreen(
+      active: _fullscreen,
+      onChanged: (value) => setState(() => _fullscreen = value),
+      child: Overlay.maybeOf(context) == null
+          ? Overlay.wrap(child: content)
+          : content,
+    );
   }
 
   void _open(AppModel model, String next) {

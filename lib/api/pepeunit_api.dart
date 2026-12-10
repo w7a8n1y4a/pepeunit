@@ -948,12 +948,15 @@ class PepeunitApi {
     required String unitUuid,
     required int offset,
     required int limit,
+    String search = '',
   }) => _unitIoPage(token, [
     'offset=$offset',
     'limit=$limit',
     'unit_uuid=${Uri.encodeQueryComponent(unitUuid)}',
     'order_by_create_date=asc',
     'dashboard_source=true',
+    if (search.trim().isNotEmpty)
+      'search_string=${Uri.encodeQueryComponent(search.trim())}',
   ]);
 
   Future<({int count, List<UnitIo> ios})> _unitIoPage(

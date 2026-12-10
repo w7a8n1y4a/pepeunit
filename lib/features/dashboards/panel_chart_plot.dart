@@ -12,7 +12,12 @@ class _ChartSeries {
   final int? item;
   final Color? colorOverride;
 
-  String get name => item == null ? source.name : '${source.name} [$item]';
+  String? label({required bool showSource}) {
+    final index = item;
+    if (index == null) return showSource ? source.name : null;
+    return showSource ? '${source.name} [$index]' : '[$index]';
+  }
+
   Color get color => colorOverride ?? source.color;
 }
 
@@ -92,6 +97,7 @@ class _ChartData {
     this.bins = 0,
     this.xCalendar = false,
     this.colorRange,
+    this.colorLabel,
   });
 
   final _PlotMode mode;
@@ -104,6 +110,7 @@ class _ChartData {
   final int bins;
   final bool xCalendar;
   final _Range? colorRange;
+  final String Function(double)? colorLabel;
 
   bool get showsLegend => mode != _PlotMode.heat && mode != _PlotMode.hourly;
 
@@ -132,6 +139,9 @@ class _NumericChart extends StatefulWidget {
     required this.maximum,
     required this.start,
     required this.end,
+    required this.showTime,
+    required this.showSource,
+    required this.colors,
     super.key,
   });
 
@@ -142,6 +152,9 @@ class _NumericChart extends StatefulWidget {
   final double? maximum;
   final DateTime? start;
   final DateTime? end;
+  final bool showTime;
+  final bool showSource;
+  final _PlotColors? colors;
 
   @override
   State<_NumericChart> createState() => _NumericChartState();
@@ -189,7 +202,20 @@ class _NumericChartState extends State<_NumericChart> {
             : localized(language, 'Нет числовых значений', 'No numeric values'),
       );
     }
-    final compactLegend = data.description.isEmpty && data.series.length <= 1;
+    final description = [
+      if (data.description.isNotEmpty) data.description,
+      if (data.xCalendar) data.timeZone,
+    ].join(' · ');
+    final colors = widget.colors;
+    final legendColor = colors?.at(.5);
+    final labels = [
+      if (data.showsLegend &&
+          (description.isNotEmpty || data.series.length > 1))
+        for (final source in data.series)
+          if (source.label(showSource: widget.showSource) case final label?)
+            (name: label, color: legendColor ?? source.color),
+    ];
+    final scale = colors?.end == null ? null : _colorScale(colors!, data);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -216,20 +242,49 @@ class _NumericChartState extends State<_NumericChart> {
               ),
             ),
           ),
-        Expanded(child: _PlotArea(data: data)),
-        if (!compactLegend || data.xCalendar)
-          _PlotFooter(
-            description: data.xCalendar
-                ? (data.description.isEmpty
-                      ? data.timeZone
-                      : '${data.description} · ${data.timeZone}')
-                : data.description,
-            labels: [
-              if (data.showsLegend)
-                for (final source in data.series)
-                  (name: source.name, color: source.color),
-            ],
+        Expanded(
+          child: _PlotArea(
+            data: data,
+            showTime: widget.showTime,
+            showSource: widget.showSource || !data.showsLegend,
+            colors: colors,
           ),
+        ),
+        if (description.isNotEmpty || labels.isNotEmpty || scale != null)
+          _PlotFooter(description: description, labels: labels, scale: scale),
+      ],
+    );
+  }
+
+  Widget _colorScale(_PlotColors colors, _ChartData data) {
+    final language = widget.language;
+    final range = data.colorRange ?? data.y;
+    final label = data.colorLabel ?? data.yLabel;
+    final density = data.mode == _PlotMode.heat;
+    const style = TextStyle(
+      fontSize: _chartAxisSize,
+      color: workspaceSecondary,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 5,
+      children: [
+        Text(
+          density ? localized(language, 'Меньше', 'Fewer') : label(range.min),
+          style: style,
+        ),
+        Container(
+          width: 48,
+          height: 7,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [colors.start, colors.end!]),
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        Text(
+          density ? localized(language, 'Больше', 'More') : label(range.max),
+          style: style,
+        ),
       ],
     );
   }
@@ -293,9 +348,11 @@ class _NumericChartState extends State<_NumericChart> {
         'First, low, high, and last per interval',
       ),
       _PlotMode.heat => localized(language, 'Число отсчётов', 'Sample density'),
-      _PlotMode.hourly =>
-        '${localized(language, 'Среднее по часу', 'Hourly mean')} · '
-            '${valueLabel(ranges.min)}–${valueLabel(ranges.max)}',
+      _PlotMode.hourly => [
+        localized(language, 'Среднее по часу', 'Hourly mean'),
+        if (widget.colors?.end == null)
+          '${valueLabel(ranges.min)}–${valueLabel(ranges.max)}',
+      ].join(' · '),
       _ when trend => localized(language, 'Порядок отсчётов', 'Sample order'),
       _ => '',
     };
@@ -320,6 +377,7 @@ class _NumericChartState extends State<_NumericChart> {
       ].join(' · '),
       xCalendar: !trend,
       colorRange: mode == _PlotMode.hourly ? ranges : null,
+      colorLabel: mode == _PlotMode.hourly ? valueLabel : null,
     );
   }
 
@@ -384,7 +442,9 @@ class _NumericChartState extends State<_NumericChart> {
         language,
         y,
       ),
-      description: xName == null ? '' : 'X · $xName    Y · $yName',
+      description: xName != null && widget.showSource
+          ? 'X · $xName    Y · $yName'
+          : '',
     );
   }
 }
@@ -466,12 +526,16 @@ _ChartData _histogram(
   String language,
   String unit,
 ) {
-  final samples = input.fold(
+  final samples = input.fold<int>(
     0,
     (total, series) =>
         total + series.points.where((point) => point.y != null).length,
   );
-  final bins = math.sqrt(samples).ceil().clamp(4, 24);
+  final bins = math
+      .sqrt(samples)
+      .ceil()
+      .clamp(math.min(samples, 4), 24)
+      .toInt();
   var maximum = 0;
   final groups = <_ChartSeries>[];
   for (final series in input) {
@@ -635,10 +699,15 @@ String _axisValue(double value, String unit, String language, _Range range) =>
     );
 
 class _PlotFooter extends StatelessWidget {
-  const _PlotFooter({required this.description, required this.labels});
+  const _PlotFooter({
+    required this.description,
+    required this.labels,
+    this.scale,
+  });
 
   final String description;
   final List<({String name, Color color})> labels;
+  final Widget? scale;
 
   @override
   Widget build(BuildContext context) {
@@ -651,6 +720,11 @@ class _PlotFooter extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 6),
         scrollDirection: Axis.horizontal,
         children: [
+          if (scale case final gradient?)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 10),
+              child: gradient,
+            ),
           if (description.isNotEmpty)
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 10),
@@ -680,9 +754,17 @@ class _PlotFooter extends StatelessWidget {
 }
 
 class _PlotArea extends StatefulWidget {
-  const _PlotArea({required this.data});
+  const _PlotArea({
+    required this.data,
+    required this.showTime,
+    required this.showSource,
+    required this.colors,
+  });
 
   final _ChartData data;
+  final bool showTime;
+  final bool showSource;
+  final _PlotColors? colors;
 
   @override
   State<_PlotArea> createState() => _PlotAreaState();
@@ -701,6 +783,10 @@ class _PlotAreaState extends State<_PlotArea> {
   @override
   Widget build(BuildContext context) {
     final data = widget.data;
+    final seriesLabel = data.series
+        .map((series) => series.label(showSource: widget.showSource))
+        .whereType<String>()
+        .join(', ');
     final theme = Theme.of(context);
     final fontFamily = theme.textTheme.bodySmall?.fontFamily;
     final scaler = MediaQuery.textScalerOf(context);
@@ -718,6 +804,16 @@ class _PlotAreaState extends State<_PlotArea> {
         final selection = pointer == null || !area.contains(pointer)
             ? null
             : _selectPoint(data, area, pointer);
+        final tooltip = selection == null
+            ? null
+            : [
+                ?selection.source.label(showSource: widget.showSource),
+                [
+                  if (!data.xCalendar || widget.showTime)
+                    data.tooltipX(selection.point.x),
+                  data.yLabel(selection.point.y!),
+                ].join(' · '),
+              ].join('\n');
         final plain = RepaintBoundary(
           child: CustomPaint(
             painter: _ChartPainter(
@@ -725,6 +821,7 @@ class _PlotAreaState extends State<_PlotArea> {
               layout: layout,
               fontFamily: fontFamily,
               scaler: scaler,
+              colors: widget.colors,
             ),
             size: Size.infinite,
           ),
@@ -740,7 +837,7 @@ class _PlotAreaState extends State<_PlotArea> {
               fit: StackFit.expand,
               children: [
                 Semantics(
-                  label: data.series.map((series) => series.name).join(', '),
+                  label: seriesLabel.isEmpty ? null : seriesLabel,
                   child: plain,
                 ),
                 if (selection != null)
@@ -755,7 +852,7 @@ class _PlotAreaState extends State<_PlotArea> {
                       ),
                     ),
                   ),
-                if (selection != null)
+                if (tooltip != null)
                   Positioned(
                     right: 8,
                     top: 8,
@@ -776,7 +873,7 @@ class _PlotAreaState extends State<_PlotArea> {
                               vertical: 6,
                             ),
                             child: Text(
-                              '${selection.source.name}\n${data.tooltipX(selection.point.x)} · ${data.yLabel(selection.point.y!)}',
+                              tooltip,
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: _chartValueSize),

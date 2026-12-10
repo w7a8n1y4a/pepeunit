@@ -3,9 +3,16 @@
 A Pepeunit dashboard shows stored [DataPipe](/user/datapipe/datapipe) values. Open it after signing in. Each tile can show several I/Os. You can use another owner's source if they granted you access to that I/O and you can see the device.
 
 1. Open `Dashboards` → `Add dashboard` and enter a name.
-2. To add a chart, find a device, expand it and select an I/O with DataPipe configured. For an object, you can select a field from `unit.yml`. A time series preserves each reading's timestamp. A histogram shows how numbers are distributed, including array elements.
-3. Check the preview and choose `Apply`. In edit mode you can also move and resize the tiles. Choose `Done` to save the dashboard.
+2. Enter the tile name. In `Devices`, find a device by name or use the filter to switch between your devices and other devices. Use the arrows to page through results.
+3. Expand a device and select the topics. Within each device, you can search and page through accessible I/Os with DataPipe configured. In `Selected I/O`, choose object fields from `unit.yml` and how to read each source. Use `Settings` to configure display, colors, units and range.
+4. Choose the chart type above the preview and check the result. Select `Add` for a new tile or `Apply` for an existing one. In edit mode you can also move and resize the tiles. Choose `Done` to save the dashboard.
 
-The time range and auto-refresh in the top bar apply to the entire dashboard. Hold Ctrl or Alt and scroll to zoom, or hold Shift and scroll to pan horizontally. The top bar also lets you fit all charts into the view or open the dashboard in full screen.
+The time range and refresh interval apply to the entire dashboard. Select Refresh to load the data immediately. The control to its right shows the interval. Hold Ctrl and scroll to zoom, or hold Shift and scroll to pan horizontally. Use the buttons in the lower right to center the charts, zoom, fit the charts into view, or enter fullscreen. To delete a dashboard, open its settings and confirm the deletion.
 
 A tile uses the type and unit from `unit.yml`. The automatic range follows the readings in the selected period. You can set your own limits and unit in the tile settings. The time axis uses DataPipe timestamps and shows local time with its UTC offset. `Last value only` reads the most recent stored record. The count shows the number of DataPipe records in the selected period.
+
+A histogram shows the distribution of numbers, including array elements. A pie chart uses the numbers in each source's latest value. It accepts individual numbers, array elements and numeric object fields. The numbers must be nonnegative and use the same unit, with at least one positive value.
+
+Numeric chart settings offer automatic colors, a single color or a gradient. Choose colors from the palette or enter `#RRGGBB` codes. A gradient runs from the color at the minimum to the color at the maximum. Histograms use sample count per bin, heatmaps use sample density and hourly heatmaps use the mean value for each hour.
+
+In a sample table, log or text tile, you can choose whether to show timestamps and source names. New tiles hide source names by default. A time series has a separate setting for the tooltip timestamp. Log levels have distinct colors.

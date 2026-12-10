@@ -131,6 +131,8 @@ class AppModel extends ChangeNotifier {
   /// How many dashboards the signed-in user owns, for the home cell. The
   /// instance portrait carries no such number.
   int? dashboardTotal;
+  int _dashboardDeletionRevision = 0;
+  int get dashboardDeletionRevision => _dashboardDeletionRevision;
   String? _dashboardKey;
   int _dashboardTicket = 0;
   var _noticeTicket = 0;
@@ -780,9 +782,9 @@ class AppModel extends ChangeNotifier {
   }
 
   void _shiftDashboardTotal(int by) {
-    final total = dashboardTotal;
-    if (total == null) return;
-    dashboardTotal = total + by < 0 ? 0 : total + by;
+    if (dashboardTotal case final total?) {
+      dashboardTotal = total + by < 0 ? 0 : total + by;
+    }
     notifyListeners();
   }
 
@@ -1141,6 +1143,7 @@ class AppModel extends ChangeNotifier {
     String search = '',
     String order = 'desc',
   }) async {
+    final deletionRevision = _dashboardDeletionRevision;
     final page = await _api.dashboards(
       token: _token,
       offset: offset,
@@ -1148,7 +1151,9 @@ class AppModel extends ChangeNotifier {
       search: search,
       order: order,
     );
-    if (search.isEmpty && page.count != dashboardTotal) {
+    if (deletionRevision == _dashboardDeletionRevision &&
+        search.isEmpty &&
+        page.count != dashboardTotal) {
       dashboardTotal = page.count;
       notifyListeners();
     }
@@ -1206,6 +1211,7 @@ class AppModel extends ChangeNotifier {
 
   Future<void> deleteDashboard(String uuid) async {
     await _api.deleteDashboard(_token, uuid);
+    _dashboardDeletionRevision++;
     _shiftDashboardTotal(-1);
   }
 
@@ -1238,11 +1244,13 @@ class AppModel extends ChangeNotifier {
     String unitUuid, {
     required int offset,
     required int limit,
+    String search = '',
   }) => _api.dashboardIos(
     token: _token,
     unitUuid: unitUuid,
     offset: offset,
     limit: cappedLimit(limit),
+    search: search,
   );
 
   Future<({int count, List<UnitIo> ios})> searchIos({

@@ -1,1 +1,1 @@
-Change the view, refresh the data or delete the dashboard.
+Opens the dashboard settings, where you can review and confirm its deletion.

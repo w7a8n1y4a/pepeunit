@@ -42,12 +42,14 @@ class _ChartPainter extends CustomPainter {
     required this.layout,
     required this.fontFamily,
     required this.scaler,
+    required this.colors,
   });
 
   final _ChartData data;
   final _PlotLayout layout;
   final String? fontFamily;
   final TextScaler scaler;
+  final _PlotColors? colors;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -59,14 +61,24 @@ class _ChartPainter extends CustomPainter {
     final width = (rect.width / 11).round().clamp(4, 48);
     switch (data.mode) {
       case _PlotMode.line:
+        final shader = switch (colors) {
+          _PlotColors(:final start, end: final end?) => LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [start, end],
+          ).createShader(rect),
+          _ => null,
+        };
         for (final series in data.series) {
-          _drawLine(canvas, rect, series);
+          _drawLine(canvas, rect, series, shader);
         }
       case _PlotMode.scatter:
         for (final series in data.series) {
-          final paint = Paint()..color = series.color;
+          final paint = Paint();
           for (final point in series.points) {
-            canvas.drawCircle(_point(rect, point.x, point.y!), 3.2, paint);
+            final y = point.y!;
+            paint.color = _valueColor(y, series.color);
+            canvas.drawCircle(_point(rect, point.x, y), 3.2, paint);
           }
         }
       case _PlotMode.bars:
@@ -116,21 +128,28 @@ class _ChartPainter extends CustomPainter {
       scaler: scaler,
       calendar: data.xCalendar,
       dayOnly: data.mode == _PlotMode.hourly,
+      histogramBins: data.bins,
       grid: grid,
     );
     canvas.drawLine(rect.topLeft, rect.bottomLeft, axis);
     canvas.drawLine(rect.bottomLeft, rect.bottomRight, axis);
   }
 
-  void _drawLine(Canvas canvas, Rect rect, _ChartSeries series) {
+  void _drawLine(
+    Canvas canvas,
+    Rect rect,
+    _ChartSeries series,
+    Shader? shader,
+  ) {
     final paint = Paint()
-      ..color = series.color
+      ..color = colors?.start ?? series.color
+      ..shader = shader
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 2.2;
     final path = Path();
-    final dots = Paint()..color = series.color;
+    final dots = Paint();
     Offset? last;
     var segmentLength = 0;
     for (final point in series.points) {
@@ -143,6 +162,7 @@ class _ChartPainter extends CustomPainter {
       }
       final offset = _point(rect, point.x, y);
       if (last == null) {
+        dots.color = _valueColor(y, series.color);
         path.moveTo(offset.dx, offset.dy);
       } else {
         path.lineTo(offset.dx, offset.dy);
@@ -156,22 +176,26 @@ class _ChartPainter extends CustomPainter {
 
   void _drawBars(Canvas canvas, Rect rect, int bins) {
     final dx = rect.width / bins;
-    final barWidth = dx * 0.8 / data.series.length;
+    final histogram = data.mode == _PlotMode.histogram;
+    final inset = histogram ? .025 : .1;
+    final barWidth = dx * (1 - 2 * inset) / data.series.length;
     final baseline = _point(
       rect,
       data.x.min,
       0.0.clamp(data.y.min, data.y.max),
     ).dy;
     for (final (index, series) in data.series.indexed) {
-      final values = data.mode == _PlotMode.histogram
+      final values = histogram
           ? series.points.map((point) => point.y).toList()
           : _means(series.points, data.x, bins);
-      final paint = Paint()..color = series.color.withValues(alpha: .82);
+      final defaultColor = series.color.withValues(alpha: .82);
+      final paint = Paint();
       for (final (slot, value) in values.indexed) {
         if (value == null) continue;
-        final x = rect.left + dx * (slot + 0.1) + barWidth * index;
+        final x = rect.left + dx * (slot + inset) + barWidth * index;
         final y = _point(rect, 0, value).dy;
         if (y == baseline) continue;
+        paint.color = _valueColor(value, defaultColor);
         canvas.drawRect(
           Rect.fromLTRB(
             x,
@@ -201,7 +225,7 @@ class _ChartPainter extends CustomPainter {
           candle.push(y);
         }
       }
-      final paint = Paint()..color = series.color;
+      final paint = Paint();
       for (final (slot, range) in ranges.indexed) {
         if (range == null) continue;
         final left = rect.left + dx * (slot + 0.12) + candleWidth * index;
@@ -216,6 +240,7 @@ class _ChartPainter extends CustomPainter {
           left + math.max(0.8, candleWidth * .85),
           math.max(open, close) + .8,
         );
+        paint.color = _valueColor(range.close, series.color);
         canvas.drawLine(Offset(center, high), Offset(center, low), paint);
         paint.style = range.close < range.open
             ? PaintingStyle.stroke
@@ -244,14 +269,17 @@ class _ChartPainter extends CustomPainter {
     if (peak == 0) return;
     final dx = rect.width / xBins;
     final dy = rect.height / yBins;
+    final palette = colors;
+    final tint = palette?.start ?? _seriesColors.first;
     final paint = Paint();
     for (final (index, count) in counts.indexed) {
       if (count == 0) continue;
       final x = rect.left + dx * (index ~/ yBins);
       final y = rect.bottom - dy * (index % yBins + 1);
-      paint.color = _seriesColors.first.withValues(
-        alpha: .18 + .78 * math.sqrt(count / peak),
-      );
+      final fraction = count / peak;
+      paint.color = palette?.end == null
+          ? tint.withValues(alpha: .18 + .78 * math.sqrt(fraction))
+          : palette!.at(fraction);
       canvas.drawRect(
         Rect.fromLTWH(x, y, math.max(.5, dx - 1), math.max(.5, dy - 1)),
         paint,
@@ -271,6 +299,11 @@ class _ChartPainter extends CustomPainter {
       }
     }
     final domain = data.colorRange!;
+    final palette = colors;
+    final low = palette?.end == null
+        ? (palette?.start ?? _seriesColors.first).withValues(alpha: .24)
+        : palette!.start;
+    final high = palette?.end ?? palette?.start ?? _seriesColors[1];
     final paint = Paint();
     for (final entry in values.entries) {
       final (day, row) = entry.key;
@@ -278,8 +311,8 @@ class _ChartPainter extends CustomPainter {
       final left = _point(rect, _millis(day), row.toDouble());
       final right = _point(rect, _millis(nextDay), row + 1.0);
       paint.color = Color.lerp(
-        _seriesColors.first.withValues(alpha: .24),
-        _seriesColors[1],
+        low,
+        high,
         domain.fraction(entry.value.value).clamp(0, 1),
       )!;
       canvas.drawRect(
@@ -294,6 +327,9 @@ class _ChartPainter extends CustomPainter {
     }
   }
 
+  Color _valueColor(double value, Color fallback) =>
+      colors?.at(data.y.fraction(value)) ?? fallback;
+
   Offset _point(Rect rect, double x, double y) => Offset(
     rect.left + data.x.fraction(x).clamp(-1000, 1000) * rect.width,
     rect.bottom - data.y.fraction(y).clamp(-1000, 1000) * rect.height,
@@ -304,7 +340,8 @@ class _ChartPainter extends CustomPainter {
       data != old.data ||
       layout.rect != old.layout.rect ||
       fontFamily != old.fontFamily ||
-      scaler != old.scaler;
+      scaler != old.scaler ||
+      colors != old.colors;
 }
 
 List<double> _valueTicks(_Range range, int divisions) {
@@ -346,12 +383,20 @@ void _drawXAxis(
   required bool calendar,
   required Paint grid,
   bool dayOnly = false,
+  int histogramBins = 0,
 }) {
   final spacing = scaler.scale(_chartAxisSize) * (calendar ? 6.4 : 4.8);
   final divisions = (rect.width / spacing).floor().clamp(1, 8);
-  final values = calendar
-      ? _timeTicks(range, divisions, dayOnly: dayOnly)
-      : _valueTicks(range, divisions);
+  final binStep = (histogramBins / divisions).ceil();
+  final values = switch (histogramBins) {
+    > 0 => [
+      for (var bin = 0; bin < histogramBins; bin += binStep)
+        range.at(bin / histogramBins),
+      range.max,
+    ],
+    _ when calendar => _timeTicks(range, divisions, dayOnly: dayOnly),
+    _ => _valueTicks(range, divisions),
+  };
   var previousRight = -12.0;
   String? previousLabel;
   for (final value in values) {
@@ -445,6 +490,8 @@ class _Gauges extends StatelessWidget {
     required this.minimum,
     required this.maximum,
     required this.circular,
+    required this.showSource,
+    required this.colors,
   });
 
   final List<_PlotSeries> series;
@@ -452,6 +499,8 @@ class _Gauges extends StatelessWidget {
   final double? minimum;
   final double? maximum;
   final bool circular;
+  final bool showSource;
+  final _PlotColors? colors;
 
   @override
   Widget build(BuildContext context) {
@@ -478,22 +527,16 @@ class _Gauges extends StatelessWidget {
         final entry = values[index];
         final source = entry.source;
         final value = entry.value;
-        final bounds = _Range.enclosing(
-          source.points
-              .map((point) => source.number(point.value))
-              .whereType<double>(),
-          minimum: minimum,
-          maximum: maximum,
-          pad: true,
-        );
+        final bounds = source.bounds(minimum, maximum);
         final fraction = bounds.fraction(value).clamp(0.0, 1.0);
+        final color = colors?.at(fraction) ?? source.color;
         final label = source.displayValue(value, language);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '${source.name} · $label',
-              style: TextStyle(color: source.color, fontSize: _chartValueSize),
+              showSource ? '${source.name} · $label' : label,
+              style: TextStyle(color: color, fontSize: _chartValueSize),
             ),
             const SizedBox(height: 5),
             if (circular)
@@ -503,7 +546,7 @@ class _Gauges extends StatelessWidget {
                   return Center(
                     child: CustomPaint(
                       size: Size(width, width / 2 + 5),
-                      painter: _GaugePainter(fraction, source.color),
+                      painter: _GaugePainter(fraction, color),
                     ),
                   );
                 },
@@ -513,7 +556,7 @@ class _Gauges extends StatelessWidget {
                 value: fraction,
                 minHeight: 8,
                 backgroundColor: workspaceBorder,
-                color: source.color,
+                color: color,
                 borderRadius: BorderRadius.circular(4),
               ),
             const SizedBox(height: 4),
@@ -572,19 +615,36 @@ class _GaugePainter extends CustomPainter {
 }
 
 class _PieChart extends StatelessWidget {
-  const _PieChart({required this.series, required this.language});
+  const _PieChart({
+    required this.series,
+    required this.language,
+    required this.showSource,
+  });
 
   final List<_PlotSeries> series;
   final String language;
+  final bool showSource;
 
   @override
   Widget build(BuildContext context) {
     final values = [
       for (final source in series)
-        if (source.number(source.points.last.value) case final value?)
-          (source: source, value: value),
+        ..._pieValues(
+          source,
+          showSource: showSource,
+          multipleSources: series.length > 1,
+        ),
     ];
-    final units = values.map((value) => value.source.unit ?? '').toSet();
+    if (values.isEmpty) {
+      return _PlotMessage(
+        localized(
+          language,
+          'Нужны числовые значения',
+          'Numeric values are required',
+        ),
+      );
+    }
+    final units = values.map((entry) => entry.unit ?? '').toSet();
     if (units.length > 1) {
       return _PlotMessage(
         localized(
@@ -603,7 +663,7 @@ class _PieChart extends StatelessWidget {
         ),
       );
     }
-    final largest = values.fold(
+    final largest = values.fold<num>(
       0.0,
       (max, entry) => math.max(max, entry.value),
     );
@@ -618,8 +678,11 @@ class _PieChart extends StatelessWidget {
     }
     final total = values.fold(0.0, (sum, entry) => sum + entry.value / largest);
     final slices = [
-      for (final entry in values)
-        (part: (entry.value / largest) / total, color: entry.source.color),
+      for (final (index, entry) in values.indexed)
+        (
+          part: (entry.value / largest) / total,
+          color: _seriesColors[index % _seriesColors.length],
+        ),
     ];
     final chart = CustomPaint(
       painter: _PiePainter(slices),
@@ -631,14 +694,21 @@ class _PieChart extends StatelessWidget {
       itemCount: values.length,
       itemBuilder: (context, index) {
         final row = values[index];
-        final value = row.source.displayValue(row.value, language);
+        final value = dashboardNumberLabel(
+          row.value,
+          unit: row.unit,
+          language: language,
+        );
         final part = dashboardNumberLabel(
           slices[index].part * 100,
           language: language,
         );
         return Text(
-          '${row.source.name} · $value ($part%)',
-          style: TextStyle(color: row.source.color, fontSize: _chartLabelSize),
+          [?row.label, '$value ($part%)'].join(' · '),
+          style: TextStyle(
+            color: slices[index].color,
+            fontSize: _chartLabelSize,
+          ),
         );
       },
     );
@@ -661,6 +731,50 @@ class _PieChart extends StatelessWidget {
       },
     );
   }
+}
+
+typedef _PieValue = ({String? label, num value, String? unit});
+
+Iterable<_PieValue> _pieValues(
+  _PlotSeries source, {
+  required bool showSource,
+  required bool multipleSources,
+}) sync* {
+  final latest = _structuredValue(source.points.last.value);
+  if (latest is! Map && latest is! List) {
+    if (source._numericValue(latest) case final value?) {
+      yield (
+        label: showSource ? source.name : null,
+        value: value,
+        unit: source.unit,
+      );
+    }
+    return;
+  }
+
+  String displayPath(String path) =>
+      showSource && multipleSources ? '${source.name} · $path' : path;
+
+  Iterable<_PieValue> visit(Object? value, String path, String? unit) sync* {
+    if (value is num && value.isFinite) {
+      yield (label: displayPath(path), value: value, unit: unit);
+    } else if (value is Map) {
+      for (final MapEntry(key: key, value: child) in value.entries) {
+        if (key is! String) continue;
+        final childPath = path.isEmpty ? key : '$path.$key';
+        final childUnit =
+            source.unitOverride ?? source.source.fieldUnits[childPath] ?? unit;
+        yield* visit(child, childPath, childUnit);
+      }
+    } else if (value is List) {
+      for (final (index, child) in value.indexed) {
+        if (child is! num || !child.isFinite) continue;
+        yield (label: displayPath('$path[$index]'), value: child, unit: unit);
+      }
+    }
+  }
+
+  yield* visit(latest, '', source.unit);
 }
 
 class _PiePainter extends CustomPainter {
@@ -700,6 +814,7 @@ class _StateChart extends StatelessWidget {
     required this.start,
     required this.end,
     required this.intervals,
+    required this.showSource,
   });
 
   final List<_PlotSeries> series;
@@ -707,6 +822,7 @@ class _StateChart extends StatelessWidget {
   final DateTime? start;
   final DateTime? end;
   final bool intervals;
+  final bool showSource;
 
   @override
   Widget build(BuildContext context) {
@@ -744,6 +860,7 @@ class _StateChart extends StatelessWidget {
               fontFamily: theme.textTheme.bodySmall?.fontFamily,
               scaler: MediaQuery.textScalerOf(context),
               intervals: intervals,
+              showSource: showSource,
             ),
           ),
         ),
@@ -768,6 +885,7 @@ class _StatePainter extends CustomPainter {
     required this.fontFamily,
     required this.scaler,
     required this.intervals,
+    required this.showSource,
   });
 
   final List<_PlotSeries> series;
@@ -777,16 +895,19 @@ class _StatePainter extends CustomPainter {
   final String? fontFamily;
   final TextScaler scaler;
   final bool intervals;
+  final bool showSource;
 
   @override
   void paint(Canvas canvas, Size size) {
     final axisHeight = scaler.scale(_chartAxisSize) + 13;
     if (size.width < 36 || size.height < axisHeight + 10) return;
     var labelsWidth = 0.0;
-    for (final source in series) {
-      final label = _chartText(source.name, fontFamily, scaler);
-      labelsWidth = math.max(labelsWidth, label.width);
-      label.dispose();
+    if (showSource) {
+      for (final source in series) {
+        final label = _chartText(source.name, fontFamily, scaler);
+        labelsWidth = math.max(labelsWidth, label.width);
+        label.dispose();
+      }
     }
     final area = Rect.fromLTRB(
       math.min(size.width * .4, labelsWidth + 10),
@@ -811,16 +932,18 @@ class _StatePainter extends CustomPainter {
 
     for (final (row, source) in series.indexed) {
       final y = area.top + rowHeight * row;
-      final name = _chartText(
-        source.name,
-        fontFamily,
-        scaler,
-        width: area.left - 6,
-      );
-      if (name.height <= rowHeight) {
-        name.paint(canvas, Offset(0, y + (rowHeight - name.height) / 2));
+      if (showSource) {
+        final name = _chartText(
+          source.name,
+          fontFamily,
+          scaler,
+          width: area.left - 6,
+        );
+        if (name.height <= rowHeight) {
+          name.paint(canvas, Offset(0, y + (rowHeight - name.height) / 2));
+        }
+        name.dispose();
       }
-      name.dispose();
       canvas.save();
       canvas.clipRect(area);
       for (final (index, point) in source.points.indexed) {
@@ -857,5 +980,6 @@ class _StatePainter extends CustomPainter {
       language != old.language ||
       fontFamily != old.fontFamily ||
       scaler != old.scaler ||
-      intervals != old.intervals;
+      intervals != old.intervals ||
+      showSource != old.showSource;
 }

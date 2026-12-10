@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../../app_model.dart';
 import '../../dashboards/dashboard.dart';
 import '../../dashboards/dashboard_values.dart';
+import '../../hive/bevel.dart';
+import '../../hive/hex_scene.dart';
 import '../../locale/languages.dart';
 import '../../units/unit.dart';
 import '../workspace/catalog_page.dart';
@@ -14,6 +16,21 @@ import 'dashboard_source_picker.dart';
 import 'dashboard_visualization_picker.dart';
 
 typedef DashboardTileEdit = ({DashboardPanel? tile, bool remove});
+
+enum _ColorMode { automatic, solid, gradient }
+
+enum _DataTab { devices, selected, settings }
+
+const _colorPresets = [
+  (hex: '#89C9FF', ru: 'Голубой', en: 'Blue'),
+  (hex: '#7EDAB4', ru: 'Мятный', en: 'Mint'),
+  (hex: '#B2D18C', ru: 'Зелёный', en: 'Green'),
+  (hex: '#EDD685', ru: 'Жёлтый', en: 'Yellow'),
+  (hex: '#FFC678', ru: 'Оранжевый', en: 'Orange'),
+  (hex: '#FFAC91', ru: 'Коралловый', en: 'Coral'),
+  (hex: '#F7A2BF', ru: 'Розовый', en: 'Pink'),
+  (hex: '#C5B3FF', ru: 'Фиолетовый', en: 'Purple'),
+];
 
 class DashboardTileEditor extends StatefulWidget {
   const DashboardTileEditor({
@@ -42,12 +59,20 @@ class DashboardTileEditor extends StatefulWidget {
 class _DashboardTileEditorState extends State<DashboardTileEditor> {
   late final _uuid = widget.panel?.uuid ?? newDashboardTileId();
   late final _title = TextEditingController(text: widget.panel?.title);
+  final _titleFocus = FocusNode();
+  final _formScroll = ScrollController();
   late final _unit = TextEditingController(text: widget.panel?.unit);
   late final _minimum = TextEditingController(
     text: widget.panel?.min?.toString(),
   );
   late final _maximum = TextEditingController(
     text: widget.panel?.max?.toString(),
+  );
+  late final _colorStart = TextEditingController(
+    text: widget.panel?.colors?.start ?? '#89C9FF',
+  );
+  late final _colorEnd = TextEditingController(
+    text: widget.panel?.colors?.end ?? '#FFAC91',
   );
   late final _sources = {
     for (final source in widget.panel?.sources ?? const <DashboardSource>[])
@@ -58,15 +83,49 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   final _sourcesRead = <String, ({String unit, String topic, String policy})>{};
   late String _type = widget.panel?.type ?? 'timeseries';
   late String _statistic = widget.panel?.statistic ?? 'last';
+  late _ColorMode _colorMode = switch (widget.panel?.colors) {
+    null => _ColorMode.automatic,
+    DashboardColors(end: null) => _ColorMode.solid,
+    DashboardColors() => _ColorMode.gradient,
+  };
   late bool _explicitType = widget.panel != null;
   late bool _overrides =
       widget.panel?.unit != null ||
       widget.panel?.min != null ||
       widget.panel?.max != null;
+  late bool _showTime = widget.panel?.showTime ?? true;
+  late bool _showSource = widget.panel?.showSource ?? false;
+  _DataTab _dataTab = _DataTab.devices;
   bool _validate = false;
 
   String _t(String ru, String en) => localized(widget.language, ru, en);
   bool get _counts => _type == 'stat' && _statistic == 'count';
+  bool get _hasColorSettings => const {
+    'timeseries',
+    'barchart',
+    'candlestick',
+    'trend',
+    'xychart',
+    'histogram',
+    'heatmap',
+    'hourly-heatmap',
+    'gauge',
+    'bargauge',
+    'stat',
+  }.contains(_type);
+  bool get _hasRangeSettings => !_counts || _colorMode == _ColorMode.gradient;
+
+  bool get _canShowTime => switch (_type) {
+    'table' || 'logs' || 'text' || 'timeseries' => true,
+    'stat' => _sources.length > 1 && !_counts,
+    _ => false,
+  };
+
+  bool get _canShowSource => switch (_type) {
+    'heatmap' || 'hourly-heatmap' => false,
+    'stat' => _sources.length > 1,
+    _ => true,
+  };
 
   @override
   void initState() {
@@ -82,9 +141,13 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   @override
   void dispose() {
     _title.dispose();
+    _titleFocus.dispose();
+    _formScroll.dispose();
     _unit.dispose();
     _minimum.dispose();
     _maximum.dispose();
+    _colorStart.dispose();
+    _colorEnd.dispose();
     super.dispose();
   }
 
@@ -187,13 +250,20 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       'trend',
       'candlestick',
       'histogram',
+      'piechart',
       'heatmap',
       'hourly-heatmap',
     }.contains(type);
     return _sources.values.every((source) {
       final field = _field(source);
       return _canBeNumeric(field?.dataType) ||
-          (acceptsArray && field?.isNumericArray == true);
+          (acceptsArray && field?.isNumericArray == true) ||
+          (type == 'piechart' &&
+              field?.dataType?.toLowerCase() == 'object' &&
+              (_schemas[source.unitIoUuid]?.hasNumericDescendants(
+                    source.fieldPath,
+                  ) ??
+                  false));
     });
   }
 
@@ -259,6 +329,20 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   double? _bound(TextEditingController controller) =>
       double.tryParse(controller.text.trim().replaceAll(',', '.'));
 
+  String _colorHex(TextEditingController controller) {
+    final value = controller.text.trim().toUpperCase();
+    return value.startsWith('#') ? value : '#$value';
+  }
+
+  DashboardColors? _tileColors() {
+    if (!_hasColorSettings) return widget.panel?.colors;
+    if (_colorMode == _ColorMode.automatic) return null;
+    return DashboardColors(
+      start: _colorHex(_colorStart),
+      end: _colorMode == _ColorMode.gradient ? _colorHex(_colorEnd) : null,
+    );
+  }
+
   String? _validationError() {
     if (_sources.isEmpty) {
       return _t('Выберите хотя бы один I/O.', 'Choose at least one I/O.');
@@ -269,7 +353,16 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         'Choose a visualization for the current data.',
       );
     }
-    if (!_overrides) return null;
+    if (_tileColors() case DashboardColors(:final start, :final end)
+        when _hasColorSettings &&
+            (!dashboardColorValid(start) ||
+                (end != null && !dashboardColorValid(end)))) {
+      return _t(
+        'Введите цвет в формате #RRGGBB.',
+        'Enter colors in #RRGGBB format.',
+      );
+    }
+    if (!_overrides || !_hasRangeSettings) return null;
     final min = _bound(_minimum);
     final max = _bound(_maximum);
     if ((_minimum.text.trim().isNotEmpty && (min == null || !min.isFinite)) ||
@@ -289,6 +382,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     final title = _title.text.trim();
     final unit = _unit.text.trim();
     final position = widget.position;
+    final range = _overrides && _hasRangeSettings;
     return DashboardPanel(
       uuid: _uuid,
       title: title.isEmpty ? _suggestedTitle() : title,
@@ -299,8 +393,11 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       w: position.w,
       h: position.h,
       unit: _overrides && unit.isNotEmpty ? unit : null,
-      min: _overrides ? _bound(_minimum) : null,
-      max: _overrides ? _bound(_maximum) : null,
+      min: range ? _bound(_minimum) : null,
+      max: range ? _bound(_maximum) : null,
+      colors: _tileColors(),
+      showTime: _showTime,
+      showSource: _showSource,
       sources: _sources.values.toList(growable: false),
     );
   }
@@ -392,83 +489,80 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       if (_quantityDetails(field) case final details when details.isNotEmpty)
         details,
     ].join(' · ');
-    return WorkspaceSurface(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 6, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 4,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _name(uuid),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (details.isNotEmpty) _secondary(details),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: _t('Убрать источник', 'Remove source'),
-                icon: const Icon(Icons.close, size: 18),
-                onPressed: () => _remove(uuid),
-              ),
-            ],
-          ),
-          if (_schemaLoading.contains(uuid))
-            const LinearProgressIndicator(minHeight: 2),
-          if (options.length > 1)
-            _labeled(
-              _t('Поле из unit.yml', 'Field from unit.yml'),
-              WorkspaceSelect<String>(
-                label: _t('Поле из unit.yml', 'Field from unit.yml'),
-                value: path ?? '',
-                options: [
-                  for (final entry in options.entries)
-                    WorkspaceSelectOption(
-                      entry.key,
-                      _fieldOption(entry.key, entry.value),
-                    ),
-                ],
-                onChanged: (choice) => _changeSource(
-                  DashboardSource(
-                    unitIoUuid: uuid,
-                    fieldPath: choice.isEmpty ? null : choice,
-                    lastOnly: source.lastOnly,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _name(uuid),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
+                  if (details.isNotEmpty) _secondary(details),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: _t('Убрать источник', 'Remove source'),
+              icon: const Icon(Icons.close, size: 18),
+              onPressed: () => _remove(uuid),
+            ),
+          ],
+        ),
+        if (_schemaLoading.contains(uuid))
+          const LinearProgressIndicator(minHeight: 2),
+        if (options.length > 1)
+          _labeled(
+            _t('Поле из unit.yml', 'Field from unit.yml'),
+            WorkspaceSelect<String>(
+              label: _t('Поле из unit.yml', 'Field from unit.yml'),
+              value: path ?? '',
+              options: [
+                for (final entry in options.entries)
+                  WorkspaceSelectOption(
+                    entry.key,
+                    _fieldOption(entry.key, entry.value),
+                  ),
+              ],
+              onChanged: (choice) => _changeSource(
+                DashboardSource(
+                  unitIoUuid: uuid,
+                  fieldPath: choice.isEmpty ? null : choice,
+                  lastOnly: source.lastOnly,
                 ),
               ),
             ),
-          if (!_counts)
-            if (declared?.policy == 'LastValue')
-              _secondary(
-                _t(
-                  'DataPipe хранит только последнее значение.',
-                  'DataPipe keeps only the last value.',
-                ),
-              )
-            else
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(_t('Только последнее значение', 'Last value only')),
-                dense: true,
-                value: source.lastOnly,
-                onChanged: (checked) => _changeSource(
-                  DashboardSource(
-                    unitIoUuid: uuid,
-                    fieldPath: path,
-                    lastOnly: checked ?? false,
-                  ),
+          ),
+        if (!_counts)
+          if (declared?.policy == 'LastValue')
+            _secondary(
+              _t(
+                'DataPipe хранит только последнее значение.',
+                'DataPipe keeps only the last value.',
+              ),
+            )
+          else
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(_t('Только последнее значение', 'Last value only')),
+              dense: true,
+              value: source.lastOnly,
+              onChanged: (checked) => _changeSource(
+                DashboardSource(
+                  unitIoUuid: uuid,
+                  fieldPath: path,
+                  lastOnly: checked ?? false,
                 ),
               ),
-        ],
-      ),
+            ),
+      ],
     );
   }
 
@@ -489,6 +583,22 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 4,
     children: [_secondary(label), child],
+  );
+
+  Widget _section(String title, List<Widget> children) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 10,
+    children: [
+      Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w600),
+        ),
+      ),
+      ...children,
+    ],
   );
 
   Widget _input(
@@ -530,102 +640,144 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     final unitLabel = unit == null
         ? null
         : dashboardUnitLabel(unit, language: widget.language);
-    return WorkspaceSurface(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
-        children: [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: Text(
-              _t(
-                'Переопределить единицы и диапазон',
-                'Override units and range',
-              ),
-            ),
-            subtitle: Text(
-              unitLabel == null
-                  ? _t(
-                      'Диапазон по фактическим значениям',
-                      'Range from recorded values',
-                    )
-                  : _t(
-                      '$unitLabel из unit.yml · диапазон по данным',
-                      '$unitLabel from unit.yml · range from data',
-                    ),
-            ),
-            value: _overrides,
-            onChanged: (value) => setState(() => _overrides = value),
+    return _section(
+      _counts
+          ? _t('Диапазон', 'Range')
+          : _t('Единицы и диапазон', 'Units and range'),
+      [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: Text(
+            _counts
+                ? _t('Задать границы градиента', 'Set gradient bounds')
+                : _t(
+                    'Переопределить единицы и диапазон',
+                    'Override units and range',
+                  ),
           ),
-          if (_overrides) ...[
+          subtitle: Text(
+            unitLabel == null || _counts
+                ? _t(
+                    'Диапазон по фактическим значениям',
+                    'Range from recorded values',
+                  )
+                : _t(
+                    '$unitLabel из unit.yml · диапазон по данным',
+                    '$unitLabel from unit.yml · range from data',
+                  ),
+          ),
+          value: _overrides,
+          onChanged: (value) => setState(() => _overrides = value),
+        ),
+        if (_overrides) ...[
+          if (!_counts)
             _input(
               _t('Единица измерения', 'Unit of measurement'),
               _unit,
               hint: unitLabel ?? _t('По источнику', 'From source'),
               maxLength: 32,
             ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12,
-              children: [
-                Expanded(
-                  child: _input(
-                    _t('Минимум', 'Minimum'),
-                    _minimum,
-                    hint: _t('По данным', 'From data'),
-                    numeric: true,
-                  ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Expanded(
+                child: _input(
+                  _t('Минимум', 'Minimum'),
+                  _minimum,
+                  hint: _t('По данным', 'From data'),
+                  numeric: true,
                 ),
-                Expanded(
-                  child: _input(
-                    _t('Максимум', 'Maximum'),
-                    _maximum,
-                    hint: _t('По данным', 'From data'),
-                    numeric: true,
-                  ),
+              ),
+              Expanded(
+                child: _input(
+                  _t('Максимум', 'Maximum'),
+                  _maximum,
+                  hint: _t('По данным', 'From data'),
+                  numeric: true,
                 ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ],
-      ),
+      ],
     );
   }
 
   Widget _visualization() => _labeled(
-    _t('Визуализация', 'Visualization'),
-    WorkspaceSurface(
-      child: TextButton(
-        onPressed: _chooseVisualization,
-        style: TextButton.styleFrom(
-          foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(52),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-        ),
-        child: Row(
-          spacing: 10,
-          children: [
-            const Icon(Icons.insert_chart_outlined, size: 23),
-            Expanded(
-              child: Text(panelTypeLabel(_type, language: widget.language)),
+    _t('Тип графика', 'Chart type'),
+    BevelFrame(
+      color: workspaceBorder,
+      radius: 8,
+      width: 1,
+      child: Material(
+        type: MaterialType.transparency,
+        child: TextButton(
+          onPressed: _chooseVisualization,
+          style: TextButton.styleFrom(
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(52),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            textStyle: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(fontSize: 18, fontWeight: FontWeight.w600),
+            overlayColor: accessColor,
+            shape: const BeveledRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(8)),
             ),
-            const Icon(Icons.expand_more),
-          ],
+          ),
+          child: Row(
+            spacing: 10,
+            children: [
+              Icon(dashboardVisualizationIcon(_type), size: 23),
+              Expanded(
+                child: Text(panelTypeLabel(_type, language: widget.language)),
+              ),
+              const Icon(Icons.expand_more),
+            ],
+          ),
         ),
       ),
     ),
   );
 
-  List<Widget> _settings() => [
-    _input(
-      _t('Название плитки', 'Tile title'),
-      _title,
-      hint: _sources.isEmpty ? null : _suggestedTitle(),
-      maxLength: 120,
-    ),
+  Widget _titleField(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListenableBuilder(
+      listenable: _titleFocus,
+      builder: (context, child) => BevelFrame(
+        color: _titleFocus.hasFocus ? accessColor : workspaceBorder,
+        radius: 8,
+        width: _titleFocus.hasFocus ? 1.5 : 1,
+        child: child!,
+      ),
+      child: TextField(
+        controller: _title,
+        focusNode: _titleFocus,
+        style: theme.textTheme.titleLarge?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(
+          labelText: _t('Название плитки', 'Tile title'),
+          hintText: _sources.isEmpty ? null : _suggestedTitle(),
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          isCollapsed: false,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 10,
+          ),
+          prefixIcon: const Icon(Icons.edit_outlined, size: 20),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+        ),
+        inputFormatters: [LengthLimitingTextInputFormatter(120)],
+      ),
+    );
+  }
+
+  Widget _displaySettings() => _section(_t('Отображение', 'Display'), [
     if (_type == 'stat')
       _labeled(
         _t('Что показать', 'Value to display'),
@@ -645,34 +797,350 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
           onChanged: (value) => setState(() => _statistic = value),
         ),
       ),
-    if (!_counts) _quantities(),
+    if (_canShowTime)
+      SwitchListTile(
+        title: Text(
+          _type == 'timeseries'
+              ? _t('Показывать время в подсказке', 'Show time in tooltip')
+              : _t('Показывать время', 'Show time'),
+        ),
+        value: _showTime,
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        onChanged: (value) => setState(() => _showTime = value),
+      ),
+    if (_canShowSource)
+      SwitchListTile(
+        title: Text(_t('Показывать источник', 'Show source')),
+        value: _showSource,
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        onChanged: (value) => setState(() => _showSource = value),
+      ),
+  ]);
+
+  Color? _swatchColor(String hex) => dashboardColorValid(hex)
+      ? Color(0xFF000000 | int.parse(hex.substring(1), radix: 16))
+      : null;
+
+  Widget _colorInput(String label, TextEditingController controller) {
+    final hex = _colorHex(controller);
+    final color = _swatchColor(hex);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        TextField(
+          controller: controller,
+          autocorrect: false,
+          enableSuggestions: false,
+          textCapitalization: TextCapitalization.characters,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: '#RRGGBB',
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            isCollapsed: false,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            prefixIcon: Icon(Icons.square_rounded, color: color, size: 18),
+            border: const OutlineInputBorder(),
+            enabledBorder: const OutlineInputBorder(
+              borderSide: BorderSide(color: workspaceBorder),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderSide: const BorderSide(color: accessColor),
+            ),
+          ),
+        ),
+        Wrap(
+          spacing: 2,
+          runSpacing: 2,
+          children: [
+            for (final preset in _colorPresets)
+              Semantics(
+                selected: preset.hex == hex,
+                child: IconButton(
+                  tooltip: '${_t(preset.ru, preset.en)} · ${preset.hex}',
+                  onPressed: () => setState(() => controller.text = preset.hex),
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size.square(40),
+                    padding: const EdgeInsets.all(6),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: const BeveledRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(4)),
+                    ),
+                  ),
+                  icon: Container(
+                    alignment: Alignment.center,
+                    width: 24,
+                    height: 24,
+                    decoration: ShapeDecoration(
+                      color: _swatchColor(preset.hex),
+                      shape: const BeveledRectangleBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(4)),
+                      ),
+                    ),
+                    child: preset.hex == hex
+                        ? const Icon(Icons.check, color: Colors.black, size: 16)
+                        : null,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _colorSettings() {
+    final label = _t('Цвета графика', 'Chart colors');
+    final gradient = _colorMode == _ColorMode.gradient;
+    final start = gradient ? _swatchColor(_colorHex(_colorStart)) : null;
+    final end = gradient ? _swatchColor(_colorHex(_colorEnd)) : null;
+    return _section(label, [
+      WorkspaceSelect<_ColorMode>(
+        label: label,
+        value: _colorMode,
+        options: [
+          WorkspaceSelectOption(
+            _ColorMode.automatic,
+            _t('Автоматически', 'Automatic'),
+          ),
+          WorkspaceSelectOption(
+            _ColorMode.solid,
+            _t('Один цвет', 'Single color'),
+          ),
+          WorkspaceSelectOption(
+            _ColorMode.gradient,
+            _t('Градиент', 'Gradient'),
+          ),
+        ],
+        onChanged: (mode) => setState(() => _colorMode = mode),
+      ),
+      if (start != null && end != null)
+        DecoratedBox(
+          decoration: ShapeDecoration(
+            gradient: LinearGradient(colors: [start, end]),
+            shape: const BeveledRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(4)),
+            ),
+          ),
+          child: const SizedBox(height: 12),
+        ),
+      if (_colorMode != _ColorMode.automatic)
+        _colorInput(
+          gradient
+              ? _t('Цвет минимума', 'Color at minimum')
+              : _t('Цвет', 'Color'),
+          _colorStart,
+        ),
+      if (gradient)
+        _colorInput(_t('Цвет максимума', 'Color at maximum'), _colorEnd),
+    ]);
+  }
+
+  List<Widget> _settings() => [
+    if (_type == 'stat' || _canShowTime || _canShowSource) _displaySettings(),
+    if (_hasColorSettings) _colorSettings(),
+    if (_hasRangeSettings) _quantities(),
   ];
 
-  Widget _preview(String? error, double height) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 8,
+  Widget _tabs() => Row(
+    crossAxisAlignment: CrossAxisAlignment.end,
     children: [
-      Text(
-        _t('Предпросмотр', 'Preview'),
-        style: Theme.of(context).textTheme.titleMedium,
+      for (final tab in _DataTab.values)
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                selected: _dataTab == tab,
+                child: TextButton(
+                  key: ValueKey('dashboard-editor-tab-${tab.name}'),
+                  onPressed: () {
+                    if (_dataTab == tab) return;
+                    if (_formScroll.hasClients) _formScroll.jumpTo(0);
+                    setState(() => _dataTab = tab);
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: _dataTab == tab
+                        ? Colors.white
+                        : workspaceSecondary,
+                    overlayColor: accessColor,
+                    minimumSize: const Size.fromHeight(44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 6,
+                    ),
+                    shape: const BeveledRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(5)),
+                    ),
+                  ),
+                  child: Text(
+                    switch (tab) {
+                      _DataTab.devices => _t('Устройства', 'Devices'),
+                      _DataTab.selected => _t('Выбранные I/O', 'Selected I/O'),
+                      _DataTab.settings => _t('Настройки', 'Settings'),
+                    },
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: 2,
+                child: ColoredBox(
+                  color: _dataTab == tab ? accessColor : workspaceBorder,
+                ),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
+
+  Widget _tabContent(_DataTab tab, Widget child) =>
+      Visibility(visible: _dataTab == tab, maintainState: true, child: child);
+
+  Widget _dataPane({required bool hasPreview, Widget? inlinePreview}) {
+    final settings = _settings();
+    return Column(
+      key: const ValueKey('dashboard-editor-form'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        if (!hasPreview) _visualization(),
+        _tabs(),
+        Expanded(
+          child: SingleChildScrollView(
+            controller: _formScroll,
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _tabContent(
+                  _DataTab.devices,
+                  DashboardSourcePicker(
+                    model: widget.model,
+                    language: widget.language,
+                    selected: _sources.keys.toSet(),
+                    onToggle: _toggle,
+                  ),
+                ),
+                _tabContent(
+                  _DataTab.selected,
+                  _sources.isEmpty
+                      ? _secondary(
+                          _t(
+                            'Выберите I/O на вкладке «Устройства».',
+                            'Choose I/O on the Devices tab.',
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final (index, source)
+                                in _sources.values.indexed) ...[
+                              if (index != 0) const Divider(height: 24),
+                              _source(source),
+                            ],
+                          ],
+                        ),
+                ),
+                _tabContent(
+                  _DataTab.settings,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (index, group) in settings.indexed) ...[
+                        if (index != 0) const Divider(height: 26),
+                        group,
+                      ],
+                    ],
+                  ),
+                ),
+                if (inlinePreview != null) ...[
+                  const Divider(height: 28),
+                  inlinePreview,
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _previewPane(
+    Widget Function(DashboardPanel) render,
+    String? error,
+    double height,
+  ) => Column(
+    key: const ValueKey('dashboard-editor-preview'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 10,
+    children: [
+      _visualization(),
+      Semantics(
+        header: true,
+        child: Text(
+          _t('Предпросмотр', 'Preview'),
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w600),
+        ),
       ),
       SizedBox(
         height: height,
-        child: WorkspaceSurface(
-          padding: const EdgeInsets.all(10),
-          child: error == null
-              ? widget.preview!(_buildTile())
-              : Center(child: _secondary(error)),
-        ),
+        child: error == null
+            ? render(_buildTile())
+            : Center(child: _secondary(error)),
       ),
     ],
   );
+
+  Widget _header(BuildContext context, bool editing) {
+    final heading = Semantics(
+      header: true,
+      child: Text(
+        editing
+            ? _t('Настройки плитки', 'Tile settings')
+            : _t('Добавить график', 'Add a chart'),
+        style: Theme.of(context).textTheme.headlineSmall
+            ?.copyWith(fontWeight: FontWeight.w700),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Row(
+          children: [
+            Expanded(child: heading),
+            IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: _t('Закрыть', 'Close'),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: _titleField(context),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final editing = widget.panel != null;
     final error = _validationError();
-    return Dialog(
+    final theme = Theme.of(context);
+    final dialog = Dialog(
       insetPadding: const EdgeInsets.all(14),
       constraints: const BoxConstraints(maxWidth: 1360),
       backgroundColor: Colors.transparent,
@@ -681,81 +1149,45 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         height: (MediaQuery.sizeOf(context).height * .94).clamp(240, 1000),
         child: WorkspaceSurface(
           padding: const EdgeInsets.all(14),
+          opacity: modalFillOpacity,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      editing
-                          ? _t('Настройки плитки', 'Tile settings')
-                          : _t('Добавить график', 'Add a chart'),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    tooltip: _t('Закрыть', 'Close'),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
+              _header(context, editing),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, bounds) {
-                    final hasPreview = widget.preview != null;
+                    final render = widget.preview;
+                    final hasPreview = render != null;
                     final beside = hasPreview && bounds.maxWidth >= 800;
                     final previewHeight = beside
-                        ? (bounds.maxHeight - 38).clamp(250.0, 680.0)
+                        ? (bounds.maxHeight - 120).clamp(220.0, 680.0)
+                        : _sources.isEmpty
+                        ? 96.0
                         : 300.0;
-                    final form = ListView(
-                      children: [
-                        _visualization(),
-                        const SizedBox(height: 14),
-                        DashboardSourcePicker(
-                          model: widget.model,
-                          language: widget.language,
-                          selected: _sources.keys.toSet(),
-                          onToggle: _toggle,
-                        ),
-                        if (_sources.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          Text(
-                            _t('Выбранные источники', 'Selected sources'),
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          for (final source in _sources.values)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: _source(source),
-                            ),
-                        ],
-                        for (final setting in _settings())
-                          Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: setting,
-                          ),
-                        if (hasPreview && !beside && _sources.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 14),
-                            child: _preview(error, previewHeight),
-                          ),
-                      ],
-                    );
-                    if (!beside) return form;
+                    final preview = render == null
+                        ? null
+                        : _previewPane(render, error, previewHeight);
                     return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 16,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
                       children: [
-                        Expanded(flex: 5, child: form),
                         Expanded(
-                          flex: 6,
-                          child: SingleChildScrollView(
-                            child: _preview(error, previewHeight),
+                          child: _dataPane(
+                            hasPreview: hasPreview,
+                            inlinePreview: beside ? null : preview,
                           ),
                         ),
+                        if (beside) ...[
+                          const VerticalDivider(width: 1),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              primary: false,
+                              child: preview,
+                            ),
+                          ),
+                        ],
                       ],
                     );
                   },
@@ -795,6 +1227,12 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
           ),
         ),
       ),
+    );
+    return Theme(
+      data: theme.copyWith(
+        colorScheme: theme.colorScheme.copyWith(primary: accessColor),
+      ),
+      child: dialog,
     );
   }
 }

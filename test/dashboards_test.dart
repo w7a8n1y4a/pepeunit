@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -13,12 +14,50 @@ import 'package:pepeunit_client/features/dashboards/dashboards_chrome.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_menu_page.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_page.dart';
 import 'package:pepeunit_client/hive/hex_order.dart';
+import 'package:pepeunit_client/hive/hex_scene.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/locale/failure.dart';
+import 'package:pepeunit_client/main.dart' show pepeunitTooltipTheme;
 
 const _dashboard = Dashboard(uuid: 'd1', name: 'Теплица', revision: 3);
 
 void main() {
+  testWidgets('hover hints have a dark beveled surface', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(tooltipTheme: pepeunitTooltipTheme),
+        home: const Center(
+          child: Tooltip(
+            message: 'Hint',
+            child: SizedBox.square(dimension: 44),
+          ),
+        ),
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(5, 5));
+    await mouse.moveTo(tester.getCenter(find.byTooltip('Hint')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hint'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => switch (widget) {
+          DecoratedBox(
+            decoration: ShapeDecoration(
+              color: hexFill,
+              shape: BeveledRectangleBorder(),
+            ),
+          ) =>
+            true,
+          _ => false,
+        },
+      ),
+      findsOneWidget,
+    );
+    await mouse.removePointer();
+  });
+
   test('dashboard names and supported tile types', () {
     expect(panelTypes.map((type) => type.value).toSet(), hasLength(17));
     expect(panelTypeLabel('timeseries'), 'Time series');
@@ -26,6 +65,31 @@ void main() {
     expect(dashboardNameOk('  '), isFalse);
     expect(dashboardNameOk('x' * 121), isFalse);
   });
+
+  test(
+    'table columns default to visible and hidden columns survive a save',
+    () {
+      const table = DashboardPanel(
+        uuid: 'table',
+        title: 'Readings',
+        type: 'table',
+        x: 0,
+        y: 0,
+        w: 5,
+        h: 3,
+      );
+      final inherited = DashboardPanel.fromJson(table.toJson());
+      expect(inherited.showTime, isTrue);
+      expect(inherited.showSource, isTrue);
+      expect(inherited.toJson(), isNot(contains('show_time')));
+      expect(inherited.toJson(), isNot(contains('show_source')));
+
+      final changed = table.copyWith(showTime: false, showSource: false);
+      final restored = DashboardPanel.fromJson(changed.toJson());
+      expect(restored.showTime, isFalse);
+      expect(restored.showSource, isFalse);
+    },
+  );
 
   test(
     'a layout saves signed grid positions through the regular session',
@@ -39,6 +103,7 @@ void main() {
         w: 4,
         h: 2,
         statistic: 'count',
+        colors: const DashboardColors(start: '#63C7FF', end: '#FC6C82'),
         sources: const [
           DashboardSource(unitIoUuid: 'io1', fieldPath: 'reading'),
         ],
@@ -63,8 +128,24 @@ void main() {
       expect(updated.tiles.single.x, -4);
       expect(updated.tiles.single.statistic, 'count');
       expect(updated.tiles.single.sources.single.fieldPath, 'reading');
+      final moved = updated.tiles.single.copyWith(x: 0);
+      expect(moved.colors?.start, '#63C7FF');
+      expect(moved.colors?.end, '#FC6C82');
+      expect(moved.copyWith(colors: null).toJson(), isNot(contains('colors')));
     },
   );
+
+  test('automatic and fixed colors have a sparse JSON representation', () {
+    expect(DashboardColors.fromJson(null), isNull);
+    expect(DashboardColors.fromJson({'start': '#F06'}), isNull);
+    expect(DashboardColors.fromJson({'start': '#FF0066\n'}), isNull);
+    expect(
+      DashboardColors.fromJson({'start': '#ff0066', 'end': 'red'}),
+      isNull,
+    );
+    final colors = DashboardColors.fromJson({'start': '#ff0066'});
+    expect(colors?.toJson(), {'start': '#ff0066'});
+  });
 
   test(
     'a range request keeps typed points and selected Unit YAML metadata',

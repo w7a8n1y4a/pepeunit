@@ -5,6 +5,9 @@ import '../../hive/hex_scene.dart';
 import '../../locale/languages.dart';
 import '../workspace/workspace_page.dart';
 
+IconData dashboardVisualizationIcon(String type) =>
+    _visualizations[type]?.icon ?? Icons.insert_chart_outlined;
+
 class DashboardVisualizationPicker extends StatelessWidget {
   const DashboardVisualizationPicker({
     required this.language,
@@ -18,63 +21,70 @@ class DashboardVisualizationPicker extends StatelessWidget {
   final bool Function(String) supports;
 
   @override
-  Widget build(BuildContext context) => Dialog(
-    insetPadding: const EdgeInsets.all(16),
-    constraints: const BoxConstraints(maxWidth: 1050),
-    backgroundColor: Colors.transparent,
-    child: SizedBox(
-      width: 1050,
-      height: (MediaQuery.sizeOf(context).height * .9).clamp(280, 810),
-      child: WorkspaceSurface(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    localized(language, 'Тип графика', 'Chart type'),
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                IconButton(
-                  tooltip: localized(language, 'Закрыть', 'Close'),
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, bounds) {
-                  const gap = 10.0;
-                  final columns = bounds.maxWidth >= 630 ? 2 : 1;
-                  final width =
-                      (bounds.maxWidth - (columns - 1) * gap) / columns;
-                  return SingleChildScrollView(
-                    primary: true,
-                    child: Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: [
-                        for (final item in panelTypes)
-                          SizedBox(
-                            width: width,
-                            child: _choice(context, item.value),
-                          ),
-                      ],
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      constraints: const BoxConstraints(maxWidth: 1050),
+      backgroundColor: Colors.transparent,
+      child: SizedBox(
+        width: 1050,
+        height: (MediaQuery.sizeOf(context).height * .9).clamp(280, 810),
+        child: WorkspaceSurface(
+          padding: const EdgeInsets.all(16),
+          opacity: modalFillOpacity,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        localized(language, 'Тип графика', 'Chart type'),
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
                     ),
-                  );
-                },
+                  ),
+                  IconButton(
+                    tooltip: localized(language, 'Закрыть', 'Close'),
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
               ),
-            ),
-          ],
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, bounds) {
+                    const gap = 10.0;
+                    final columns = bounds.maxWidth >= 630 ? 2 : 1;
+                    final width =
+                        (bounds.maxWidth - (columns - 1) * gap) / columns;
+                    return SingleChildScrollView(
+                      primary: true,
+                      child: Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: [
+                          for (final item in panelTypes)
+                            SizedBox(
+                              width: width,
+                              child: _choice(context, item.value),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _choice(BuildContext context, String type) {
     final style = _visualizations[type]!;
@@ -82,25 +92,41 @@ class DashboardVisualizationPicker extends StatelessWidget {
     final current = selected == type;
     final subtitle = enabled
         ? localized(language, style.ru, style.en)
-        : type == 'xychart'
-        ? localized(
-            language,
-            'Нужны числовые координаты X и Y',
-            'Numeric X and Y coordinates are required',
-          )
-        : localized(
-            language,
-            'Выберите числовое поле источника',
-            'Choose a numeric source field',
-          );
-    return WorkspaceSurface(
-      color: current ? accessColor : workspaceBorder,
+        : switch (type) {
+            'xychart' => localized(
+              language,
+              'Нужны числовые координаты X и Y',
+              'Numeric X and Y coordinates are required',
+            ),
+            'piechart' => localized(
+              language,
+              'Выберите число, массив чисел или объект с числовыми полями',
+              'Choose a number, a numeric array or an object with numeric fields',
+            ),
+            _ => localized(
+              language,
+              'Выберите числовое поле источника',
+              'Choose a numeric source field',
+            ),
+          };
+    const shape = BeveledRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(8)),
+    );
+    return Material(
+      type: MaterialType.transparency,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
         enabled: enabled,
         selected: current,
-        selectedColor: accessColor,
-        autofocus: current,
+        selectedColor: Colors.white,
+        selectedTileColor: accessColor.withValues(alpha: .26),
+        hoverColor: accessColor.withValues(alpha: .18),
+        focusColor: accessColor.withValues(alpha: .26),
+        splashColor: accessColor.withValues(alpha: .36),
+        autofocus: current && enabled,
         minTileHeight: 78,
+        shape: shape,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         leading: Icon(style.icon, size: 25),
         title: Text(
@@ -143,13 +169,13 @@ const _visualizations = <String, ({IconData icon, String ru, String en})>{
   ),
   'table': (
     icon: Icons.table_rows_outlined,
-    ru: 'Время, источник и значение в строках',
-    en: 'Rows with time, source and value',
+    ru: 'Значения в строках с настраиваемыми колонками',
+    en: 'Rows of values with configurable columns',
   ),
   'piechart': (
     icon: Icons.pie_chart_outline,
-    ru: 'Доля каждого источника в общей сумме',
-    en: 'Each source’s share of the total',
+    ru: 'Доли последних неотрицательных значений в одной единице',
+    en: 'Shares of the latest nonnegative values in the same unit',
   ),
   'state-timeline': (
     icon: Icons.view_timeline_outlined,

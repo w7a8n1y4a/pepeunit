@@ -27,10 +27,23 @@ class _DashboardsPageState extends State<DashboardsPage>
   String _search = '';
   String _order = 'desc';
   var _count = 0;
+  int? _deletionRevision;
   List<Dashboard> _dashboards = const [];
 
   @override
   int scopeOf(DashboardsPage widget) => widget.scope;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final revision = AppScope.of(context).dashboardDeletionRevision;
+    if (_deletionRevision != null && _deletionRevision != revision) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) retune();
+      });
+    }
+    _deletionRevision = revision;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,13 +117,17 @@ class _DashboardsPageState extends State<DashboardsPage>
   @override
   Future<VoidCallback?> fetch(AppModel model) async {
     final target = model.target?.url;
+    final deletionRevision = model.dashboardDeletionRevision;
     final page = await model.listDashboards(
       offset: offset,
       limit: model.cappedLimit(catalogPageSize),
       search: _search,
       order: _order,
     );
-    if (target != model.target?.url) return null;
+    if (target != model.target?.url ||
+        deletionRevision != model.dashboardDeletionRevision) {
+      return null;
+    }
     return () {
       _dashboards = page.dashboards;
       _count = page.count;

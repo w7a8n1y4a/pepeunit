@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../dashboards/dashboard.dart';
 import '../../dashboards/dashboard_values.dart';
 import '../../locale/languages.dart';
+import '../units/unit_panels.dart' show logLevelColor;
 import '../workspace/workspace_page.dart';
 
 part 'panel_chart_plot.dart';
@@ -27,6 +28,10 @@ class PanelVisualization extends StatelessWidget {
     this.start,
     this.end,
     this.statistic = 'last',
+    this.showTime = true,
+    this.showSource = true,
+    this.colors,
+    this.showNotice = true,
     super.key,
   });
 
@@ -39,79 +44,27 @@ class PanelVisualization extends StatelessWidget {
   final DateTime? start;
   final DateTime? end;
   final String statistic;
+  final bool showTime;
+  final bool showSource;
+  final DashboardColors? colors;
+  final bool showNotice;
 
-  @override
-  Widget build(BuildContext context) {
-    final inputs = [
-      for (final (index, input) in series.indexed)
-        _PlotSeries(
-          input,
-          unit: unit,
-          color: _seriesColors[index % _seriesColors.length],
-        ),
+  bool get _countsSamples => type == 'stat' && statistic == 'count';
+
+  bool _hasSamples(DashboardSeries source) =>
+      _countsSamples ? source.sampleCount != null : source.points.isNotEmpty;
+
+  Widget? buildNotice(BuildContext context) {
+    final available = series.where(_hasSamples);
+    if (available.isEmpty) return null;
+    final unavailable = [
+      for (final source in series)
+        if (source.error != null) source.name,
     ];
-    final count = type == 'stat' && statistic == 'count';
-    final available = inputs.where((input) {
-      return count ? input.source.sampleCount != null : input.points.isNotEmpty;
-    }).toList();
-    final unavailable = inputs.where((input) => input.hasError).toList();
-    if (available.isEmpty) {
-      return _PlotMessage(
-        inputs.isEmpty
-            ? localized(language, 'Добавьте источник IO', 'Add an IO source')
-            : unavailable.isNotEmpty
-            ? localized(language, 'Источник недоступен', 'Source unavailable')
-            : localized(
-                language,
-                'Нет данных за период',
-                'No data in this range',
-              ),
-      );
-    }
-
-    final body = switch (type) {
-      'stat' || 'text' => _LatestValues(
-        series: available,
-        language: language,
-        largeValue: type == 'stat',
-        count: count,
-      ),
-      'table' || 'logs' => _HistoryList(
-        series: available,
-        language: language,
-        table: type == 'table',
-      ),
-      'gauge' || 'bargauge' => _Gauges(
-        series: available,
-        language: language,
-        minimum: minimum,
-        maximum: maximum,
-        circular: type == 'gauge',
-      ),
-      'piechart' => _PieChart(series: available, language: language),
-      'state-timeline' || 'status-history' => _StateChart(
-        series: available,
-        language: language,
-        start: start,
-        end: end,
-        intervals: type == 'state-timeline',
-      ),
-      _ => _NumericChart(
-        key: ValueKey(type),
-        type: type,
-        series: available,
-        language: language,
-        minimum: minimum,
-        maximum: maximum,
-        start: start,
-        end: end,
-      ),
-    };
-
     final truncated =
-        !count && available.any((source) => source.source.truncated);
-    if (unavailable.isEmpty && !truncated) return body;
-    final names = unavailable.map((source) => source.name).join(', ');
+        !_countsSamples && available.any((source) => source.truncated);
+    if (unavailable.isEmpty && !truncated) return null;
+    final names = unavailable.join(', ');
     final notices = [
       if (unavailable.isNotEmpty)
         localized(
@@ -126,23 +79,110 @@ class PanelVisualization extends StatelessWidget {
           'Some samples are shown. Shorten the range for more detail.',
         ),
     ];
+    return Tooltip(
+      message: notices.join('\n'),
+      child: SizedBox.square(
+        dimension: 22,
+        child: Icon(
+          Icons.info_outline,
+          color: unavailable.isEmpty
+              ? workspaceSecondary
+              : Theme.of(context).colorScheme.error,
+          size: 15,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final available = [
+      for (final (index, input) in series.indexed)
+        if (_hasSamples(input))
+          _PlotSeries(
+            input,
+            unit: unit,
+            color: _seriesColors[index % _seriesColors.length],
+          ),
+    ];
+    if (available.isEmpty) {
+      return _PlotMessage(
+        series.isEmpty
+            ? localized(language, 'Добавьте источник IO', 'Add an IO source')
+            : series.any((source) => source.error != null)
+            ? localized(language, 'Источник недоступен', 'Source unavailable')
+            : localized(
+                language,
+                'Нет данных за период',
+                'No data in this range',
+              ),
+      );
+    }
+
+    final plotColors = _PlotColors.fromSettings(colors);
+    final body = switch (type) {
+      'stat' || 'text' => _LatestValues(
+        series: available,
+        language: language,
+        largeValue: type == 'stat',
+        count: _countsSamples,
+        compact: type == 'stat' && series.length == 1,
+        showTime: showTime && !_countsSamples,
+        showSource: showSource,
+        colors: type == 'stat' ? plotColors : null,
+        minimum: minimum,
+        maximum: maximum,
+      ),
+      'table' || 'logs' => _HistoryList(
+        series: available,
+        language: language,
+        table: type == 'table',
+        showTime: showTime,
+        showSource: showSource,
+      ),
+      'gauge' || 'bargauge' => _Gauges(
+        series: available,
+        language: language,
+        minimum: minimum,
+        maximum: maximum,
+        circular: type == 'gauge',
+        showSource: showSource,
+        colors: plotColors,
+      ),
+      'piechart' => _PieChart(
+        series: available,
+        language: language,
+        showSource: showSource,
+      ),
+      'state-timeline' || 'status-history' => _StateChart(
+        series: available,
+        language: language,
+        start: start,
+        end: end,
+        intervals: type == 'state-timeline',
+        showSource: showSource,
+      ),
+      _ => _NumericChart(
+        key: ValueKey(type),
+        type: type,
+        series: available,
+        language: language,
+        minimum: minimum,
+        maximum: maximum,
+        start: start,
+        end: end,
+        showTime: showTime,
+        showSource: showSource,
+        colors: plotColors,
+      ),
+    };
+
+    final notice = showNotice ? buildNotice(context) : null;
+    if (notice == null) return body;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Tooltip(
-          message: notices.join('\n'),
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: Icon(
-              Icons.info_outline,
-              color: unavailable.isEmpty
-                  ? workspaceSecondary
-                  : Theme.of(context).colorScheme.error,
-              size: 15,
-              semanticLabel: notices.join('\n'),
-            ),
-          ),
-        ),
+        Align(alignment: AlignmentDirectional.centerEnd, child: notice),
         Expanded(child: body),
       ],
     );
@@ -162,19 +202,41 @@ const _seriesColors = [
   Color(0xFFDCB7D7),
 ];
 
+class _PlotColors {
+  const _PlotColors(this.start, this.end);
+
+  static _PlotColors? fromSettings(DashboardColors? colors) {
+    if (colors == null || !dashboardColorValid(colors.start)) return null;
+    final last = colors.end;
+    if (last != null && !dashboardColorValid(last)) return null;
+    Color parse(String hex) =>
+        Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+    return _PlotColors(parse(colors.start), last == null ? null : parse(last));
+  }
+
+  final Color start;
+  final Color? end;
+
+  Color at(double fraction) {
+    final last = end;
+    if (last == null) return start;
+    return Color.lerp(start, last, fraction.clamp(0.0, 1.0))!;
+  }
+}
+
 class _PlotSeries {
   _PlotSeries(this.source, {required String? unit, required this.color})
-    : unit = unit ?? source.unit,
+    : unitOverride = unit,
+      unit = unit ?? source.unit,
       points = [...source.points]..sort((a, b) => a.time.compareTo(b.time));
 
   final DashboardSeries source;
+  final String? unitOverride;
   final String? unit;
   final Color color;
   final List<DashboardPoint> points;
 
   String get name => source.name;
-  bool get hasError => source.error != null;
-
   bool get hasNumbers => points.any((point) {
     final value = point.value;
     return value is List
@@ -183,6 +245,13 @@ class _PlotSeries {
   });
 
   double? number(Object? value) => _numericValue(value)?.toDouble();
+
+  _Range bounds(double? minimum, double? maximum) => _Range.enclosing(
+    points.map((point) => number(point.value)).whereType<double>(),
+    minimum: minimum,
+    maximum: maximum,
+    pad: true,
+  );
 
   num? _numericValue(Object? value) {
     if (value is bool) return value ? 1 : 0;
@@ -239,66 +308,108 @@ class _LatestValues extends StatelessWidget {
     required this.language,
     required this.largeValue,
     required this.count,
+    required this.compact,
+    required this.showTime,
+    required this.showSource,
+    required this.colors,
+    required this.minimum,
+    required this.maximum,
   });
 
   final List<_PlotSeries> series;
   final String language;
   final bool largeValue;
   final bool count;
+  final bool compact;
+  final bool showTime;
+  final bool showSource;
+  final _PlotColors? colors;
+  final double? minimum;
+  final double? maximum;
 
   @override
   Widget build(BuildContext context) {
+    final countRange = count && colors?.end != null
+        ? _Range.enclosing(
+            series.map((source) => source.source.sampleCount!.toDouble()),
+            minimum: minimum,
+            maximum: maximum,
+          )
+        : null;
     if (series.length == 1) {
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final source = series.single;
-          final font =
-              (math.min(constraints.maxWidth, constraints.maxHeight) * .16)
-                  .clamp(18.0, 56.0);
-          return Center(
-            child: SingleChildScrollView(
-              primary: false,
-              child: _entry(
-                context,
-                source,
-                largeValue ? font : _chartValueSize,
+      final source = series.single;
+      if (largeValue && (compact || (!showTime && !showSource))) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+          child: FittedBox(
+            child: Text(
+              _value(source),
+              maxLines: 1,
+              style: TextStyle(
+                color: _valueColor(source, countRange),
+                fontSize: _chartValueSize,
+                fontWeight: FontWeight.w600,
+                height: .9,
+                leadingDistribution: TextLeadingDistribution.even,
               ),
             ),
-          );
-        },
+          ),
+        );
+      }
+      return Center(
+        child: SingleChildScrollView(
+          primary: false,
+          child: _entry(source, countRange),
+        ),
       );
     }
     return ListView.separated(
       primary: false,
       padding: EdgeInsets.zero,
       itemCount: series.length,
-      itemBuilder: (context, index) =>
-          _entry(context, series[index], _chartValueSize),
+      itemBuilder: (context, index) => _entry(series[index], countRange),
       separatorBuilder: (context, index) => const Divider(height: 12),
     );
   }
 
-  Widget _entry(BuildContext context, _PlotSeries source, double fontSize) {
+  String _value(_PlotSeries source) => count
+      ? source.source.sampleCount!.toString()
+      : source.displayValue(source.points.last.value, language);
+
+  Color _valueColor(_PlotSeries source, _Range? countRange) {
+    final palette = colors;
+    if (palette == null) return source.color;
+    if (palette.end == null) return palette.start;
     final value = count
-        ? source.source.sampleCount!.toString()
-        : source.displayValue(source.points.last.value, language);
-    final date = count
+        ? source.source.sampleCount!.toDouble()
+        : source.number(source.points.last.value);
+    if (value == null) return source.color;
+    final range = countRange ?? source.bounds(minimum, maximum);
+    return palette.at(range.fraction(value));
+  }
+
+  Widget _entry(_PlotSeries source, _Range? countRange) {
+    final value = _value(source);
+    final caption = count
         ? localized(language, 'Записей за период', 'Samples in this range')
-        : _timestampLabel(source.points.last.time);
+        : showTime
+        ? _timestampLabel(source.points.last.time)
+        : null;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            source.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: workspaceSecondary,
-              fontSize: _chartLabelSize,
+          if (showSource)
+            Text(
+              source.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: workspaceSecondary,
+                fontSize: _chartLabelSize,
+              ),
             ),
-          ),
           if (largeValue)
             FittedBox(
               alignment: AlignmentDirectional.centerStart,
@@ -306,18 +417,25 @@ class _LatestValues extends StatelessWidget {
               child: Text(
                 value,
                 maxLines: 1,
-                style: TextStyle(color: source.color, fontSize: fontSize),
+                style: TextStyle(
+                  color: _valueColor(source, countRange),
+                  fontSize: _chartValueSize,
+                ),
               ),
             )
           else
-            SelectableText(value, style: TextStyle(fontSize: fontSize)),
-          Text(
-            date,
-            style: const TextStyle(
-              color: workspaceSecondary,
-              fontSize: _chartAxisSize,
+            SelectableText(
+              value,
+              style: const TextStyle(fontSize: _chartValueSize),
             ),
-          ),
+          if (caption != null)
+            Text(
+              caption,
+              style: const TextStyle(
+                color: workspaceSecondary,
+                fontSize: _chartAxisSize,
+              ),
+            ),
         ],
       ),
     );
@@ -329,11 +447,15 @@ class _HistoryList extends StatelessWidget {
     required this.series,
     required this.language,
     required this.table,
+    required this.showTime,
+    required this.showSource,
   });
 
   final List<_PlotSeries> series;
   final String language;
   final bool table;
+  final bool showTime;
+  final bool showSource;
 
   @override
   Widget build(BuildContext context) {
@@ -351,6 +473,7 @@ class _HistoryList extends StatelessWidget {
       builder: (context, constraints) {
         final columns =
             table &&
+            (showTime || showSource) &&
             constraints.maxWidth >=
                 420 * MediaQuery.textScalerOf(context).scale(1);
         return Column(
@@ -358,8 +481,8 @@ class _HistoryList extends StatelessWidget {
           children: [
             if (columns)
               _row(
-                localized(language, 'Время', 'Time'),
-                localized(language, 'Источник', 'Source'),
+                showTime ? localized(language, 'Время', 'Time') : null,
+                showSource ? localized(language, 'Источник', 'Source') : null,
                 localized(language, 'Значение', 'Value'),
                 color: workspaceSecondary,
               ),
@@ -372,20 +495,14 @@ class _HistoryList extends StatelessWidget {
                 separatorBuilder: (context, index) => const Divider(height: 1),
                 itemBuilder: (context, index) {
                   final row = rows[order[index]];
-                  final time = _timestampLabel(row.time);
+                  final time = showTime ? _timestampLabel(row.time) : null;
+                  final name = showSource ? row.source.name : null;
                   final value = row.source.displayValue(row.value, language);
                   if (columns) {
-                    return _row(
-                      time,
-                      row.source.name,
-                      value,
-                      color: row.source.color,
-                    );
+                    return _row(time, name, value, color: row.source.color);
                   }
+                  final caption = [?time, ?name].join(' · ');
                   final level = row.level;
-                  final caption = level == null
-                      ? '$time · ${row.source.name}'
-                      : '$time · ${row.source.name} · ${_logLevel(level, language)}';
                   return Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 6,
@@ -394,13 +511,33 @@ class _HistoryList extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          caption,
-                          style: TextStyle(
-                            color: row.source.color,
-                            fontSize: _chartAxisSize,
+                        if (caption.isNotEmpty || level != null)
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                if (caption.isNotEmpty)
+                                  TextSpan(
+                                    text: level == null
+                                        ? caption
+                                        : '$caption · ',
+                                  ),
+                                if (level != null)
+                                  TextSpan(
+                                    text: _logLevel(level, language),
+                                    style: TextStyle(
+                                      color: logLevelColor(level),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            style: TextStyle(
+                              color: table
+                                  ? row.source.color
+                                  : workspaceSecondary,
+                              fontSize: _chartAxisSize,
+                            ),
                           ),
-                        ),
                         SelectableText(
                           value,
                           style: const TextStyle(fontSize: _chartLabelSize),
@@ -417,24 +554,34 @@ class _HistoryList extends StatelessWidget {
     );
   }
 
-  Widget _row(String time, String name, String value, {required Color color}) {
+  Widget _row(
+    String? time,
+    String? name,
+    String value, {
+    required Color color,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       child: Row(
         spacing: 6,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            flex: 3,
-            child: Text(time, style: const TextStyle(fontSize: _chartAxisSize)),
-          ),
-          Expanded(
-            flex: 2,
-            child: Text(
-              name,
-              style: TextStyle(color: color, fontSize: _chartAxisSize),
+          if (time != null)
+            Expanded(
+              flex: 3,
+              child: Text(
+                time,
+                style: const TextStyle(fontSize: _chartAxisSize),
+              ),
             ),
-          ),
+          if (name != null)
+            Expanded(
+              flex: 2,
+              child: Text(
+                name,
+                style: TextStyle(color: color, fontSize: _chartAxisSize),
+              ),
+            ),
           Expanded(
             flex: 3,
             child: SelectableText(
@@ -461,7 +608,7 @@ Iterable<_HistoryEntry> _historyEntries(
   required bool logs,
 }) sync* {
   if (logs) {
-    final value = _possibleLog(point.value);
+    final value = _structuredValue(point.value);
     final entries = value is List ? value : [value];
     if (entries.isNotEmpty &&
         entries.every(
@@ -500,7 +647,7 @@ DateTime? _logTime(Object? value) {
   );
 }
 
-Object? _possibleLog(Object? value) {
+Object? _structuredValue(Object? value) {
   if (value is! String) return value;
   final text = value.trimLeft();
   if (!text.startsWith('[') && !text.startsWith('{')) return value;

@@ -6,15 +6,14 @@ import 'package:go_router/go_router.dart';
 import '../../api/pepeunit_api.dart';
 import '../../app_scope.dart';
 import '../../dashboards/dashboard.dart';
-import '../../hive/hex_scene.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
-import '../../navigation/escape.dart';
+import '../workspace/app_shell.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
-import '../workspace/workspace_select.dart';
 import 'dashboard_canvas.dart';
 import 'dashboard_tile_editor.dart';
+import 'dashboards_chrome.dart';
 import 'panel_visualization.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -46,8 +45,10 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _loading = true;
   bool _saving = false;
   bool _reading = false;
+  bool _standaloneFullscreen = false;
 
   Dashboard? get _visible => _draft ?? _dashboard;
+  bool get _busy => _loading || _saving;
 
   @override
   void didChangeDependencies() {
@@ -89,6 +90,7 @@ class _DashboardPageState extends State<DashboardPage> {
     _loading = true;
     _reading = false;
     _saving = false;
+    _standaloneFullscreen = false;
     final generation = _generation;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && generation == _generation) _load();
@@ -271,7 +273,11 @@ class _DashboardPageState extends State<DashboardPage> {
 
   void _setPreferences({int? range, int? refresh}) {
     final board = _visible;
-    if (board == null || _saving) return;
+    if (board == null || _busy) return;
+    if ((range ?? board.timeRangeSeconds) == board.timeRangeSeconds &&
+        (refresh ?? board.refreshSeconds) == board.refreshSeconds) {
+      return;
+    }
     final changed = board.copyWith(
       timeRangeSeconds: range,
       refreshSeconds: refresh,
@@ -290,7 +296,7 @@ class _DashboardPageState extends State<DashboardPage> {
   Future<void> _tileEditor([DashboardPanel? existing]) async {
     final board = _visible;
     if (board == null ||
-        _saving ||
+        _busy ||
         (existing == null && board.tiles.length >= 32)) {
       return;
     }
@@ -389,7 +395,7 @@ class _DashboardPageState extends State<DashboardPage> {
     });
   }
 
-  Widget _chart(DashboardPanel tile, String language) {
+  DashboardTileContent _chart(DashboardPanel tile, String language) {
     final displayed = _seriesBoard;
     final prior = displayed?.tiles
         .where((item) => item.uuid == tile.uuid)
@@ -399,23 +405,31 @@ class _DashboardPageState extends State<DashboardPage> {
         prior != null &&
         _sameTileData(tile, prior);
     if (_reading && !matching) {
-      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+      return const DashboardTileContent(
+        Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
     }
-    return _visualization(
+    final visualization = _visualization(
       tile,
       language,
       matching ? _series[tile.uuid] ?? const [] : const [],
       start: matching ? _from : null,
       end: matching ? _to : null,
+      showNotice: false,
+    );
+    return DashboardTileContent(
+      visualization,
+      notice: visualization.buildNotice(context),
     );
   }
 
-  Widget _visualization(
+  PanelVisualization _visualization(
     DashboardPanel tile,
     String language,
     List<DashboardSeries> data, {
     DateTime? start,
     DateTime? end,
+    bool showNotice = true,
   }) {
     final sources = {
       for (final source in tile.sources) source.unitIoUuid: source,
@@ -435,6 +449,10 @@ class _DashboardPageState extends State<DashboardPage> {
       key: ValueKey(tile.uuid),
       type: tile.type,
       statistic: tile.statistic,
+      showTime: tile.showTime,
+      showSource: tile.showSource,
+      showNotice: showNotice,
+      colors: tile.colors,
       series: series,
       language: language,
       unit: tile.unit,
@@ -445,159 +463,134 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  final _fullscreen = OverlayPortalController();
+  bool get _fullscreen =>
+      WorkspaceFullscreen.maybeOf(context)?.active ?? _standaloneFullscreen;
 
   void _toggleFullscreen() {
-    setState(_fullscreen.toggle);
-    _canvas.currentState?.fitTiles();
+    final fullscreen = WorkspaceFullscreen.maybeOf(context);
+    if (fullscreen != null) {
+      fullscreen.onChanged(!fullscreen.active);
+    } else {
+      setState(() => _standaloneFullscreen = !_standaloneFullscreen);
+    }
   }
 
-  List<Widget> _actions(String language, double width) {
-    final board = _visible;
+  void _openDelete() {
+    if (_busy) return;
+    if (_fullscreen) _toggleFullscreen();
+    context.push('/dashboards/${Uri.encodeComponent(widget.uuid)}/delete');
+  }
+
+  List<Widget> _actions(Dashboard board, String language, double width) {
     final draft = _draft;
-    if (board == null) return const [];
     final compact = width < (language == 'ru' ? 870 : 800);
-    Widget command(CatalogButton button, double maxWidth) => ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: button,
-    );
-    return [
-      if (draft != null) ...[
-        if (width >= 390)
-          command(
-            CatalogButton(
-              label: localized(language, 'Отмена', 'Cancel'),
-              icon: Icons.close,
-              hint: 'button-close',
-              iconOnly: width < 1140,
-              onPressed: _saving ? null : _back,
-            ),
-            110,
-          ),
-        command(
-          CatalogButton(
-            label: localized(language, 'Готово', 'Done'),
-            icon: Icons.check,
-            hint: 'save-layout',
-            iconOnly: compact,
-            primary: true,
-            busy: _saving,
-            onPressed: _saving ? null : () => _save(draft),
-          ),
-          105,
-        ),
-      ] else
-        command(
-          CatalogButton(
-            label: localized(language, 'Изменить', 'Edit'),
-            icon: Icons.edit_outlined,
-            hint: 'edit-layout',
-            iconOnly: compact,
-            onPressed: _saving ? null : () => setState(() => _draft = board),
-          ),
-          width < 880 ? 92 : 127,
-        ),
-      command(
+    if (draft != null) {
+      return [
         CatalogButton(
+          label: localized(language, 'Отмена', 'Cancel'),
+          icon: Icons.close,
+          hint: 'button-close',
+          iconOnly: compact,
+          danger: true,
+          onPressed: _saving ? null : _back,
+        ),
+        CatalogButton(
+          label: localized(language, 'Готово', 'Done'),
+          icon: Icons.check,
+          hint: 'save-layout',
+          iconOnly: compact,
+          primary: true,
+          busy: _saving,
+          onPressed: _saving ? null : () => _save(draft),
+        ),
+      ];
+    }
+    return [
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 132),
+        child: CatalogButton(
+          label: localized(language, 'Изменить', 'Edit'),
+          icon: Icons.edit_outlined,
+          hint: 'edit-layout',
+          iconOnly: compact,
+          onPressed: _busy ? null : () => setState(() => _draft = board),
+        ),
+      ),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 165),
+        child: CatalogButton(
           label: localized(language, 'Добавить график', 'Add a chart'),
           icon: Icons.add,
           hint: 'panels',
-          iconOnly: compact || (draft != null && width < 1000),
-          primary: draft == null,
-          onPressed: _saving || board.tiles.length >= 32 ? null : _tileEditor,
+          iconOnly: compact,
+          primary: true,
+          onPressed: _busy || board.tiles.length >= 32 ? null : _tileEditor,
         ),
-        width < 880 ? 148 : 195,
       ),
+      if (GoRouter.maybeOf(context) != null) _dashboardSettings(language),
     ];
   }
 
-  List<Widget> _toolbar(
+  Widget _dashboardSettings(String language) => DashboardMenu(
+    alignment: AlignmentDirectional.bottomEnd,
+    items: [
+      MenuItemButton(
+        style: dashboardMenuItemStyle(danger: true),
+        leadingIcon: const Icon(Icons.delete_outline),
+        onPressed: _busy ? null : _openDelete,
+        child: Text(localized(language, 'Удалить дашборд', 'Delete dashboard')),
+      ),
+    ],
+    builder: (_, controller, _) => CatalogButton(
+      label: localized(language, 'Настройки дашборда', 'Dashboard settings'),
+      icon: Icons.settings_outlined,
+      iconOnly: true,
+      hint: 'dashboard-actions',
+      onPressed: _busy
+          ? null
+          : () => controller.isOpen ? controller.close() : controller.open(),
+    ),
+  );
+
+  List<Widget> _canvasActions(
     Dashboard board,
     String language,
-    double width, {
-    required bool fullscreen,
-  }) {
-    final periods = {
-      60,
-      300,
-      900,
-      3600,
-      21600,
-      86400,
-      604800,
-      2592000,
-      7776000,
-      board.timeRangeSeconds,
-    }.toList()..sort();
-    final refreshes = {0, 5, 15, 30, 60, 300, board.refreshSeconds}.toList()
-      ..sort();
-    final period = localized(language, 'Период', 'Time range');
-    final refresh = localized(language, 'Автообновление', 'Auto-refresh');
-    final explicitTiming = width >= 690;
-    final wide = width >= 1000;
-    final fitInMenu = width < 450;
-    final fit = localized(
-      language,
-      'Вписать графики в экран',
-      'Fit charts to screen',
-    );
-    final fitAction = board.tiles.isEmpty
-        ? null
-        : () => _canvas.currentState?.fitTiles();
-    final refreshAction = _saving || _loading || _reading
-        ? null
-        : _draft == null
-        ? _load
-        : _readData;
-    String refreshLabel(int seconds) => seconds == 0
-        ? localized(language, 'Выкл.', 'Off')
-        : _duration(seconds, language);
+    bool fullscreen,
+  ) {
+    final hasTiles = board.tiles.isNotEmpty;
     return [
-      if (explicitTiming) ...[
-        SizedBox(
-          width: wide ? 152 : 115,
-          child: WorkspaceSelect<int>(
-            label: period,
-            value: board.timeRangeSeconds,
-            options: [
-              for (final interval in periods)
-                WorkspaceSelectOption(
-                  interval,
-                  '${wide ? period : localized(language, 'Период', 'Range')} · ${_duration(interval, language)}',
-                ),
-            ],
-            onChanged: _saving
-                ? null
-                : (value) => _setPreferences(range: value),
-          ),
+      CatalogButton(
+        label: localized(language, 'К центру', 'Go to center'),
+        icon: Icons.my_location,
+        hint: 'dashboard-center',
+        iconOnly: true,
+        onPressed: hasTiles ? () => _canvas.currentState?.centerTiles() : null,
+      ),
+      CatalogButton(
+        label: localized(language, 'Уменьшить', 'Zoom out'),
+        icon: Icons.remove,
+        hint: 'dashboard-zoom-out',
+        iconOnly: true,
+        onPressed: hasTiles ? () => _canvas.currentState?.zoomOut() : null,
+      ),
+      CatalogButton(
+        label: localized(language, 'Увеличить', 'Zoom in'),
+        icon: Icons.add,
+        hint: 'dashboard-zoom-in',
+        iconOnly: true,
+        onPressed: hasTiles ? () => _canvas.currentState?.zoomIn() : null,
+      ),
+      CatalogButton(
+        label: localized(
+          language,
+          'Вписать графики в экран',
+          'Fit charts to screen',
         ),
-        SizedBox(
-          width: wide ? 186 : 130,
-          child: WorkspaceSelect<int>(
-            label: refresh,
-            value: board.refreshSeconds,
-            options: [
-              for (final interval in refreshes)
-                WorkspaceSelectOption(
-                  interval,
-                  '${wide ? refresh : localized(language, 'Авто', 'Auto')} · ${refreshLabel(interval)}',
-                ),
-            ],
-            onChanged: _saving
-                ? null
-                : (value) => _setPreferences(refresh: value),
-          ),
-        ),
-      ],
-      ..._actions(language, width),
-      if (!fitInMenu)
-        CatalogButton(
-          label: fit,
-          icon: Icons.fit_screen_outlined,
-          hint: 'fit-charts',
-          iconOnly: true,
-          onPressed: fitAction,
-        ),
+        icon: Icons.fit_screen_outlined,
+        hint: 'fit-charts',
+        iconOnly: true,
+        onPressed: hasTiles ? () => _canvas.currentState?.fitTiles() : null,
+      ),
       CatalogButton(
         label: fullscreen
             ? localized(
@@ -611,150 +604,66 @@ class _DashboardPageState extends State<DashboardPage> {
         iconOnly: true,
         onPressed: _toggleFullscreen,
       ),
-      MenuAnchor(
-        menuChildren: [
-          Builder(
-            builder: (context) => EscapeTarget(
-              kind: EscapeKind.close,
-              onEscape: MenuController.maybeOf(context)?.close,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!explicitTiming) ...[
-                    SubmenuButton(
-                      leadingIcon: const Icon(Icons.schedule_outlined),
-                      menuChildren: [
-                        for (final interval in periods)
-                          MenuItemButton(
-                            trailingIcon: interval == board.timeRangeSeconds
-                                ? const Icon(Icons.check, size: 18)
-                                : null,
-                            onPressed: _saving
-                                ? null
-                                : () => _setPreferences(range: interval),
-                            child: Text(_duration(interval, language)),
-                          ),
-                      ],
-                      child: Text(period),
-                    ),
-                    SubmenuButton(
-                      leadingIcon: const Icon(Icons.update_outlined),
-                      menuChildren: [
-                        for (final interval in refreshes)
-                          MenuItemButton(
-                            trailingIcon: interval == board.refreshSeconds
-                                ? const Icon(Icons.check, size: 18)
-                                : null,
-                            onPressed: _saving
-                                ? null
-                                : () => _setPreferences(refresh: interval),
-                            child: Text(refreshLabel(interval)),
-                          ),
-                      ],
-                      child: Text(refresh),
-                    ),
-                  ],
-                  if (fitInMenu)
-                    MenuItemButton(
-                      leadingIcon: const Icon(Icons.fit_screen_outlined),
-                      onPressed: fitAction,
-                      child: Text(fit),
-                    ),
-                  MenuItemButton(
-                    leadingIcon: const Icon(Icons.zoom_in),
-                    onPressed: () => _canvas.currentState?.zoomIn(),
-                    child: Text(localized(language, 'Увеличить', 'Zoom in')),
-                  ),
-                  MenuItemButton(
-                    leadingIcon: const Icon(Icons.zoom_out),
-                    onPressed: () => _canvas.currentState?.zoomOut(),
-                    child: Text(localized(language, 'Уменьшить', 'Zoom out')),
-                  ),
-                  MenuItemButton(
-                    leadingIcon: const Icon(Icons.my_location),
-                    onPressed: () => _canvas.currentState?.resetView(),
-                    child: Text(
-                      localized(language, 'К центру', 'Go to center'),
-                    ),
-                  ),
-                  MenuItemButton(
-                    leadingIcon: const Icon(Icons.refresh),
-                    onPressed: refreshAction,
-                    child: Text(localized(language, 'Обновить', 'Refresh')),
-                  ),
-                  if (_draft == null && GoRouter.maybeOf(context) != null)
-                    MenuItemButton(
-                      leadingIcon: const Icon(Icons.delete_outline),
-                      onPressed: _saving
-                          ? null
-                          : () => context.push(
-                              '/dashboards/${widget.uuid}/delete',
-                            ),
-                      child: Text(
-                        localized(
-                          language,
-                          'Удалить панель',
-                          'Delete dashboard',
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-        builder: (_, controller, _) => CatalogButton(
-          label: localized(language, 'Действия панели', 'Dashboard actions'),
-          icon: Icons.more_horiz,
-          iconOnly: true,
-          hint: 'dashboard-actions',
-          onPressed: () =>
-              controller.isOpen ? controller.close() : controller.open(),
-        ),
-      ),
     ];
   }
 
-  String _duration(int seconds, String language) {
-    if (seconds % 86400 == 0) {
-      return '${seconds ~/ 86400} ${localized(language, 'д', 'd')}';
-    }
-    if (seconds % 3600 == 0) {
-      return '${seconds ~/ 3600} ${localized(language, 'ч', 'h')}';
-    }
-    if (seconds % 60 == 0) {
-      return '${seconds ~/ 60} ${localized(language, 'мин', 'min')}';
-    }
-    return '$seconds ${localized(language, 'с', 's')}';
+  Widget _dashboardCanvas(Dashboard board, String language, bool fullscreen) {
+    final actions = _canvasActions(board, language, fullscreen);
+    const actionSize = 44.0;
+    const spacing = 4.0;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final actionsPerRow =
+            ((bounds.maxWidth + spacing) / (actionSize + spacing))
+                .floor()
+                .clamp(1, actions.length);
+        final rows = (actions.length / actionsPerRow).ceil();
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            DashboardCanvas(
+              key: _canvas,
+              tiles: board.tiles,
+              language: language,
+              editing: _draft != null && !_saving,
+              tileBuilder: (tile) => _chart(tile, language),
+              onPlacement: _place,
+              onEdit: _tileEditor,
+              bottomInset: rows * (actionSize + spacing),
+            ),
+            PositionedDirectional(
+              start: 0,
+              end: 0,
+              bottom: 0,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: spacing,
+                runSpacing: spacing,
+                children: actions,
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     final board = _visible;
-    final fullscreen = _fullscreen.isShowing;
+    final fullscreen = _fullscreen;
     return PopScope(
       canPop: !fullscreen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _fullscreen.isShowing) _toggleFullscreen();
+        if (!didPop && _fullscreen) _toggleFullscreen();
       },
-      child: OverlayPortal(
-        controller: _fullscreen,
-        overlayLocation: OverlayChildLocation.rootOverlay,
-        overlayChildBuilder: (context) => Material(
-          color: sceneBackground,
-          child: SafeArea(
-            bottom: false,
-            child: FocusScope(
-              autofocus: true,
-              child: _workspace(board, language, fullscreen: true),
-            ),
-          ),
-        ),
-        child: fullscreen
-            ? const SizedBox.expand()
-            : _workspace(board, language, fullscreen: false),
+      child: SafeArea(
+        left: fullscreen,
+        top: fullscreen,
+        right: fullscreen,
+        bottom: false,
+        child: _workspace(board, language, fullscreen: fullscreen),
       ),
     );
   }
@@ -764,45 +673,66 @@ class _DashboardPageState extends State<DashboardPage> {
     String language, {
     required bool fullscreen,
   }) => LayoutBuilder(
-    builder: (context, bounds) => WorkspacePage(
-      title: board?.name ?? localized(language, 'Панель', 'Dashboard'),
-      maxWidth: double.infinity,
-      scrollable: false,
-      selectable: false,
-      dense: true,
-      onBack: fullscreen ? _toggleFullscreen : _back,
-      actions: board == null
-          ? const []
-          : _toolbar(board, language, bounds.maxWidth, fullscreen: fullscreen),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 4,
-        children: [
-          if (_failure case final failure?)
-            CatalogError(
+    builder: (context, bounds) {
+      final width = bounds.maxWidth;
+      final inlineTiming = width >= 940;
+      final timing = board == null
+          ? null
+          : DashboardTimingControls(
               language: language,
-              error: failure,
-              retry: board == null ? _load : null,
-            ),
-          if (_dataFailure case final failure?)
-            CatalogError(language: language, error: failure, retry: _readData),
-          if (_loading || _saving) const LinearProgressIndicator(minHeight: 2),
-          if (board != null)
-            Expanded(
-              child: DashboardCanvas(
-                key: _canvas,
-                tiles: board.tiles,
-                language: language,
-                editing: _draft != null && !_saving,
-                tileBuilder: (tile) => _chart(tile, language),
-                onPlacement: _place,
-                onEdit: _tileEditor,
-                onAdd: _saving ? null : _tileEditor,
-              ),
-            ),
+              range: board.timeRangeSeconds,
+              refreshSeconds: board.refreshSeconds,
+              onRange: _busy ? null : (value) => _setPreferences(range: value),
+              onInterval: _busy
+                  ? null
+                  : (value) => _setPreferences(refresh: value),
+              onRefresh: _busy || _reading
+                  ? null
+                  : _draft == null
+                  ? _load
+                  : _readData,
+              tight: width < 405,
+              iconOnlyRefresh: width < 310,
+            );
+      return WorkspacePage(
+        title: board?.name ?? localized(language, 'Панель', 'Dashboard'),
+        titleStyle: TextStyle(fontSize: width < 560 ? 28 : 32),
+        matchBottomInset: true,
+        maxWidth: double.infinity,
+        scrollable: false,
+        selectable: false,
+        dense: true,
+        onBack: fullscreen ? _toggleFullscreen : _back,
+        actions: [
+          if (inlineTiming) ?timing,
+          if (board != null) ..._actions(board, language, width),
         ],
-      ),
-    ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 4,
+          children: [
+            if (!inlineTiming && timing != null)
+              Align(alignment: AlignmentDirectional.centerStart, child: timing),
+            if (_failure case final failure?)
+              CatalogError(
+                language: language,
+                error: failure,
+                retry: board == null ? _load : null,
+              ),
+            if (_dataFailure case final failure?)
+              CatalogError(
+                language: language,
+                error: failure,
+                retry: _readData,
+              ),
+            if (_loading || _saving)
+              const LinearProgressIndicator(minHeight: 2),
+            if (board != null)
+              Expanded(child: _dashboardCanvas(board, language, fullscreen)),
+          ],
+        ),
+      );
+    },
   );
 }
 
@@ -916,7 +846,7 @@ class _DashboardDeletePageState extends State<DashboardDeletePage> {
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    final label = localized(language, 'Удалить панель', 'Delete dashboard');
+    final label = localized(language, 'Удалить дашборд', 'Delete dashboard');
     return WorkspacePage(
       title: label,
       onBack: _busy
@@ -930,6 +860,7 @@ class _DashboardDeletePageState extends State<DashboardDeletePage> {
             },
       maxWidth: 720,
       child: WorkspaceSurface(
+        isError: true,
         padding: const EdgeInsets.all(16),
         child: Column(
           spacing: 14,
@@ -938,7 +869,7 @@ class _DashboardDeletePageState extends State<DashboardDeletePage> {
             Text(
               localized(
                 language,
-                'Будут удалены панель, её визуализации и их связи с узлами.',
+                'Будут удалены дашборд, его графики и связи этих графиков с узлами.',
                 'The dashboard, its panels, and their node links will be removed.',
               ),
             ),

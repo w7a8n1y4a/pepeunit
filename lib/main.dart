@@ -130,6 +130,20 @@ class _BootFailure extends StatelessWidget {
   }
 }
 
+const _appFont = 'OpenGost Type B';
+
+const pepeunitTooltipTheme = TooltipThemeData(
+  decoration: ShapeDecoration(
+    color: hexFill,
+    shape: BeveledRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(6)),
+      side: BorderSide(color: workspaceBorder),
+    ),
+  ),
+  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+  textStyle: TextStyle(color: Colors.white, fontSize: 16, fontFamily: _appFont),
+);
+
 class PepeunitApp extends StatefulWidget {
   /// [background] is false in tests: the mosaic keeps a timer running.
   const PepeunitApp({this.background = true, this.desktop = false, super.key});
@@ -784,7 +798,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
       theme: ThemeData(
         brightness: Brightness.dark,
         splashFactory: InkRipple.splashFactory,
-        fontFamily: 'OpenGost Type B',
+        fontFamily: _appFont,
         // Material reads these from the platform: a compact density on the
         // desktop, tap targets that shrink there, the text geometry of the
         // system font. One fixed value each keeps the screens the same.
@@ -818,6 +832,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
           selectionHandleColor: Color(0xFF78D1EF),
         ),
         dividerTheme: const DividerThemeData(color: workspaceBorder),
+        tooltipTheme: pepeunitTooltipTheme,
         inputDecorationTheme: const InputDecorationTheme(
           filled: false,
           isDense: true,

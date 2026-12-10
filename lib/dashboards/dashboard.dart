@@ -57,12 +57,14 @@ String newDashboardTileId() {
 }
 
 class Dashboard {
+  static const defaultTimeRangeSeconds = 6 * 60 * 60;
+
   const Dashboard({
     required this.uuid,
     required this.name,
     this.created = '',
     this.revision = 0,
-    this.timeRangeSeconds = 3600,
+    this.timeRangeSeconds = defaultTimeRangeSeconds,
     this.refreshSeconds = 30,
     this.tiles = const [],
   });
@@ -96,7 +98,8 @@ class Dashboard {
     name: json['name'] as String,
     created: json['create_datetime'] as String? ?? '',
     revision: json['revision'] as int? ?? 0,
-    timeRangeSeconds: json['time_range_seconds'] as int? ?? 3600,
+    timeRangeSeconds:
+        json['time_range_seconds'] as int? ?? defaultTimeRangeSeconds,
     refreshSeconds: json['refresh_seconds'] as int? ?? 30,
     tiles: _objects(json['tiles']).map(DashboardPanel.fromJson).toList(),
   );
@@ -108,6 +111,30 @@ class Dashboard {
     'refresh_seconds': refreshSeconds,
     'tiles': tiles.map((tile) => tile.toJson()).toList(),
   };
+}
+
+final _dashboardHexColor = RegExp(r'^#[0-9a-fA-F]{6}$');
+
+bool dashboardColorValid(String value) =>
+    value.length == 7 && _dashboardHexColor.hasMatch(value);
+
+class DashboardColors {
+  const DashboardColors({required this.start, this.end});
+
+  final String start;
+  final String? end;
+
+  static DashboardColors? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final start = json['start'];
+    final end = json['end'];
+    if (start is! String || !dashboardColorValid(start)) return null;
+    if (end == null) return DashboardColors(start: start);
+    if (end is! String || !dashboardColorValid(end)) return null;
+    return DashboardColors(start: start, end: end);
+  }
+
+  Map<String, Object?> toJson() => {'start': start, 'end': ?end};
 }
 
 class DashboardPanel {
@@ -123,6 +150,9 @@ class DashboardPanel {
     this.min,
     this.max,
     this.statistic = 'last',
+    this.showTime = true,
+    this.showSource = true,
+    this.colors,
     this.sources = const [],
   });
 
@@ -137,6 +167,9 @@ class DashboardPanel {
   final double? min;
   final double? max;
   final String statistic;
+  final bool showTime;
+  final bool showSource;
+  final DashboardColors? colors;
   final List<DashboardSource> sources;
   static const _unchanged = Object();
 
@@ -151,6 +184,9 @@ class DashboardPanel {
     Object? min = _unchanged,
     Object? max = _unchanged,
     String? statistic,
+    bool? showTime,
+    bool? showSource,
+    Object? colors = _unchanged,
     List<DashboardSource>? sources,
   }) => DashboardPanel(
     uuid: uuid,
@@ -164,6 +200,11 @@ class DashboardPanel {
     min: identical(min, _unchanged) ? this.min : (min as num?)?.toDouble(),
     max: identical(max, _unchanged) ? this.max : (max as num?)?.toDouble(),
     statistic: statistic ?? this.statistic,
+    showTime: showTime ?? this.showTime,
+    showSource: showSource ?? this.showSource,
+    colors: identical(colors, _unchanged)
+        ? this.colors
+        : colors as DashboardColors?,
     sources: sources ?? this.sources,
   );
 
@@ -179,6 +220,9 @@ class DashboardPanel {
     min: (json['min'] as num?)?.toDouble(),
     max: (json['max'] as num?)?.toDouble(),
     statistic: json['statistic'] as String? ?? 'last',
+    showTime: json['show_time'] as bool? ?? true,
+    showSource: json['show_source'] as bool? ?? true,
+    colors: DashboardColors.fromJson(json['colors']),
     sources: _objects(json['sources']).map(DashboardSource.fromJson).toList(),
   );
 
@@ -194,6 +238,9 @@ class DashboardPanel {
     'min': min,
     'max': max,
     'statistic': statistic,
+    if (!showTime) 'show_time': false,
+    if (!showSource) 'show_source': false,
+    'colors': ?colors?.toJson(),
     'sources': sources.map((source) => source.toJson()).toList(),
   };
 }
@@ -247,6 +294,7 @@ class DashboardSeries {
     this.error,
     this.sampleCount,
     this.truncated = false,
+    this.fieldUnits = const {},
   });
 
   final String unitIoUuid;
@@ -259,6 +307,7 @@ class DashboardSeries {
   final String? error;
   final int? sampleCount;
   final bool truncated;
+  final Map<String, String> fieldUnits;
 
   factory DashboardSeries.fromJson(Map<String, Object?> json) =>
       DashboardSeries(
@@ -291,6 +340,9 @@ class DashboardSeries {
       error: error,
       sampleCount: sampleCount,
       truncated: truncated,
+      fieldUnits: field.dataType == 'object'
+          ? schema._descendantUnits(fieldPath)
+          : const {},
     );
   }
 
@@ -348,9 +400,13 @@ class DashboardField {
   final double? min;
   final double? max;
 
+  bool get isNumeric => _numericTypes.contains(dataType?.toLowerCase());
+
   bool get isNumericArray =>
       dataType == 'array' &&
-      const {'int', 'float', 'number'}.contains(itemDataType);
+      _numericTypes.contains(itemDataType?.toLowerCase());
+
+  static const _numericTypes = {'int', 'float', 'number'};
 
   factory DashboardField.fromDefinition(String path, Map schema) {
     final items = schema['items'];
@@ -438,6 +494,33 @@ class DashboardSourceSchema {
     }
     return null;
   }
+
+  bool hasNumericDescendants(String? path) {
+    final descendants = _descendants(path);
+    return descendants.isEmpty ||
+        descendants.any(
+          (field) =>
+              field.isNumeric ||
+              field.isNumericArray ||
+              field.dataType == null ||
+              field.dataType == 'any' ||
+              (field.dataType == 'array' &&
+                  (field.itemDataType == null || field.itemDataType == 'any')),
+        );
+  }
+
+  Map<String, String> _descendantUnits(String? path) {
+    final prefixLength = path == null || path.isEmpty ? 0 : path.length + 1;
+    return {
+      for (final field in _descendants(path))
+        field.path.substring(prefixLength): ?field.unit,
+    };
+  }
+
+  Iterable<DashboardField> _descendants(String? path) =>
+      path == null || path.isEmpty
+      ? fields
+      : fields.where((field) => field.path.startsWith('$path.'));
 }
 
 Iterable<Map<String, Object?>> _objects(Object? value) sync* {

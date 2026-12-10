@@ -14,11 +14,11 @@ void main() {
   testWidgets(
     'devices load lazily and numeric arrays preview without overrides',
     (tester) async {
-      tester.view.physicalSize = const Size(1024, 880);
+      tester.view.physicalSize = const Size(1440, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final model = _EditorModel();
+      final model = _EditorModel(paginatedDevices: true);
       addTearDown(model.dispose);
       model.vault.instances.add(
         InstanceRecord(
@@ -65,18 +65,60 @@ void main() {
       expect(find.text('Greenhouse'), findsOneWidget);
       expect(find.text('Other farm'), findsNothing);
 
-      await tester.tap(find.widgetWithText(CatalogButton, 'Other devices'));
+      final form = find.byKey(const ValueKey('dashboard-editor-form'));
+      final preview = find.byKey(const ValueKey('dashboard-editor-preview'));
+      expect(
+        tester.getSize(form).width,
+        closeTo(tester.getSize(preview).width, 1),
+      );
+
+      final title = find.widgetWithText(TextField, 'Tile title');
+      final heading = find.text('Add a chart');
+      expect(
+        tester.getTopLeft(title).dy,
+        greaterThan(tester.getBottomLeft(heading).dy),
+      );
+      expect(
+        tester.getTopLeft(title).dx,
+        closeTo(tester.getTopLeft(heading).dx, 1),
+      );
+      await tester.enterText(title, 'Greenhouse temperature');
+
+      await tester.tap(find.byTooltip('Next'));
       await tester.pumpAndSettle();
+      expect(model.deviceOffsets.last, greaterThan(0));
+      expect(find.text('Greenhouse'), findsNothing);
+      await tester.tap(find.byTooltip('Previous'));
+      await tester.pumpAndSettle();
+      expect(model.deviceOffsets.last, 0);
+      expect(find.text('Greenhouse'), findsOneWidget);
+
+      final filter = find.widgetWithText(CatalogButton, 'Filters');
+      final deviceSearch = find.byKey(
+        const ValueKey('dashboard-device-search'),
+      );
+      expect(
+        tester.getCenter(filter).dy,
+        closeTo(tester.getCenter(deviceSearch).dy, 12),
+      );
+      expect(find.widgetWithText(CatalogButton, 'Other devices'), findsNothing);
+      Future<void> chooseOwner(String label) async {
+        final choice = find.widgetWithText(CatalogButton, label);
+        if (choice.evaluate().isEmpty) {
+          await tester.tap(filter);
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(choice);
+        await tester.pumpAndSettle();
+      }
+
+      await chooseOwner('Other devices');
       expect(find.text('Other farm'), findsOneWidget);
       expect(find.text('Greenhouse'), findsNothing);
       expect(model.expanded, isEmpty);
-      await tester.tap(find.widgetWithText(CatalogButton, 'My devices'));
-      await tester.pumpAndSettle();
+      await chooseOwner('My devices');
       await tester.enterText(
-        find.descendant(
-          of: find.byType(CatalogSearchField),
-          matching: find.byType(TextField),
-        ),
+        find.descendant(of: deviceSearch, matching: find.byType(TextField)),
         'Green',
       );
       await tester.pump(const Duration(milliseconds: 220));
@@ -87,16 +129,70 @@ void main() {
       await tester.tap(find.widgetWithText(ListTile, 'Greenhouse'));
       await tester.pumpAndSettle();
       expect(model.expanded, ['greenhouse']);
-      expect(find.text('Output · Up to 64 records'), findsOneWidget);
+      expect(find.text('Output · Up to 64 records'), findsWidgets);
       expect(find.text('Disabled'), findsNothing);
       expect(find.text('Unconfigured'), findsNothing);
 
-      await tester.tap(find.widgetWithText(CheckboxListTile, 'temperature'));
+      final topics = [
+        for (final name in ['temperature', 'pressure', 'humidity'])
+          tester.getTopLeft(find.byKey(ValueKey(name))),
+      ];
+      expect(topics[0].dy, topics[1].dy);
+      expect(topics[1].dy, topics[2].dy);
+      expect(topics[0].dx, lessThan(topics[1].dx));
+      expect(topics[1].dx, lessThan(topics[2].dx));
+
+      final topicPages = find.byKey(
+        const ValueKey('dashboard-topic-pages:greenhouse'),
+      );
+      await tester.ensureVisible(topicPages);
+      await tester.tap(
+        find.descendant(of: topicPages, matching: find.byTooltip('Next')),
+      );
+      await tester.pumpAndSettle();
+      expect(model.ioOffsets.last, greaterThan(0));
+      expect(find.byKey(const ValueKey('temperature')), findsNothing);
+      await tester.ensureVisible(topicPages);
+      await tester.tap(
+        find.descendant(of: topicPages, matching: find.byTooltip('Previous')),
+      );
+      await tester.pumpAndSettle();
+      expect(model.ioOffsets.last, 0);
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const ValueKey('dashboard-topic-search:greenhouse')),
+          matching: find.byType(TextField),
+        ),
+        'temp',
+      );
+      await tester.pump(const Duration(milliseconds: 220));
+      await tester.pumpAndSettle();
+      expect(model.ioSearches.last, 'temp');
+      expect(model.ioOffsets.last, 0);
+
+      await tester.tap(find.byKey(const ValueKey('temperature')));
       await tester.pumpAndSettle();
       expect(previews.last.sources.single.fieldPath, 'readings');
       expect(previews.last.type, 'timeseries');
+      expect(previews.last.title, 'Greenhouse temperature');
+      expect(previews.last.showTime, isTrue);
+      expect(previews.last.showSource, isFalse);
+      expect(previews.last.toJson()['show_source'], isFalse);
 
-      await tester.tap(find.widgetWithText(TextButton, 'Time series'));
+      final timeSeries = find.widgetWithText(TextButton, 'Time series');
+      expect(
+        find.descendant(
+          of: timeSeries,
+          matching: find.byIcon(Icons.show_chart),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getCenter(timeSeries).dy,
+        lessThan(tester.getCenter(find.text('Preview data')).dy),
+      );
+      await tester.tap(timeSeries);
       await tester.pumpAndSettle();
       final picker = find.byType(DashboardVisualizationPicker);
       expect(tester.getRect(picker).width, greaterThan(800));
@@ -105,13 +201,24 @@ void main() {
         'Histogram (distribution)',
       );
       expect(tester.widget<ListTile>(histogram).enabled, isTrue);
+      expect(
+        tester
+            .widget<ListTile>(find.widgetWithText(ListTile, 'Pie chart'))
+            .enabled,
+        isTrue,
+      );
       await tester.tap(
         find.descendant(of: picker, matching: find.byTooltip('Close')),
       );
       await tester.pumpAndSettle();
 
       final latest = find.widgetWithText(CheckboxListTile, 'Last value only');
+      expect(latest, findsNothing);
+      await _selectEditorTab(tester, 'selected');
+      expect(find.text('Preview data'), findsOneWidget);
+      expect(deviceSearch, findsNothing);
       await tester.ensureVisible(latest);
+      await tester.pumpAndSettle();
       await tester.tap(latest);
       await tester.pumpAndSettle();
       expect(previews.last.type, 'histogram');
@@ -119,18 +226,233 @@ void main() {
       expect(previews.last.unit, isNull);
       expect(previews.last.min, isNull);
       expect(previews.last.max, isNull);
+      await _selectEditorTab(tester, 'devices');
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(
+                  const ValueKey('dashboard-topic-search:greenhouse'),
+                ),
+                matching: find.byType(TextField),
+              ),
+            )
+            .controller
+            ?.text,
+        'temp',
+      );
+      expect(
+        tester
+            .widget<CheckboxListTile>(find.byKey(const ValueKey('temperature')))
+            .value,
+        isTrue,
+      );
+      await _selectEditorTab(tester, 'settings');
+      expect(deviceSearch, findsNothing);
+      expect(latest, findsNothing);
+      expect(find.widgetWithText(SwitchListTile, 'Show time'), findsNothing);
+      expect(
+        find.widgetWithText(SwitchListTile, 'Show source'),
+        findsOneWidget,
+      );
+      final chart = find.widgetWithText(TextButton, 'Histogram (distribution)');
+      await tester.tap(chart);
+      await tester.pumpAndSettle();
+      final table = find.widgetWithText(ListTile, 'Sample table');
+      await tester.ensureVisible(table);
+      await tester.pumpAndSettle();
+      await tester.tap(table);
+      await tester.pumpAndSettle();
+      final showTime = find.widgetWithText(SwitchListTile, 'Show time');
+      final showSource = find.widgetWithText(SwitchListTile, 'Show source');
+      expect(tester.widget<SwitchListTile>(showTime).value, isTrue);
+      expect(tester.widget<SwitchListTile>(showSource).value, isFalse);
+      await tester.ensureVisible(showTime);
+      await tester.pumpAndSettle();
+      await tester.tap(showTime);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(showSource);
+      await tester.pumpAndSettle();
+      await tester.tap(showSource);
+      await tester.pumpAndSettle();
+      expect(previews.last.showTime, isFalse);
+      expect(previews.last.showSource, isTrue);
+
+      final tableChart = find.widgetWithText(TextButton, 'Sample table');
+      await tester.tap(tableChart);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Logs'));
+      await tester.pumpAndSettle();
+      expect(previews.last.type, 'logs');
+      expect(tester.widget<SwitchListTile>(showTime).value, isFalse);
+      expect(tester.widget<SwitchListTile>(showSource).value, isTrue);
+      await tester.ensureVisible(showTime);
+      await tester.pumpAndSettle();
+      await tester.tap(showTime);
+      await tester.pumpAndSettle();
+      expect(previews.last.showTime, isTrue);
+      expect(previews.last.showSource, isTrue);
       expect(find.text('Preview data'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'the chart picker is reachable on a narrow editor without preview',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final model = _EditorModel();
+      addTearDown(model.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: child!,
+          ),
+          home: DashboardTileEditor(
+            model: model,
+            language: 'en',
+            position: (x: 0, y: 0, w: 6, h: 4),
+            inspect: (_) async =>
+                const DashboardSourceSchema(dataType: 'float'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final heading = find.text('Add a chart');
+      final title = find.widgetWithText(TextField, 'Tile title');
+      final chart = find.widgetWithText(TextButton, 'Time series');
+      expect(
+        tester.getTopLeft(title).dy,
+        greaterThan(tester.getTopLeft(heading).dy),
+      );
+      expect(
+        tester.getTopLeft(chart).dy,
+        greaterThan(tester.getTopLeft(title).dy),
+      );
+      await tester.tap(chart);
+      await tester.pumpAndSettle();
+      expect(find.byType(DashboardVisualizationPicker), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('color edits preview and apply a validated gradient', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1024, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final model = _EditorModel();
+    addTearDown(model.dispose);
+    final previews = <DashboardPanel>[];
+    DashboardTileEdit? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await showDialog<DashboardTileEdit>(
+                context: context,
+                builder: (context) => DashboardTileEditor(
+                  model: model,
+                  language: 'en',
+                  position: (x: 0, y: 0, w: 6, h: 4),
+                  panel: const DashboardPanel(
+                    uuid: 'tile',
+                    title: 'Temperature',
+                    type: 'timeseries',
+                    x: 0,
+                    y: 0,
+                    w: 6,
+                    h: 4,
+                    colors: DashboardColors(start: '#123456'),
+                    sources: [DashboardSource(unitIoUuid: 'temperature')],
+                  ),
+                  inspect: (_) async =>
+                      const DashboardSourceSchema(dataType: 'float'),
+                  preview: (tile) {
+                    previews.add(tile);
+                    return const Text('Preview data');
+                  },
+                ),
+              );
+            },
+            child: const Text('Edit tile'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Edit tile'));
+    await tester.pumpAndSettle();
+    expect(previews.last.colors?.start, '#123456');
+    expect(previews.last.colors?.end, isNull);
+    expect(previews.last.showSource, isTrue);
+    await _selectEditorTab(tester, 'settings');
+
+    final scroll = find
+        .descendant(
+          of: find.byType(DashboardTileEditor),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final colorMode = find.widgetWithText(TextButton, 'Single color');
+    await tester.scrollUntilVisible(colorMode, 150, scrollable: scroll);
+    await tester.pumpAndSettle();
+    await tester.tap(colorMode);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Gradient'));
+    await tester.pumpAndSettle();
+
+    final start = find.widgetWithText(TextField, 'Color at minimum');
+    await tester.ensureVisible(start);
+    await tester.pumpAndSettle();
+    await tester.enterText(start, 'bad');
+    await tester.tap(find.widgetWithText(CatalogButton, 'Apply'));
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+    expect(find.text('Enter colors in #RRGGBB format.'), findsWidgets);
+
+    await tester.enterText(start, '12abef');
+    await tester.pumpAndSettle();
+    final mint = find.byTooltip('Mint · #7EDAB4').last;
+    await tester.ensureVisible(mint);
+    await tester.pumpAndSettle();
+    await tester.tap(mint);
+    await tester.pumpAndSettle();
+    expect(previews.last.colors?.start, '#12ABEF');
+    expect(previews.last.colors?.end, '#7EDAB4');
+    await tester.tap(find.widgetWithText(CatalogButton, 'Apply'));
+    await tester.pumpAndSettle();
+    expect(result?.tile?.colors?.toJson(), {
+      'start': '#12ABEF',
+      'end': '#7EDAB4',
+    });
+  });
+}
+
+Future<void> _selectEditorTab(WidgetTester tester, String tab) async {
+  await tester.tap(find.byKey(ValueKey('dashboard-editor-tab-$tab')));
+  await tester.pumpAndSettle();
 }
 
 class _EditorModel extends AppModel {
-  _EditorModel() : super(store: MemoryVaultStore());
+  _EditorModel({this.paginatedDevices = false})
+    : super(store: MemoryVaultStore());
 
+  final bool paginatedDevices;
   final owners = <String>[];
   final searches = <String>[];
+  final deviceOffsets = <int>[];
   final expanded = <String>[];
+  final ioSearches = <String>[];
+  final ioOffsets = <int>[];
 
   @override
   Future<({int count, List<Unit> units})> listUnits({
@@ -144,7 +466,17 @@ class _EditorModel extends AppModel {
   }) async {
     owners.add(query!.owner);
     searches.add(query.text);
-    return (count: 1, units: [_device('greenhouse', 'Greenhouse', 'owner')]);
+    deviceOffsets.add(offset);
+    final devices = [
+      _device('greenhouse', 'Greenhouse', 'owner'),
+      if (paginatedDevices)
+        for (var index = 0; index < limit; index++)
+          _device('device-$index', 'Device $index', 'owner'),
+    ].where((device) => device.name.contains(query.text)).toList();
+    return (
+      count: devices.length,
+      units: devices.skip(offset).take(limit).toList(),
+    );
   }
 
   @override
@@ -159,16 +491,22 @@ class _EditorModel extends AppModel {
     String unitUuid, {
     required int offset,
     required int limit,
+    String search = '',
   }) async {
     expanded.add(unitUuid);
-    return (
-      count: 3,
-      ios: [
-        _io(unitUuid, 'temperature'),
-        _io(unitUuid, 'Disabled', active: false),
-        _io(unitUuid, 'Unconfigured', configured: false),
-      ],
-    );
+    ioSearches.add(search);
+    ioOffsets.add(offset);
+    final ios = [
+      _io(unitUuid, 'temperature'),
+      _io(unitUuid, 'pressure'),
+      _io(unitUuid, 'humidity'),
+      if (paginatedDevices)
+        for (var index = 0; index < limit; index++)
+          _io(unitUuid, 'topic-$index'),
+      _io(unitUuid, 'Disabled', active: false),
+      _io(unitUuid, 'Unconfigured', configured: false),
+    ].where((io) => io.topic.contains(search)).toList();
+    return (count: ios.length, ios: ios.skip(offset).take(limit).toList());
   }
 }
 

@@ -148,6 +148,8 @@ class WorkspacePage extends StatelessWidget {
     this.primaryAction,
     this.compactActions,
     this.headerEndInset = 0,
+    this.titleStyle,
+    this.matchBottomInset = false,
     this.onBack,
     this.maxWidth = 1280,
     this.scrollable = true,
@@ -163,6 +165,8 @@ class WorkspacePage extends StatelessWidget {
   final Widget? primaryAction;
   final List<Widget>? compactActions;
   final double headerEndInset;
+  final TextStyle? titleStyle;
+  final bool matchBottomInset;
   final VoidCallback? onBack;
   final Widget child;
   final double maxWidth;
@@ -192,7 +196,8 @@ class WorkspacePage extends StatelessWidget {
             (dense
                     ? Theme.of(context).textTheme.titleLarge
                     : Theme.of(context).textTheme.headlineMedium)
-                ?.copyWith(fontWeight: FontWeight.w700, height: 1.12),
+                ?.copyWith(fontWeight: FontWeight.w700, height: 1.12)
+                .merge(titleStyle),
       ),
     );
     final page = EscapeTarget(
@@ -209,7 +214,12 @@ class WorkspacePage extends StatelessWidget {
               final bottom = MediaQuery.paddingOf(context).bottom;
               final inset = constraints.maxWidth < 560 ? 8.0 : 14.0;
               final padding = dense
-                  ? EdgeInsets.fromLTRB(inset, 8, inset, 6 + bottom)
+                  ? EdgeInsets.fromLTRB(
+                      inset,
+                      8,
+                      inset,
+                      (matchBottomInset ? inset : 6) + bottom,
+                    )
                   : EdgeInsets.fromLTRB(gap, gap, gap, gap + 12 + bottom);
               final inlineActions =
                   headerActions.isNotEmpty &&

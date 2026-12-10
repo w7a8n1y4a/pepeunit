@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
@@ -11,9 +12,14 @@ import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_canvas.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
+import 'package:pepeunit_client/features/dashboards/dashboards_chrome.dart';
+import 'package:pepeunit_client/features/dashboards/dashboards_page.dart';
 import 'package:pepeunit_client/features/dashboards/panel_visualization.dart';
+import 'package:pepeunit_client/features/workspace/app_shell.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
-import 'package:pepeunit_client/features/workspace/workspace_select.dart';
+import 'package:pepeunit_client/hive/background.dart';
+import 'package:pepeunit_client/hive/grain.dart';
+import 'package:pepeunit_client/hive/hex_scene.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/units/unit.dart';
 
@@ -71,17 +77,18 @@ void main() {
           ],
           language: 'en',
           editing: false,
-          tileBuilder: (tile) => tile == first
-              ? ListView.builder(
-                  controller: scroll,
-                  itemExtent: 30,
-                  itemCount: 100,
-                  itemBuilder: (_, index) => Text('$index'),
-                )
-              : const SizedBox.expand(),
+          tileBuilder: (tile) => DashboardTileContent(
+            tile == first
+                ? ListView.builder(
+                    controller: scroll,
+                    itemExtent: 30,
+                    itemCount: 100,
+                    itemBuilder: (_, index) => Text('$index'),
+                  )
+                : const SizedBox.expand(),
+          ),
           onPlacement: (_, _) {},
           onEdit: (_) {},
-          onAdd: null,
         ),
       ),
     );
@@ -119,7 +126,7 @@ void main() {
     expect(zoomed.center.dx, closeTo(initial.center.dx, .01));
     expect(tester.getRect(title).height, greaterThan(titleHeight));
     expect(tester.getRect(sample).height, greaterThan(sampleHeight));
-    await wheel(65, modifier: LogicalKeyboardKey.altLeft);
+    await wheel(65, modifier: LogicalKeyboardKey.controlLeft);
     expect(tester.getRect(firstTile).width, closeTo(initial.width, .01));
     expect(tester.getRect(title).height, closeTo(titleHeight, .01));
     await wheel(40, modifier: LogicalKeyboardKey.shiftLeft);
@@ -127,13 +134,21 @@ void main() {
     expect(panned.left, closeTo(initial.left - 40, .01));
     expect(panned.top, closeTo(initial.top, .01));
     expect(scroll.offset, 50);
+    canvas.currentState!.centerTiles();
+    await tester.pump();
+    final recentered = tester
+        .getRect(firstTile)
+        .expandToInclude(tester.getRect(secondTile));
+    expect(recentered.center.dx, closeTo(viewport.center.dx, .01));
+    expect(recentered.center.dy, closeTo(viewport.center.dy, .01));
+    expect(tester.getRect(firstTile).width, closeTo(panned.width, .01));
     canvas.currentState!.fitTiles();
     await tester.pump();
     expect(tester.getRect(firstTile), initial);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Alt wheel enlarges chart text after fitting a 4K viewport', (
+  testWidgets('Control wheel enlarges chart text after fitting a 4K viewport', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(3840, 2160);
@@ -155,10 +170,10 @@ void main() {
           ],
           language: 'en',
           editing: false,
-          tileBuilder: (_) => const Center(child: Text('1,234')),
+          tileBuilder: (_) =>
+              const DashboardTileContent(Center(child: Text('1,234'))),
           onPlacement: (_, _) {},
           onEdit: (_) {},
-          onAdd: null,
         ),
       ),
     );
@@ -174,7 +189,92 @@ void main() {
     );
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.pump();
-    expect(tester.getRect(value).height, greaterThan(fit.height));
+    expect(tester.getRect(value).height, fit.height);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        kind: PointerDeviceKind.mouse,
+        position: tester.getRect(value).center,
+        scrollDelta: const Offset(0, -120),
+      ),
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final zoomed = tester.getRect(value);
+    expect(zoomed.height, greaterThan(fit.height));
+    await tester.sendEventToBinding(
+      PointerScaleEvent(
+        kind: PointerDeviceKind.mouse,
+        position: zoomed.center,
+        scale: 1.25,
+      ),
+    );
+    await tester.pump();
+    expect(tester.getRect(value).height, greaterThan(zoomed.height));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('short tiles give one value most of the available space', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(480, 720);
+    addTearDown(tester.view.reset);
+    final font = FontLoader('OpenGost Type B')
+      ..addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf'));
+    await font.load();
+    const tile = DashboardPanel(
+      uuid: 'stat',
+      title: 'Temperature',
+      type: 'stat',
+      x: -2,
+      y: -2,
+      w: 4,
+      h: 3,
+      sources: [DashboardSource(unitIoUuid: 'sensor')],
+    );
+    final api = _DashboardCanvasApi(truncated: true);
+    api.board = api.board.copyWith(tiles: [tile]);
+    final model = await _model(api, 'en');
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: MaterialApp(
+          theme: ThemeData(fontFamily: 'OpenGost Type B'),
+          home: const DashboardPage(uuid: 'board'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final notice = find.byTooltip(
+      'Some samples are shown. Shorten the range for more detail.',
+    );
+    final title = find.text(tile.title);
+    expect(tester.getCenter(notice).dy, closeTo(tester.getCenter(title).dy, 1));
+
+    final frame = find.byKey(ValueKey(tile.uuid)).first;
+    final cell = tester.getSize(frame).width / tile.w;
+    final handle = find.byIcon(Icons.open_in_full);
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
+    await tester.drag(handle, Offset(0, -cell));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Done'));
+    await tester.pumpAndSettle();
+    expect(api.board.tiles.single.h, 2);
+    final value = tester.getRect(find.text('21'));
+    expect(value.width, greaterThan(tester.getSize(frame).height * .54));
+
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
+    await tester.drag(handle, Offset(-cell * 3, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Done'));
+    await tester.pumpAndSettle();
+    expect(api.board.tiles.single.w, 2);
+    expect(find.text('21'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -186,26 +286,56 @@ void main() {
     addTearDown(tester.view.reset);
     final api = _DashboardCanvasApi();
     final model = await _model(api, 'en');
+    final router = GoRouter(
+      initialLocation: '/dashboards/board',
+      routes: [
+        GoRoute(
+          path: '/dashboards/board',
+          builder: (_, _) => const DashboardPage(uuid: 'board'),
+        ),
+        GoRoute(
+          path: '/dashboards/search',
+          builder: (_, _) => const Text('Dashboard list'),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
     await tester.pumpWidget(
       AppScope(
         model: model,
-        child: const MaterialApp(
-          home: Align(
-            alignment: Alignment.centerRight,
-            child: SizedBox(width: 800, child: DashboardPage(uuid: 'board')),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: GrainBox(
+              tile: sceneGrain,
+              child: WorkspaceShell(
+                router: router,
+                background: true,
+                child: child!,
+              ),
+            ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
+    final mosaic = find.byType(HiveBackground);
+    final background = tester.element(mosaic);
+    final grain = find.byWidgetPredicate(
+      (widget) => widget is GrainBox && widget.tile == sceneGrain,
+    );
+    final paper = tester.element(grain);
+    final title = tester.widget<Text>(find.text('Greenhouse'));
+    expect(title.style?.fontSize, 32);
+    final shellNavigation = find.byKey(const ValueKey('shell-version'));
+    expect(shellNavigation, findsOneWidget);
     final addButton = find.widgetWithText(CatalogButton, 'Add a chart');
-    expect(find.byType(WorkspaceSelect<int>), findsNWidgets(2));
-    for (final timing in find.byType(WorkspaceSelect<int>).evaluate()) {
-      expect(
-        tester.getCenter(find.byWidget(timing.widget)).dy,
-        closeTo(tester.getCenter(addButton).dy, .1),
-      );
-    }
+    expect(find.text('Add a chart'), findsOneWidget);
+    expect(
+      tester.getCenter(find.byType(DashboardTimingControls)).dy,
+      greaterThan(tester.getCenter(addButton).dy),
+    );
 
     await tester.tap(addButton);
     await tester.pumpAndSettle();
@@ -219,6 +349,8 @@ void main() {
     final first = api.board.tiles.single;
     expect(api.saved, hasLength(1));
     expect(first.type, 'stat');
+    expect(first.showSource, isFalse);
+    expect(first.showTime, isTrue);
     expect(first.sources.single.unitIoUuid, 'sensor');
     expect(first.sources.single.lastOnly, isTrue);
     final origin = tester.getCenter(find.byType(DashboardCanvas));
@@ -227,7 +359,19 @@ void main() {
 
     await tester.tap(find.widgetWithText(CatalogButton, 'Edit'));
     await tester.pumpAndSettle();
+    expect(addButton, findsNothing);
+    expect(
+      tester
+          .widget<CatalogButton>(
+            find.widgetWithIcon(CatalogButton, Icons.close),
+          )
+          .danger,
+      isTrue,
+    );
     final normalWidth = tester.getSize(find.byType(DashboardCanvas)).width;
+    final viewport = tester.getRect(find.byType(DashboardCanvas));
+    expect(tester.getRect(find.byTooltip('Zoom in')).bottom, viewport.bottom);
+    expect(700 - viewport.bottom, 1100 - viewport.right);
     await tester.tap(find.byTooltip('Fullscreen'));
     await tester.pumpAndSettle();
     expect(
@@ -235,6 +379,9 @@ void main() {
       greaterThan(normalWidth),
     );
     expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+    expect(shellNavigation, findsNothing);
+    expect(tester.element(mosaic), same(background));
+    expect(tester.element(grain), same(paper));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(DashboardCanvas)).width, normalWidth);
@@ -282,6 +429,13 @@ void main() {
     expect(changed.y, lessThan(first.y));
     expect(changed.w, greaterThan(first.w));
     expect(changed.h, greaterThan(first.h));
+
+    await tester.tap(find.byTooltip('Fullscreen'));
+    await tester.pumpAndSettle();
+    router.go('/dashboards/search');
+    await tester.pumpAndSettle();
+    expect(find.text('Dashboard list'), findsOneWidget);
+    expect(shellNavigation, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -291,7 +445,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 680);
     addTearDown(tester.view.reset);
-    final model = await _model(_DashboardCanvasApi(), 'ru');
+    final api = _DashboardCanvasApi();
+    final model = await _model(api, 'ru');
     await tester.pumpWidget(
       AppScope(
         model: model,
@@ -299,42 +454,113 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('6 ч'), findsOneWidget);
 
-    Future<void> checkTimings(double width) async {
-      if (width >= 690) {
-        expect(find.byType(WorkspaceSelect<int>), findsNWidgets(2));
-        return;
-      }
-      await tester.tap(find.byTooltip('Действия панели'));
-      await tester.pumpAndSettle();
-      final range = find.widgetWithText(SubmenuButton, 'Период');
-      expect(range, findsOneWidget);
-      expect(
-        find.widgetWithText(SubmenuButton, 'Автообновление'),
-        findsOneWidget,
-      );
-      await tester.tap(range);
+    Future<void> checkTimings() async {
+      expect(find.text('Обновить'), findsOneWidget);
+      expect(find.text('Выкл.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Период'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(MenuItemButton, '5 мин'), findsOneWidget);
+      expect(find.widgetWithText(MenuItemButton, '20 мин'), findsOneWidget);
+      expect(find.widgetWithText(MenuItemButton, '1 мин'), findsNothing);
+      expect(find.widgetWithText(MenuItemButton, '15 мин'), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
-      expect(range, findsNothing);
+      expect(find.widgetWithText(MenuItemButton, '20 мин'), findsNothing);
+
+      await tester.tap(find.byTooltip('Интервал обновления'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(MenuItemButton, '30 с'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(MenuItemButton, '30 с'), findsNothing);
     }
 
     for (final width in [320.0, 390.0, 690.0]) {
       tester.view.physicalSize = Size(width, 680);
       await tester.pumpAndSettle();
-      await checkTimings(width);
+      await checkTimings();
       await tester.tap(find.byTooltip('Изменить'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Готово'), findsOneWidget);
-      await checkTimings(width);
+      await checkTimings();
       expect(find.byTooltip('Готово'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('workspace-back')));
+      await tester.tap(find.byTooltip('Отмена'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Изменить'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
+
+    await tester.tap(find.byTooltip('Период'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, '20 мин'));
+    await tester.pumpAndSettle();
+    expect(find.text('Период · 20 мин'), findsOneWidget);
+    expect(api.board.timeRangeSeconds, 1200);
+
+    await tester.tap(find.byTooltip('Интервал обновления'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, '30 с'));
+    await tester.pumpAndSettle();
+    expect(find.text('30 с'), findsOneWidget);
+    expect(api.board.refreshSeconds, 30);
+
+    final reads = api.reads;
+    await tester.tap(find.byTooltip('Обновить'));
+    await tester.pumpAndSettle();
+    expect(api.reads, reads + 1);
+  });
+
+  testWidgets('confirming deletion refreshes the existing dashboard list', (
+    tester,
+  ) async {
+    final api = _DashboardCanvasApi();
+    final model = await _model(api, 'en');
+    final router = GoRouter(
+      initialLocation: '/dashboards/search',
+      routes: [
+        GoRoute(
+          path: '/dashboards/search',
+          builder: (_, _) => const DashboardsPage(scope: 5),
+        ),
+        GoRoute(
+          path: '/dashboards/:uuid',
+          builder: (_, state) =>
+              DashboardPage(uuid: state.pathParameters['uuid']!),
+          routes: [
+            GoRoute(
+              path: 'delete',
+              builder: (_, state) =>
+                  DashboardDeletePage(uuid: state.pathParameters['uuid']!),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final boardCard = find.byKey(const ValueKey('dashboard:board'));
+    expect(boardCard, findsOneWidget);
+    await tester.tap(boardCard);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Dashboard settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Delete dashboard'));
+    await tester.pumpAndSettle();
+    expect(api.deleted, isEmpty);
+    await tester.tap(find.widgetWithText(CatalogButton, 'Delete dashboard'));
+    await tester.pumpAndSettle();
+    expect(api.deleted, ['board']);
+    expect(find.byType(DashboardsPage), findsOneWidget);
+    expect(boardCard, findsNothing);
+    expect(find.byKey(const ValueKey('dashboard:other')), findsOneWidget);
   });
 }
 
@@ -357,18 +583,42 @@ Future<AppModel> _model(_DashboardCanvasApi api, String language) async {
 }
 
 class _DashboardCanvasApi extends PepeunitApi {
-  _DashboardCanvasApi()
+  _DashboardCanvasApi({this.truncated = false})
     : super(
         'https://unit.example',
         client: MockClient((_) async => http.Response('', 404)),
       );
 
+  final bool truncated;
   Dashboard board = const Dashboard(
     uuid: 'board',
     name: 'Greenhouse',
     refreshSeconds: 0,
   );
   final saved = <Dashboard>[];
+  final deleted = <String>[];
+  var reads = 0;
+
+  @override
+  Future<({int count, List<Dashboard> dashboards})> dashboards({
+    required String token,
+    required int offset,
+    required int limit,
+    String search = '',
+    String order = 'desc',
+  }) async {
+    final dashboards = [
+      if (!deleted.contains(board.uuid)) board,
+      const Dashboard(uuid: 'other', name: 'Warehouse'),
+    ];
+    return (count: dashboards.length, dashboards: dashboards);
+  }
+
+  @override
+  Future<void> deleteDashboard(String token, String uuid) async {
+    expect(token, 'token');
+    deleted.add(uuid);
+  }
 
   static const greenhouse = Unit(
     uuid: 'greenhouse',
@@ -384,7 +634,10 @@ class _DashboardCanvasApi extends PepeunitApi {
   );
 
   @override
-  Future<Dashboard> readDashboard(String token, String uuid) async => board;
+  Future<Dashboard> readDashboard(String token, String uuid) async {
+    reads++;
+    return board;
+  }
 
   @override
   Future<Dashboard> saveDashboard(String token, Dashboard board) async {
@@ -421,6 +674,7 @@ class _DashboardCanvasApi extends PepeunitApi {
         DashboardSeries(
           unitIoUuid: 'sensor',
           name: 'greenhouse@temperature',
+          truncated: truncated,
           points: [
             DashboardPoint(
               time: to,
@@ -453,6 +707,7 @@ class _DashboardCanvasApi extends PepeunitApi {
     required String unitUuid,
     required int offset,
     required int limit,
+    String search = '',
   }) => unitIos(token: token, offset: offset, limit: limit, unitUuid: unitUuid);
 
   @override

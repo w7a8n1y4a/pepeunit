@@ -23,6 +23,13 @@ const _minimumPanelHeight = 108.0;
 
 typedef DashboardTileGeometry = ({int x, int y, int w, int h});
 
+class DashboardTileContent {
+  const DashboardTileContent(this.body, {this.notice});
+
+  final Widget body;
+  final Widget? notice;
+}
+
 Rect _tileRect(DashboardTileGeometry tile) => Rect.fromLTWH(
   tile.x * _gridStep + _tileGap / 2,
   tile.y * _gridStep + _tileGap / 2,
@@ -32,6 +39,9 @@ Rect _tileRect(DashboardTileGeometry tile) => Rect.fromLTWH(
 
 DashboardTileGeometry _geometry(DashboardPanel tile) =>
     (x: tile.x, y: tile.y, w: tile.w, h: tile.h);
+
+bool _isCompactValue(DashboardPanel tile) =>
+    tile.type == 'stat' && tile.sources.length == 1;
 
 DashboardTileGeometry nextDashboardTile(
   List<DashboardPanel> tiles, {
@@ -78,24 +88,24 @@ class DashboardCanvas extends StatefulWidget {
     required this.tileBuilder,
     required this.onPlacement,
     required this.onEdit,
-    required this.onAdd,
+    this.bottomInset = 0,
     super.key,
   });
 
   final List<DashboardPanel> tiles;
   final String language;
   final bool editing;
-  final Widget Function(DashboardPanel tile) tileBuilder;
+  final DashboardTileContent Function(DashboardPanel tile) tileBuilder;
   final void Function(String uuid, DashboardTileGeometry geometry) onPlacement;
   final ValueChanged<DashboardPanel> onEdit;
-  final VoidCallback? onAdd;
+  final double bottomInset;
 
   @override
   State<DashboardCanvas> createState() => DashboardCanvasState();
 }
 
 class DashboardCanvasState extends State<DashboardCanvas> {
-  final _visuals = <String, Widget>{};
+  final _visuals = <String, DashboardTileContent>{};
   Offset _pan = Offset.zero;
   double _zoom = 1;
   double _readingZoom = 1;
@@ -107,11 +117,19 @@ class DashboardCanvasState extends State<DashboardCanvas> {
   _TileGesture? _gesture;
   DashboardTileGeometry? _dragged;
 
-  Offset get _middle => _viewport.center(Offset.zero);
+  double get _chartHeight => math.max(0, _viewport.height - widget.bottomInset);
+  Offset get _middle => Offset(_viewport.width / 2, _chartHeight / 2);
   Offset get _origin => _middle + _pan;
   double get _zoomCeiling => math.max(_maximumScale, _readingZoom * 3);
 
-  double? get aspectRatio => _viewport.isEmpty ? null : _viewport.aspectRatio;
+  double? get aspectRatio => _viewport.isEmpty || _chartHeight == 0
+      ? null
+      : _viewport.width / _chartHeight;
+
+  Rect get _tileExtent => widget.tiles
+      .map(_geometry)
+      .map(_tileRect)
+      .reduce((a, b) => a.expandToInclude(b));
 
   @override
   void didUpdateWidget(DashboardCanvas oldWidget) {
@@ -129,12 +147,13 @@ class DashboardCanvasState extends State<DashboardCanvas> {
 
   void zoomOut() => _zoomAt(_middle, _zoom / 1.25);
 
-  void resetView() => setState(() {
-    _fit = false;
-    _pan = Offset.zero;
-    _zoom = 1;
-    _readingZoom = 1;
-  });
+  void centerTiles() {
+    if (widget.tiles.isEmpty) return;
+    setState(() {
+      _fit = false;
+      _pan = -_tileExtent.center * _zoom;
+    });
+  }
 
   void _applyFit() {
     if (widget.tiles.isEmpty) {
@@ -144,12 +163,9 @@ class DashboardCanvasState extends State<DashboardCanvas> {
       _zoomFloor = _minimumScale;
       return;
     }
-    final extent = widget.tiles
-        .map(_geometry)
-        .map(_tileRect)
-        .reduce((a, b) => a.expandToInclude(b));
+    final extent = _tileExtent;
     final width = math.max(1.0, _viewport.width - 2 * _fitInset);
-    final height = math.max(1.0, _viewport.height - 2 * _fitInset);
+    final height = math.max(1.0, _chartHeight - 2 * _fitInset);
     _zoom = math.min(
       _maximumScale,
       math.min(width / extent.width, height / extent.height),
@@ -183,26 +199,34 @@ class DashboardCanvasState extends State<DashboardCanvas> {
 
   void _scroll(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
-    _handleScroll(event, () => _panBy(event.scrollDelta));
+    _handleSignal(event, () => _panBy(event.scrollDelta));
   }
 
   void _modifiedScroll(PointerSignalEvent event) {
+    // Flutter web can deliver Ctrl+wheel and trackpad pinch as scale signals.
+    if (event is PointerScaleEvent) {
+      _handleSignal(
+        event,
+        () => _zoomAt(event.localPosition, _zoom * event.scale),
+      );
+      return;
+    }
     if (event is! PointerScrollEvent) return;
     final keys = HardwareKeyboard.instance;
     final delta = event.scrollDelta;
-    if (keys.isControlPressed || keys.isAltPressed || keys.isMetaPressed) {
+    if (keys.isControlPressed) {
       final steps = delta.dy == 0 ? delta.dx : delta.dy;
-      _handleScroll(
+      _handleSignal(
         event,
         () => _zoomAt(event.localPosition, _zoom * math.exp(-steps / 460)),
       );
     } else if (keys.isShiftPressed) {
       final horizontal = delta.dx == 0 ? delta.dy : delta.dx;
-      _handleScroll(event, () => _panBy(Offset(horizontal, 0)));
+      _handleSignal(event, () => _panBy(Offset(horizontal, 0)));
     }
   }
 
-  void _handleScroll(PointerScrollEvent event, VoidCallback action) {
+  void _handleSignal(PointerSignalEvent event, VoidCallback action) {
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
       action();
       event.respond(allowPlatformDefault: false);
@@ -231,6 +255,8 @@ class DashboardCanvasState extends State<DashboardCanvas> {
         start: details.globalPosition,
         scale: _zoom,
         resizing: resizing,
+        minimumWidth: _isCompactValue(tile) ? 2 : _minimumTileWidth,
+        minimumHeight: _isCompactValue(tile) ? 2 : _minimumTileHeight,
       );
     });
   }
@@ -248,10 +274,10 @@ class DashboardCanvasState extends State<DashboardCanvas> {
             x: source.x,
             y: source.y,
             w: (source.w + dx)
-                .clamp(math.min(_minimumTileWidth, source.w), _sizeLimit)
+                .clamp(math.min(gesture.minimumWidth, source.w), _sizeLimit)
                 .toInt(),
             h: (source.h + dy)
-                .clamp(math.min(_minimumTileHeight, source.h), _sizeLimit)
+                .clamp(math.min(gesture.minimumHeight, source.h), _sizeLimit)
                 .toInt(),
           )
         : (
@@ -314,20 +340,6 @@ class DashboardCanvasState extends State<DashboardCanvas> {
                 ),
               ),
               for (final tile in tiles) _placeTile(tile),
-              if (tiles.isEmpty && widget.onAdd != null)
-                Center(
-                  child: TextButton.icon(
-                    onPressed: widget.onAdd,
-                    icon: const Icon(Icons.add),
-                    label: Text(
-                      localized(
-                        widget.language,
-                        'Добавить график',
-                        'Add a chart',
-                      ),
-                    ),
-                  ),
-                ),
               // Claim modified wheel events before scrollable chart contents.
               Positioned.fill(
                 child: Listener(
@@ -357,6 +369,7 @@ class DashboardCanvasState extends State<DashboardCanvas> {
       return const SizedBox.shrink();
     }
     final language = widget.language;
+    final compactValue = _isCompactValue(tile);
     // At fit, keep text at its normal screen size. Manual zoom grows both the
     // text and the space available for plot labels instead of only resizing the plot.
     final readingScale = math.min(
@@ -365,6 +378,10 @@ class DashboardCanvasState extends State<DashboardCanvas> {
         paint.width / _minimumPanelWidth,
         paint.height / _minimumPanelHeight,
       ),
+    );
+    final content = _visuals.putIfAbsent(
+      tile.uuid,
+      () => widget.tileBuilder(tile),
     );
     return Positioned.fromRect(
       key: ValueKey(tile.uuid),
@@ -385,9 +402,10 @@ class DashboardCanvasState extends State<DashboardCanvas> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 6, 6, 2),
+                        padding: const EdgeInsets.fromLTRB(14, 5, 6, 1),
                         child: Row(
                           children: [
+                            const SizedBox(height: 22),
                             Expanded(
                               child: Tooltip(
                                 message: tile.title,
@@ -397,11 +415,13 @@ class DashboardCanvasState extends State<DashboardCanvas> {
                                   maxLines: 1,
                                   style: const TextStyle(
                                     fontSize: 17,
+                                    height: 1,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ),
                             ),
+                            ?content.notice,
                             if (widget.editing) ...[
                               _handle(
                                 tile,
@@ -424,18 +444,16 @@ class DashboardCanvasState extends State<DashboardCanvas> {
                                 icon: const Icon(Icons.tune),
                                 onPressed: () => widget.onEdit(tile),
                               ),
-                            ] else
-                              const SizedBox(height: 36),
+                            ],
                           ],
                         ),
                       ),
                       Expanded(
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
-                          child: _visuals.putIfAbsent(
-                            tile.uuid,
-                            () => widget.tileBuilder(tile),
-                          ),
+                          padding: compactValue
+                              ? const EdgeInsets.fromLTRB(8, 0, 8, 6)
+                              : const EdgeInsets.fromLTRB(8, 2, 8, 8),
+                          child: content.body,
                         ),
                       ),
                     ],
@@ -499,6 +517,8 @@ class _TileGesture {
     required this.start,
     required this.scale,
     required this.resizing,
+    required this.minimumWidth,
+    required this.minimumHeight,
   });
 
   final String uuid;
@@ -506,6 +526,8 @@ class _TileGesture {
   final Offset start;
   final double scale;
   final bool resizing;
+  final int minimumWidth;
+  final int minimumHeight;
 }
 
 class _DashboardGrid extends CustomPainter {
@@ -531,7 +553,7 @@ class _DashboardGrid extends CustomPainter {
     }
     if ((Offset.zero & size).contains(origin)) {
       paint.color = addColor;
-      canvas.drawCircle(origin, 3.5, paint);
+      canvas.drawCircle(origin, 5, paint);
     }
   }
 
