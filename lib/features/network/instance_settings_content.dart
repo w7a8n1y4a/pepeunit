@@ -171,14 +171,20 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
     final paired = category.id == 'github';
     final ready = settingFieldsReady(category, values);
     final save = localized(language, 'Сохранить', 'Save');
+    final fields = [
+      for (final field in category.fields)
+        if (field.key != instanceNetworkInterfacesSetting ||
+            values.containsKey(field.key))
+          field,
+    ];
     return WorkspaceSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < category.fields.length; i++) ...[
+          for (var i = 0; i < fields.length; i++) ...[
             if (i > 0) const Divider(height: 1, color: workspaceBorder),
             _field(
-              category.fields[i],
+              fields[i],
               category,
               language,
               values,

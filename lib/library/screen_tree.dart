@@ -1240,6 +1240,12 @@ const screenTree = <ScreenNode>[
     'Traffic reset day',
   ),
   ScreenNode(
+    '/peers/tune/:category#field:pu_instance_network_interfaces',
+    ScreenKind.cell,
+    'Сетевые интерфейсы',
+    'Network interfaces',
+  ),
+  ScreenNode(
     '/registry',
     ScreenKind.menu,
     'Репозитории',

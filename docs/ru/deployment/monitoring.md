@@ -4,6 +4,10 @@
 
 Администраторы и владелец открывают Dashboard на карточке инстанса. В нём доступны интенсивность запросов и задержки, трафик и активность MQTT, а также CPU, память, сеть и дисковый ввод-вывод Docker. Владелец также может просматривать сгруппированные события сервера и искать по журналам контейнеров. [Панели DataPipe](/user/dashboards) открываются из раздела Dashboard.
 
-[Prometheus](/deployment/dependencies/prometheus) собирает метрики сервера, брокера и контейнеров через [Logporter](/deployment/dependencies/logporter). [Alloy](/deployment/dependencies/alloy) передаёт логи в [Loki](/deployment/dependencies/loki) для Dashboard владельца и ежедневной сводки об ошибках. Сервер также раз в минуту замеряет потребление ресурсов, включая размеры PostgreSQL и ClickHouse, и хранит историю в ClickHouse.
+[Prometheus](/deployment/dependencies/prometheus) собирает метрики сервера, брокера и контейнеров через [Logporter](/deployment/dependencies/logporter). [Alloy](/deployment/dependencies/alloy) передаёт логи в [Loki](/deployment/dependencies/loki) для Dashboard владельца и ежедневной сводки об ошибках.
+
+Сервер раз в минуту замеряет [ресурсы инстанса](/deployment/instance-settings#ресурсы) и хранит историю в ClickHouse. Счётчики CPU, памяти и сети сервер читает напрямую из Linux. Размеры баз сервер запрашивает у PostgreSQL и ClickHouse.
+
+При запуске напрямую в Linux сервер читает `/proc`. Штатный файл Compose монтирует `/proc/stat`, `/proc/meminfo` и `/proc/1/net/{dev,route,ipv6_route}` с Linux-машины, на которой запущен Docker. В контейнере эти файлы доступны под `/host/proc` только для чтения. Если в ядре хоста отсутствует `/proc/1/net/ipv6_route`, уберите монтирование этого файла из своего Compose. Внешние интерфейсы можно указать в [настройках инстанса](/deployment/instance-settings#ресурсы).
 
 Флаг `pu_ff_prometheus_enable` управляет публикацией метрик сервера. Dashboard читает метрики через `PU_DASHBOARD_PROMETHEUS_URL`, а журналы через `PU_NOTIFICATION_LOKI_URL`.

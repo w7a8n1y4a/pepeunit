@@ -70,6 +70,7 @@ const _num = 'number';
 const _text = 'text';
 const _int64MaxText = '9223372036854775807';
 final _int64Max = BigInt.parse(_int64MaxText);
+const instanceNetworkInterfacesSetting = 'pu_instance_network_interfaces';
 
 SettingField _flag(String key, String ru, String en) =>
     SettingField(key, kind: _bool, titles: {'ru': ru, 'en': en});
@@ -212,6 +213,12 @@ final settingCategories = <SettingCategory>[
         31,
         ru: 'День сброса трафика',
         en: 'Traffic reset day',
+      ),
+      _line(
+        instanceNetworkInterfacesSetting,
+        ru: 'Сетевые интерфейсы',
+        en: 'Network interfaces',
+        hint: 'eth0,eth1',
       ),
     ],
   ),

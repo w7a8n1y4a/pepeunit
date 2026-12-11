@@ -45,8 +45,8 @@ On a fresh installation, `make_env.py` replaces `<32-bit-key>` with 32 random by
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PU_DASHBOARD_PROMETHEUS_URL` | `http://prometheus:9090` | Metrics source for the instance dashboard |
-| `PU_LOGPORTER_URL` | `http://logporter:9333` | Container metrics source for resource history |
 | `PU_NOTIFICATION_LOKI_URL` | `http://loki:3100` | Logs for the owner dashboard and daily report |
+| `PU_HOST_PROC_ROOT` | `/proc` | Path to Linux host counters. The supplied Compose file uses `/host/proc` |
 
 ## Testing
 

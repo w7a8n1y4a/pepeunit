@@ -45,8 +45,8 @@
 | Переменная | По умолчанию | Назначение |
 | --- | --- | --- |
 | `PU_DASHBOARD_PROMETHEUS_URL` | `http://prometheus:9090` | Источник метрик для Dashboard инстанса |
-| `PU_LOGPORTER_URL` | `http://logporter:9333` | Источник метрик контейнеров для истории ресурсов |
 | `PU_NOTIFICATION_LOKI_URL` | `http://loki:3100` | Логи для Dashboard владельца и ежедневной сводки |
+| `PU_HOST_PROC_ROOT` | `/proc` | Путь к счётчикам Linux-хоста. Штатный файл Compose использует `/host/proc` |
 
 ## Тестирование
 

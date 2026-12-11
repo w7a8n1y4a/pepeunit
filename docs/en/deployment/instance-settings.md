@@ -76,7 +76,9 @@ The name and the token are filled in only together.
 
 ## Resources
 
-The instance dashboard shows CPU, RAM, and network load. The resource history API also exposes database sizes relative to their limits. `GET /api/v1/instance/resources` takes `start_datetime` and `end_datetime` and returns requested samples from the last 90 days. Monthly traffic has a separate `GET /api/v1/instance/traffic` endpoint.
+The resource history shows CPU and memory usage for the whole Linux VM or machine. Memory usage is `MemTotal - MemAvailable`, which treats reclaimable cache as available memory. Network usage combines the incoming and outgoing bytes on the selected external interfaces. The history also includes database sizes relative to their limits.
+
+`GET /api/v1/instance/resources` takes `start_datetime` and `end_datetime` and returns requested samples from the last 90 days. Monthly traffic has a separate `GET /api/v1/instance/traffic` endpoint.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
@@ -85,8 +87,13 @@ The instance dashboard shows CPU, RAM, and network load. The resource history AP
 | `pu_instance_network_speed_limit` | `16777216` | Combined ingress and egress in bytes per second |
 | `pu_instance_network_monthly_traffic_limit` | `3298534883328` | Monthly traffic volume in bytes |
 | `pu_instance_network_traffic_reset_day` | `1` | First day of the monthly traffic period, from 1 to 31 |
+| `pu_instance_network_interfaces` | Empty | Comma-separated host interface names, for example `eth0,eth1`. Up to 512 characters |
 
 The first four values are positive integers up to `9223372036854775807`. The server uses them to calculate usage and generate [notifications](/user/alerts). The monthly period starts at midnight UTC on the selected day or on the last day of a shorter month. The monthly volume is estimated from sampled minutes. See [monitoring](/deployment/monitoring) for metric sources.
+
+The `Owner` can change **Network interfaces** under **Dashboard → History and limits → Limits**. The server reads the setting from PostgreSQL on each sample. When the selected interfaces change, the first reading establishes the new baseline and the following reading provides the next traffic sample.
+
+An empty setting enables automatic selection from the lowest-metric usable default routes for IPv4 and IPv6. Each interface is counted once. Set the list explicitly if a VPN, multiple uplinks, or bridges change where external traffic passes. Select interfaces at a single network layer to avoid counting the same traffic twice. The counters include all traffic on the selected interfaces, including LAN traffic.
 
 ## REST
 

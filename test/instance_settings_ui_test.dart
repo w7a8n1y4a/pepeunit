@@ -11,6 +11,7 @@ import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
+import 'package:pepeunit_client/features/network/instance_settings_content.dart';
 import 'package:pepeunit_client/features/network/setting_category_page.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
@@ -42,6 +43,64 @@ void main() {
     oldSettings.complete({'pu_instance_user_max_count': 123});
     await staleRead;
     expect(model.targetSettings, isNull);
+  });
+
+  testWidgets('owner can set and clear supported network interfaces', (
+    tester,
+  ) async {
+    const key = 'pu_instance_network_interfaces';
+    final api = _SettingsApi();
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    await model.load();
+    addTearDown(model.dispose);
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 't',
+        role: 'Owner',
+        userUuid: 'owner',
+        active: true,
+      ),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: InstanceSettingsContent(categoryId: 'resource-limits'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final empty = find.byKey(const ValueKey(('setting-$key', '')));
+    expect(empty, findsNothing);
+
+    api._settings[key] = '';
+    await model.loadSettings();
+    await tester.pumpAndSettle();
+    expect(empty, findsOneWidget);
+    await tester.ensureVisible(empty);
+    await tester.enterText(empty, 'eth0,eth1');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(api.lastPatch, {key: 'eth0,eth1'});
+
+    final configured = find.byKey(
+      const ValueKey(('setting-$key', 'eth0,eth1')),
+    );
+    expect(configured, findsOneWidget);
+    await tester.ensureVisible(configured);
+    await tester.enterText(configured, '');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(api.lastPatch, {key: ''});
+    expect(empty, findsOneWidget);
   });
 
   testWidgets('owner uploads an avatar directly on the instance overview', (
