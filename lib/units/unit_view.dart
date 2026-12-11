@@ -125,12 +125,10 @@ List<String> ioMenuIds({
   required bool input,
   required bool private,
   required bool datapipe,
-  required bool signals,
 }) {
   return [
     'card',
     'value',
-    if (input && signals) 'signals',
     if (owned) 'settings',
     if (owned && datapipe) 'pipe',
     if (input) 'links',

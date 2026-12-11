@@ -406,7 +406,9 @@ class _HiveBackgroundState extends State<HiveBackground>
     return IgnorePointer(
       child: AnimatedOpacity(
         opacity: atlas == null ? 0 : 1,
-        duration: const Duration(milliseconds: 900),
+        duration: widget.animated
+            ? const Duration(milliseconds: 900)
+            : Duration.zero,
         child: atlas == null
             ? const SizedBox.expand()
             : RepaintBoundary(

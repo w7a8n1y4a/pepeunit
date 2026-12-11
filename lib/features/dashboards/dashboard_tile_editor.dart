@@ -3,15 +3,16 @@ import 'package:flutter/services.dart';
 
 import '../../app_model.dart';
 import '../../dashboards/dashboard.dart';
+import '../../hive/hex_scene.dart' show modalFillOpacity;
 import '../../dashboards/dashboard_values.dart';
 import '../../hive/bevel.dart';
-import '../../hive/hex_scene.dart';
 import '../../locale/languages.dart';
 import '../../units/unit.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 import 'dashboard_canvas.dart';
+import 'dashboard_editor_chrome.dart';
 import 'dashboard_source_picker.dart';
 import 'dashboard_visualization_picker.dart';
 
@@ -83,6 +84,8 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   final _sourcesRead = <String, ({String unit, String topic, String policy})>{};
   late String _type = widget.panel?.type ?? 'timeseries';
   late String _statistic = widget.panel?.statistic ?? 'last';
+  late DashboardImageFormat _imageFormat =
+      widget.panel?.imageFormat ?? DashboardImageFormat.png;
   late _ColorMode _colorMode = switch (widget.panel?.colors) {
     null => _ColorMode.automatic,
     DashboardColors(end: null) => _ColorMode.solid,
@@ -113,7 +116,8 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     'bargauge',
     'stat',
   }.contains(_type);
-  bool get _hasRangeSettings => !_counts || _colorMode == _ColorMode.gradient;
+  bool get _hasRangeSettings =>
+      _type != 'image' && (!_counts || _colorMode == _ColorMode.gradient);
 
   bool get _canShowTime => switch (_type) {
     'table' || 'logs' || 'text' || 'timeseries' => true,
@@ -122,7 +126,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   };
 
   bool get _canShowSource => switch (_type) {
-    'heatmap' || 'hourly-heatmap' => false,
+    'heatmap' || 'hourly-heatmap' || 'image' => false,
     'stat' => _sources.length > 1,
     _ => true,
   };
@@ -233,6 +237,19 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   }
 
   bool _supportsType(String type) {
+    if (type == 'image') {
+      if (_sources.length != 1) return false;
+      return switch (_field(_sources.values.single)?.dataType?.toLowerCase()) {
+        null ||
+        'any' ||
+        'bytes' ||
+        'binary' ||
+        'text' ||
+        'string' ||
+        'object' => true,
+        _ => false,
+      };
+    }
     if (const {
       'stat',
       'table',
@@ -392,13 +409,24 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       y: position.y,
       w: position.w,
       h: position.h,
-      unit: _overrides && unit.isNotEmpty ? unit : null,
+      unit: _type != 'image' && _overrides && unit.isNotEmpty ? unit : null,
       min: range ? _bound(_minimum) : null,
       max: range ? _bound(_maximum) : null,
       colors: _tileColors(),
+      imageFormat: _type == 'image' ? _imageFormat : DashboardImageFormat.png,
       showTime: _showTime,
       showSource: _showSource,
-      sources: _sources.values.toList(growable: false),
+      sources: [
+        for (final source in _sources.values)
+          if (_type == 'image')
+            DashboardSource(
+              unitIoUuid: source.unitIoUuid,
+              fieldPath: source.fieldPath,
+              lastOnly: true,
+            )
+          else
+            source,
+      ],
     );
   }
 
@@ -521,6 +549,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
           _labeled(
             _t('Поле из unit.yml', 'Field from unit.yml'),
             WorkspaceSelect<String>(
+              accent: dashboardEditorAccent,
               label: _t('Поле из unit.yml', 'Field from unit.yml'),
               value: path ?? '',
               options: [
@@ -539,7 +568,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
               ),
             ),
           ),
-        if (!_counts)
+        if (!_counts && _type != 'image')
           if (declared?.policy == 'LastValue')
             _secondary(
               _t(
@@ -721,7 +750,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             textStyle: Theme.of(context).textTheme.labelLarge
                 ?.copyWith(fontSize: 18, fontWeight: FontWeight.w600),
-            overlayColor: accessColor,
+            overlayColor: dashboardEditorAccent,
             shape: const BeveledRectangleBorder(
               borderRadius: BorderRadius.all(Radius.circular(8)),
             ),
@@ -746,7 +775,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     return ListenableBuilder(
       listenable: _titleFocus,
       builder: (context, child) => BevelFrame(
-        color: _titleFocus.hasFocus ? accessColor : workspaceBorder,
+        color: _titleFocus.hasFocus ? dashboardEditorAccent : workspaceBorder,
         radius: 8,
         width: _titleFocus.hasFocus ? 1.5 : 1,
         child: child!,
@@ -782,6 +811,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       _labeled(
         _t('Что показать', 'Value to display'),
         WorkspaceSelect<String>(
+          accent: dashboardEditorAccent,
           label: _t('Что показать', 'Value to display'),
           value: _statistic,
           options: [
@@ -848,7 +878,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
               borderSide: BorderSide(color: workspaceBorder),
             ),
             focusedBorder: OutlineInputBorder(
-              borderSide: const BorderSide(color: accessColor),
+              borderSide: const BorderSide(color: dashboardEditorAccent),
             ),
           ),
         ),
@@ -899,6 +929,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     final end = gradient ? _swatchColor(_colorHex(_colorEnd)) : null;
     return _section(label, [
       WorkspaceSelect<_ColorMode>(
+        accent: dashboardEditorAccent,
         label: label,
         value: _colorMode,
         options: [
@@ -940,64 +971,37 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   }
 
   List<Widget> _settings() => [
+    if (_type == 'image')
+      _labeled(
+        _t('Формат изображения', 'Image format'),
+        WorkspaceSelect<DashboardImageFormat>(
+          accent: dashboardEditorAccent,
+          label: _t('Формат изображения', 'Image format'),
+          value: _imageFormat,
+          options: const [
+            WorkspaceSelectOption(DashboardImageFormat.png, 'PNG'),
+            WorkspaceSelectOption(DashboardImageFormat.jpeg, 'JPEG'),
+          ],
+          onChanged: (value) => setState(() => _imageFormat = value),
+        ),
+      ),
     if (_type == 'stat' || _canShowTime || _canShowSource) _displaySettings(),
     if (_hasColorSettings) _colorSettings(),
     if (_hasRangeSettings) _quantities(),
   ];
 
-  Widget _tabs() => Row(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-      for (final tab in _DataTab.values)
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                selected: _dataTab == tab,
-                child: TextButton(
-                  key: ValueKey('dashboard-editor-tab-${tab.name}'),
-                  onPressed: () {
-                    if (_dataTab == tab) return;
-                    if (_formScroll.hasClients) _formScroll.jumpTo(0);
-                    setState(() => _dataTab = tab);
-                  },
-                  style: TextButton.styleFrom(
-                    foregroundColor: _dataTab == tab
-                        ? Colors.white
-                        : workspaceSecondary,
-                    overlayColor: accessColor,
-                    minimumSize: const Size.fromHeight(44),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 6,
-                    ),
-                    shape: const BeveledRectangleBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(5)),
-                    ),
-                  ),
-                  child: Text(
-                    switch (tab) {
-                      _DataTab.devices => _t('Устройства', 'Devices'),
-                      _DataTab.selected => _t('Выбранные I/O', 'Selected I/O'),
-                      _DataTab.settings => _t('Настройки', 'Settings'),
-                    },
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-              SizedBox(
-                height: 2,
-                child: ColoredBox(
-                  color: _dataTab == tab ? accessColor : workspaceBorder,
-                ),
-              ),
-            ],
-          ),
-        ),
-    ],
+  Widget _tabs() => DashboardEditorTabs(
+    current: _dataTab,
+    labels: {
+      _DataTab.devices: _t('Устройства', 'Devices'),
+      _DataTab.selected: _t('Выбранные I/O', 'Selected I/O'),
+      _DataTab.settings: _t('Настройки', 'Settings'),
+    },
+    onChanged: (tab) {
+      if (_dataTab == tab) return;
+      if (_formScroll.hasClients) _formScroll.jumpTo(0);
+      setState(() => _dataTab = tab);
+    },
   );
 
   Widget _tabContent(_DataTab tab, Widget child) =>
@@ -1139,7 +1143,6 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   Widget build(BuildContext context) {
     final editing = widget.panel != null;
     final error = _validationError();
-    final theme = Theme.of(context);
     final dialog = Dialog(
       insetPadding: const EdgeInsets.all(14),
       constraints: const BoxConstraints(maxWidth: 1360),
@@ -1228,11 +1231,6 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         ),
       ),
     );
-    return Theme(
-      data: theme.copyWith(
-        colorScheme: theme.colorScheme.copyWith(primary: accessColor),
-      ),
-      child: dialog,
-    );
+    return Theme(data: dashboardEditorTheme(context), child: dialog);
   }
 }

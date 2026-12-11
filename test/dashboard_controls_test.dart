@@ -1,0 +1,587 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pepeunit_client/account/vault_store.dart';
+import 'package:pepeunit_client/app_model.dart';
+import 'package:pepeunit_client/dashboards/dashboard.dart';
+import 'package:pepeunit_client/dashboards/dashboard_control_values.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_control_editor.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_control_tile.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_tile_editor.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/units/unit.dart';
+import 'package:pepeunit_client/units/unit_view.dart';
+
+const _variantSchema = UnitIoSchema(
+  yaml: 'control:\n  type: object',
+  valueTypeYaml: 'type: object',
+  valueType: {
+    'type': 'object',
+    'variants': {
+      'reset': <String, Object?>{},
+      'set': {
+        'value': {'type': 'int', 'min': 3, 'max': 10},
+        'description': {'type': 'string', 'optional': true},
+      },
+    },
+  },
+);
+
+void main() {
+  test('command suggestions use variant actions and topic codecs', () {
+    final variants = dashboardControlDefaults(_variantSchema, 'control', 'en');
+    expect(variants.buttons.map((button) => jsonDecode(button.payload)), [
+      {'action': 'reset'},
+      {'action': 'set', 'value': 3},
+    ]);
+
+    const enumType = {
+      'type': 'string',
+      'enum': ['warm', 'cold'],
+    };
+    final utf8 = dashboardControlDefaults(
+      const UnitIoSchema(
+        yaml: 'control:\n  type: string',
+        valueTypeYaml: '',
+        valueType: enumType,
+      ),
+      'control',
+      'en',
+    );
+    final json = dashboardControlDefaults(
+      const UnitIoSchema(
+        yaml: 'control:\n  codec: json',
+        valueTypeYaml: '',
+        valueType: enumType,
+      ),
+      'control',
+      'en',
+    );
+    expect(utf8.buttons.map((button) => button.payload), ['warm', 'cold']);
+    expect(json.buttons.map((button) => button.payload), ['"warm"', '"cold"']);
+
+    final toggle = dashboardControlDefaults(
+      const UnitIoSchema(
+        yaml: '',
+        valueTypeYaml: '',
+        valueType: {'type': 'bool'},
+      ),
+      'control',
+      'en',
+    );
+    expect(toggle.toggle, isTrue);
+    expect(toggle.buttons.map((button) => button.payload), ['false', 'true']);
+  });
+
+  testWidgets(
+    'configuring button colors updates the preview and saves with the command',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1100, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final model = _ControlsModel();
+      addTearDown(model.dispose);
+      DashboardTileEdit? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                child: const Text('Open editor'),
+                onPressed: () async {
+                  result = await showDialog<DashboardTileEdit>(
+                    context: context,
+                    builder: (context) => DashboardControlEditor(
+                      model: model,
+                      language: 'en',
+                      position: (x: 0, y: 0, w: 8, h: 5),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open editor'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Demo device'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('control'));
+      await tester.pumpAndSettle();
+      expect(model.sent, isEmpty);
+      expect(model.validated, isEmpty);
+
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Blue · #89C9FF').first);
+      await tester.pumpAndSettle();
+      final preview = find.widgetWithText(OutlinedButton, 'reset');
+      expect(
+        tester
+            .widget<OutlinedButton>(preview)
+            .style!
+            .backgroundColor!
+            .resolve({}),
+        const Color(0xFF89C9FF),
+      );
+      final colorField = find.widgetWithText(TextField, 'set');
+      await tester.enterText(colorField, 'invalid');
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a #RRGGBB color.'), findsOneWidget);
+      expect(result, isNull);
+      await tester.enterText(colorField, '1122aa');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Default color').first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      final tile = result!.tile!;
+      expect(tile.type, 'controls');
+      expect(tile.control!.unitIoUuid, 'input');
+      expect(tile.control!.buttons.map((button) => button.label), [
+        'reset',
+        'set',
+      ]);
+      expect(tile.control!.buttons.map((button) => button.color), [
+        null,
+        '#1122AA',
+      ]);
+      expect(model.validated, [
+        '{"action":"reset"}',
+        '{"action":"set","value":3}',
+      ]);
+      expect(model.sent, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a narrow control editor keeps malformed byte drafts editable', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(380, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final model = _ControlsModel()
+      ..schema = const UnitIoSchema(
+        yaml: 'control:\n  codec: raw',
+        valueTypeYaml: 'type: bytes',
+        valueType: {'type': 'bytes'},
+      );
+    addTearDown(model.dispose);
+    DashboardTileEdit? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          inputDecorationTheme: const InputDecorationTheme(
+            isCollapsed: true,
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              child: const Text('Open editor'),
+              onPressed: () async {
+                result = await showDialog<DashboardTileEdit>(
+                  context: context,
+                  builder: (context) => DashboardControlEditor(
+                    model: model,
+                    language: 'en',
+                    position: (x: 0, y: 0, w: 8, h: 5),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open editor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Demo device'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('control'));
+    await tester.pumpAndSettle();
+
+    Finder bytesField(String label) => find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.label is Text &&
+          (widget.decoration!.label! as Text).data == label,
+    );
+    final base64 = bytesField('Base64');
+    final hex = bytesField('HEX');
+    await tester.ensureVisible(base64);
+    await tester.enterText(base64, '*unfinished*');
+    await tester.pumpAndSettle();
+    expect(find.text('Check the Base64 format and length.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Bytes · Base64'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bytes · HEX'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(hex).controller!.text, '*unfinished*');
+    await tester.enterText(hex, '00 f');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Enter pairs of hexadecimal digits and check the length.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+    expect(model.validated, isEmpty);
+    expect(tester.takeException(), isNull);
+
+    await tester.enterText(hex, '00 ff');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(result?.tile?.control?.buttons.single.payload, 'AP8=');
+    expect(model.validated, ['AP8=']);
+    expect(model.sent, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'toggle sends only the selected command and reports accepted choice',
+    (tester) async {
+      final model = _ControlsModel();
+      addTearDown(model.dispose);
+      const control = DashboardControl(
+        unitIoUuid: 'input',
+        mode: 'toggle',
+        buttons: [
+          DashboardControlButton(
+            label: 'Turn off',
+            payload: 'false',
+            color: '#CC4422',
+          ),
+          DashboardControlButton(
+            label: 'Turn on',
+            payload: 'true',
+            color: '#22CC44',
+          ),
+        ],
+      );
+      Future<void> show(bool enabled) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DashboardControlTile(
+              model: model,
+              language: 'en',
+              control: control,
+              tileUuid: 'test',
+              enabled: enabled,
+            ),
+          ),
+        ),
+      );
+      final toggle = find.byType(Switch);
+
+      await show(false);
+      expect(tester.widget<Switch>(toggle).onChanged, isNull);
+      expect(
+        tester.widget<Switch>(toggle).inactiveThumbColor,
+        const Color(0xFFCC4422),
+      );
+      expect(
+        tester.widget<Switch>(toggle).activeThumbColor,
+        const Color(0xFF22CC44),
+      );
+      expect(model.sent, isEmpty);
+      await show(true);
+      expect(tester.widget<Switch>(toggle).value, isFalse);
+
+      final confirmation = Completer<void>();
+      model.confirmation = confirmation;
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(model.sent.single.input, 'input');
+      expect(model.sent.single.payload, 'true');
+      expect(tester.widget<Switch>(toggle).value, isFalse);
+      expect(tester.widget<Switch>(toggle).onChanged, isNull);
+
+      confirmation.complete();
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(toggle).value, isTrue);
+      expect(find.text('Turn on'), findsOneWidget);
+      final tile = find.byType(DashboardControlTile);
+      final flash = find.descendant(
+        of: tile,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics && widget.properties.liveRegion == true,
+        ),
+      );
+      expect(flash, findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(flash, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a colored button sends one command and shows its error', (
+    tester,
+  ) async {
+    final model = _ControlsModel()..failedInput = 'input';
+    addTearDown(model.dispose);
+    await _showTile(
+      tester,
+      model,
+      const DashboardControl(
+        unitIoUuid: 'input',
+        mode: 'buttons',
+        buttons: [
+          DashboardControlButton(label: 'Run', payload: '0', color: '#112233'),
+        ],
+      ),
+    );
+    final button = find.widgetWithText(OutlinedButton, 'Run');
+    final style = tester.widget<OutlinedButton>(button).style!;
+    expect(style.backgroundColor!.resolve({}), const Color(0xFF112233));
+    expect(style.foregroundColor!.resolve({}), Colors.white);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(model.sent.single, (input: 'input', payload: '0'));
+    expect(find.byType(CatalogError), findsOneWidget);
+  });
+
+  testWidgets('numeric preview adjusts in steps without publishing', (
+    tester,
+  ) async {
+    final model = _ControlsModel();
+    addTearDown(model.dispose);
+    await _showTile(
+      tester,
+      model,
+      const DashboardControl(
+        unitIoUuid: 'input',
+        mode: 'number',
+        number: DashboardControlNumber(
+          minimum: 10,
+          maximum: 30,
+          step: .5,
+          initial: 20,
+        ),
+        buttons: [],
+      ),
+      preview: true,
+    );
+    await tester.tap(find.byTooltip('Increase'));
+    await tester.pumpAndSettle();
+    expect(find.text('20.5'), findsOneWidget);
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(model.sent, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a raw message sends typed bytes as canonical Base64', (
+    tester,
+  ) async {
+    final model = _ControlsModel();
+    addTearDown(model.dispose);
+    await _showTile(
+      tester,
+      model,
+      const DashboardControl(
+        unitIoUuid: 'input',
+        mode: 'message',
+        messageCodec: 'raw',
+        buttons: [],
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '0x 00 ff');
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(model.sent.single.payload, 'AP8=');
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a compact number tile publishes only when Send is pressed', (
+    tester,
+  ) async {
+    final model = _ControlsModel();
+    addTearDown(model.dispose);
+    await _showTile(
+      tester,
+      model,
+      const DashboardControl(
+        unitIoUuid: 'input',
+        mode: 'number',
+        buttons: [],
+        number: DashboardControlNumber(
+          minimum: 0,
+          maximum: 10,
+          step: 1,
+          initial: 3,
+          integer: true,
+        ),
+      ),
+      size: const Size(230, 85),
+    );
+    await tester.tap(find.byTooltip('Increase').hitTestable());
+    await tester.pump();
+    expect(find.text('4'), findsOneWidget);
+    expect(model.sent, isEmpty);
+    await tester.tap(find.text('Send').hitTestable());
+    await tester.pumpAndSettle();
+    expect(model.sent.single.payload, '4');
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a compact group keeps three commands reachable', (tester) async {
+    final model = _ControlsModel();
+    addTearDown(model.dispose);
+    await _showTile(
+      tester,
+      model,
+      const DashboardControl(
+        unitIoUuid: 'input',
+        mode: 'buttons',
+        buttons: [
+          DashboardControlButton(label: 'Reset', payload: '0'),
+          DashboardControlButton(label: 'Set 3', payload: '3'),
+          DashboardControlButton(label: 'Set 8', payload: '8'),
+        ],
+      ),
+      size: const Size(185, 85),
+    );
+    for (final label in ['Reset', 'Set 3', 'Set 8']) {
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(find.text('Set 8').hitTestable());
+    await tester.pumpAndSettle();
+    expect(model.sent.single.payload, '8');
+    await tester.pump(const Duration(seconds: 1));
+  });
+}
+
+Future<void> _showTile(
+  WidgetTester tester,
+  _ControlsModel model,
+  DashboardControl control, {
+  bool preview = false,
+  Size? size,
+}) => tester.pumpWidget(
+  MaterialApp(
+    home: Scaffold(
+      body: SizedBox(
+        width: size?.width ?? double.infinity,
+        height: size?.height ?? double.infinity,
+        child: DashboardControlTile(
+          model: model,
+          language: 'en',
+          control: control,
+          tileUuid: 'test',
+          preview: preview,
+        ),
+      ),
+    ),
+  ),
+);
+
+class _ControlsModel extends AppModel {
+  _ControlsModel() : super(store: MemoryVaultStore()) {
+    vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 'token',
+        userUuid: 'owner',
+        role: 'User',
+        active: true,
+        grafana: false,
+      ),
+    );
+  }
+
+  final sent = <({String input, String payload})>[];
+  final validated = <String>[];
+  Completer<void>? confirmation;
+  String? failedInput;
+  UnitIoSchema schema = _variantSchema;
+
+  @override
+  Future<({int count, List<Unit> units})> listUnits({
+    required int offset,
+    required int limit,
+    UnitQuery? query,
+    String? creatorUuid,
+    String? inputUuid,
+    bool includeIos = false,
+    List<String>? ioTypes,
+  }) async => (
+    count: 1,
+    units: const [
+      Unit(
+        uuid: 'unit',
+        iconUuid: '',
+        visibility: 'Private',
+        name: 'Demo device',
+        created: '',
+        auto: false,
+        branch: '',
+        updated: '',
+        creatorUuid: 'owner',
+        repoUuid: 'repo',
+      ),
+    ],
+  );
+
+  @override
+  Future<({int count, List<UnitIo> ios})> searchIos({
+    required int offset,
+    required int limit,
+    required String search,
+    String? unitUuid,
+    List<String>? types,
+  }) async => (
+    count: 1,
+    ios: const [
+      UnitIo(
+        uuid: 'input',
+        type: 'Input',
+        visibility: 'Private',
+        rewritable: true,
+        topic: 'control',
+        updated: '',
+        pipeActive: false,
+        created: '',
+        unitUuid: 'unit',
+        creatorUuid: 'owner',
+      ),
+    ],
+  );
+
+  @override
+  Future<UnitIoSchema?> readUnitIoSchema(String uuid) async => schema;
+
+  @override
+  Future<void> validateDashboardControlPayload(
+    String unitIoUuid,
+    String payload,
+  ) async {
+    expect(unitIoUuid, 'input');
+    validated.add(payload);
+  }
+
+  @override
+  Future<void> fireDashboardControl(
+    String scope,
+    String tileUuid,
+    String action,
+    String input,
+    String payload,
+  ) async {
+    expect(scope, controlScope);
+    sent.add((input: input, payload: payload));
+    if (input == failedInput) throw StateError('Rejected input');
+    await confirmation?.future;
+  }
+}

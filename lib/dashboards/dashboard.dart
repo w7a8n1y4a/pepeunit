@@ -8,6 +8,7 @@ const panelTypes = <({String value, String label, String labelRu})>[
   (value: 'table', label: 'Sample table', labelRu: 'Таблица значений'),
   (value: 'logs', label: 'Logs', labelRu: 'Журнал'),
   (value: 'text', label: 'Text', labelRu: 'Текст'),
+  (value: 'image', label: 'Image', labelRu: 'Изображение'),
   (
     value: 'state-timeline',
     label: 'State intervals',
@@ -137,6 +138,120 @@ class DashboardColors {
   Map<String, Object?> toJson() => {'start': start, 'end': ?end};
 }
 
+class DashboardControl {
+  const DashboardControl({
+    required this.unitIoUuid,
+    required this.mode,
+    required this.buttons,
+    this.number,
+    this.messageCodec,
+  });
+
+  final String unitIoUuid;
+  final String mode;
+  final List<DashboardControlButton> buttons;
+  final DashboardControlNumber? number;
+  final String? messageCodec;
+
+  factory DashboardControl.fromJson(Map<String, Object?> json) =>
+      DashboardControl(
+        unitIoUuid: json['unit_io_uuid'] as String,
+        mode: json['mode'] as String,
+        buttons: _objects(json['buttons'])
+            .map(DashboardControlButton.fromJson)
+            .toList(growable: false),
+        number: switch (json['number']) {
+          final Map value => DashboardControlNumber.fromJson(
+            value.cast<String, Object?>(),
+          ),
+          _ => null,
+        },
+        messageCodec: json['message_codec'] as String?,
+      );
+
+  Map<String, Object?> toJson() => {
+    'unit_io_uuid': unitIoUuid,
+    'mode': mode,
+    'buttons': buttons.map((button) => button.toJson()).toList(),
+    if (number case final range?) 'number': range.toJson(),
+    'message_codec': ?messageCodec,
+  };
+}
+
+class DashboardControlButton {
+  const DashboardControlButton({
+    required this.label,
+    required this.payload,
+    this.color,
+  });
+
+  final String label;
+  final String payload;
+  final String? color;
+
+  factory DashboardControlButton.fromJson(Map<String, Object?> json) =>
+      DashboardControlButton(
+        label: json['label'] as String,
+        payload: json['payload'] as String,
+        color: json['color'] as String?,
+      );
+
+  Map<String, Object?> toJson() => {
+    'label': label,
+    'payload': payload,
+    'color': ?color,
+  };
+}
+
+class DashboardControlNumber {
+  const DashboardControlNumber({
+    required this.minimum,
+    required this.maximum,
+    required this.step,
+    required this.initial,
+    this.integer = false,
+  });
+
+  final double minimum;
+  final double maximum;
+  final double step;
+  final double initial;
+  final bool integer;
+
+  factory DashboardControlNumber.fromJson(Map<String, Object?> json) =>
+      DashboardControlNumber(
+        minimum: (json['minimum'] as num).toDouble(),
+        maximum: (json['maximum'] as num).toDouble(),
+        step: (json['step'] as num).toDouble(),
+        initial: (json['initial'] as num).toDouble(),
+        integer: json['integer'] == true,
+      );
+
+  Map<String, Object?> toJson() => {
+    'minimum': minimum,
+    'maximum': maximum,
+    'step': step,
+    'initial': initial,
+    if (integer) 'integer': true,
+  };
+}
+
+class DashboardLink {
+  const DashboardLink({required this.url, this.label});
+
+  final String url;
+  final String? label;
+
+  factory DashboardLink.fromJson(Map<String, Object?> json) => DashboardLink(
+    url: json['url'] as String,
+    label: json['label'] as String?,
+  );
+
+  Map<String, Object?> toJson() => {'url': url, 'label': ?label};
+}
+
+enum DashboardImageFormat { png, jpeg }
+
 class DashboardPanel {
   const DashboardPanel({
     required this.uuid,
@@ -151,8 +266,11 @@ class DashboardPanel {
     this.max,
     this.statistic = 'last',
     this.showTime = true,
-    this.showSource = true,
+    this.showSource = false,
+    this.imageFormat = DashboardImageFormat.png,
     this.colors,
+    this.control,
+    this.link,
     this.sources = const [],
   });
 
@@ -169,7 +287,10 @@ class DashboardPanel {
   final String statistic;
   final bool showTime;
   final bool showSource;
+  final DashboardImageFormat imageFormat;
   final DashboardColors? colors;
+  final DashboardControl? control;
+  final DashboardLink? link;
   final List<DashboardSource> sources;
   static const _unchanged = Object();
 
@@ -186,7 +307,10 @@ class DashboardPanel {
     String? statistic,
     bool? showTime,
     bool? showSource,
+    DashboardImageFormat? imageFormat,
     Object? colors = _unchanged,
+    Object? control = _unchanged,
+    Object? link = _unchanged,
     List<DashboardSource>? sources,
   }) => DashboardPanel(
     uuid: uuid,
@@ -202,9 +326,14 @@ class DashboardPanel {
     statistic: statistic ?? this.statistic,
     showTime: showTime ?? this.showTime,
     showSource: showSource ?? this.showSource,
+    imageFormat: imageFormat ?? this.imageFormat,
     colors: identical(colors, _unchanged)
         ? this.colors
         : colors as DashboardColors?,
+    control: identical(control, _unchanged)
+        ? this.control
+        : control as DashboardControl?,
+    link: identical(link, _unchanged) ? this.link : link as DashboardLink?,
     sources: sources ?? this.sources,
   );
 
@@ -221,8 +350,21 @@ class DashboardPanel {
     max: (json['max'] as num?)?.toDouble(),
     statistic: json['statistic'] as String? ?? 'last',
     showTime: json['show_time'] as bool? ?? true,
-    showSource: json['show_source'] as bool? ?? true,
+    showSource: json['show_source'] as bool? ?? false,
+    imageFormat: json['image_format'] == 'jpeg'
+        ? DashboardImageFormat.jpeg
+        : DashboardImageFormat.png,
     colors: DashboardColors.fromJson(json['colors']),
+    control: switch (json['control']) {
+      final Map value => DashboardControl.fromJson(
+        value.cast<String, Object?>(),
+      ),
+      _ => null,
+    },
+    link: switch (json['link']) {
+      final Map value => DashboardLink.fromJson(value.cast<String, Object?>()),
+      _ => null,
+    },
     sources: _objects(json['sources']).map(DashboardSource.fromJson).toList(),
   );
 
@@ -239,8 +381,12 @@ class DashboardPanel {
     'max': max,
     'statistic': statistic,
     if (!showTime) 'show_time': false,
-    if (!showSource) 'show_source': false,
+    'show_source': showSource,
+    if (type == 'image' && imageFormat != DashboardImageFormat.png)
+      'image_format': imageFormat.name,
     'colors': ?colors?.toJson(),
+    'control': ?control?.toJson(),
+    'link': ?link?.toJson(),
     'sources': sources.map((source) => source.toJson()).toList(),
   };
 }
@@ -280,6 +426,75 @@ class DashboardPoint {
     time: DateTime.fromMillisecondsSinceEpoch(json['time'] as int, isUtc: true),
     value: json['value'],
   );
+
+  static List<DashboardPoint> _readPoints(
+    Object? raw,
+    List<DashboardPoint>? previous,
+  ) {
+    final old = previous;
+    if (old == null) {
+      return _objects(raw).map(DashboardPoint.fromJson).toList();
+    }
+    List<DashboardPoint>? changed;
+    var unchangedPrefix = 0;
+    var cursor = 0;
+    for (final row in _objects(raw)) {
+      final time = row['time'] as int;
+      // The response is in ascending order, so an overlapping sample can be
+      // reused without indexing the old history or instantiating a DateTime.
+      while (cursor < old.length &&
+          old[cursor].time.millisecondsSinceEpoch < time) {
+        cursor++;
+      }
+      final candidate = cursor < old.length ? old[cursor] : null;
+      final DashboardPoint point;
+      if (candidate != null &&
+          candidate.time.millisecondsSinceEpoch == time &&
+          _sameValue(candidate.value, row['value'])) {
+        point = candidate;
+        cursor++;
+      } else {
+        point = DashboardPoint.fromJson(row);
+      }
+      if (changed == null &&
+          unchangedPrefix < old.length &&
+          identical(point, old[unchangedPrefix])) {
+        unchangedPrefix++;
+      } else {
+        changed ??= old.take(unchangedPrefix).toList();
+        changed.add(point);
+      }
+    }
+    return changed ??
+        (unchangedPrefix == old.length
+            ? old
+            : old.take(unchangedPrefix).toList());
+  }
+
+  static bool _sameValue(Object? a, Object? b) {
+    if (identical(a, b)) return true;
+    if (a is num || b is num) return a == b && a.runtimeType == b.runtimeType;
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var index = 0; index < a.length; index++) {
+        if (!_sameValue(a[index], b[index])) return false;
+      }
+      return true;
+    }
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      final entries = b.entries.iterator;
+      for (final entry in a.entries) {
+        entries.moveNext();
+        if (entry.key != entries.current.key ||
+            !_sameValue(entry.value, entries.current.value)) {
+          return false;
+        }
+      }
+      return true;
+    }
+    return a == b;
+  }
 }
 
 class DashboardSeries {
@@ -309,19 +524,47 @@ class DashboardSeries {
   final bool truncated;
   final Map<String, String> fieldUnits;
 
-  factory DashboardSeries.fromJson(Map<String, Object?> json) =>
-      DashboardSeries(
-        unitIoUuid: json['unit_io_uuid'] as String,
-        name: json['name'] as String,
-        dataType: json['data_type'] as String?,
-        unit: json['unit'] as String?,
-        min: (json['min'] as num?)?.toDouble(),
-        max: (json['max'] as num?)?.toDouble(),
-        points: _objects(json['points']).map(DashboardPoint.fromJson).toList(),
-        error: json['error'] as String?,
-        sampleCount: json['sample_count'] as int?,
-        truncated: json['truncated'] == true,
-      );
+  factory DashboardSeries.fromJson(
+    Map<String, Object?> json, {
+    DashboardSeries? previous,
+  }) {
+    final unitIoUuid = json['unit_io_uuid'] as String;
+    final old = previous?.unitIoUuid == unitIoUuid ? previous : null;
+    final name = json['name'] as String;
+    final dataType = json['data_type'] as String?;
+    final unit = json['unit'] as String?;
+    final min = (json['min'] as num?)?.toDouble();
+    final max = (json['max'] as num?)?.toDouble();
+    final points = DashboardPoint._readPoints(json['points'], old?.points);
+    final error = json['error'] as String?;
+    final sampleCount = json['sample_count'] as int?;
+    final truncated = json['truncated'] == true;
+    if (old != null &&
+        old.name == name &&
+        old.dataType == dataType &&
+        old.unit == unit &&
+        old.min == min &&
+        old.max == max &&
+        identical(old.points, points) &&
+        old.error == error &&
+        old.sampleCount == sampleCount &&
+        old.truncated == truncated &&
+        old.fieldUnits.isEmpty) {
+      return old;
+    }
+    return DashboardSeries(
+      unitIoUuid: unitIoUuid,
+      name: name,
+      dataType: dataType,
+      unit: unit,
+      min: min,
+      max: max,
+      points: points,
+      error: error,
+      sampleCount: sampleCount,
+      truncated: truncated,
+    );
+  }
 
   DashboardSeries withSchema(
     DashboardSourceSchema schema, {
@@ -350,37 +593,70 @@ class DashboardSeries {
     if (!const {'bool', 'boolean', 'object', 'array'}.contains(type)) {
       return points;
     }
-    return [
-      for (final point in points)
-        DashboardPoint(
-          time: point.time,
-          value: _valueForType(point.value, type),
-        ),
-    ];
+    List<DashboardPoint>? converted;
+    for (var index = 0; index < points.length; index++) {
+      final point = points[index];
+      final value = point.value;
+      if (value is! String) continue;
+      final cached = _parsedValues[point];
+      final parsed = cached != null && cached.type == type
+          ? cached.point
+          : (_parsedValues[point] = (
+              type: type,
+              point: _parsePoint(point, value, type),
+            )).point;
+      if (parsed == null) continue;
+      converted ??= List<DashboardPoint>.of(points, growable: false);
+      converted[index] = parsed;
+    }
+    return converted ?? points;
   }
 
-  static Object? _valueForType(Object? value, String? type) {
-    if (value is! String) return value;
+  static final _parsedValues =
+      Expando<({String? type, DashboardPoint? point})>();
+
+  static DashboardPoint? _parsePoint(
+    DashboardPoint point,
+    String value,
+    String? type,
+  ) {
     try {
       final parsed = jsonDecode(value);
       if ((type == 'object' && parsed is Map) ||
           (type == 'array' && parsed is List) ||
           ((type == 'bool' || type == 'boolean') && parsed is bool)) {
-        return parsed;
+        return DashboardPoint(time: point.time, value: parsed);
       }
     } on FormatException {
-      return value;
+      return null;
     }
-    return value;
+    return null;
   }
 
-  static Map<String, List<DashboardSeries>> tiles(Map<String, Object?> json) =>
-      {
-        for (final tile in _objects(json['tiles']))
-          tile['uuid'] as String: _objects(tile['series'])
-              .map(DashboardSeries.fromJson)
-              .toList(),
-      };
+  static Map<String, List<DashboardSeries>> tiles(
+    Map<String, Object?> json, {
+    Map<String, List<DashboardSeries>> previous = const {},
+  }) {
+    final data = <String, List<DashboardSeries>>{};
+    var unchanged = true;
+    for (final tile in _objects(json['tiles'])) {
+      final uuid = tile['uuid'] as String;
+      final old = previous[uuid];
+      final series = <DashboardSeries>[];
+      var sameSeries = old != null;
+      for (final item in _objects(tile['series'])) {
+        final index = series.length;
+        final prior = old != null && index < old.length ? old[index] : null;
+        final row = DashboardSeries.fromJson(item, previous: prior);
+        sameSeries = sameSeries && identical(row, prior);
+        series.add(row);
+      }
+      final sameTile = sameSeries && old!.length == series.length;
+      unchanged = unchanged && sameTile;
+      data[uuid] = sameTile ? old : series;
+    }
+    return unchanged && data.length == previous.length ? previous : data;
+  }
 }
 
 class DashboardField {

@@ -1,3 +1,6 @@
+import 'dart:async' show unawaited;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -65,24 +68,52 @@ class WorkspaceShell extends StatefulWidget {
 }
 
 class _WorkspaceShellState extends State<WorkspaceShell> {
+  static const _dashboardGpuCacheBytes = 24 * 1024 * 1024;
+  static const _defaultGpuCacheBytes = 256 * 1024 * 1024;
+
   var _drawerOpen = false;
   var _fullscreen = false;
+  var _gpuCacheLimited = false;
 
   GoRouter get router => widget.router;
 
   late Uri _location;
+
+  bool get _viewingDashboard {
+    final segments = _location.pathSegments;
+    return segments.length == 2 &&
+        segments.first == 'dashboards' &&
+        !const {'new', 'search'}.contains(segments[1]);
+  }
 
   @override
   void initState() {
     super.initState();
     _location = _resolvedLocation;
     router.routerDelegate.addListener(_onRouteChanged);
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _limitGpuCache(_viewingDashboard);
+      });
+    }
   }
 
   @override
   void dispose() {
     router.routerDelegate.removeListener(_onRouteChanged);
+    _limitGpuCache(false);
     super.dispose();
+  }
+
+  void _limitGpuCache(bool limited) {
+    if (!kIsWeb || _gpuCacheLimited == limited) return;
+    _gpuCacheLimited = limited;
+    unawaited(
+      SystemChannels.skia.invokeMethod<void>(
+        'Skia.setResourceCacheMaxBytes',
+        limited ? _dashboardGpuCacheBytes : _defaultGpuCacheBytes,
+      ),
+    );
   }
 
   Uri get _resolvedLocation =>
@@ -99,6 +130,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           if (_location.path != next.path) _fullscreen = false;
           _location = next;
         });
+        _limitGpuCache(_viewingDashboard);
       }
     }
 
@@ -195,7 +227,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         ? Stack(
             fit: StackFit.expand,
             children: [
-              HiveBackground(animated: !readingDocs),
+              HiveBackground(animated: !readingDocs && !_viewingDashboard),
               workspace,
             ],
           )

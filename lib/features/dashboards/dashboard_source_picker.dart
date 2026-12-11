@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app_model.dart';
-import '../../hive/hex_scene.dart';
+import '../../dashboards/dashboard_control_values.dart';
 import '../../instances/network_view.dart';
 import '../../locale/languages.dart';
 import '../../units/pipe.dart';
@@ -11,6 +11,7 @@ import '../../units/unit.dart';
 import '../../units/unit_view.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
+import 'dashboard_editor_chrome.dart';
 
 const _topicPageSize = 24;
 const _searchDelay = Duration(milliseconds: 220);
@@ -21,6 +22,7 @@ class DashboardSourcePicker extends StatefulWidget {
     required this.language,
     required this.selected,
     required this.onToggle,
+    this.inputOnly = false,
     super.key,
   });
 
@@ -28,6 +30,7 @@ class DashboardSourcePicker extends StatefulWidget {
   final String language;
   final Set<String> selected;
   final void Function(Unit, UnitIo, String, bool) onToggle;
+  final bool inputOnly;
 
   @override
   State<DashboardSourcePicker> createState() => _DashboardSourcePickerState();
@@ -109,11 +112,13 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
       _error = null;
     });
     try {
-      final page = _mine
+      final page = _mine || widget.inputOnly
           ? await model.listUnits(
               offset: offset,
               limit: limit,
-              query: UnitQuery()..text = search,
+              query: UnitQuery()
+                ..text = search
+                ..owner = _mine ? 'mine' : 'all',
             )
           : await model.listDashboardSharedUnits(
               offset: offset,
@@ -190,12 +195,22 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
       page.error = null;
     });
     try {
-      final result = await widget.model.listDashboardIos(
-        uuid,
-        offset: offset,
-        limit: limit,
-        search: page.query.trim(),
-      );
+      final search = page.query.trim();
+      final model = widget.model;
+      final result = await (widget.inputOnly
+          ? model.searchIos(
+              offset: offset,
+              limit: limit,
+              search: search,
+              unitUuid: uuid,
+              types: const ['Input'],
+            )
+          : model.listDashboardIos(
+              uuid,
+              offset: offset,
+              limit: limit,
+              search: search,
+            ));
       if (!mounted || request != page.revision) return;
       final lastOffset = _lastOffset(result.count, limit);
       if (offset > lastOffset) {
@@ -204,8 +219,14 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
       }
       final choices = <_PipeChoice>[];
       for (final io in result.ios) {
+        if (widget.inputOnly &&
+            io.unitUuid == uuid &&
+            canDashboardControlInput(io, model.target?.userUuid)) {
+          choices.add((io: io, policy: null));
+          continue;
+        }
         final policy = pipePolicySettingsOfStored(io.pipeYml);
-        if (io.pipeActive && policy != null) {
+        if (!widget.inputOnly && io.pipeActive && policy != null) {
           choices.add((io: io, policy: policy));
         }
       }
@@ -254,6 +275,7 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
             padding: const EdgeInsetsDirectional.only(start: 4, bottom: 4),
             child: CatalogFilterGroup(
               label: _t('Владелец', 'Owner'),
+              selectedColor: dashboardEditorAccent,
               choices: [
                 (
                   label: _t('Мои устройства', 'My devices'),
@@ -263,7 +285,9 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
                   },
                 ),
                 (
-                  label: _t('Другие устройства', 'Other devices'),
+                  label: widget.inputOnly
+                      ? _t('Все доступные', 'All visible')
+                      : _t('Другие устройства', 'Other devices'),
                   selected: !_mine,
                   onTap: () {
                     if (_mine) _search(mine: false);
@@ -332,6 +356,7 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
           hint: 'catalog-filters',
           iconOnly: bounds.maxWidth < 375,
           selected: _showFilters,
+          selectedColor: dashboardEditorAccent,
           onPressed: () => setState(() => _showFilters = !_showFilters),
         ),
       ],
@@ -411,10 +436,12 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
       else if (page.loaded)
         _hint(
           page.query.trim().isEmpty
-              ? _t(
-                  'Нет доступных I/O с настроенным DataPipe.',
-                  'No accessible I/O with configured DataPipe.',
-                )
+              ? widget.inputOnly
+                    ? _t('Нет доступных входов.', 'No accessible inputs.')
+                    : _t(
+                        'Нет доступных I/O с настроенным DataPipe.',
+                        'No accessible I/O with configured DataPipe.',
+                      )
               : _t('Топики не найдены.', 'No matching topics.'),
         ),
     ],
@@ -450,9 +477,40 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
 
   Widget _io(Unit unit, _PipeChoice choice) {
     final io = choice.io;
-    final type = choice.policy['policy_type'] as String;
-    final count = choice.policy['n_records_count'];
-    final seconds = choice.policy['time_window_size'];
+    final title = Tooltip(
+      message: io.topic,
+      excludeFromSemantics: true,
+      child: Text(
+        io.topic,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 17),
+      ),
+    );
+    final checked = widget.selected.contains(io.uuid);
+    final policy = choice.policy;
+    if (policy == null) {
+      return ListTile(
+        key: ValueKey(io.uuid),
+        title: title,
+        leading: Icon(
+          checked ? Icons.check_circle_outline : Icons.input,
+          size: 20,
+        ),
+        subtitle: Text(_t('Вход', 'Input')),
+        selected: checked,
+        selectedColor: Colors.white,
+        selectedTileColor: dashboardEditorAccent.withValues(alpha: .12),
+        hoverColor: dashboardEditorAccent.withValues(alpha: .12),
+        minLeadingWidth: 22,
+        horizontalTitleGap: 8,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        onTap: () => widget.onToggle(unit, io, '', true),
+      );
+    }
+    final type = policy['policy_type'] as String;
+    final count = policy['n_records_count'];
+    final seconds = policy['time_window_size'];
     final description = [
       io.input ? _t('Вход', 'Input') : _t('Выход', 'Output'),
       type == 'NRecords' && count is int
@@ -461,7 +519,6 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
       if ((type == 'TimeWindow' || type == 'Aggregation') && seconds is int)
         _window(seconds),
     ].join(' · ');
-    final checked = widget.selected.contains(io.uuid);
     return CheckboxListTile(
       key: ValueKey(io.uuid),
       controlAffinity: ListTileControlAffinity.leading,
@@ -470,25 +527,16 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
       minLeadingWidth: 28,
       minTileHeight: 54,
       minVerticalPadding: 4,
-      activeColor: accessColor,
-      checkColor: Colors.white,
-      hoverColor: accessColor.withValues(alpha: .14),
-      tileColor: checked ? accessColor.withValues(alpha: .12) : null,
-      title: Tooltip(
-        message: io.topic,
-        excludeFromSemantics: true,
-        child: Text(
-          io.topic,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 16),
-        ),
-      ),
+      activeColor: dashboardEditorAccent,
+      checkColor: const Color(0xFF222832),
+      hoverColor: dashboardEditorAccent.withValues(alpha: .12),
+      tileColor: checked ? dashboardEditorAccent.withValues(alpha: .12) : null,
+      title: title,
       subtitle: Text(
         description,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 13),
+        style: const TextStyle(fontSize: 14),
       ),
       value: checked,
       onChanged: (value) => widget.onToggle(unit, io, type, value ?? false),
@@ -504,7 +552,7 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
   }
 }
 
-typedef _PipeChoice = ({UnitIo io, Map<String, Object?> policy});
+typedef _PipeChoice = ({UnitIo io, Map<String, Object?>? policy});
 
 class _UnitPipes {
   List<_PipeChoice> choices = const [];

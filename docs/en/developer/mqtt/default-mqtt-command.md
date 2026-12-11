@@ -2,7 +2,7 @@
 
 The `v1` dictionary includes the standard input declarations. At startup, the device resolves their addresses from [`io_topics.yml`](/developer/files/struct-io-topics-yml). The server sends JSON objects with a `command` field at QoS 1. The handler accounts for possible repeated delivery.
 
-Request a standard firmware update with the creator’s token through `POST /api/v1/units/{uuid}/firmware/update`. The `latest=true` parameter selects the latest published tag for the unit's branch and release asset. Send the other commands and custom `update` messages through `POST /api/v1/unit-io/{uuid}/messages`. Pass the JSON command as a string in the `state` field. In the client, open the relevant input's `Signals`.
+Request a standard firmware update with the creator’s token through `POST /api/v1/units/{uuid}/firmware/update`. The `latest=true` parameter selects the latest published tag for the unit's branch and release asset. Send the other commands and custom `update` messages through `POST /api/v1/unit-io/{uuid}/messages`. Pass the JSON command as a string in the `state` field. To send a command in the client, select the input on a dashboard control tile.
 
 Command | Input name | Device action
 -- | -- | --

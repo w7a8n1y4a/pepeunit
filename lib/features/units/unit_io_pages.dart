@@ -16,7 +16,6 @@ import '../../navigation/pick.dart';
 import '../../registry/repo.dart';
 import '../../units/code_format.dart';
 import '../../units/unit.dart';
-import '../../units/unit_signal.dart';
 import '../../units/unit_view.dart';
 import '../code/code_highlight.dart';
 import '../code/code_modal.dart';
@@ -29,7 +28,6 @@ import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 import 'unit_access_page.dart';
 import 'unit_panels.dart';
-import 'unit_signals_page.dart';
 import 'unit_pipe_pages.dart';
 import 'units_chrome.dart';
 
@@ -277,16 +275,7 @@ class UnitIoPage extends StatefulWidget {
   State<UnitIoPage> createState() => _UnitIoPageState();
 }
 
-enum _UnitIoView {
-  overview,
-  value,
-  typing,
-  pipe,
-  links,
-  signals,
-  access,
-  settings,
-}
+enum _UnitIoView { overview, value, typing, pipe, links, access, settings }
 
 class _UnitIoPageState extends State<UnitIoPage> {
   final _scroll = ScrollController();
@@ -407,16 +396,11 @@ class _UnitIoPageState extends State<UnitIoPage> {
     final owned = unitOwnedBy(io.creatorUuid, model.target?.userUuid);
     final datapipe =
         owned && model.portraitOf(model.target?.url ?? '')?.datapipe != false;
-    final signals =
-        io.input &&
-        model.signalScope != null &&
-        canSignalInput(io, model.target?.userUuid);
     final access = owned && io.visibility == 'Private';
     final view = switch (_view) {
       _UnitIoView.settings when !owned => _UnitIoView.overview,
       _UnitIoView.pipe when !datapipe => _UnitIoView.overview,
       _UnitIoView.links when !io.input => _UnitIoView.overview,
-      _UnitIoView.signals when !signals => _UnitIoView.overview,
       _UnitIoView.access when !access => _UnitIoView.overview,
       _ => _view,
     };
@@ -452,13 +436,6 @@ class _UnitIoPageState extends State<UnitIoPage> {
           title: localized(language, 'Связи', 'Links'),
           icon: Icons.link,
           hint: 'links',
-        ),
-      if (signals)
-        (
-          view: _UnitIoView.signals,
-          title: localized(language, 'Сигналы', 'Signals'),
-          icon: Icons.terminal,
-          hint: 'signals',
         ),
       if (access)
         (
@@ -511,13 +488,6 @@ class _UnitIoPageState extends State<UnitIoPage> {
         uuid: io.uuid,
         embedded: true,
         onCountChanged: (value) => setState(() => _links = value),
-      ),
-      _UnitIoView.signals => UnitSignalsPage(
-        key: ValueKey((_session, io.uuid)),
-        unit: widget.unitUuid,
-        input: io.uuid,
-        tick: scaleTickMax,
-        embedded: true,
       ),
       _UnitIoView.access => AccessPage(
         key: ValueKey((_session, io.uuid)),

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -10,14 +12,19 @@ import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_image.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_link.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_chrome.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_menu_page.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_page.dart';
+import 'package:pepeunit_client/features/dashboards/panel_visualization.dart';
 import 'package:pepeunit_client/hive/hex_order.dart';
 import 'package:pepeunit_client/hive/hex_scene.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/locale/failure.dart';
 import 'package:pepeunit_client/main.dart' show pepeunitTooltipTheme;
+import 'package:pepeunit_client/units/unit.dart';
 
 const _dashboard = Dashboard(uuid: 'd1', name: 'Теплица', revision: 3);
 
@@ -59,37 +66,155 @@ void main() {
   });
 
   test('dashboard names and supported tile types', () {
-    expect(panelTypes.map((type) => type.value).toSet(), hasLength(17));
+    expect(panelTypes.map((type) => type.value).toSet(), hasLength(18));
     expect(panelTypeLabel('timeseries'), 'Time series');
     expect(dashboardNameOk('Температура воды'), isTrue);
     expect(dashboardNameOk('  '), isFalse);
     expect(dashboardNameOk('x' * 121), isFalse);
   });
 
-  test(
-    'table columns default to visible and hidden columns survive a save',
-    () {
-      const table = DashboardPanel(
-        uuid: 'table',
-        title: 'Readings',
-        type: 'table',
-        x: 0,
-        y: 0,
-        w: 5,
-        h: 3,
-      );
-      final inherited = DashboardPanel.fromJson(table.toJson());
-      expect(inherited.showTime, isTrue);
-      expect(inherited.showSource, isTrue);
-      expect(inherited.toJson(), isNot(contains('show_time')));
-      expect(inherited.toJson(), isNot(contains('show_source')));
+  test('action tiles round-trip encoded commands and static links', () {
+    final panel = DashboardPanel(
+      uuid: newDashboardTileId(),
+      title: 'Power',
+      type: 'controls',
+      x: 0,
+      y: 0,
+      w: 5,
+      h: 4,
+      control: const DashboardControl(
+        unitIoUuid: 'input',
+        mode: 'toggle',
+        buttons: [
+          DashboardControlButton(label: 'Off', payload: '{"action":"reset"}'),
+          DashboardControlButton(
+            label: 'On',
+            payload: '{"action":"set","value":8}',
+          ),
+        ],
+      ),
+    );
+    final saved = DashboardPanel.fromJson(panel.toJson()).copyWith(x: -4);
+    expect(saved.control?.buttons.last.payload, '{"action":"set","value":8}');
+    expect(saved.sources, isEmpty);
+    final address = '#tile=${panel.uuid}';
+    final link = saved.copyWith(
+      type: 'link',
+      control: null,
+      link: DashboardLink(url: address),
+    );
+    final restored = DashboardPanel.fromJson(link.toJson());
+    expect(
+      dashboardFragmentTile(dashboardLinkUri(restored.link!.url)!),
+      panel.uuid,
+    );
+    expect(restored.control, isNull);
+    expect(dashboardLinkUri('/dashboards/board?tile=${panel.uuid}'), isNotNull);
+    expect(dashboardLinkUri('https://example.com/reference'), isNotNull);
+    expect(dashboardLinkUri('//example.com'), isNull);
+    expect(dashboardLinkUri('javascript:alert(1)'), isNull);
+    expect(dashboardLinkUri('http://user@example.com'), isNull);
+  });
 
-      final changed = table.copyWith(showTime: false, showSource: false);
-      final restored = DashboardPanel.fromJson(changed.toJson());
-      expect(restored.showTime, isFalse);
-      expect(restored.showSource, isFalse);
-    },
-  );
+  test('image tiles default to PNG and persist JPEG selection', () {
+    const tile = DashboardPanel(
+      uuid: 'image',
+      title: 'Camera',
+      type: 'image',
+      x: 0,
+      y: 0,
+      w: 5,
+      h: 4,
+    );
+    expect(panelTypeLabel(tile.type, language: 'ru'), 'Изображение');
+    expect(tile.toJson(), isNot(contains('image_format')));
+    expect(
+      DashboardPanel.fromJson(tile.toJson()).imageFormat,
+      DashboardImageFormat.png,
+    );
+    expect(
+      DashboardPanel.fromJson(tile.toJson()..['image_format'] = 'png')
+          .imageFormat,
+      DashboardImageFormat.png,
+    );
+
+    final jpeg = tile.copyWith(imageFormat: DashboardImageFormat.jpeg);
+    final restored = DashboardPanel.fromJson(jpeg.toJson()).copyWith(x: -4);
+    expect(jpeg.toJson()['image_format'], 'jpeg');
+    expect(restored.imageFormat, DashboardImageFormat.jpeg);
+    expect(
+      restored.copyWith(type: 'text').toJson(),
+      isNot(contains('image_format')),
+    );
+  });
+
+  test('PNG tiles verify type and image dimensions before passing bytes to Flutter', () {
+    const png =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+F8OAAJ5AXc4DvUaAAAAAElFTkSuQmCC';
+    expect(decodeDashboardImage(png), base64Decode(png));
+    expect(
+      decodeDashboardImage({'image': 'data:image/png;base64,$png'}),
+      isNotNull,
+    );
+    expect(decodeDashboardImage(base64Encode(utf8.encode('<svg/>'))), isNull);
+    final large = base64Decode(png);
+    ByteData.sublistView(large)
+      ..setUint32(16, 0xffffffff)
+      ..setUint32(20, 0xffffffff);
+    expect(decodeDashboardImage(base64Encode(large)), isNull);
+  });
+
+  test('JPEG tiles verify format, byte count and image dimensions', () {
+    const jpeg =
+        '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRof'
+        'Hh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAADAAQBAREA/8QAFAAB'
+        'AAAAAAAAAAAAAAAAAAAAB//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8ALH//2Q==';
+    Uint8List? decode(Object value) =>
+        decodeDashboardImage(value, format: DashboardImageFormat.jpeg);
+
+    final bytes = base64Decode(jpeg);
+    expect(decode(jpeg), bytes);
+    expect(
+      decode(jsonEncode({'image': 'data:image/jpeg;base64,$jpeg'})),
+      bytes,
+    );
+    expect(decodeDashboardImage(jpeg), isNull);
+    expect(decode('data:image/png;base64,$jpeg'), isNull);
+    expect(decode(base64Encode(bytes.sublist(0, bytes.length - 2))), isNull);
+    final oversized = Uint8List(65537)..setAll(0, bytes);
+    oversized.setAll(oversized.length - 2, [0xff, 0xd9]);
+    expect(decode(base64Encode(oversized)), isNull);
+
+    final frame = bytes.indexOf(0xc0);
+    ByteData.sublistView(bytes)
+      ..setUint16(frame + 4, 4096)
+      ..setUint16(frame + 6, 4096);
+    expect(decode(base64Encode(bytes)), isNull);
+  });
+
+  test('source names default to hidden and explicit display settings survive a save', () {
+    const table = DashboardPanel(
+      uuid: 'table',
+      title: 'Readings',
+      type: 'table',
+      x: 0,
+      y: 0,
+      w: 5,
+      h: 3,
+    );
+    final inherited = DashboardPanel.fromJson(
+      table.toJson()..remove('show_source'),
+    );
+    expect(inherited.showTime, isTrue);
+    expect(inherited.showSource, isFalse);
+    expect(inherited.toJson(), isNot(contains('show_time')));
+    expect(inherited.toJson()['show_source'], isFalse);
+
+    final changed = table.copyWith(showTime: false, showSource: true);
+    final restored = DashboardPanel.fromJson(changed.toJson());
+    expect(restored.showTime, isFalse);
+    expect(restored.showSource, isTrue);
+  });
 
   test(
     'a layout saves signed grid positions through the regular session',
@@ -384,6 +509,166 @@ void main() {
     expect(find.bySemanticsLabel('Добавить панель'), findsOneWidget);
     expect(find.bySemanticsLabel('Поиск'), findsOneWidget);
   });
+
+  testWidgets('a hidden dashboard stops polling until it becomes visible', (
+    tester,
+  ) async {
+    final api = _DashboardRefreshApi();
+    const interval = Duration(seconds: 5);
+    final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+    lifecycle(AppLifecycleState.resumed);
+    addTearDown(() => lifecycle(AppLifecycleState.resumed));
+
+    await _show(tester, api, const DashboardPage(uuid: 'd1'));
+    expect(api.dataReads, 1);
+
+    await tester.pump(interval);
+    expect(api.dataReads, 2);
+
+    lifecycle(AppLifecycleState.inactive);
+    await tester.pump(interval);
+    expect(api.dataReads, 3);
+
+    lifecycle(AppLifecycleState.hidden);
+    await tester.pump(interval * 3);
+    expect(api.dataReads, 3);
+
+    lifecycle(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(api.dataReads, 4);
+    lifecycle(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(api.dataReads, 4);
+
+    await tester.pump(interval);
+    expect(api.dataReads, 5);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a scheduled refresh keeps the chart and its controls steady', (
+    tester,
+  ) async {
+    final api = _DashboardRefreshApi();
+    final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+    lifecycle(AppLifecycleState.resumed);
+    await _show(tester, api, const DashboardPage(uuid: 'd1'));
+
+    final controls = find.byType(DashboardTimingControls);
+    final chart = find.byType(PanelVisualization);
+    final controlsBefore = tester.widget<DashboardTimingControls>(controls);
+    final chartBefore = tester.widget<PanelVisualization>(chart);
+    expect(api.dataReads, 1);
+
+    final pending = api.pending = Completer<void>();
+    await tester.pump(const Duration(seconds: 5));
+    expect(api.dataReads, 2);
+    expect(
+      tester.widget<DashboardTimingControls>(controls),
+      same(controlsBefore),
+    );
+    expect(tester.widget<PanelVisualization>(chart), same(chartBefore));
+    final refresh = controlsBefore.onRefresh;
+    expect(refresh, isNotNull);
+    refresh!();
+    expect(api.dataReads, 2);
+
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<DashboardTimingControls>(controls).onRefresh, refresh);
+    expect(
+      tester
+          .widget<PanelVisualization>(chart)
+          .series
+          .single
+          .points
+          .single
+          .value,
+      2,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('unchanged samples keep a stat still until new data arrives', (
+    tester,
+  ) async {
+    final api = _DashboardRefreshApi()..fixedValue = 15;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _show(tester, api, const DashboardPage(uuid: 'd1'));
+
+    final controls = find.byType(DashboardTimingControls);
+    final chart = find.byType(PanelVisualization);
+    final originalControls = tester.widget<DashboardTimingControls>(controls);
+    final originalChart = tester.widget<PanelVisualization>(chart);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(api.dataReads, 2);
+    expect(
+      tester.widget<DashboardTimingControls>(controls),
+      same(originalControls),
+    );
+    expect(tester.widget<PanelVisualization>(chart), same(originalChart));
+
+    api.fixedValue = 16;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(api.dataReads, 3);
+    final updated = tester.widget<PanelVisualization>(chart);
+    expect(updated, isNot(same(originalChart)));
+    expect(updated.series.single.points.single.value, 16);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('dashboard decoding reuses overlapping, unchanged samples', () {
+    Map<String, Object?> response(List<Map<String, Object?>> points) => {
+      'tiles': [
+        {
+          'uuid': 'chart',
+          'series': [
+            {'unit_io_uuid': 'sensor', 'name': 'Room', 'points': points},
+          ],
+        },
+      ],
+    };
+    Map<String, Object?> sample(int time, Object? value) => {
+      'time': time,
+      'value': value,
+    };
+    final first = DashboardSeries.tiles(
+      response([
+        sample(10, -1),
+        sample(20, {
+          'nested': [1, true],
+        }),
+        sample(30, '{"value":5}'),
+      ]),
+    );
+    final before = first['chart']!.single;
+    final second = DashboardSeries.tiles(
+      response([
+        sample(20, {
+          'nested': [1, true],
+        }),
+        sample(30, '{"value":6}'),
+        sample(40, null),
+      ]),
+      previous: first,
+    );
+    expect(second['chart']!.single.points.first, same(before.points[1]));
+    expect(second['chart']!.single.points[1].value, '{"value":6}');
+    expect(second['chart']!.single.points.last.value, isNull);
+    final unchanged = DashboardSeries.tiles(
+      response([
+        sample(20, {
+          'nested': [1, true],
+        }),
+        sample(30, '{"value":6}'),
+        sample(40, null),
+      ]),
+      previous: second,
+    );
+    expect(unchanged, same(second));
+  });
 }
 
 Future<void> _show(WidgetTester tester, _DashApi api, Widget page) async {
@@ -423,5 +708,65 @@ class _DashApi extends PepeunitApi {
   }) async {
     this.order = order;
     return (count: 1, dashboards: [_dashboard]);
+  }
+}
+
+class _DashboardRefreshApi extends _DashApi {
+  var dataReads = 0;
+  int? fixedValue;
+  Completer<void>? pending;
+
+  @override
+  Future<Dashboard> readDashboard(String token, String uuid) async =>
+      _dashboard.copyWith(
+        refreshSeconds: 5,
+        tiles: const [
+          DashboardPanel(
+            uuid: 'chart',
+            title: 'Temperature',
+            type: 'stat',
+            x: -3,
+            y: -2,
+            w: 6,
+            h: 4,
+            sources: [DashboardSource(unitIoUuid: 'sensor')],
+          ),
+        ],
+      );
+
+  @override
+  Future<UnitIoSchema?> readUnitIoSchema(String token, String uuid) async =>
+      null;
+
+  @override
+  Future<Map<String, List<DashboardSeries>>> dashboardData(
+    String token,
+    String uuid, {
+    DateTime? from,
+    DateTime? to,
+    Map<String, List<DashboardSeries>> previous = const {},
+  }) async {
+    dataReads++;
+    final value = fixedValue ?? dataReads;
+    await pending?.future;
+    return DashboardSeries.tiles({
+      'tiles': [
+        {
+          'uuid': 'chart',
+          'series': [
+            {
+              'unit_io_uuid': 'sensor',
+              'name': 'Temperature',
+              'points': [
+                {
+                  'time': DateTime.utc(2025).millisecondsSinceEpoch,
+                  'value': value,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }, previous: previous);
   }
 }

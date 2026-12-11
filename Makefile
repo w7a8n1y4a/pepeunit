@@ -6,11 +6,14 @@ RELEASE_DIR ?= build/release
 BUILD_NUMBER ?= 1
 ANDROID_HOME ?= $(HOME)/Android/Sdk
 export ANDROID_HOME
-INSTANCE_URL ?= $(shell sed -n 's/^INSTANCE_URL=//p' .env 2>/dev/null | head -n 1 | tr -d '\r' | sed -e 's/^"//' -e 's/"$$//' -e "s/^'//" -e "s/'$$//")
+INSTANCE_URL ?= $(shell \
+	sed -nE 's/^[[:blank:]]*(export[[:blank:]]+)?INSTANCE_URL[[:blank:]]*=[[:blank:]]*(.*)/\2/p' .env 2>/dev/null \
+	| tail -n 1 \
+	| sed -E -e 's/[[:space:]]+$$//' -e "s/^(['\"])(.*)\\1$$/\\2/")
 export INSTANCE_URL
 
 HOST_OS := $(shell uname -s)
-DEFINES = $(if $(INSTANCE_URL),--dart-define="INSTANCE_URL=$$INSTANCE_URL")
+DEFINES = $(if $(strip $(INSTANCE_URL)),--dart-define="INSTANCE_URL=$$INSTANCE_URL")
 
 ifeq ($(HOST_OS),Linux)
 NATIVE_TARGETS := build-android build-aab build-linux
@@ -41,8 +44,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def send_head(self):
         url = urlsplit(self.path)
         instance = os.environ.get("INSTANCE_URL", "").strip()
-        if url.path == "/instance-config.json" and instance:
-            data = json.dumps({"instanceUrl": instance}).encode("utf-8")
+        if url.path == "/instance-config.json":
+            data = json.dumps({"instanceUrl": instance} if instance else {}).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
@@ -89,8 +92,8 @@ help:
 	@echo "build-windows:    Windows exe   (Windows host only)"
 	@echo "build-all:        web + every target this host ($(HOST_OS)) can build"
 	@echo ""
-	@echo "Development, preview and native builds read INSTANCE_URL from .env or the command line."
-	@echo "Run the web image with docker run --env-file frontend.env."
+	@echo "Development, preview and native builds accept optional INSTANCE_URL from .env, the environment or the command line."
+	@echo "Pass optional runtime settings to the web image with docker run --env-file .env."
 	@echo ""
 	@echo "Container builds (Docker on AMD64):"
 	@echo "docker-build-web:      Web files -> build/web"

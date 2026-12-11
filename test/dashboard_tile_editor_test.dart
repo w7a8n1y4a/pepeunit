@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_link.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_tile_editor.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_visualization_picker.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
@@ -11,6 +12,124 @@ import 'package:pepeunit_client/units/unit.dart';
 import 'package:pepeunit_client/units/unit_view.dart';
 
 void main() {
+  testWidgets('a website link can be saved on a narrow editor', (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    DashboardTileEdit? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          inputDecorationTheme: const InputDecorationTheme(
+            isCollapsed: true,
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.3)),
+          child: child!,
+        ),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                saved = await showDialog<DashboardTileEdit>(
+                  context: context,
+                  builder: (_) => const DashboardLinkEditor(
+                    language: 'en',
+                    position: (x: 0, y: 0, w: 6, h: 4),
+                  ),
+                );
+              },
+              child: const Text('Open editor'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open editor'));
+    await tester.pumpAndSettle();
+    final website = find.widgetWithText(TextField, 'Website address');
+    final apply = find.widgetWithText(CatalogButton, 'Apply');
+    expect(tester.widget<TextField>(website).decoration?.isCollapsed, isFalse);
+
+    await tester.enterText(website, '/dashboards/search');
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(saved, isNull);
+    expect(
+      find.text('Enter an address that starts with https:// or http://.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(website, ' HTTPS://Google.com ');
+    await tester.ensureVisible(find.text('Website'));
+    await tester.tap(find.text('Website'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pepeunit page'));
+    await tester.pumpAndSettle();
+    expect(website, findsNothing);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Path in Pepeunit'),
+      '/dashboards/search',
+    );
+    await tester.tap(find.text('Pepeunit page'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Website'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(website).controller?.text,
+      ' HTTPS://Google.com ',
+    );
+
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(saved?.tile?.link?.url, 'https://google.com');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a link tile only looks up the favicon of a website', (
+    tester,
+  ) async {
+    Uri? opened;
+    Future<void> show(String url) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 240,
+              height: 60,
+              child: DashboardLinkTile(
+                link: DashboardLink(url: url),
+                language: 'en',
+                open: (uri) => opened = uri,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    const url = 'https://google.com:444/search?q=value#result';
+    await show(url);
+    final size = tester.widget<Image>(find.byType(Image)).image as ResizeImage;
+    expect(
+      (size.imageProvider as NetworkImage).url,
+      'https://google.com:444/favicon.ico',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('google.com'));
+    expect(opened, Uri.parse(url));
+
+    await show('/dashboards/search');
+    expect(find.byType(Image), findsNothing);
+    expect(find.byIcon(Icons.link), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'devices load lazily and numeric arrays preview without overrides',
     (tester) async {
@@ -342,6 +461,67 @@ void main() {
     },
   );
 
+  testWidgets('image format opens with PNG and previews JPEG before Apply', (
+    tester,
+  ) async {
+    final model = _EditorModel();
+    addTearDown(model.dispose);
+    final previews = <DashboardPanel>[];
+    DashboardTileEdit? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await showDialog<DashboardTileEdit>(
+                context: context,
+                builder: (context) => DashboardTileEditor(
+                  model: model,
+                  language: 'en',
+                  position: (x: 0, y: 0, w: 6, h: 4),
+                  panel: const DashboardPanel(
+                    uuid: 'tile',
+                    title: 'Camera',
+                    type: 'image',
+                    x: 0,
+                    y: 0,
+                    w: 6,
+                    h: 4,
+                    sources: [DashboardSource(unitIoUuid: 'camera')],
+                  ),
+                  inspect: (_) async =>
+                      const DashboardSourceSchema(dataType: 'string'),
+                  preview: (tile) {
+                    previews.add(tile);
+                    return const Text('Preview data');
+                  },
+                ),
+              );
+            },
+            child: const Text('Edit image'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Edit image'));
+    await tester.pumpAndSettle();
+    expect(previews.last.imageFormat, DashboardImageFormat.png);
+    await _selectEditorTab(tester, 'settings');
+    final format = find.widgetWithText(TextButton, 'PNG');
+    await tester.ensureVisible(format);
+    await tester.tap(format);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'JPEG'));
+    await tester.pumpAndSettle();
+
+    expect(previews.last.imageFormat, DashboardImageFormat.jpeg);
+    expect(result, isNull);
+    await tester.tap(find.widgetWithText(CatalogButton, 'Apply'));
+    await tester.pumpAndSettle();
+    expect(result?.tile?.toJson()['image_format'], 'jpeg');
+    expect(result?.tile?.sources.single.lastOnly, isTrue);
+  });
+
   testWidgets('color edits preview and apply a validated gradient', (
     tester,
   ) async {
@@ -372,6 +552,7 @@ void main() {
                     y: 0,
                     w: 6,
                     h: 4,
+                    showSource: true,
                     colors: DashboardColors(start: '#123456'),
                     sources: [DashboardSource(unitIoUuid: 'temperature')],
                   ),

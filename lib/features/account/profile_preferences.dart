@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
 import '../../desktop/desktop_channel.dart';
+import '../../desktop/shortcut.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../locale/time_zones.dart';
-import '../../units/unit_signal.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 

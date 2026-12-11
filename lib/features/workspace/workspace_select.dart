@@ -27,6 +27,7 @@ class WorkspaceSelect<T extends Object> extends StatefulWidget {
     required this.options,
     required this.onChanged,
     this.placeholder,
+    this.accent = accessColor,
     super.key,
   });
 
@@ -35,6 +36,7 @@ class WorkspaceSelect<T extends Object> extends StatefulWidget {
   final List<WorkspaceSelectOption<T>> options;
   final ValueChanged<T>? onChanged;
   final String? placeholder;
+  final Color accent;
 
   @override
   State<WorkspaceSelect<T>> createState() => _WorkspaceSelectState<T>();
@@ -168,8 +170,8 @@ class _WorkspaceSelectState<T extends Object>
         style: MenuItemButton.styleFrom(
           foregroundColor: Colors.white,
           disabledForegroundColor: workspaceSecondary,
-          backgroundColor: active ? accessColor.withValues(alpha: .18) : null,
-          overlayColor: accessColor,
+          backgroundColor: active ? widget.accent.withValues(alpha: .18) : null,
+          overlayColor: widget.accent,
           minimumSize: const Size.fromHeight(44),
           alignment: AlignmentDirectional.centerStart,
           padding: EdgeInsetsDirectional.fromSTEB(
@@ -215,7 +217,7 @@ class _WorkspaceSelectState<T extends Object>
         child: WorkspaceSurface(
           opacity: .76,
           color: expanded
-              ? accessColor.withValues(alpha: .75)
+              ? widget.accent.withValues(alpha: .75)
               : workspaceBorder,
           child: SizedBox(
             width: width,
@@ -225,7 +227,7 @@ class _WorkspaceSelectState<T extends Object>
               style: TextButton.styleFrom(
                 foregroundColor: Colors.white,
                 disabledForegroundColor: hexMuted,
-                overlayColor: accessColor,
+                overlayColor: widget.accent,
                 minimumSize: const Size.fromHeight(44),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,

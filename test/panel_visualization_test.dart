@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
 import 'package:pepeunit_client/dashboards/dashboard_values.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_image.dart';
 import 'package:pepeunit_client/features/dashboards/panel_visualization.dart';
 import 'package:pepeunit_client/features/units/unit_panels.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
@@ -22,6 +23,23 @@ void main() {
     expect(dashboardUnitLabel('Cel', language: 'ru'), '°C');
   });
 
+  test('dashboard structured text indents JSON and YAML while leaving plain text literal', () {
+    const yaml = 'state: {count: 2, filters: [cold, warm]}';
+    expect(
+      dashboardStructuredText({
+        'state': [1, true],
+      }),
+      contains('\n        1,'),
+    );
+    expect(
+      dashboardStructuredText('{state: {count: 2, filters: [cold, warm]}}'),
+      'state:\n  count: 2\n  filters:\n    - cold\n    - warm',
+    );
+    expect(dashboardStructuredText(yaml), contains('\n  count: 2'));
+    expect(dashboardStructuredText('Comment: keep this literal'), isNull);
+    expect(dashboardStructuredText('<Invalid YAML> [abc]'), isNull);
+  });
+
   test('numeric array inherits the unit and range of its items', () {
     final schema = DashboardSourceSchema.fromDefinition({
       'type': 'object',
@@ -38,6 +56,96 @@ void main() {
     expect(array.min, -100);
     expect(array.max, 100);
     expect(schema.hasNumericDescendants(null), isTrue);
+  });
+
+  testWidgets('live PNGs release old frames from the image cache', (
+    tester,
+  ) async {
+    const orange =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGO4UyH3HwAGGAJyCfthngAAAABJRU5ErkJggg==';
+    const yellow =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4/5XhPwAH3wL07Eii7AAAAABJRU5ErkJggg==';
+    final cache = PaintingBinding.instance.imageCache;
+
+    Future<MemoryImage> show(Object png) async {
+      final provider = await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DashboardImage(value: png, language: 'en'),
+          ),
+        );
+        final image = find.byType(Image);
+        final provider = tester.widget<Image>(image).image as MemoryImage;
+        await precacheImage(provider, tester.element(image));
+        return provider;
+      });
+      await tester.pump();
+      expect(cache.statusForKey(provider!).keepAlive, isTrue);
+      return provider;
+    }
+
+    final first = await show(orange);
+    final unchanged = await show({'image': orange, 'status': 'ready'});
+    expect(unchanged, same(first));
+    final second = await show(yellow);
+    expect(cache.statusForKey(first).untracked, isTrue);
+    final third = await show(orange);
+    expect(cache.statusForKey(second).untracked, isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    expect(cache.statusForKey(third).untracked, isTrue);
+  });
+
+  testWidgets('image visualization decodes the selected JPEG format', (
+    tester,
+  ) async {
+    const progressiveJpeg =
+        '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRof'
+        'Hh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wgALCAADAAQBAREA/8QAFAAB'
+        'AAAAAAAAAAAAAAAAAAAABv/aAAgBAQAAAAEr/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgB'
+        'AQABBQJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAA'
+        'AAAAAAAAAP/aAAgBAQABPyF//9oACAEBAAAAEP8A/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/a'
+        'AAgBAQABPxB//9k=';
+    final series = [
+      DashboardSeries(
+        unitIoUuid: 'camera',
+        name: 'Image',
+        dataType: 'string',
+        points: [DashboardPoint(time: _start, value: progressiveJpeg)],
+      ),
+    ];
+    Widget show(DashboardImageFormat format) => MaterialApp(
+      home: PanelVisualization(
+        type: 'image',
+        series: series,
+        language: 'en',
+        imageFormat: format,
+      ),
+    );
+
+    await tester.pumpWidget(show(DashboardImageFormat.png));
+    expect(find.text('Expected a Base64 PNG'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(show(DashboardImageFormat.jpeg));
+      final image = find.byType(Image);
+      await precacheImage(
+        tester.widget<Image>(image).image,
+        tester.element(image),
+        onError: (error, _) => fail('JPEG decoder error: $error'),
+      );
+    });
+    await tester.pump();
+    expect(find.text('Expected a Base64 JPEG'), findsNothing);
+    final rawImage = tester.widget<RawImage>(
+      find.descendant(of: find.byType(Image), matching: find.byType(RawImage)),
+    );
+    expect(rawImage.image?.width, 4);
+    expect(rawImage.image?.height, 3);
+
+    await tester.pumpWidget(show(DashboardImageFormat.png));
+    expect(find.byType(Image), findsNothing);
+    expect(find.text('Expected a Base64 PNG'), findsOneWidget);
   });
 
   testWidgets('latest text formats a byte field even if DataPipe sent text', (
@@ -151,19 +259,51 @@ void main() {
     );
     final plot = _paintedPlot(tester);
     final colors = <Color>[];
-    var gradientPath = false;
+    Shader? gradient;
     expect(
       (Canvas canvas) => plot.painter.paint(canvas, plot.size),
       paints..everything((method, arguments) {
         if (method == #drawCircle) colors.add((arguments[2] as Paint).color);
         if (method == #drawPath) {
-          gradientPath |= (arguments[1] as Paint).shader != null;
+          gradient ??= (arguments[1] as Paint).shader;
         }
         return true;
       }),
     );
-    expect(gradientPath, isTrue);
+    expect(gradient, isNotNull);
+    expect(gradient!.debugDisposed, isTrue);
     expect(colors, [_lowColor, _highColor]);
+  });
+
+  testWidgets('an unchanged series reuses plot data across parent rebuilds', (
+    tester,
+  ) async {
+    const colors = DashboardColors(start: '#12AB34');
+    final source = DashboardSeries(
+      unitIoUuid: 'counter',
+      name: 'Counter',
+      points: [
+        DashboardPoint(time: _start.add(const Duration(minutes: 1)), value: 5),
+        DashboardPoint(time: _start, value: 1),
+      ],
+    );
+
+    await _show(tester, 'timeseries', source, colors: colors);
+    final first = _paintedPlot(tester).painter;
+    await _show(tester, 'timeseries', source, colors: colors);
+    final unchanged = _paintedPlot(tester).painter;
+    expect(unchanged.shouldRepaint(first), isFalse);
+
+    final updated = DashboardSeries(
+      unitIoUuid: 'counter',
+      name: 'Counter',
+      points: [
+        ...source.points,
+        DashboardPoint(time: _start, value: -1000),
+      ],
+    );
+    await _show(tester, 'timeseries', updated, colors: colors);
+    expect(_paintedPlot(tester).painter.shouldRepaint(unchanged), isTrue);
   });
 
   testWidgets('bar colors follow displayed means', (tester) async {
@@ -288,7 +428,7 @@ void main() {
 
     await _show(tester, 'table', source, showSource: false, width: 200);
     expect(find.textContaining('Output counter'), findsNothing);
-    expect(find.textContaining(_zone(_start)), findsOneWidget);
+    expect(find.textContaining(_localTime(_start)), findsOneWidget);
 
     await _show(
       tester,
@@ -299,7 +439,7 @@ void main() {
       width: 200,
     );
     expect(find.textContaining('Output counter'), findsNothing);
-    expect(find.textContaining(_zone(_start)), findsNothing);
+    expect(find.textContaining(_localTime(_start)), findsNothing);
     expect(find.text('54'), findsOneWidget);
   });
 
@@ -313,11 +453,11 @@ void main() {
     );
     await _show(tester, 'text', source, showTime: false);
     expect(find.text('Output counter'), findsOneWidget);
-    expect(find.textContaining(_zone(_start)), findsNothing);
+    expect(find.textContaining(_localTime(_start)), findsNothing);
 
     await _show(tester, 'text', source, showSource: false);
     expect(find.text('Output counter'), findsNothing);
-    expect(find.textContaining(_zone(_start)), findsOneWidget);
+    expect(find.textContaining(_localTime(_start)), findsOneWidget);
     expect(find.text('54'), findsOneWidget);
 
     await _show(
@@ -335,9 +475,84 @@ void main() {
       showSource: false,
     );
     expect(find.textContaining('counter'), findsNothing);
-    expect(find.textContaining(_zone(_start)), findsNothing);
+    expect(find.textContaining(_localTime(_start)), findsNothing);
     expect(find.text('54'), findsOneWidget);
     expect(find.text('87'), findsOneWidget);
+  });
+
+  testWidgets(
+    'table and text display structured values with preserved indentation',
+    (tester) async {
+      final json = DashboardSeries(
+        unitIoUuid: 'input',
+        name: 'JSON',
+        points: [
+          DashboardPoint(
+            time: _start,
+            value: {
+              'state': [1, true],
+            },
+          ),
+        ],
+      );
+      final yaml = DashboardSeries(
+        unitIoUuid: 'yaml',
+        name: 'YAML',
+        points: [DashboardPoint(time: _start, value: '{state: [cold, warm]}')],
+      );
+      for (final (source, formatted) in [
+        (json, '{\n    "state": [\n        1,\n        true\n    ]\n}'),
+        (yaml, 'state:\n  - cold\n  - warm'),
+      ]) {
+        for (final type in ['table', 'text']) {
+          await _show(tester, type, source, showSource: false, showTime: false);
+          final rendered = find.byWidgetPredicate(
+            (widget) => widget is Text && widget.data == formatted,
+          );
+          expect(rendered, findsOneWidget);
+          expect(
+            tester.widget<Text>(rendered).style?.fontFamily,
+            'JetBrains Mono',
+          );
+        }
+      }
+    },
+  );
+
+  testWidgets('wide time series give optional statistics their own column', (
+    tester,
+  ) async {
+    final source = DashboardSeries(
+      unitIoUuid: 'input',
+      name: 'Input counter',
+      points: [
+        DashboardPoint(time: _start, value: 3),
+        DashboardPoint(time: _start.add(const Duration(seconds: 10)), value: 8),
+        DashboardPoint(time: _start.add(const Duration(seconds: 20)), value: 4),
+      ],
+    );
+    await _show(tester, 'timeseries', source, width: 640);
+    final plot = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == source.name,
+    );
+    final name = find.text(source.name);
+    expect(
+      tester.getTopLeft(name).dx,
+      greaterThan(tester.getTopRight(plot).dx),
+    );
+    expect(find.text('Мин.'), findsOneWidget);
+    expect(find.text('Посл.'), findsOneWidget);
+    expect(find.text('Макс.'), findsOneWidget);
+    for (final value in ['3', '4', '8']) {
+      expect(find.text(value), findsOneWidget);
+    }
+    await _show(tester, 'timeseries', source, width: 640, showSource: false);
+    expect(find.text('Мин.'), findsNothing);
+    expect(name, findsNothing);
+    await _show(tester, 'timeseries', source, width: 165, height: 85);
+    expect(find.text('Мин.'), findsNothing);
+    expect(tester.getSize(plot).height, greaterThan(60));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('gauges and pie charts can omit source names', (tester) async {
@@ -376,6 +591,48 @@ void main() {
     expect(find.text('free · 18 (25%)'), findsOneWidget);
   });
 
+  testWidgets(
+    'gauges keep values legible and put available space into tracks',
+    (tester) async {
+      final first = DashboardSeries(
+        unitIoUuid: 'first',
+        name: 'First counter',
+        points: [DashboardPoint(time: _start, value: 21)],
+      );
+      final second = DashboardSeries(
+        unitIoUuid: 'second',
+        name: 'Second counter',
+        points: [DashboardPoint(time: _start, value: 69)],
+      );
+      await _show(
+        tester,
+        'gauge',
+        first,
+        width: 180,
+        height: 95,
+        showSource: false,
+        colors: _gradient,
+      );
+      expect(tester.widget<Text>(find.text('21')).style!.color, Colors.white);
+
+      await _show(
+        tester,
+        'bargauge',
+        first,
+        width: 640,
+        height: 320,
+        showSource: false,
+        additionalSources: [second],
+      );
+      final bars = find.byType(LinearProgressIndicator);
+      final firstBar = tester.getRect(bars.at(0));
+      final secondBar = tester.getRect(bars.at(1));
+      expect(firstBar.width, greaterThan(480));
+      expect(secondBar.center.dy - firstBar.center.dy, greaterThan(135));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('numeric arrays appear as dated series and as a distribution', (
     tester,
   ) async {
@@ -393,16 +650,22 @@ void main() {
       ],
     );
     await _show(tester, 'timeseries', source);
-    expect(find.text(_zone(_start)), findsOneWidget);
+    expect(find.text(_zone(_start)), findsNothing);
     expect(find.text('readings [0]'), findsOneWidget);
     expect(find.text('readings [1]'), findsOneWidget);
     expect(
       tester.widget<Text>(find.text('readings [0]')).style!.fontSize,
-      greaterThanOrEqualTo(16),
+      lessThanOrEqualTo(13),
     );
 
     await _show(tester, 'histogram', source);
-    expect(find.text('Число отсчётов'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics && widget.properties.label == 'Число отсчётов',
+      ),
+      findsOneWidget,
+    );
     final chart = tester.getRect(
       find.byWidgetPredicate(
         (widget) =>
@@ -485,7 +748,7 @@ void main() {
     await tester.tapAt(tester.getCenter(painted));
     await tester.pump();
     expect(find.text('42'), findsOneWidget);
-    expect(find.text(_zone(instant)), findsOneWidget);
+    expect(find.text(_zone(instant)), findsNothing);
     expect(find.textContaining('output_counter'), findsNothing);
     expect(find.textContaining('00.125'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -504,7 +767,7 @@ void main() {
             {
               'level': 'Info',
               'text': 'last message',
-              'create_datetime': '2026-01-10T00:00:40Z',
+              'create_datetime': '2026-01-10T00:00:40.125Z',
             },
             {
               'level': 'Debug',
@@ -516,13 +779,15 @@ void main() {
       ],
     );
     await _show(tester, 'logs', source);
-    final first = find.text('first message');
-    final last = find.text('last message');
+    final first = find.textContaining('first message');
+    final last = find.textContaining('last message');
     expect(
       tester.getTopLeft(last).dy,
       greaterThan(tester.getTopLeft(first).dy),
     );
     expect(tester.getBottomLeft(last).dy, greaterThan(230));
+    expect(find.textContaining(_zone(_start)), findsNothing);
+    expect(find.textContaining('.125'), findsNothing);
 
     await _show(tester, 'logs', source, showTime: false);
     expect(find.textContaining('device.log'), findsNWidgets(2));
@@ -530,12 +795,16 @@ void main() {
 
     await _show(tester, 'logs', source, showSource: false);
     expect(find.textContaining('device.log'), findsNothing);
-    expect(find.textContaining(_zone(_start)), findsNWidgets(2));
+    expect(
+      find.textContaining(_localTime(_start).split(' ').first),
+      findsNWidgets(2),
+    );
+    expect(find.textContaining(_zone(_start)), findsNothing);
 
     await _show(tester, 'logs', source, showTime: false, showSource: false);
     expect(find.textContaining('device.log'), findsNothing);
     expect(find.textContaining(_zone(_start)), findsNothing);
-    expect(find.text('Информация'), findsOneWidget);
+    expect(find.textContaining('Инфо  last message'), findsOneWidget);
     expect(
       tester.getTopLeft(last).dy,
       greaterThan(tester.getTopLeft(first).dy),
@@ -547,10 +816,10 @@ void main() {
   ) async {
     const labels = {
       'DEBUG': 'Отладка',
-      'Info': 'Информация',
-      'warning': 'Предупреждение',
+      'Info': 'Инфо',
+      'warning': 'Предупр.',
       'Error': 'Ошибка',
-      'Critical': 'Критическая ошибка',
+      'Critical': 'Крит.',
     };
     final usedColors = <Color?>{};
     for (final MapEntry(key: level, value: label) in labels.entries) {
@@ -568,14 +837,24 @@ void main() {
           ],
         ),
       );
-      final caption = tester.widget<Text>(find.textContaining(' · $label'));
-      final spans = (caption.textSpan! as TextSpan).children!.cast<TextSpan>();
-      expect(caption.style!.color, workspaceSecondary);
-      expect(spans.first.text, contains('${_zone(_start)} · device.log'));
-      expect(spans.first.style, isNull);
-      expect(spans.last.text, label);
-      expect(spans.last.style!.color, logLevelColor(level));
-      usedColors.add(spans.last.style!.color);
+      final caption = tester.widget<Text>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              widget.textSpan?.toPlainText().contains('$label  Event') == true,
+        ),
+      );
+      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(find.byType(EditableText), findsNothing);
+      final [meta, severity, message] = (caption.textSpan! as TextSpan)
+          .children!
+          .cast<TextSpan>();
+      expect(meta.text, contains('${_localTime(_start)} · device.log'));
+      expect(meta.style!.color, workspaceSecondary);
+      expect(severity.text!.trim(), label);
+      expect(severity.style!.color, logLevelColor(level));
+      expect(message.text, 'Event');
+      usedColors.add(severity.style!.color);
     }
     expect(usedColors, hasLength(labels.length));
   });
@@ -592,6 +871,13 @@ String _zone(DateTime instant) {
   final minutes = offset.abs();
   String pad(int number) => number.toString().padLeft(2, '0');
   return 'UTC${offset > 0 ? '+' : '−'}${pad(minutes ~/ 60)}:${pad(minutes % 60)}';
+}
+
+String _localTime(DateTime instant) {
+  final time = instant.toLocal();
+  String pad(int number) => number.toString().padLeft(2, '0');
+  return '${pad(time.day)}.${pad(time.month)}.${time.year} '
+      '${pad(time.hour)}:${pad(time.minute)}:${pad(time.second)}';
 }
 
 ({CustomPainter painter, Size size}) _paintedPlot(WidgetTester tester) {
@@ -623,6 +909,7 @@ Future<void> _show(
   DashboardSeries source, {
   String statistic = 'last',
   double width = 440,
+  double height = 245,
   double? minimum,
   double? maximum,
   DateTime? start,
@@ -641,7 +928,7 @@ Future<void> _show(
     home: Scaffold(
       body: SizedBox(
         width: width,
-        height: 245,
+        height: height,
         child: PanelVisualization(
           type: type,
           series: [source, ...additionalSources],

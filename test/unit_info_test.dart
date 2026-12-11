@@ -64,9 +64,27 @@ void main() {
     expect(find.text('Состояние аппарата'), findsOneWidget);
     expect(find.text('Управление аппаратом'), findsNothing);
     expect(find.text('Логи'), findsNothing);
+    expect(find.text('Обновить до последнего тега'), findsNothing);
     expect(find.text('Выбрано v1'), findsOneWidget);
     expect(find.text('Устройство v0'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the creator can request a firmware update from the overview', (
+    tester,
+  ) async {
+    final requests = await openInfo(tester);
+    final update = find.text('Обновить до последнего тега');
+    await tester.ensureVisible(update);
+    await tester.tap(update);
+    await tester.pumpAndSettle();
+
+    expect(requests, [
+      '/api/v1/units/u1',
+      '/api/v1/units/u1/firmware/update',
+      '/api/v1/units/u1',
+    ]);
+    expect(find.text('Готово'), findsOneWidget);
   });
 
   testWidgets('work sections preserve the unit portrait and open on demand', (
@@ -124,13 +142,20 @@ Future<List<String>> openInfo(
   bool legacyRoute = false,
 }) async {
   final requests = <String>[];
+  var firmwareRequested = false;
   final client = MockClient((request) async {
     if (request.url.path == instancePath) {
       return http.Response('{}', 200);
     }
     requests.add(request.url.path);
-    expect(request.method, 'GET');
     expect(request.headers['x-auth-token'], 't');
+    if (request.url.path == '/api/v1/units/u1/firmware/update') {
+      expect(request.method, 'POST');
+      expect(request.url.queryParameters, {'latest': 'true'});
+      firmwareRequested = true;
+      return http.Response('', 204);
+    }
+    expect(request.method, 'GET');
     switch (request.url.path) {
       case '/api/v1/units/u1':
         return http.Response(
@@ -146,6 +171,7 @@ Future<List<String>> openInfo(
                 : 'v1',
             'target_branch': 'main',
             'current_tag_name': 'v0',
+            if (firmwareRequested) 'firmware_update_status': 'Success',
             'unit_state': {
               'pu_tag_version': 'v0',
               'time': {'uptime': 15000, 'current_datetime': 1768478400000},

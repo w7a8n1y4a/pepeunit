@@ -13,7 +13,6 @@ import '../locale/failure.dart';
 import '../registry/repo.dart';
 import '../units/manifest.dart';
 import '../units/unit.dart';
-import '../units/unit_signal.dart';
 import 'backend_version.dart';
 
 class ApiException implements Exception {
@@ -1036,60 +1035,6 @@ class PepeunitApi {
     );
   }
 
-  Future<({int total, List<UnitSignal> items})> inputSignals(
-    String token,
-    SignalInput input,
-    int offset,
-    int limit,
-  ) async {
-    final response = await _send(
-      'GET',
-      '/unit-io/${input.uuid}/signals',
-      token: token,
-      query: {'offset': offset, 'limit': limit},
-    );
-    final page = _page(
-      response,
-      'signals',
-      (row) => UnitSignal.fromApi(input, row),
-    );
-    return (total: page.count, items: page.rows);
-  }
-
-  Future<UnitSignal> readInputSignal(
-    String token,
-    SignalInput input,
-    String uuid,
-  ) async => UnitSignal.fromApi(
-    input,
-    _object(
-      await _send('GET', '/unit-io/${input.uuid}/signals/$uuid', token: token),
-    ),
-  );
-
-  Future<UnitSignal> saveInputSignal(String token, UnitSignal signal) async {
-    final resource = '/unit-io/${signal.input.uuid}/signals';
-    final response = await _send(
-      signal.stored ? 'PUT' : 'POST',
-      signal.stored ? '$resource/${signal.id}' : resource,
-      token: token,
-      body: {
-        'name': signal.name,
-        'payload': signal.payload,
-        if (!signal.stored) 'uuid': signal.id,
-      },
-    );
-    return UnitSignal.fromApi(signal.input, _object(response));
-  }
-
-  Future<void> deleteInputSignal(String token, UnitSignal signal) async {
-    await _send(
-      'DELETE',
-      '/unit-io/${signal.input.uuid}/signals/${signal.id}',
-      token: token,
-    );
-  }
-
   Future<IoLinkCompatibility> checkLinkCompatibility(
     String token, {
     required String outputUuid,
@@ -1351,7 +1296,8 @@ class PepeunitApi {
     String uuid, {
     DateTime? from,
     DateTime? to,
-  }) => _dashboardData(token, uuid, from: from, to: to);
+    Map<String, List<DashboardSeries>> previous = const {},
+  }) => _dashboardData(token, uuid, from: from, to: to, previous: previous);
 
   Future<Map<String, List<DashboardSeries>>> previewDashboardData(
     String token,
@@ -1360,6 +1306,7 @@ class PepeunitApi {
     required int timeRangeSeconds,
     DateTime? from,
     DateTime? to,
+    Map<String, List<DashboardSeries>> previous = const {},
   }) async {
     try {
       return await _dashboardData(
@@ -1367,6 +1314,7 @@ class PepeunitApi {
         uuid,
         from: from,
         to: to,
+        previous: previous,
         draft: {
           'time_range_seconds': timeRangeSeconds,
           'tiles': tiles.map((tile) => tile.toJson()).toList(),
@@ -1393,6 +1341,7 @@ class PepeunitApi {
     String uuid, {
     DateTime? from,
     DateTime? to,
+    required Map<String, List<DashboardSeries>> previous,
     Map<String, Object?>? draft,
   }) async {
     final response = await _send(
@@ -1405,7 +1354,7 @@ class PepeunitApi {
         if (to != null) 'to': to.millisecondsSinceEpoch.toString(),
       },
     );
-    return DashboardSeries.tiles(_object(response));
+    return DashboardSeries.tiles(_object(response), previous: previous);
   }
 
   Future<Uint8List> icon(String uuid) async {

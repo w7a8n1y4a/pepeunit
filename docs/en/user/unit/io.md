@@ -10,21 +10,14 @@ Cell | What it shows or does
 `Overview` | Previews of the topic declaration in `unit.yml` and the latest value, with JSON object and array formatting
 `Value` | The full latest value and any message processing error
 `Type` | The full YAML message type declaration with fields and constraints
-`Signals` | Send messages and manage saved commands for an input
 `Settings` | Visibility and input write access. Available to the creator
 `DataPipe` | [Processing and storage](/user/datapipe/datapipe) for the creator when the instance enables it
 `Links` | Outputs linked to the input
 `Access` | Grants on a private topic. The creator manages them
 
-## Signals
+## Commands
 
-Open an input and select `Signals` → `New signal`. Enter a message and select `Send`. To keep the signal for later, fill in `Signal name` and select `Save`. The server validates the message against the input contract when you save or send a signal. Use JSON for `json`, plain text for `utf8`, or Base64 for `raw`. [Message formats](/developer/mqtt/struct-topic-messages).
-
-The server stores signals for each account and input. On a signal’s card, select `Send` to send it again or `Edit` to change its name or message.
-
-The `env_update`, `io_topics_update`, `log_sync`, and `reset` inputs have fixed signals. The `update` input includes an update to the latest published tag for the configured branch and release asset. You can add custom signals that follow the input contract.
-
-On desktop, enter a local shortcut in the signal editor. Set the shortcut that opens `Units` under `Account` → `Application`. Closing the window keeps the desktop client running in the background.
+Add a control tile to a dashboard and select the input, then enter a message or choose a command from the topic schema. [Dashboard controls](/user/dashboards).
 
 ## Value
 
@@ -43,7 +36,7 @@ When MQTT message processing fails, the card marks the failure and the value win
 
 Open `Links` on an input and tap `Add`. Select a Unit and its output. The server checks compatible types, constraints, and units of measurement. If compatibility depends on the value, the client asks for confirmation. Both topics must be visible. [Link compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
 
-A link updates the forwarding route on the server. Devices continue subscribing to their own inputs and publishing to their own outputs. To refresh the map after the Unit's topics change, open the `io_topics_update` input and send its standard signal.
+A link updates the forwarding route on the server. Devices continue subscribing to their own inputs and publishing to their own outputs. To refresh the map after the Unit's topics change, send the standard `io_topics_update` command from a dashboard control.
 
 The creator of a link or the input creator can remove the link. A link lets a device [find its linked inputs](/development-pepeunit/mechanics/permission#permission-from-link).
 

@@ -4,6 +4,7 @@ import '../../dashboards/dashboard.dart';
 import '../../hive/hex_scene.dart';
 import '../../locale/languages.dart';
 import '../workspace/workspace_page.dart';
+import 'dashboard_editor_chrome.dart';
 
 IconData dashboardVisualizationIcon(String type) =>
     _visualizations[type]?.icon ?? Icons.insert_chart_outlined;
@@ -103,6 +104,11 @@ class DashboardVisualizationPicker extends StatelessWidget {
               'Выберите число, массив чисел или объект с числовыми полями',
               'Choose a number, a numeric array or an object with numeric fields',
             ),
+            'image' => localized(
+              language,
+              'Выберите один источник с Base64',
+              'Choose one source with Base64 data',
+            ),
             _ => localized(
               language,
               'Выберите числовое поле источника',
@@ -120,10 +126,10 @@ class DashboardVisualizationPicker extends StatelessWidget {
         enabled: enabled,
         selected: current,
         selectedColor: Colors.white,
-        selectedTileColor: accessColor.withValues(alpha: .26),
-        hoverColor: accessColor.withValues(alpha: .18),
-        focusColor: accessColor.withValues(alpha: .26),
-        splashColor: accessColor.withValues(alpha: .36),
+        selectedTileColor: dashboardEditorAccent.withValues(alpha: .18),
+        hoverColor: dashboardEditorAccent.withValues(alpha: .12),
+        focusColor: dashboardEditorAccent.withValues(alpha: .18),
+        splashColor: dashboardEditorAccent.withValues(alpha: .22),
         autofocus: current && enabled,
         minTileHeight: 78,
         shape: shape,
@@ -142,6 +148,11 @@ class DashboardVisualizationPicker extends StatelessWidget {
 }
 
 const _visualizations = <String, ({IconData icon, String ru, String en})>{
+  'image': (
+    icon: Icons.image_outlined,
+    ru: 'Последнее изображение PNG или JPEG из строки Base64',
+    en: 'Latest PNG or JPEG image from a Base64 value',
+  ),
   'timeseries': (
     icon: Icons.show_chart,
     ru: 'Числовые значения на шкале времени',

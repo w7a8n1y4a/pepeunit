@@ -5,14 +5,20 @@ A Pepeunit dashboard shows stored [DataPipe](/user/datapipe/datapipe) values. Op
 1. Open `Dashboards` → `Add dashboard` and enter a name.
 2. Enter the tile name. In `Devices`, find a device by name or use the filter to switch between your devices and other devices. Use the arrows to page through results.
 3. Expand a device and select the topics. Within each device, you can search and page through accessible I/Os with DataPipe configured. In `Selected I/O`, choose object fields from `unit.yml` and how to read each source. Use `Settings` to configure display, colors, units and range.
-4. Choose the chart type above the preview and check the result. Select `Add` for a new tile or `Apply` for an existing one. In edit mode you can also move and resize the tiles. Choose `Done` to save the dashboard.
+4. Choose the chart type above the preview and check the result. Select `Add` for a new tile or `Apply` for an existing one. In edit mode, drag a tile by its body to move it. Drag an edge or corner to resize it. Choose `Done` to save the dashboard.
 
 The time range and refresh interval apply to the entire dashboard. Select Refresh to load the data immediately. The control to its right shows the interval. Hold Ctrl and scroll to zoom, or hold Shift and scroll to pan horizontally. Use the buttons in the lower right to center the charts, zoom, fit the charts into view, or enter fullscreen. To delete a dashboard, open its settings and confirm the deletion.
 
-A tile uses the type and unit from `unit.yml`. The automatic range follows the readings in the selected period. You can set your own limits and unit in the tile settings. The time axis uses DataPipe timestamps and shows local time with its UTC offset. `Last value only` reads the most recent stored record. The count shows the number of DataPipe records in the selected period.
+A tile uses the type and unit from `unit.yml`. The automatic range follows the readings in the selected period. You can set your own limits and unit in the tile settings. The time axis uses DataPipe timestamps and shows local time. `Last value only` reads the most recent stored record. The count shows the number of DataPipe records in the selected period.
 
 A histogram shows the distribution of numbers, including array elements. A pie chart uses the numbers in each source's latest value. It accepts individual numbers, array elements and numeric object fields. The numbers must be nonnegative and use the same unit, with at least one positive value.
 
 Numeric chart settings offer automatic colors, a single color or a gradient. Choose colors from the palette or enter `#RRGGBB` codes. A gradient runs from the color at the minimum to the color at the maximum. Histograms use sample count per bin, heatmaps use sample density and hourly heatmaps use the mean value for each hour.
 
-In a sample table, log or text tile, you can choose whether to show timestamps and source names. New tiles hide source names by default. A time series has a separate setting for the tooltip timestamp. Log levels have distinct colors.
+In a sample table, log or text tile, you can choose whether to show timestamps and source names. New tiles hide source names by default. A time series has a separate setting for the tooltip timestamp. Logs show local time to the second, the level and the message. Nested JSON and YAML values are displayed with indentation.
+
+In the desktop app, choose Add controls and select an input on the Devices tab. Configure buttons, a switch, an option selector, a numeric slider or a message field on the Commands tab. The editor suggests options and ranges from `unit.yml`. The message field accepts JSON, text or bytes in HEX and Base64 according to the input. The preview lets you try controls without sending commands.
+
+Choose a color for each command button. On desktop you can assign a global keyboard shortcut to a button or option. Closing the window keeps the desktop client running in the background. The tile briefly highlights when the server accepts a command. Use a feedback source to show the device’s actual state.
+
+Dashboard settings let you add a link to a tile, an app screen or an HTTP(S) website. Website tiles display the site's icon when available. The **Image** visualization displays the latest Base64 sample from DataPipe, including a selected string field in an object. Choose PNG or JPEG in the image settings. PNG is the default.

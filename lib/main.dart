@@ -41,7 +41,6 @@ import 'features/registry/repo_page.dart';
 import 'features/units/repository_tags_page.dart';
 import 'features/units/name_pick_page.dart';
 import 'features/units/unit_access_page.dart';
-import 'features/units/unit_signals_page.dart';
 import 'features/units/unit_create_page.dart';
 import 'features/units/unit_io_pages.dart';
 import 'features/units/unit_pipe_pages.dart';
@@ -593,18 +592,6 @@ class _PepeunitAppState extends State<PepeunitApp> {
                     ),
                     routes: [
                       GoRoute(
-                        path: 'signals',
-                        builder: (context, state) => UnitSignalsPage(
-                          key: ValueKey((
-                            state.pathParameters['uuid'],
-                            state.pathParameters['io'],
-                          )),
-                          unit: state.pathParameters['uuid']!,
-                          input: state.pathParameters['io']!,
-                          tick: workspaceListScope,
-                        ),
-                      ),
-                      GoRoute(
                         path: 'settings',
                         builder: (context, state) => UnitIoSettingsPage(
                           uuid: state.pathParameters['io']!,
@@ -673,8 +660,10 @@ class _PepeunitAppState extends State<PepeunitApp> {
           ),
           GoRoute(
             path: ':uuid',
-            builder: (context, state) =>
-                DashboardPage(uuid: state.pathParameters['uuid']!),
+            builder: (context, state) => DashboardPage(
+              uuid: state.pathParameters['uuid']!,
+              tileUuid: state.uri.queryParameters['tile'],
+            ),
             routes: [
               GoRoute(
                 path: 'delete',

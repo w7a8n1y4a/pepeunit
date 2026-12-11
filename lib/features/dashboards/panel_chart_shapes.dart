@@ -1,20 +1,27 @@
 part of 'panel_visualization.dart';
 
-typedef _PlotLayout = ({Rect rect, List<double> yValues});
+typedef _PlotLayout = ({
+  Rect rect,
+  List<({double value, String label})> yTicks,
+  double axisSize,
+});
 
 _PlotLayout _plotLayout(
   Size size,
   _ChartData data,
   String? fontFamily,
   TextScaler scaler,
+  bool showXAxis,
+  _AxisTextCache labels,
 ) {
-  final labelSize = scaler.scale(_chartAxisSize);
-  final top = math.min(labelSize * .8, size.height * .25);
+  final axisSize = _axisSizeFor(size);
+  final labelSize = scaler.scale(axisSize);
+  final top = math.min(labelSize * .58, size.height * .25);
   final bottom = math.max(
     top + 1,
-    size.height - math.min(labelSize + 13, size.height * .4),
+    size.height - (showXAxis ? math.min(labelSize + 8, size.height * .32) : 5),
   );
-  final divisions = ((bottom - top) / (labelSize + 16)).floor().clamp(1, 6);
+  final divisions = ((bottom - top) / (labelSize + 14)).floor().clamp(1, 6);
   final yValues = switch (data.mode) {
     _PlotMode.histogram => _countTicks(data.y.max.toInt(), divisions),
     _PlotMode.hourly => [
@@ -23,18 +30,29 @@ _PlotLayout _plotLayout(
     ],
     _ => _valueTicks(data.y, divisions),
   };
+  final yTicks = [
+    for (final value in yValues) (value: value, label: data.yLabel(value)),
+  ];
   var maximumWidth = 0.0;
-  for (final value in yValues) {
-    final label = _chartText(data.yLabel(value), fontFamily, scaler);
-    maximumWidth = math.max(maximumWidth, label.width);
-    label.dispose();
+  for (final tick in yTicks) {
+    final text = labels.layout(
+      tick.label,
+      fontFamily,
+      scaler,
+      fontSize: axisSize,
+    );
+    maximumWidth = math.max(maximumWidth, text.width);
   }
-  final left = math.min(maximumWidth + 12, size.width * .44);
+  final left = math.min(maximumWidth + 8, size.width * .32);
   return (
-    rect: Rect.fromLTRB(left, top, math.max(left + 1, size.width - 12), bottom),
-    yValues: yValues,
+    rect: Rect.fromLTRB(left, top, math.max(left + 1, size.width - 6), bottom),
+    yTicks: yTicks,
+    axisSize: axisSize,
   );
 }
+
+double _axisSizeFor(Size size) =>
+    (math.min(size.width / 18, size.height / 9)).clamp(10.0, _chartAxisSize);
 
 class _ChartPainter extends CustomPainter {
   const _ChartPainter({
@@ -42,14 +60,18 @@ class _ChartPainter extends CustomPainter {
     required this.layout,
     required this.fontFamily,
     required this.scaler,
+    required this.showXAxis,
     required this.colors,
+    required this.labels,
   });
 
   final _ChartData data;
   final _PlotLayout layout;
   final String? fontFamily;
   final TextScaler scaler;
+  final bool showXAxis;
   final _PlotColors? colors;
+  final _AxisTextCache labels;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -69,8 +91,12 @@ class _ChartPainter extends CustomPainter {
           ).createShader(rect),
           _ => null,
         };
-        for (final series in data.series) {
-          _drawLine(canvas, rect, series, shader);
+        try {
+          for (final series in data.series) {
+            _drawLine(canvas, rect, series, shader);
+          }
+        } finally {
+          shader?.dispose();
         }
       case _PlotMode.scatter:
         for (final series in data.series) {
@@ -99,24 +125,24 @@ class _ChartPainter extends CustomPainter {
     final grid = Paint()..color = workspaceBorder.withValues(alpha: .70);
     final axis = Paint()..color = workspaceSecondary.withValues(alpha: .5);
     var lowerLabelEdge = double.infinity;
-    for (final value in layout.yValues) {
+    for (final (value: value, label: label) in layout.yTicks) {
       final y = rect.bottom - rect.height * data.y.fraction(value);
       canvas.drawLine(Offset(rect.left, y), Offset(rect.right, y), grid);
-      final text = _chartText(
-        data.yLabel(value),
+      final text = labels.layout(
+        label,
         fontFamily,
         scaler,
-        width: rect.left - 7,
+        width: rect.left - 5,
+        fontSize: layout.axisSize,
       );
       final labelTop = y - text.height / 2;
       if (labelTop + text.height + 3 <= lowerLabelEdge) {
         text.paint(
           canvas,
-          Offset(math.max(0, rect.left - text.width - 7), labelTop),
+          Offset(math.max(0, rect.left - text.width - 5), labelTop),
         );
         lowerLabelEdge = labelTop;
       }
-      text.dispose();
     }
     _drawXAxis(
       canvas,
@@ -129,7 +155,10 @@ class _ChartPainter extends CustomPainter {
       calendar: data.xCalendar,
       dayOnly: data.mode == _PlotMode.hourly,
       histogramBins: data.bins,
+      axisSize: layout.axisSize,
+      showLabels: showXAxis,
       grid: grid,
+      labels: labels,
     );
     canvas.drawLine(rect.topLeft, rect.bottomLeft, axis);
     canvas.drawLine(rect.bottomLeft, rect.bottomRight, axis);
@@ -341,6 +370,8 @@ class _ChartPainter extends CustomPainter {
       layout.rect != old.layout.rect ||
       fontFamily != old.fontFamily ||
       scaler != old.scaler ||
+      layout.axisSize != old.layout.axisSize ||
+      showXAxis != old.showXAxis ||
       colors != old.colors;
 }
 
@@ -384,8 +415,11 @@ void _drawXAxis(
   required Paint grid,
   bool dayOnly = false,
   int histogramBins = 0,
+  double axisSize = _chartAxisSize,
+  bool showLabels = true,
+  _AxisTextCache? labels,
 }) {
-  final spacing = scaler.scale(_chartAxisSize) * (calendar ? 6.4 : 4.8);
+  final spacing = scaler.scale(axisSize) * (calendar ? 6.4 : 4.8);
   final divisions = (rect.width / spacing).floor().clamp(1, 8);
   final binStep = (histogramBins / divisions).ceil();
   final values = switch (histogramBins) {
@@ -402,19 +436,26 @@ void _drawXAxis(
   for (final value in values) {
     final x = rect.left + rect.width * range.fraction(value).clamp(0, 1);
     canvas.drawLine(Offset(x, rect.top), Offset(x, rect.bottom), grid);
+    if (!showLabels) continue;
     final caption = label(value);
     if (caption == previousLabel) continue;
-    final text = _chartText(caption, fontFamily, scaler, width: size.width);
+    final text = (labels?.layout ?? _chartText)(
+      caption,
+      fontFamily,
+      scaler,
+      width: size.width,
+      fontSize: axisSize,
+    );
     final left = (x - text.width / 2).clamp(
       0,
       math.max(0, size.width - text.width),
     );
     if (left >= previousRight + 10) {
-      text.paint(canvas, Offset(left.toDouble(), rect.bottom + 6));
+      text.paint(canvas, Offset(left.toDouble(), rect.bottom + 3));
       previousRight = left + text.width;
       previousLabel = caption;
     }
-    text.dispose();
+    if (labels == null) text.dispose();
   }
 }
 
@@ -459,19 +500,48 @@ class _Candle {
   }
 }
 
+class _AxisTextCache {
+  static const _capacity = 32;
+  final _texts = <(String, String?, TextScaler, double, double), TextPainter>{};
+
+  TextPainter layout(
+    String text,
+    String? fontFamily,
+    TextScaler scaler, {
+    double width = double.infinity,
+    double fontSize = _chartAxisSize,
+  }) {
+    final key = (text, fontFamily, scaler, width, fontSize);
+    final result =
+        _texts.remove(key) ??
+        _chartText(text, fontFamily, scaler, width: width, fontSize: fontSize);
+    _texts[key] = result;
+    if (_texts.length > _capacity) _texts.remove(_texts.keys.first)!.dispose();
+    return result;
+  }
+
+  void dispose() {
+    for (final text in _texts.values) {
+      text.dispose();
+    }
+    _texts.clear();
+  }
+}
+
 TextPainter _chartText(
   String text,
   String? fontFamily,
   TextScaler scaler, {
   double width = double.infinity,
   Color color = workspaceSecondary,
+  double fontSize = _chartAxisSize,
 }) {
   return TextPainter(
     text: TextSpan(
       text: text,
       style: TextStyle(
         color: color,
-        fontSize: _chartAxisSize,
+        fontSize: fontSize,
         fontFamily: fontFamily,
         fontWeight: FontWeight.w500,
       ),
@@ -518,69 +588,146 @@ class _Gauges extends StatelessWidget {
         ),
       );
     }
-    return ListView.separated(
-      primary: false,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      itemCount: values.length,
-      separatorBuilder: (context, index) => const Divider(height: 12),
-      itemBuilder: (context, index) {
-        final entry = values[index];
-        final source = entry.source;
-        final value = entry.value;
-        final bounds = source.bounds(minimum, maximum);
-        final fraction = bounds.fraction(value).clamp(0.0, 1.0);
-        final color = colors?.at(fraction) ?? source.color;
-        final label = source.displayValue(value, language);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              showSource ? '${source.name} · $label' : label,
-              style: TextStyle(color: color, fontSize: _chartValueSize),
-            ),
-            const SizedBox(height: 5),
-            if (circular)
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final width = math.min(160.0, constraints.maxWidth);
-                  return Center(
-                    child: CustomPaint(
-                      size: Size(width, width / 2 + 5),
-                      painter: _GaugePainter(fraction, color),
-                    ),
-                  );
-                },
-              )
-            else
-              LinearProgressIndicator(
-                value: fraction,
-                minHeight: 8,
-                backgroundColor: workspaceBorder,
-                color: color,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            const SizedBox(height: 4),
-            Row(
-              spacing: 8,
-              children: [
-                for (final (index, limit) in [bounds.min, bounds.max].indexed)
-                  Expanded(
-                    child: Text(
-                      source.displayValue(limit, language),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: index == 0 ? TextAlign.start : TextAlign.end,
-                      style: const TextStyle(
-                        fontSize: _chartAxisSize,
-                        color: workspaceSecondary,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const dividerHeight = 3.0;
+        Widget gauge(int index, double height) {
+          final (source: source, value: value) = values[index];
+          return SizedBox(
+            height: height,
+            child: _gauge(source, value, Size(constraints.maxWidth, height)),
+          );
+        }
+
+        if (values.length == 1) return gauge(0, constraints.maxHeight);
+        final available =
+            constraints.maxHeight - (values.length - 1) * dividerHeight;
+        final itemHeight = circular
+            ? (constraints.maxWidth / 2).clamp(64.0, 136.0)
+            : math.max(38.0, available / values.length);
+        return ListView.separated(
+          primary: false,
+          addRepaintBoundaries: false,
+          padding: EdgeInsets.zero,
+          itemCount: values.length,
+          separatorBuilder: (context, index) =>
+              const Divider(height: dividerHeight),
+          itemBuilder: (context, index) => gauge(index, itemHeight),
         );
       },
+    );
+  }
+
+  Widget _gauge(_PlotSeries source, double value, Size size) {
+    final Size(:width, :height) = size;
+    final bounds = source.bounds(minimum, maximum);
+    final fraction = bounds.fraction(value).clamp(0.0, 1.0);
+    final color = colors?.at(fraction) ?? source.color;
+    final label = source.displayValue(value, language);
+    final low = source.displayValue(bounds.min, language);
+    final high = source.displayValue(bounds.max, language);
+    final valueSize = circular
+        ? (math.min(width, height) * .17).clamp(15.0, 38.0)
+        : (height * .24).clamp(14.0, 23.0);
+    final valueText = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: Colors.white, fontSize: valueSize),
+    );
+    final name = Text(
+      source.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: workspaceSecondary,
+        fontSize: _chartAxisSize,
+      ),
+    );
+    final range = Row(
+      children: [
+        Expanded(child: Text(low, overflow: TextOverflow.ellipsis)),
+        Expanded(
+          child: Text(
+            high,
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+    return Tooltip(
+      message: [
+        if (showSource) source.name,
+        '$label   ($low – $high)',
+      ].join('\n'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (circular) ...[
+              if (showSource && height >= 56) Center(child: name),
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CustomPaint(painter: _GaugePainter(fraction, color)),
+                    Align(
+                      alignment: const Alignment(0, .52),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: valueText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ] else ...[
+              if (height >= 35 && showSource) name,
+              Flexible(
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: LinearProgressIndicator(
+                        value: fraction,
+                        minHeight: math
+                            .min(width * .065, height * .32)
+                            .clamp(5.0, 38.0),
+                        backgroundColor: workspaceBorder,
+                        color: color,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    SizedBox(
+                      width: math.min(width * .22, 96),
+                      child: FittedBox(
+                        alignment: AlignmentDirectional.centerEnd,
+                        fit: BoxFit.scaleDown,
+                        child: valueText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (height >= 114 && (circular || series.length == 1))
+              DefaultTextStyle(
+                style: const TextStyle(
+                  fontSize: _chartAxisSize,
+                  color: workspaceSecondary,
+                ),
+                maxLines: 1,
+                child: range,
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -593,17 +740,17 @@ class _GaugePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final radius = math.min(size.width / 2, size.height) - 5;
+    final radius = math.min(size.width / 2, size.height) * .94 - 4;
     if (radius <= 0) return;
     final arc = Rect.fromCircle(
-      center: Offset(size.width / 2, size.height - 4),
+      center: Offset(size.width / 2, (size.height + radius) / 2 - 3),
       radius: radius,
     );
     final paint = Paint()
       ..color = workspaceBorder
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = 6;
+      ..strokeWidth = (radius * .14).clamp(4.0, 16.0);
     canvas.drawArc(arc, math.pi, math.pi, false, paint);
     paint.color = color;
     canvas.drawArc(arc, math.pi, fraction * math.pi, false, paint);
@@ -688,44 +835,60 @@ class _PieChart extends StatelessWidget {
       painter: _PiePainter(slices),
       size: Size.infinite,
     );
+    final labelText = [
+      for (final (index, row) in values.indexed)
+        [
+          ?row.label,
+          '${dashboardNumberLabel(row.value, unit: row.unit, language: language)} '
+              '(${dashboardNumberLabel(slices[index].part * 100, language: language)}%)',
+        ].join(' · '),
+    ];
     final legend = ListView.builder(
       primary: false,
+      addRepaintBoundaries: false,
       padding: const EdgeInsets.symmetric(horizontal: 4),
       itemCount: values.length,
       itemBuilder: (context, index) {
-        final row = values[index];
-        final value = dashboardNumberLabel(
-          row.value,
-          unit: row.unit,
-          language: language,
-        );
-        final part = dashboardNumberLabel(
-          slices[index].part * 100,
-          language: language,
-        );
-        return Text(
-          [?row.label, '$value ($part%)'].join(' · '),
-          style: TextStyle(
-            color: slices[index].color,
-            fontSize: _chartLabelSize,
+        return Tooltip(
+          message: labelText[index],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Text(
+              labelText[index],
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: slices[index].color,
+                fontSize: _chartAxisSize,
+              ),
+            ),
           ),
         );
       },
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth >= 255) {
+        final scaler = MediaQuery.textScalerOf(context);
+        if (constraints.maxWidth >= scaler.scale(240) &&
+            constraints.maxWidth / constraints.maxHeight >= 1.15) {
           return Row(
             children: [
-              Expanded(child: chart),
-              Expanded(child: legend),
+              Expanded(flex: 3, child: chart),
+              Expanded(flex: 2, child: legend),
             ],
           );
         }
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(child: chart),
-            Expanded(child: legend),
+            if (constraints.maxHeight >= scaler.scale(58))
+              _PlotFooter(
+                labels: [
+                  for (final (index, name) in labelText.indexed)
+                    (name: name, color: slices[index].color),
+                ],
+              ),
           ],
         );
       },
@@ -814,6 +977,7 @@ class _StateChart extends StatelessWidget {
     required this.start,
     required this.end,
     required this.intervals,
+    required this.showTime,
     required this.showSource,
   });
 
@@ -822,14 +986,15 @@ class _StateChart extends StatelessWidget {
   final DateTime? start;
   final DateTime? end;
   final bool intervals;
+  final bool showTime;
   final bool showSource;
 
   @override
   Widget build(BuildContext context) {
+    final states = [for (final source in series) source.stateLabels(language)];
     final categories = {
-      for (final source in series)
-        for (final point in source.points)
-          if (point.value != null) source.displayValue(point.value, language),
+      for (final row in states)
+        for (final label in row) ?label,
     }.toList()..sort();
     if (categories.isEmpty) {
       return _PlotMessage(
@@ -844,34 +1009,43 @@ class _StateChart extends StatelessWidget {
       for (final (index, state) in categories.indexed)
         state: _seriesColors[index % _seriesColors.length],
     };
+    final fillColors = {
+      for (final MapEntry(key: label, value: color) in colors.entries)
+        label: color.withValues(alpha: .74),
+    };
+    final fills = [
+      for (final row in states) [for (final label in row) fillColors[label]],
+    ];
     final theme = Theme.of(context);
     final time = _timeRange(series, start, end);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: CustomPaint(
-            size: Size.infinite,
-            painter: _StatePainter(
-              series: series,
-              language: language,
-              time: time,
-              colors: colors,
-              fontFamily: theme.textTheme.bodySmall?.fontFamily,
-              scaler: MediaQuery.textScalerOf(context),
-              intervals: intervals,
-              showSource: showSource,
+    final scaler = MediaQuery.textScalerOf(context);
+    final chart = CustomPaint(
+      size: Size.infinite,
+      painter: _StatePainter(
+        series: series,
+        time: time,
+        fills: fills,
+        fontFamily: theme.textTheme.bodySmall?.fontFamily,
+        scaler: scaler,
+        intervals: intervals,
+        showTime: showTime,
+        showSource: showSource,
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: chart),
+          if (constraints.maxHeight >= scaler.scale(64))
+            _PlotFooter(
+              labels: [
+                for (final entry in colors.entries)
+                  (name: entry.key, color: entry.value),
+              ],
             ),
-          ),
-        ),
-        _PlotFooter(
-          description: _timeZone(time),
-          labels: [
-            for (final entry in colors.entries)
-              (name: entry.key, color: entry.value),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -879,38 +1053,44 @@ class _StateChart extends StatelessWidget {
 class _StatePainter extends CustomPainter {
   const _StatePainter({
     required this.series,
-    required this.language,
     required this.time,
-    required this.colors,
+    required this.fills,
     required this.fontFamily,
     required this.scaler,
     required this.intervals,
+    required this.showTime,
     required this.showSource,
   });
 
   final List<_PlotSeries> series;
-  final String language;
   final _Range time;
-  final Map<String, Color> colors;
+  final List<List<Color?>> fills;
   final String? fontFamily;
   final TextScaler scaler;
   final bool intervals;
+  final bool showTime;
   final bool showSource;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final axisHeight = scaler.scale(_chartAxisSize) + 13;
+    final fontSize = _axisSizeFor(size);
+    final axisHeight = showTime ? scaler.scale(fontSize) + 7 : 4;
     if (size.width < 36 || size.height < axisHeight + 10) return;
     var labelsWidth = 0.0;
     if (showSource) {
       for (final source in series) {
-        final label = _chartText(source.name, fontFamily, scaler);
+        final label = _chartText(
+          source.name,
+          fontFamily,
+          scaler,
+          fontSize: fontSize,
+        );
         labelsWidth = math.max(labelsWidth, label.width);
         label.dispose();
       }
     }
     final area = Rect.fromLTRB(
-      math.min(size.width * .4, labelsWidth + 10),
+      math.min(size.width * .28, labelsWidth + 7),
       4,
       size.width - 8,
       size.height - axisHeight,
@@ -928,6 +1108,8 @@ class _StatePainter extends CustomPainter {
       scaler: scaler,
       calendar: true,
       grid: grid,
+      axisSize: fontSize,
+      showLabels: showTime,
     );
 
     for (final (row, source) in series.indexed) {
@@ -938,6 +1120,7 @@ class _StatePainter extends CustomPainter {
           fontFamily,
           scaler,
           width: area.left - 6,
+          fontSize: fontSize,
         );
         if (name.height <= rowHeight) {
           name.paint(canvas, Offset(0, y + (rowHeight - name.height) / 2));
@@ -947,10 +1130,9 @@ class _StatePainter extends CustomPainter {
       canvas.save();
       canvas.clipRect(area);
       for (final (index, point) in source.points.indexed) {
-        final state = point.value;
-        if (state == null) continue;
-        final label = source.displayValue(state, language);
-        brush.color = colors[label]!.withValues(alpha: .74);
+        final color = fills[row][index];
+        if (color == null) continue;
+        brush.color = color;
         final left =
             area.left + area.width * time.fraction(_millis(point.time));
         final right = intervals && index + 1 < source.points.length
@@ -975,11 +1157,11 @@ class _StatePainter extends CustomPainter {
   @override
   bool shouldRepaint(_StatePainter old) =>
       series != old.series ||
-      colors != old.colors ||
+      fills != old.fills ||
       time != old.time ||
-      language != old.language ||
       fontFamily != old.fontFamily ||
       scaler != old.scaler ||
       intervals != old.intervals ||
+      showTime != old.showTime ||
       showSource != old.showSource;
 }

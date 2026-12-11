@@ -125,12 +125,14 @@ class GrainBox extends StatefulWidget {
   const GrainBox({
     required this.tile,
     this.opacity = 1,
+    this.isolatePaint = true,
     this.child,
     super.key,
   });
 
   final GrainTile tile;
   final double opacity;
+  final bool isolatePaint;
   final Widget? child;
 
   @override
@@ -146,20 +148,20 @@ class _GrainBoxState extends State<GrainBox> {
 
   @override
   Widget build(BuildContext context) {
+    final fill = CustomPaint(
+      painter: _GrainPainter(
+        widget.tile,
+        MediaQuery.devicePixelRatioOf(context),
+        widget.opacity,
+      ),
+    );
     // The fill sits in its own layer: a screen above it that repaints does
-    // not paint the whole grain again.
+    // not paint the whole grain again. A separately cached card can share its
+    // layer with the grain.
     return Stack(
       fit: StackFit.expand,
       children: [
-        RepaintBoundary(
-          child: CustomPaint(
-            painter: _GrainPainter(
-              widget.tile,
-              MediaQuery.devicePixelRatioOf(context),
-              widget.opacity,
-            ),
-          ),
-        ),
+        if (widget.isolatePaint) RepaintBoundary(child: fill) else fill,
         ?widget.child,
       ],
     );

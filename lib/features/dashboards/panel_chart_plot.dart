@@ -5,7 +5,7 @@ enum _PlotMode { line, bars, histogram, heat, hourly, candles, scatter }
 typedef _PlotPoint = ({double x, double? y});
 
 class _ChartSeries {
-  const _ChartSeries(this.source, this.points, {this.item, this.colorOverride});
+  _ChartSeries(this.source, this.points, {this.item, this.colorOverride});
 
   final _PlotSeries source;
   final List<_PlotPoint> points;
@@ -19,6 +19,22 @@ class _ChartSeries {
   }
 
   Color get color => colorOverride ?? source.color;
+
+  late final statistics = _statistics();
+
+  ({double min, double last, double max})? _statistics() {
+    double? last;
+    var lower = double.infinity;
+    var upper = double.negativeInfinity;
+    for (final point in points) {
+      final value = point.y;
+      if (value == null) continue;
+      last = value;
+      lower = math.min(lower, value);
+      upper = math.max(upper, value);
+    }
+    return last == null ? null : (min: lower, last: last, max: upper);
+  }
 }
 
 class _Range {
@@ -114,8 +130,6 @@ class _ChartData {
 
   bool get showsLegend => mode != _PlotMode.heat && mode != _PlotMode.hourly;
 
-  String get timeZone => _timeZone(x);
-
   String tooltipX(double value) {
     if (xCalendar) {
       return _timestampLabel(
@@ -162,6 +176,8 @@ class _NumericChart extends StatefulWidget {
 
 class _NumericChartState extends State<_NumericChart> {
   String? _selectedUnit;
+  Object? _dataKey;
+  _ChartData? _chartData;
 
   @override
   Widget build(BuildContext context) {
@@ -185,12 +201,28 @@ class _NumericChartState extends State<_NumericChart> {
     final currentUnit = units.contains(_selectedUnit)
         ? _selectedUnit!
         : units.first;
-    final applicable = xy
-        ? numeric
-        : numeric
-              .where((source) => (source.unit ?? '') == currentUnit)
-              .toList();
-    final data = _data(applicable, currentUnit);
+    final dataKey = (
+      widget.series,
+      widget.type,
+      language,
+      widget.start,
+      widget.end,
+      widget.minimum,
+      widget.maximum,
+      widget.showSource,
+      widget.colors?.end != null,
+      currentUnit,
+    );
+    if (_dataKey != dataKey) {
+      _dataKey = dataKey;
+      final applicable = xy
+          ? numeric
+          : numeric
+                .where((source) => (source.unit ?? '') == currentUnit)
+                .toList();
+      _chartData = _data(applicable, currentUnit);
+    }
+    final data = _chartData;
     if (data == null) {
       return _PlotMessage(
         xy
@@ -202,20 +234,24 @@ class _NumericChartState extends State<_NumericChart> {
             : localized(language, 'Нет числовых значений', 'No numeric values'),
       );
     }
-    final description = [
-      if (data.description.isNotEmpty) data.description,
-      if (data.xCalendar) data.timeZone,
-    ].join(' · ');
     final colors = widget.colors;
     final legendColor = colors?.at(.5);
     final labels = [
-      if (data.showsLegend &&
-          (description.isNotEmpty || data.series.length > 1))
+      if (data.showsLegend)
         for (final source in data.series)
           if (source.label(showSource: widget.showSource) case final label?)
-            (name: label, color: legendColor ?? source.color),
+            (name: label, color: legendColor ?? source.color, series: source),
     ];
     final scale = colors?.end == null ? null : _colorScale(colors!, data);
+    final plot = Semantics(
+      label: data.description.isEmpty ? null : data.description,
+      child: _PlotArea(
+        data: data,
+        showTime: widget.showTime,
+        showSource: widget.showSource,
+        colors: colors,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -243,15 +279,53 @@ class _NumericChartState extends State<_NumericChart> {
             ),
           ),
         Expanded(
-          child: _PlotArea(
-            data: data,
-            showTime: widget.showTime,
-            showSource: widget.showSource || !data.showsLegend,
-            colors: colors,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final scaler = MediaQuery.textScalerOf(context);
+              final side =
+                  data.mode == _PlotMode.line &&
+                  widget.showSource &&
+                  labels.isNotEmpty &&
+                  constraints.maxWidth >= scaler.scale(470) &&
+                  constraints.maxHeight >= scaler.scale(88);
+              if (side) {
+                final width = (constraints.maxWidth * .31).clamp(
+                  scaler.scale(142),
+                  scaler.scale(244),
+                );
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: plot),
+                    const VerticalDivider(width: 14),
+                    SizedBox(
+                      width: width,
+                      child: _PlotStatistics(
+                        labels: labels,
+                        language: language,
+                      ),
+                    ),
+                  ],
+                );
+              }
+              if (labels.isEmpty && scale == null) return plot;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: plot),
+                  if (constraints.maxHeight >= scaler.scale(68))
+                    _PlotFooter(
+                      labels: [
+                        for (final row in labels)
+                          (name: row.name, color: row.color),
+                      ],
+                      scale: scale,
+                    ),
+                ],
+              );
+            },
           ),
         ),
-        if (description.isNotEmpty || labels.isNotEmpty || scale != null)
-          _PlotFooter(description: description, labels: labels, scale: scale),
       ],
     );
   }
@@ -597,12 +671,6 @@ _Range _localDays(_Range range) {
   );
 }
 
-String _timeZone(_Range range) {
-  final start = _utcOffsetLabel(_localAt(range.min));
-  final end = _utcOffsetLabel(_localAt(range.max));
-  return start == end ? start : '$start → $end';
-}
-
 const _second = Duration.millisecondsPerSecond;
 const _minute = Duration.millisecondsPerMinute;
 const _hour = Duration.millisecondsPerHour;
@@ -699,23 +767,19 @@ String _axisValue(double value, String unit, String language, _Range range) =>
     );
 
 class _PlotFooter extends StatelessWidget {
-  const _PlotFooter({
-    required this.description,
-    required this.labels,
-    this.scale,
-  });
+  const _PlotFooter({required this.labels, this.scale});
 
-  final String description;
   final List<({String name, Color color})> labels;
   final Widget? scale;
 
   @override
   Widget build(BuildContext context) {
     final labelHeight =
-        MediaQuery.textScalerOf(context).scale(_chartLabelSize) * 1.4;
+        MediaQuery.textScalerOf(context).scale(_chartAxisSize) * 1.3;
     return SizedBox(
-      height: labelHeight + 4,
+      height: labelHeight + 3,
       child: ListView(
+        addRepaintBoundaries: false,
         primary: false,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         scrollDirection: Axis.horizontal,
@@ -725,32 +789,81 @@ class _PlotFooter extends StatelessWidget {
               padding: const EdgeInsetsDirectional.only(end: 10),
               child: gradient,
             ),
-          if (description.isNotEmpty)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 10),
-              child: Text(
-                description,
-                style: const TextStyle(
-                  fontSize: _chartLabelSize,
-                  color: workspaceSecondary,
-                ),
-              ),
-            ),
           for (final source in labels)
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 10),
               child: Text(
                 source.name,
-                style: TextStyle(
-                  fontSize: _chartLabelSize,
-                  color: source.color,
-                ),
+                style: TextStyle(fontSize: _chartAxisSize, color: source.color),
               ),
             ),
         ],
       ),
     );
   }
+}
+
+class _PlotStatistics extends StatelessWidget {
+  const _PlotStatistics({required this.labels, required this.language});
+
+  final List<({String name, Color color, _ChartSeries series})> labels;
+  final String language;
+
+  @override
+  Widget build(BuildContext context) => ListView.builder(
+    primary: false,
+    addRepaintBoundaries: false,
+    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+    itemCount: labels.length + 1,
+    itemBuilder: (context, index) {
+      if (index == 0) {
+        return _row([
+          localized(language, 'Мин.', 'Min'),
+          localized(language, 'Посл.', 'Last'),
+          localized(language, 'Макс.', 'Max'),
+        ], workspaceSecondary);
+      }
+      final label = labels[index - 1];
+      final stats = label.series.statistics;
+      if (stats == null) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 5, bottom: 3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Tooltip(
+              message: label.name,
+              child: Text(
+                label.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: label.color, fontSize: _chartAxisSize),
+              ),
+            ),
+            _row([
+              for (final value in [stats.min, stats.last, stats.max])
+                label.series.source.displayValue(value, language),
+            ], Colors.white),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _row(List<String> values, Color color) => Row(
+    spacing: 4,
+    children: [
+      for (final value in values)
+        Expanded(
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: color, fontSize: _chartAxisSize),
+          ),
+        ),
+    ],
+  );
 }
 
 class _PlotArea extends StatefulWidget {
@@ -771,13 +884,30 @@ class _PlotArea extends StatefulWidget {
 }
 
 class _PlotAreaState extends State<_PlotArea> {
+  final _labels = _AxisTextCache();
   Offset? _pointer;
-  (_ChartData, Size, String?, TextScaler)? _lastLayout;
+  _PlotSelection? _selection;
+  (_ChartData, Size, String?, TextScaler, bool)? _lastLayout;
   _PlotLayout? _layout;
+
+  @override
+  void dispose() {
+    _labels.dispose();
+    super.dispose();
+  }
 
   void _track(Offset? position) {
     if (position == _pointer) return;
-    setState(() => _pointer = position);
+    _pointer = position;
+    final area = _layout?.rect;
+    final selection = area == null ? null : _selectionIn(area);
+    if (selection != _selection) setState(() => _selection = selection);
+  }
+
+  _PlotSelection? _selectionIn(Rect area) {
+    final pointer = _pointer;
+    if (pointer == null || !area.contains(pointer)) return null;
+    return _selectPoint(widget.data, area, pointer);
   }
 
   @override
@@ -793,17 +923,22 @@ class _PlotAreaState extends State<_PlotArea> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
-        final layoutKey = (data, size, fontFamily, scaler);
+        final showXAxis = !data.xCalendar || widget.showTime;
+        final layoutKey = (data, size, fontFamily, scaler, showXAxis);
         if (_lastLayout != layoutKey) {
           _lastLayout = layoutKey;
-          _layout = _plotLayout(size, data, fontFamily, scaler);
+          _layout = _plotLayout(
+            size,
+            data,
+            fontFamily,
+            scaler,
+            showXAxis,
+            _labels,
+          );
         }
         final layout = _layout!;
         final area = layout.rect;
-        final pointer = _pointer;
-        final selection = pointer == null || !area.contains(pointer)
-            ? null
-            : _selectPoint(data, area, pointer);
+        final selection = _selection = _selectionIn(area);
         final tooltip = selection == null
             ? null
             : [
@@ -814,18 +949,6 @@ class _PlotAreaState extends State<_PlotArea> {
                   data.yLabel(selection.point.y!),
                 ].join(' · '),
               ].join('\n');
-        final plain = RepaintBoundary(
-          child: CustomPaint(
-            painter: _ChartPainter(
-              data: data,
-              layout: layout,
-              fontFamily: fontFamily,
-              scaler: scaler,
-              colors: widget.colors,
-            ),
-            size: Size.infinite,
-          ),
-        );
         return MouseRegion(
           onHover: (event) => _track(event.localPosition),
           onExit: (_) => _track(null),
@@ -838,7 +961,18 @@ class _PlotAreaState extends State<_PlotArea> {
               children: [
                 Semantics(
                   label: seriesLabel.isEmpty ? null : seriesLabel,
-                  child: plain,
+                  child: CustomPaint(
+                    painter: _ChartPainter(
+                      data: data,
+                      layout: layout,
+                      fontFamily: fontFamily,
+                      scaler: scaler,
+                      showXAxis: showXAxis,
+                      colors: widget.colors,
+                      labels: _labels,
+                    ),
+                    size: Size.infinite,
+                  ),
                 ),
                 if (selection != null)
                   Positioned(
@@ -892,17 +1026,19 @@ class _PlotAreaState extends State<_PlotArea> {
   }
 }
 
-({Offset offset, _PlotPoint point, _ChartSeries source})? _selectPoint(
-  _ChartData data,
-  Rect area,
-  Offset pointer,
-) {
+typedef _PlotSelection = ({
+  Offset offset,
+  _PlotPoint point,
+  _ChartSeries source,
+});
+
+_PlotSelection? _selectPoint(_ChartData data, Rect area, Offset pointer) {
   if (data.mode != _PlotMode.line &&
       data.mode != _PlotMode.scatter &&
       data.mode != _PlotMode.histogram) {
     return null;
   }
-  ({Offset offset, _PlotPoint point, _ChartSeries source})? best;
+  _PlotSelection? best;
   var distance = data.mode == _PlotMode.scatter ? 600.0 : double.infinity;
   final x = data.x.at((pointer.dx - area.left) / area.width);
   for (final channel in data.series) {

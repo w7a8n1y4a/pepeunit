@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -20,6 +21,8 @@ const _minimumTileWidth = 5;
 const _minimumTileHeight = 3;
 const _minimumPanelWidth = 160.0;
 const _minimumPanelHeight = 108.0;
+const _resizeMargin = 10.0;
+const _zoomSettleDelay = Duration(milliseconds: 120);
 
 typedef DashboardTileGeometry = ({int x, int y, int w, int h});
 
@@ -105,9 +108,12 @@ class DashboardCanvas extends StatefulWidget {
 }
 
 class DashboardCanvasState extends State<DashboardCanvas> {
-  final _visuals = <String, DashboardTileContent>{};
+  final _cards = <String, _TileCard>{};
+  int _contentRevision = 0;
   Offset _pan = Offset.zero;
   double _zoom = 1;
+  double? _layoutZoom;
+  Timer? _zoomSettle;
   double _readingZoom = 1;
   double _zoomFloor = _minimumScale;
   bool _fit = true;
@@ -134,14 +140,31 @@ class DashboardCanvasState extends State<DashboardCanvas> {
   @override
   void didUpdateWidget(DashboardCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.tileBuilder != oldWidget.tileBuilder) _visuals.clear();
+    if (widget.tileBuilder != oldWidget.tileBuilder) _contentRevision++;
+    if (widget.language != oldWidget.language ||
+        widget.editing != oldWidget.editing) {
+      _cards.clear();
+    }
+    if (!identical(widget.tiles, oldWidget.tiles)) {
+      final ids = widget.tiles.map((tile) => tile.uuid).toSet();
+      _cards.removeWhere((id, _) => !ids.contains(id));
+    }
     if (!widget.editing || !widget.tiles.any((e) => e.uuid == _gesture?.uuid)) {
       _gesture = null;
       _dragged = null;
     }
   }
 
-  void fitTiles() => setState(() => _fit = true);
+  @override
+  void dispose() {
+    _zoomSettle?.cancel();
+    super.dispose();
+  }
+
+  void fitTiles() => setState(() {
+    _finishZoom();
+    _fit = true;
+  });
 
   void zoomIn() => _zoomAt(_middle, _zoom * 1.25);
 
@@ -153,6 +176,22 @@ class DashboardCanvasState extends State<DashboardCanvas> {
       _fit = false;
       _pan = -_tileExtent.center * _zoom;
     });
+  }
+
+  bool focusTile(String uuid) {
+    final tile = widget.tiles.where((tile) => tile.uuid == uuid).firstOrNull;
+    if (tile == null || _viewport.isEmpty || _chartHeight == 0) return false;
+    final rect = _tileRect(_geometry(tile));
+    final scale =
+        math.min(_viewport.width / rect.width, _chartHeight / rect.height) *
+        .86;
+    setState(() {
+      _finishZoom();
+      _fit = false;
+      _zoom = scale.clamp(_zoomFloor, _zoomCeiling);
+      _pan = -rect.center * _zoom;
+    });
+    return true;
   }
 
   void _applyFit() {
@@ -175,13 +214,34 @@ class DashboardCanvasState extends State<DashboardCanvas> {
     _pan = -extent.center * _zoom;
   }
 
-  void _zoomAt(Offset focal, double zoom) {
+  void _zoomAt(Offset focal, double zoom, {bool deferLayout = false}) {
     final anchor = (focal - _origin) / _zoom;
     setState(() {
       _fit = false;
-      _zoom = zoom.clamp(_zoomFloor, _zoomCeiling);
+      _updateZoom(zoom, deferLayout: deferLayout);
       _pan = focal - _middle - anchor * _zoom;
     });
+  }
+
+  void _updateZoom(double value, {required bool deferLayout}) {
+    final zoom = value.clamp(_zoomFloor, _zoomCeiling);
+    if (!deferLayout) _finishZoom();
+    if (zoom == _zoom) return;
+    if (deferLayout) {
+      // During a gesture FittedBox scales the last chart layout. Refresh its
+      // constraints occasionally on large changes and once the gesture stops.
+      final layout = _layoutZoom ?? _zoom;
+      _layoutZoom = zoom < layout / 2 || zoom > layout * 2 ? zoom : layout;
+      _zoomSettle?.cancel();
+      _zoomSettle = Timer(_zoomSettleDelay, () => setState(_finishZoom));
+    }
+    _zoom = zoom;
+  }
+
+  void _finishZoom() {
+    _zoomSettle?.cancel();
+    _zoomSettle = null;
+    _layoutZoom = null;
   }
 
   void _startScale(ScaleStartDetails details) {
@@ -192,7 +252,7 @@ class DashboardCanvasState extends State<DashboardCanvas> {
   void _updateScale(ScaleUpdateDetails details) {
     setState(() {
       _fit = false;
-      _zoom = (_scaleStartZoom * details.scale).clamp(_zoomFloor, _zoomCeiling);
+      _updateZoom(_scaleStartZoom * details.scale, deferLayout: true);
       _pan = details.localFocalPoint - _middle - _scaleStartPoint * _zoom;
     });
   }
@@ -207,18 +267,26 @@ class DashboardCanvasState extends State<DashboardCanvas> {
     if (event is PointerScaleEvent) {
       _handleSignal(
         event,
-        () => _zoomAt(event.localPosition, _zoom * event.scale),
+        () => _zoomAt(
+          event.localPosition,
+          _zoom * event.scale,
+          deferLayout: true,
+        ),
       );
       return;
     }
     if (event is! PointerScrollEvent) return;
     final keys = HardwareKeyboard.instance;
     final delta = event.scrollDelta;
-    if (keys.isControlPressed) {
+    if (keys.isControlPressed || keys.isAltPressed) {
       final steps = delta.dy == 0 ? delta.dx : delta.dy;
       _handleSignal(
         event,
-        () => _zoomAt(event.localPosition, _zoom * math.exp(-steps / 460)),
+        () => _zoomAt(
+          event.localPosition,
+          _zoom * math.exp(-steps / 460),
+          deferLayout: true,
+        ),
       );
     } else if (keys.isShiftPressed) {
       final horizontal = delta.dx == 0 ? delta.dy : delta.dx;
@@ -244,17 +312,18 @@ class DashboardCanvasState extends State<DashboardCanvas> {
   void _startMove(
     DashboardPanel tile,
     DragStartDetails details, {
-    required bool resizing,
+    _TileResize? resize,
   }) {
+    final geometry = _geometry(tile);
     setState(() {
       _fit = false;
-      _dragged = _geometry(tile);
+      _dragged = geometry;
       _gesture = _TileGesture(
         uuid: tile.uuid,
-        geometry: _geometry(tile),
+        geometry: geometry,
         start: details.globalPosition,
         scale: _zoom,
-        resizing: resizing,
+        resize: resize,
         minimumWidth: _isCompactValue(tile) ? 2 : _minimumTileWidth,
         minimumHeight: _isCompactValue(tile) ? 2 : _minimumTileHeight,
       );
@@ -269,29 +338,54 @@ class DashboardCanvasState extends State<DashboardCanvas> {
         (details.globalPosition - gesture.start) / (_gridStep * gesture.scale);
     final dx = delta.dx.round();
     final dy = delta.dy.round();
-    final candidate = gesture.resizing
-        ? (
-            x: source.x,
-            y: source.y,
-            w: (source.w + dx)
-                .clamp(math.min(gesture.minimumWidth, source.w), _sizeLimit)
-                .toInt(),
-            h: (source.h + dy)
-                .clamp(math.min(gesture.minimumHeight, source.h), _sizeLimit)
-                .toInt(),
-          )
-        : (
-            x: (source.x + dx)
-                .clamp(-_coordinateLimit, _coordinateLimit)
-                .toInt(),
-            y: (source.y + dy)
-                .clamp(-_coordinateLimit, _coordinateLimit)
-                .toInt(),
-            w: source.w,
-            h: source.h,
-          );
+    final resize = gesture.resize;
+    final DashboardTileGeometry candidate;
+    if (resize == null) {
+      candidate = (
+        x: (source.x + dx).clamp(-_coordinateLimit, _coordinateLimit),
+        y: (source.y + dy).clamp(-_coordinateLimit, _coordinateLimit),
+        w: source.w,
+        h: source.h,
+      );
+    } else {
+      final (x, width) = _resizeAxis(
+        source.x,
+        source.w,
+        dx,
+        resize.horizontal,
+        gesture.minimumWidth,
+      );
+      final (y, height) = _resizeAxis(
+        source.y,
+        source.h,
+        dy,
+        resize.vertical,
+        gesture.minimumHeight,
+      );
+      candidate = (x: x, y: y, w: width, h: height);
+    }
     if (candidate == _dragged) return;
     setState(() => _dragged = candidate);
+  }
+
+  (int, int) _resizeAxis(
+    int start,
+    int extent,
+    int delta,
+    int edge,
+    int minimum,
+  ) {
+    if (edge == 0) return (start, extent);
+    final smallest = math.min(minimum, extent);
+    if (edge > 0) return (start, (extent + delta).clamp(smallest, _sizeLimit));
+    final anchor = start + extent;
+    final next = (start + delta)
+        .clamp(
+          math.max(-_coordinateLimit, anchor - _sizeLimit),
+          math.min(_coordinateLimit, anchor - smallest),
+        )
+        .toInt();
+    return (next, anchor - next);
   }
 
   void _finishMove() {
@@ -303,10 +397,13 @@ class DashboardCanvasState extends State<DashboardCanvas> {
     }
   }
 
-  void _cancelMove() => setState(() {
-    _gesture = null;
-    _dragged = null;
-  });
+  void _cancelMove() {
+    if (_gesture == null) return;
+    setState(() {
+      _gesture = null;
+      _dragged = null;
+    });
+  }
 
   @override
   Widget build(BuildContext context) => ClipRect(
@@ -339,7 +436,7 @@ class DashboardCanvasState extends State<DashboardCanvas> {
                   ),
                 ),
               ),
-              for (final tile in tiles) _placeTile(tile),
+              for (final tile in tiles) ?_placeTile(tile),
               // Claim modified wheel events before scrollable chart contents.
               Positioned.fill(
                 child: Listener(
@@ -354,7 +451,7 @@ class DashboardCanvasState extends State<DashboardCanvas> {
     ),
   );
 
-  Widget _placeTile(DashboardPanel tile) {
+  Widget? _placeTile(DashboardPanel tile) {
     final moving = tile.uuid == _gesture?.uuid;
     final pose = moving ? _dragged ?? _geometry(tile) : _geometry(tile);
     final rect = _tileRect(pose);
@@ -366,148 +463,202 @@ class DashboardCanvasState extends State<DashboardCanvas> {
       rect.height * _zoom,
     );
     if (!moving && !paint.overlaps(Offset.zero & _viewport)) {
-      return const SizedBox.shrink();
+      _cards.remove(tile.uuid);
+      return null;
     }
-    final language = widget.language;
-    final compactValue = _isCompactValue(tile);
-    // At fit, keep text at its normal screen size. Manual zoom grows both the
-    // text and the space available for plot labels instead of only resizing the plot.
+    final layoutZoom = _layoutZoom ?? _zoom;
+    final width = rect.width * layoutZoom;
+    final height = rect.height * layoutZoom;
+    // Let added space go mainly to the plot as the user zooms. A small lift
+    // in the text scale still helps when inspecting a single chart.
     final readingScale = math.min(
-      math.max(1.0, math.sqrt(_zoom / _readingZoom)),
+      math.max(1.0, math.sqrt(math.sqrt(layoutZoom / _readingZoom))),
+      math.min(width / _minimumPanelWidth, height / _minimumPanelHeight),
+    );
+    final layoutSize = Size(width / readingScale, height / readingScale);
+    // Preserve the zoomed bounds while limiting layout and painting inside a
+    // chart to a viewport-sized surface, even when only one edge is visible.
+    final layoutScale = math.min(
+      1.0,
       math.min(
-        paint.width / _minimumPanelWidth,
-        paint.height / _minimumPanelHeight,
+        math.max(_minimumPanelWidth, _viewport.width) / layoutSize.width,
+        math.max(_minimumPanelHeight, _viewport.height) / layoutSize.height,
       ),
     );
-    final content = _visuals.putIfAbsent(
-      tile.uuid,
-      () => widget.tileBuilder(tile),
-    );
+    final card = _card(tile, moving);
     return Positioned.fromRect(
       key: ValueKey(tile.uuid),
       rect: paint,
-      child: FittedBox(
-        fit: BoxFit.contain,
-        child: SizedBox(
-          width: paint.width / readingScale,
-          height: paint.height / readingScale,
-          child: RepaintBoundary(
-            child: WorkspaceSurface(
-              color: moving
-                  ? Theme.of(context).colorScheme.primary
-                  : workspaceBorder,
-              child: Stack(
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 5, 6, 1),
-                        child: Row(
-                          children: [
-                            const SizedBox(height: 22),
-                            Expanded(
-                              child: Tooltip(
-                                message: tile.title,
-                                child: Text(
-                                  tile.title,
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 1,
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    height: 1,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            ?content.notice,
-                            if (widget.editing) ...[
-                              _handle(
-                                tile,
-                                resizing: false,
-                                description: localized(
-                                  language,
-                                  'Переместить',
-                                  'Move',
-                                ),
-                                icon: Icons.drag_indicator,
-                                cursor: SystemMouseCursors.move,
-                              ),
-                              IconButton(
-                                iconSize: 17,
-                                tooltip: localized(
-                                  language,
-                                  'Настройки плитки',
-                                  'Tile settings',
-                                ),
-                                icon: const Icon(Icons.tune),
-                                onPressed: () => widget.onEdit(tile),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: Padding(
-                          padding: compactValue
-                              ? const EdgeInsets.fromLTRB(8, 0, 8, 6)
-                              : const EdgeInsets.fromLTRB(8, 2, 8, 8),
-                          child: content.body,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (widget.editing)
-                    PositionedDirectional(
-                      bottom: 0,
-                      end: 0,
-                      child: _handle(
-                        tile,
-                        resizing: true,
-                        description: localized(
-                          language,
-                          'Изменить размер',
-                          'Resize',
-                        ),
-                        icon: Icons.open_in_full,
-                        cursor: SystemMouseCursors.resizeDownRight,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+      child: card.atSize(layoutSize * layoutScale),
     );
   }
 
-  Widget _handle(
-    DashboardPanel tile, {
-    required bool resizing,
-    required String description,
-    required IconData icon,
-    required MouseCursor cursor,
-  }) => Tooltip(
-    message: description,
-    child: MouseRegion(
-      cursor: cursor,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        dragStartBehavior: DragStartBehavior.down,
-        onPanStart: (details) => _startMove(tile, details, resizing: resizing),
-        onPanUpdate: _updateMove,
-        onPanEnd: (_) => _finishMove(),
-        onPanCancel: _cancelMove,
-        child: SizedBox(
-          height: 34,
-          width: 34,
-          child: Icon(icon, color: workspaceSecondary, size: 15),
-        ),
+  _TileCard _card(DashboardPanel tile, bool moving) {
+    final previous = _cards[tile.uuid];
+    final sameTile = previous != null && identical(previous.tile, tile);
+    final content = sameTile && previous.contentRevision == _contentRevision
+        ? previous.content
+        : widget.tileBuilder(tile);
+    if (sameTile &&
+        previous.moving == moving &&
+        identical(previous.content, content)) {
+      previous.contentRevision = _contentRevision;
+      return previous;
+    }
+    return _cards[tile.uuid] = _TileCard(
+      tile: tile,
+      moving: moving,
+      content: content,
+      contentRevision: _contentRevision,
+      body: _buildCard(tile, moving, content),
+    );
+  }
+
+  Widget _buildCard(
+    DashboardPanel tile,
+    bool moving,
+    DashboardTileContent content,
+  ) {
+    final language = widget.language;
+    final compactValue = _isCompactValue(tile);
+    final editing = widget.editing;
+    final panel = WorkspaceSurface(
+      color: moving ? addColor : workspaceBorder,
+      isolateGrainPaint: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(11, 4, 8, 0),
+            child: Row(
+              children: [
+                const SizedBox(height: 20),
+                Expanded(
+                  child: Tooltip(
+                    message: tile.title,
+                    child: Text(
+                      tile.title,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        height: 1,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                ?content.notice,
+                if (editing)
+                  IconButton(
+                    iconSize: 17,
+                    visualDensity: VisualDensity.compact,
+                    tooltip: localized(
+                      language,
+                      'Настройки плитки',
+                      'Tile settings',
+                    ),
+                    icon: const Icon(Icons.tune),
+                    onPressed: () => widget.onEdit(tile),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: compactValue
+                  ? const EdgeInsets.fromLTRB(6, 0, 6, 4)
+                  : const EdgeInsets.fromLTRB(6, 1, 6, 5),
+              child: editing
+                  ? IgnorePointer(child: content.body)
+                  : content.body,
+            ),
+          ),
+        ],
       ),
-    ),
-  );
+    );
+    return RepaintBoundary(
+      child: editing
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                _tileDrag(tile, child: panel),
+                for (final resize in _TileResize.values)
+                  Positioned(
+                    left: resize.horizontal == 1 ? null : resize.insetX,
+                    right: resize.horizontal == -1 ? null : resize.insetX,
+                    top: resize.vertical == 1 ? null : resize.insetY,
+                    bottom: resize.vertical == -1 ? null : resize.insetY,
+                    width: resize.horizontal == 0 ? null : _resizeMargin,
+                    height: resize.vertical == 0 ? null : _resizeMargin,
+                    child: _tileDrag(tile, resize: resize),
+                  ),
+              ],
+            )
+          : panel,
+    );
+  }
+
+  Widget _tileDrag(DashboardPanel tile, {_TileResize? resize, Widget? child}) =>
+      MouseRegion(
+        cursor: resize?.cursor ?? SystemMouseCursors.move,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          dragStartBehavior: DragStartBehavior.down,
+          onPanStart: (details) => _startMove(tile, details, resize: resize),
+          onPanUpdate: _updateMove,
+          onPanEnd: (_) => _finishMove(),
+          onPanCancel: _cancelMove,
+          child: child,
+        ),
+      );
+}
+
+enum _TileResize {
+  left(-1, 0, SystemMouseCursors.resizeLeft),
+  right(1, 0, SystemMouseCursors.resizeRight),
+  top(0, -1, SystemMouseCursors.resizeUp),
+  bottom(0, 1, SystemMouseCursors.resizeDown),
+  topLeft(-1, -1, SystemMouseCursors.resizeUpLeft),
+  topRight(1, -1, SystemMouseCursors.resizeUpRight),
+  bottomLeft(-1, 1, SystemMouseCursors.resizeDownLeft),
+  bottomRight(1, 1, SystemMouseCursors.resizeDownRight);
+
+  const _TileResize(this.horizontal, this.vertical, this.cursor);
+
+  final int horizontal;
+  final int vertical;
+  final MouseCursor cursor;
+
+  double get insetX => horizontal == 0 ? _resizeMargin : 0;
+  double get insetY => vertical == 0 ? _resizeMargin : 0;
+}
+
+class _TileCard {
+  _TileCard({
+    required this.tile,
+    required this.moving,
+    required this.content,
+    required this.contentRevision,
+    required this.body,
+  });
+
+  final DashboardPanel tile;
+  final bool moving;
+  final DashboardTileContent content;
+  final Widget body;
+  int contentRevision;
+  Size? _size;
+  Widget? _fitted;
+
+  Widget atSize(Size size) {
+    if (size == _size) return _fitted!;
+    _size = size;
+    return _fitted = FittedBox(
+      fit: BoxFit.contain,
+      child: SizedBox.fromSize(size: size, child: body),
+    );
+  }
 }
 
 class _TileGesture {
@@ -516,7 +667,7 @@ class _TileGesture {
     required this.geometry,
     required this.start,
     required this.scale,
-    required this.resizing,
+    required this.resize,
     required this.minimumWidth,
     required this.minimumHeight,
   });
@@ -525,7 +676,7 @@ class _TileGesture {
   final DashboardTileGeometry geometry;
   final Offset start;
   final double scale;
-  final bool resizing;
+  final _TileResize? resize;
   final int minimumWidth;
   final int minimumHeight;
 }

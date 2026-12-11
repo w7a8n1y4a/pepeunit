@@ -54,7 +54,7 @@ class WaylandShortcuts {
             DBusString(entry.key),
             DBusDict.stringVariant({
               'description': DBusString(
-                '${entry.value.startsWith('open:') ? localized(language, 'Открыть аппараты', 'Open units') : localized(language, 'Отправить сигнал', 'Send signal')} · ${shortcuts[entry.value]}',
+                '${entry.value.startsWith('open:') ? localized(language, 'Открыть аппараты', 'Open units') : localized(language, 'Отправить команду панели', 'Send dashboard command')} · ${shortcuts[entry.value]}',
               ),
               'preferred_trigger': DBusString(
                 _trigger(shortcuts[entry.value]!),

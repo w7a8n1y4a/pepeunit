@@ -96,6 +96,7 @@ class _UnitPageState extends State<UnitPage> {
   var _seen = false;
   Timer? _poll;
   var _polls = 0;
+  Object? _firmwareRequest;
 
   @override
   void initState() {
@@ -122,6 +123,7 @@ class _UnitPageState extends State<UnitPage> {
     _stop();
     _unit = null;
     _repo = null;
+    _firmwareRequest = null;
     _view = widget.initialView;
     _access = null;
     _resetScroll();
@@ -189,7 +191,8 @@ class _UnitPageState extends State<UnitPage> {
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         if (_failure case final failure?)
           CatalogError(language: language, error: failure, retry: _load),
-        if (unit != null) _content(active, unit, language, height),
+        if (unit != null)
+          _content(active, unit, language, height, owned: owned),
       ],
     );
     CatalogButton refresh({bool iconOnly = false}) => CatalogButton(
@@ -338,7 +341,13 @@ class _UnitPageState extends State<UnitPage> {
     ),
   );
 
-  Widget _content(UnitView view, Unit unit, String language, double height) {
+  Widget _content(
+    UnitView view,
+    Unit unit,
+    String language,
+    double height, {
+    required bool owned,
+  }) {
     final paneHeight = height.clamp(300.0, 740.0).toDouble();
     return switch (view) {
       UnitView.overview => Column(
@@ -347,6 +356,26 @@ class _UnitPageState extends State<UnitPage> {
         children: [
           _heading(localized(language, 'Состояние аппарата', 'Unit status')),
           UnitFacts(unit: unit, language: language),
+          if (owned)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: CatalogButton(
+                label: localized(
+                  language,
+                  'Обновить до последнего тега',
+                  'Update to latest tag',
+                ),
+                icon: Icons.system_update_alt,
+                hint: 'update-firmware',
+                busy: _firmwareRequest != null,
+                onPressed:
+                    _loading ||
+                        _firmwareRequest != null ||
+                        unit.firmwareStatus == 'RequestSent'
+                    ? null
+                    : () => _updateFirmware(unit.uuid),
+              ),
+            ),
         ],
       ),
       UnitView.io => Column(
@@ -511,6 +540,34 @@ class _UnitPageState extends State<UnitPage> {
         _seen = true;
         _failure = '$error';
       });
+    }
+  }
+
+  Future<void> _updateFirmware(String uuid) async {
+    if (_firmwareRequest != null) return;
+    final model = AppScope.of(context);
+    final target = model.target;
+    final userUuid = target?.userUuid;
+    final request = Object();
+    setState(() {
+      _firmwareRequest = request;
+      _failure = null;
+    });
+    bool current() =>
+        mounted &&
+        _firmwareRequest == request &&
+        model.target == target &&
+        model.target?.userUuid == userUuid;
+
+    try {
+      await model.requestUnitFirmwareUpdate(uuid);
+      if (current()) await _load();
+    } catch (error) {
+      if (current()) setState(() => _failure = '$error');
+    } finally {
+      if (mounted && _firmwareRequest == request) {
+        setState(() => _firmwareRequest = null);
+      }
     }
   }
 

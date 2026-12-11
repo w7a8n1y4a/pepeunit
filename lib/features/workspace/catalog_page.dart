@@ -536,11 +536,13 @@ class CatalogFilterGroup extends StatelessWidget {
   const CatalogFilterGroup({
     required this.label,
     required this.choices,
+    this.selectedColor = accessColor,
     super.key,
   });
 
   final String label;
   final List<CatalogChoice> choices;
+  final Color selectedColor;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -557,6 +559,7 @@ class CatalogFilterGroup extends StatelessWidget {
               label: choice.label,
               icon: choice.selected ? Icons.check : Icons.circle_outlined,
               selected: choice.selected,
+              selectedColor: selectedColor,
               onPressed: choice.onTap,
             ),
         ],
@@ -674,6 +677,7 @@ class CatalogButton extends StatelessWidget {
     this.primary = false,
     this.danger = false,
     this.selected,
+    this.selectedColor = accessColor,
     this.iconOnly = false,
     this.fullWidth = false,
     this.busy = false,
@@ -689,6 +693,7 @@ class CatalogButton extends StatelessWidget {
   final bool primary;
   final bool danger;
   final bool? selected;
+  final Color selectedColor;
   final bool iconOnly;
   final bool fullWidth;
   final bool busy;
@@ -705,14 +710,14 @@ class CatalogButton extends StatelessWidget {
         : destructive
         ? errorColor.withValues(alpha: .58)
         : active
-        ? accessColor.withValues(alpha: .64)
+        ? selectedColor.withValues(alpha: .64)
         : workspaceBorder;
     final foreground = highlight
         ? sceneBackground
         : destructive
         ? Color.lerp(Colors.white, errorColor, .48)!
         : active
-        ? Color.lerp(Colors.white, accessColor, .18)!
+        ? Color.lerp(Colors.white, selectedColor, .18)!
         : workspaceSecondary;
     final stateColor = highlight ? sceneBackground : Colors.white;
     final accessibleLabel = semanticLabel ?? (iconOnly ? label : null);
@@ -749,7 +754,7 @@ class CatalogButton extends StatelessWidget {
             ),
             if (active && !highlight)
               Positioned.fill(
-                child: ColoredBox(color: accessColor.withValues(alpha: .16)),
+                child: ColoredBox(color: selectedColor.withValues(alpha: .16)),
               ),
             TextButton(
               onPressed: onPressed,

@@ -1,4 +1,95 @@
+import 'dart:convert';
 import 'dart:math' as math;
+
+import 'package:yaml/yaml.dart';
+
+import '../units/code_format.dart';
+
+final _yamlField = RegExp(r'^\s*[\w.-][\w .-]*:\s|^\s*[-?]\s');
+final _yamlFlowValue = RegExp(r':\s*[{\[]');
+final _plainYamlString = RegExp(r'^[A-Za-z_][A-Za-z0-9_ /.-]*$');
+
+String? dashboardStructuredText(Object? value) {
+  if (value is Map || value is List) return encodeIndented(value);
+  if (value is! String || value.length > 32768) return null;
+  final json = prettyJson(value);
+  if (json != null) return json;
+
+  final text = value.trim();
+  final flow =
+      text.startsWith('{') ||
+      text.startsWith('[') ||
+      (_yamlField.hasMatch(text) && _yamlFlowValue.hasMatch(text));
+  final document = text.startsWith('---\n');
+  if (!flow &&
+      !document &&
+      text.split('\n').where(_yamlField.hasMatch).take(2).length < 2) {
+    return null;
+  }
+  try {
+    final yaml = loadYaml(text);
+    if (yaml is! YamlMap && yaml is! YamlList) return null;
+    return _DashboardYaml().format(yaml);
+  } on YamlException {
+    return null;
+  } on FormatException {
+    return null;
+  }
+}
+
+class _DashboardYaml {
+  final _output = StringBuffer();
+  int _remaining = 2048;
+
+  String format(Object? value) {
+    _write(value, 0, '');
+    return _output.toString().trimRight();
+  }
+
+  void _write(Object? value, int depth, String prefix) {
+    if (_remaining-- <= 0 || depth > 24 || _output.length >= 65536) {
+      throw const FormatException();
+    }
+    final indent = '  ' * depth;
+    final nest = prefix.isEmpty ? depth : depth + 1;
+    if (value is Map && value.isNotEmpty) {
+      if (prefix.isNotEmpty) _output.writeln('$indent$prefix');
+      for (final MapEntry(key: key, value: child) in value.entries) {
+        if (key is! String) throw const FormatException();
+        _write(child, nest, '${_scalar(key)}:');
+      }
+    } else if (value is List && value.isNotEmpty) {
+      if (prefix.isNotEmpty) _output.writeln('$indent$prefix');
+      for (final child in value) {
+        _write(child, nest, '-');
+      }
+    } else {
+      final line =
+          '$indent$prefix${prefix.isEmpty ? '' : ' '}${_scalar(value)}';
+      if (_output.length + line.length >= 65536) throw const FormatException();
+      _output.writeln(line);
+    }
+  }
+
+  String _scalar(Object? value) {
+    if (value is String &&
+        value == value.trimRight() &&
+        _plainYamlString.hasMatch(value) &&
+        !const {
+          'null',
+          'true',
+          'false',
+          'yes',
+          'no',
+          'on',
+          'off',
+        }.contains(value.toLowerCase())) {
+      return value;
+    }
+    if (value is num && !value.isFinite) throw const FormatException();
+    return jsonEncode(value);
+  }
+}
 
 typedef _UnitLabels = ({String en, String ru});
 

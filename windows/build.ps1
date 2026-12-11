@@ -22,6 +22,23 @@ if ($env:PROCESSOR_ARCHITEW6432) { $nativeArchitecture = $env:PROCESSOR_ARCHITEW
 if ($nativeArchitecture -ne 'AMD64') {
     throw 'This script packages Windows x64 builds; run it on an x64 Windows host.'
 }
+$repo = Split-Path -Parent $PSScriptRoot
+if (-not $PSBoundParameters.ContainsKey('InstanceUrl')) {
+    $instanceEnvironment = [Environment]::GetEnvironmentVariable('INSTANCE_URL')
+    if ($null -ne $instanceEnvironment) {
+        $InstanceUrl = $instanceEnvironment
+    } else {
+        $dotenv = Join-Path $repo '.env'
+        if (Test-Path -LiteralPath $dotenv -PathType Leaf) {
+            foreach ($line in Get-Content -LiteralPath $dotenv) {
+                if ($line -match '^\s*(?:export[ 	]+)?INSTANCE_URL[ 	]*=[ 	]*(.*?)\s*$') {
+                    $InstanceUrl = $Matches[1] -replace '^"(.*)"$|^''(.*)''$', '$1$2'
+                }
+            }
+        }
+    }
+}
+$InstanceUrl = $InstanceUrl.Trim()
 if ($InstanceUrl) {
     $uri = $null
     if (-not [Uri]::TryCreate($InstanceUrl, [UriKind]::Absolute, [ref]$uri) -or
@@ -30,7 +47,6 @@ if ($InstanceUrl) {
     }
 }
 
-$repo = Split-Path -Parent $PSScriptRoot
 $flutter = (Get-Command flutter -ErrorAction Stop).Source
 function Invoke-Flutter {
     & $flutter @args
@@ -68,9 +84,11 @@ try {
     Invoke-Flutter pub get --enforce-lockfile
     $buildName = $ClientVersion -replace '^[vV]', ''
     # Flutter 3.47.7 selects the Windows target architecture from the host.
-    Invoke-Flutter build windows --release --no-pub `
-        "--build-name=$buildName" "--build-number=$BuildNumber" `
-        "--dart-define=CLIENT_VERSION=$ClientVersion" "--dart-define=INSTANCE_URL=$InstanceUrl"
+    $buildArguments = @('build', 'windows', '--release', '--no-pub',
+        "--build-name=$buildName", "--build-number=$BuildNumber",
+        "--dart-define=CLIENT_VERSION=$ClientVersion")
+    if ($InstanceUrl) { $buildArguments += "--dart-define=INSTANCE_URL=$InstanceUrl" }
+    Invoke-Flutter @buildArguments
 
     $bundle = Join-Path $repo 'build\windows\x64\runner\Release'
     foreach ($file in @('pepeunit_client.exe', 'flutter_windows.dll',

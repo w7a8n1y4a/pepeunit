@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -142,76 +144,315 @@ void main() {
     expect(recentered.center.dx, closeTo(viewport.center.dx, .01));
     expect(recentered.center.dy, closeTo(viewport.center.dy, .01));
     expect(tester.getRect(firstTile).width, closeTo(panned.width, .01));
+    expect(canvas.currentState!.focusTile(secondUuid), isTrue);
+    expect(canvas.currentState!.focusTile('missing'), isFalse);
+    await tester.pump();
+    expect(tester.getCenter(secondTile), viewport.center);
     canvas.currentState!.fitTiles();
     await tester.pump();
     expect(tester.getRect(firstTile), initial);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Control wheel enlarges chart text after fitting a 4K viewport', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(3840, 2160);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: DashboardCanvas(
-          tiles: const [
+  testWidgets(
+    'Alt and Control wheel enlarge charts after fitting a 4K viewport',
+    (tester) async {
+      tester.view.physicalSize = const Size(3840, 2160);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DashboardCanvas(
+            tiles: const [
+              DashboardPanel(
+                uuid: 'chart',
+                title: 'History',
+                type: 'timeseries',
+                x: -4,
+                y: -2,
+                w: 8,
+                h: 5,
+              ),
+            ],
+            language: 'en',
+            editing: false,
+            tileBuilder: (_) =>
+                const DashboardTileContent(Center(child: Text('1,234'))),
+            onPlacement: (_, _) {},
+            onEdit: (_) {},
+          ),
+        ),
+      );
+      final value = find.text('1,234');
+      final fit = tester.getRect(value);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          kind: PointerDeviceKind.mouse,
+          position: fit.center,
+          scrollDelta: const Offset(0, -120),
+        ),
+      );
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pump();
+      final altZoomed = tester.getRect(value);
+      expect(altZoomed.height, greaterThan(fit.height));
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          kind: PointerDeviceKind.mouse,
+          position: tester.getRect(value).center,
+          scrollDelta: const Offset(0, -120),
+        ),
+      );
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      final zoomed = tester.getRect(value);
+      expect(zoomed.height, greaterThan(altZoomed.height));
+      await tester.sendEventToBinding(
+        PointerScaleEvent(
+          kind: PointerDeviceKind.mouse,
+          position: zoomed.center,
+          scale: 1.25,
+        ),
+      );
+      await tester.pump();
+      expect(tester.getRect(value).height, greaterThan(zoomed.height));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'pan and continuous zoom reuse chart layouts until zoom settles',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(2000, 1400);
+      addTearDown(tester.view.reset);
+      final layouts = <String, int>{};
+      final tiles = [
+        for (var row = 0; row < 4; row++)
+          for (var column = 0; column < 5; column++)
             DashboardPanel(
-              uuid: 'chart',
+              uuid: '$row-$column',
               title: 'History',
               type: 'timeseries',
-              x: -4,
-              y: -2,
+              x: column * 8,
+              y: row * 5,
               w: 8,
               h: 5,
             ),
-          ],
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DashboardCanvas(
+            tiles: tiles,
+            language: 'en',
+            editing: false,
+            tileBuilder: (tile) => DashboardTileContent(
+              LayoutBuilder(
+                builder: (_, _) {
+                  layouts.update(
+                    tile.uuid,
+                    (count) => count + 1,
+                    ifAbsent: () => 1,
+                  );
+                  return const SizedBox.expand();
+                },
+              ),
+            ),
+            onPlacement: (_, _) {},
+            onEdit: (_) {},
+          ),
+        ),
+      );
+      final initial = Map.of(layouts);
+      expect(initial, hasLength(tiles.length));
+      final tile = find.byKey(const ValueKey('1-2'));
+      final fitted = tester.getRect(tile);
+      final title = find.descendant(of: tile, matching: find.text('History'));
+      final fittedTitleHeight = tester.getRect(title).height;
+
+      Future<void> wheel(double delta, LogicalKeyboardKey modifier) async {
+        await tester.sendKeyDownEvent(modifier);
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            kind: PointerDeviceKind.mouse,
+            position: fitted.center,
+            scrollDelta: Offset(0, delta),
+          ),
+        );
+        await tester.sendKeyUpEvent(modifier);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+
+      await wheel(15, LogicalKeyboardKey.shiftLeft);
+      expect(tester.getRect(tile).left, closeTo(fitted.left - 15, .01));
+      expect(layouts, initial);
+      for (var tick = 0; tick < 6; tick++) {
+        await wheel(-10, LogicalKeyboardKey.controlLeft);
+        expect(layouts, initial);
+      }
+      final zoomed = tester.getRect(tile);
+      expect(zoomed.width, greaterThan(fitted.width));
+
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(tester.getRect(tile), zoomed);
+      expect(layouts['1-2'], initial['1-2']! + 1);
+      expect(
+        tester.getRect(title).height / fittedTitleHeight,
+        lessThan(zoomed.width / fitted.width),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('large zoom bounds chart layout and evicts offscreen cards', (
+    tester,
+  ) async {
+    const viewport = Size(1600, 900);
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = viewport * 2;
+    addTearDown(tester.view.reset);
+    final canvas = GlobalKey<DashboardCanvasState>();
+    const tile = DashboardPanel(
+      uuid: 'large',
+      title: 'History',
+      type: 'timeseries',
+      x: -12,
+      y: -12,
+      w: 24,
+      h: 24,
+    );
+    var builds = 0;
+    var layout = Size.zero;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DashboardCanvas(
+          key: canvas,
+          tiles: const [tile],
           language: 'en',
           editing: false,
-          tileBuilder: (_) =>
-              const DashboardTileContent(Center(child: Text('1,234'))),
+          tileBuilder: (_) {
+            builds++;
+            return DashboardTileContent(
+              LayoutBuilder(
+                builder: (_, constraints) {
+                  layout = constraints.biggest;
+                  return const SizedBox.expand();
+                },
+              ),
+            );
+          },
           onPlacement: (_, _) {},
           onEdit: (_) {},
         ),
       ),
     );
-    final value = find.text('1,234');
-    final fit = tester.getRect(value);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-    await tester.sendEventToBinding(
-      PointerScrollEvent(
-        kind: PointerDeviceKind.mouse,
-        position: fit.center,
-        scrollDelta: const Offset(0, -120),
-      ),
-    );
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    final card = find.byKey(const ValueKey('large'));
+    final fittedSize = tester.getSize(card);
+    final center = tester.getCenter(card);
+    for (var steps = 0; steps < 18; steps++) {
+      canvas.currentState!.zoomIn();
+    }
     await tester.pump();
-    expect(tester.getRect(value).height, fit.height);
+    expect(tester.getSize(card).width, greaterThan(fittedSize.width * 4));
+    expect(tester.getCenter(card), center);
+    expect(layout.width, lessThanOrEqualTo(viewport.width));
+    expect(layout.height, lessThanOrEqualTo(viewport.height));
+    expect(builds, 1);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendEventToBinding(
       PointerScrollEvent(
         kind: PointerDeviceKind.mouse,
-        position: tester.getRect(value).center,
-        scrollDelta: const Offset(0, -120),
+        position: center,
+        scrollDelta: const Offset(0, 20000),
       ),
     );
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pump();
-    final zoomed = tester.getRect(value);
-    expect(zoomed.height, greaterThan(fit.height));
-    await tester.sendEventToBinding(
-      PointerScaleEvent(
-        kind: PointerDeviceKind.mouse,
-        position: zoomed.center,
-        scale: 1.25,
+    expect(card, findsNothing);
+    expect(builds, 1);
+
+    canvas.currentState!.centerTiles();
+    await tester.pump();
+    expect(card, findsOneWidget);
+    expect(builds, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('edit gestures move the whole tile and resize from any edge', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1100, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const tile = DashboardPanel(
+      uuid: 'first',
+      title: 'History',
+      type: 'timeseries',
+      x: -4,
+      y: -2,
+      w: 8,
+      h: 5,
+    );
+    final placements = <DashboardTileGeometry>[];
+    var settings = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DashboardCanvas(
+          tiles: const [tile],
+          language: 'en',
+          editing: true,
+          tileBuilder: (_) => const DashboardTileContent(SizedBox.expand()),
+          onPlacement: (id, geometry) {
+            expect(id, tile.uuid);
+            placements.add(geometry);
+          },
+          onEdit: (_) => settings++,
+        ),
       ),
     );
-    await tester.pump();
-    expect(tester.getRect(value).height, greaterThan(zoomed.height));
+    final frame = find.byKey(ValueKey(tile.uuid));
+    final rect = tester.getRect(frame);
+    final step = rect.width * 48 / (tile.w * 48 - 8);
+
+    Future<void> drag(
+      Offset position,
+      Offset offset, {
+      PointerDeviceKind kind = PointerDeviceKind.mouse,
+    }) async {
+      await tester.dragFrom(position, offset, kind: kind);
+      await tester.pump();
+    }
+
+    await tester.tap(find.byTooltip('Tile settings'));
+    expect(settings, 1);
+    expect(placements, isEmpty);
+    expect(find.byIcon(Icons.drag_indicator), findsNothing);
+    expect(find.byIcon(Icons.open_in_full), findsNothing);
+
+    await drag(rect.center, Offset(step, step));
+    await drag(rect.centerLeft + const Offset(4, 0), Offset(-step, step));
+    await drag(rect.centerRight - const Offset(4, 0), Offset(step, step));
+    await drag(rect.topCenter + const Offset(0, 4), Offset(step, -step));
+    await drag(rect.bottomCenter - const Offset(0, 4), Offset(step, step));
+    await drag(rect.topLeft + const Offset(4, 4), Offset(-step, -step));
+    await drag(
+      rect.bottomRight - const Offset(4, 4),
+      Offset(step, step),
+      kind: PointerDeviceKind.touch,
+    );
+    expect(placements, [
+      (x: -3, y: -1, w: 8, h: 5),
+      (x: -5, y: -2, w: 9, h: 5),
+      (x: -4, y: -2, w: 9, h: 5),
+      (x: -4, y: -3, w: 8, h: 6),
+      (x: -4, y: -2, w: 8, h: 6),
+      (x: -5, y: -3, w: 9, h: 6),
+      (x: -4, y: -2, w: 9, h: 6),
+    ]);
     expect(tester.takeException(), isNull);
   });
 
@@ -256,10 +497,12 @@ void main() {
 
     final frame = find.byKey(ValueKey(tile.uuid)).first;
     final cell = tester.getSize(frame).width / tile.w;
-    final handle = find.byIcon(Icons.open_in_full);
     await tester.tap(find.byTooltip('Edit'));
     await tester.pumpAndSettle();
-    await tester.drag(handle, Offset(0, -cell));
+    await tester.dragFrom(
+      tester.getRect(frame).bottomCenter - const Offset(0, 4),
+      Offset(0, -cell),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Done'));
     await tester.pumpAndSettle();
@@ -269,7 +512,10 @@ void main() {
 
     await tester.tap(find.byTooltip('Edit'));
     await tester.pumpAndSettle();
-    await tester.drag(handle, Offset(-cell * 3, 0));
+    await tester.dragFrom(
+      tester.getRect(frame).centerRight - const Offset(4, 0),
+      Offset(-cell * 3, 0),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Done'));
     await tester.pumpAndSettle();
@@ -409,12 +655,13 @@ void main() {
     expect(draftChart.series.single.points.single.value, 31);
     expect(api.saved, hasLength(1));
 
-    await tester.drag(
-      find.byIcon(Icons.drag_indicator),
-      const Offset(-130, -110),
-    );
+    final frame = find.byKey(ValueKey(first.uuid)).first;
+    await tester.dragFrom(tester.getCenter(frame), const Offset(-130, -110));
     await tester.pumpAndSettle();
-    await tester.drag(find.byIcon(Icons.open_in_full), const Offset(130, 110));
+    await tester.dragFrom(
+      tester.getRect(frame).bottomRight - const Offset(4, 4),
+      const Offset(130, 110),
+    );
     await tester.pumpAndSettle();
     expect(api.saved, hasLength(1));
     await tester.tap(find.widgetWithText(CatalogButton, 'Done'));
@@ -438,6 +685,51 @@ void main() {
     expect(shellNavigation, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'dashboard commands are available only on native desktop',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1440, 900);
+      addTearDown(tester.view.reset);
+      final api = _DashboardCanvasApi();
+      api.board = api.board.copyWith(
+        tiles: const [
+          DashboardPanel(
+            uuid: 'command',
+            title: 'Device control',
+            type: 'controls',
+            x: -3,
+            y: -2,
+            w: 6,
+            h: 4,
+            control: DashboardControl(
+              unitIoUuid: 'input',
+              mode: 'buttons',
+              buttons: [DashboardControlButton(label: 'Run', payload: '1')],
+            ),
+          ),
+        ],
+      );
+      final model = await _model(api, 'en');
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(home: DashboardPage(uuid: 'board')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final available =
+          !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
+      final count = available ? findsOneWidget : findsNothing;
+      expect(find.text('Device control'), count);
+      expect(find.widgetWithText(CatalogButton, 'Add controls'), count);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.linux,
+    }),
+  );
 
   testWidgets('compact Russian toolbar keeps time controls accessible', (
     tester,
@@ -652,6 +944,7 @@ class _DashboardCanvasApi extends PepeunitApi {
     String uuid, {
     DateTime? from,
     DateTime? to,
+    Map<String, List<DashboardSeries>> previous = const {},
   }) async => _series(board.tiles, to!);
 
   @override
@@ -662,6 +955,7 @@ class _DashboardCanvasApi extends PepeunitApi {
     required int timeRangeSeconds,
     DateTime? from,
     DateTime? to,
+    Map<String, List<DashboardSeries>> previous = const {},
   }) async => _series(tiles, to!, preview: true);
 
   Map<String, List<DashboardSeries>> _series(

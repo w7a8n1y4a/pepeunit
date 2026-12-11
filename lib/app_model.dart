@@ -17,6 +17,9 @@ import 'api/icon_store.dart';
 import 'api/pepeunit_api.dart';
 import 'client_version.dart';
 import 'dashboards/dashboard.dart';
+import 'dashboards/dashboard_shortcut.dart';
+import 'desktop/desktop_channel.dart' show isNativeDesktop;
+import 'desktop/shortcut.dart';
 import 'instances/directory_user.dart';
 import 'instances/hosted_url.dart';
 import 'instances/instance.dart';
@@ -32,7 +35,6 @@ import 'registry/registry_view.dart';
 import 'registry/repo.dart';
 import 'units/manifest.dart';
 import 'units/unit.dart';
-import 'units/unit_signal.dart';
 import 'units/unit_view.dart';
 
 class SyncReport {
@@ -69,7 +71,7 @@ class AppModel extends ChangeNotifier {
     http.Client? client,
     this.openLink,
   }) : files = files ?? PlatformKeyFilePort(),
-       hostedUrl = hostedUrl ?? readHostedInstanceUrl,
+       _readHostedUrl = hostedUrl ?? readHostedInstanceUrl,
        _apiClient = client ?? http.Client(),
        _icons = IconStore(openDisk: iconDisk ?? openIconDisk) {
     this.api = api ?? _cachedApi;
@@ -78,7 +80,7 @@ class AppModel extends ChangeNotifier {
   final VaultStore store;
   final KeyFilePort files;
   late final PepeunitApi Function(String origin) api;
-  final Future<String?> Function() hostedUrl;
+  final Future<String?> Function() _readHostedUrl;
   final Future<void> Function(Uri uri)? openLink;
 
   Vault vault = Vault.fresh();
@@ -289,8 +291,7 @@ class AppModel extends ChangeNotifier {
   /// does not hold the start.
   Future<void> load({String? hostedUrl, bool waitForNetwork = true}) async {
     vault = await store.read();
-    final hosted = hostedUrl ?? await this.hostedUrl();
-    final chosen = _canonicalHostedUrl(hosted);
+    final chosen = _canonicalHostedUrl(hostedUrl ?? await _readHostedUrl());
     final current = vault.target;
     if (chosen != null &&
         (current == null ||
@@ -1176,7 +1177,9 @@ class AppModel extends ChangeNotifier {
     String uuid, {
     DateTime? from,
     DateTime? to,
-  }) => _api.dashboardData(_token, uuid, from: from, to: to);
+    Map<String, List<DashboardSeries>> previous = const {},
+  }) =>
+      _api.dashboardData(_token, uuid, from: from, to: to, previous: previous);
 
   Future<Map<String, List<DashboardSeries>>> previewDashboardData(
     String uuid, {
@@ -1184,6 +1187,7 @@ class AppModel extends ChangeNotifier {
     required int timeRangeSeconds,
     DateTime? from,
     DateTime? to,
+    Map<String, List<DashboardSeries>> previous = const {},
   }) => _api.previewDashboardData(
     _token,
     uuid,
@@ -1191,6 +1195,7 @@ class AppModel extends ChangeNotifier {
     timeRangeSeconds: timeRangeSeconds,
     from: from,
     to: to,
+    previous: previous,
   );
 
   Future<({int count, List<Unit> units})> listDashboardSharedUnits({
@@ -1210,9 +1215,19 @@ class AppModel extends ChangeNotifier {
   }
 
   Future<void> deleteDashboard(String uuid) async {
+    final scope = controlScope;
     await _api.deleteDashboard(_token, uuid);
     _dashboardDeletionRevision++;
     _shiftDashboardTotal(-1);
+    if (scope == null) return;
+    final bindings = vault.dashboardShortcuts[scope];
+    if (bindings == null) return;
+    final remaining = bindings
+        .where((binding) => binding.target.dashboardUuid != uuid)
+        .toList();
+    if (remaining.length != bindings.length) {
+      await _writeDashboardShortcuts(scope, remaining);
+    }
   }
 
   /// Direction of every IO seen so far, so a child screen takes its color
@@ -1289,21 +1304,103 @@ class AppModel extends ChangeNotifier {
     return api.setInputState(current.token!, uuid, state);
   }
 
-  String? get signalScope {
+  Future<void> validateDashboardControlPayload(
+    String unitIoUuid,
+    String payload,
+  ) {
+    final current = _signedTarget();
+    return _clientFor(current.url)
+        .checkInputState(current.token!, unitIoUuid, payload);
+  }
+
+  String? get controlScope {
     final current = target;
     final user = current?.userUuid;
     if (current == null || !current.signedIn || user == null) return null;
     return jsonEncode([current.url, user]);
   }
 
-  List<UnitSignal> get signals => vault.signals[signalScope] ?? const [];
+  List<DashboardShortcutBinding> get dashboardShortcuts => isNativeDesktop
+      ? vault.dashboardShortcuts[controlScope] ?? const []
+      : const [];
 
-  String? signalShortcut(String id) =>
-      signals.where((signal) => signal.id == id).firstOrNull?.shortcut;
+  String? dashboardShortcut(DashboardShortcutTarget target) =>
+      dashboardShortcuts
+          .where((binding) => binding.target == target)
+          .firstOrNull
+          ?.shortcut;
+
+  void checkDashboardShortcuts(
+    String scope,
+    String dashboardUuid,
+    String tileUuid,
+    Map<DashboardShortcutTarget, String> shortcuts,
+  ) {
+    if (!isNativeDesktop) return;
+    _controlTarget(scope);
+    _dashboardShortcutChanges(dashboardUuid, tileUuid, shortcuts);
+  }
+
+  Future<void> setDashboardShortcuts(
+    String scope,
+    String dashboardUuid,
+    String tileUuid,
+    Map<DashboardShortcutTarget, String> shortcuts,
+  ) async {
+    if (!isNativeDesktop) return;
+    _controlTarget(scope);
+    final updated = _dashboardShortcutChanges(
+      dashboardUuid,
+      tileUuid,
+      shortcuts,
+    );
+    await _writeDashboardShortcuts(scope, updated);
+  }
+
+  Future<void> _writeDashboardShortcuts(
+    String scope,
+    List<DashboardShortcutBinding> updated,
+  ) async {
+    if (updated.isEmpty) {
+      if (vault.dashboardShortcuts.remove(scope) == null) return;
+    } else {
+      vault.dashboardShortcuts[scope] = List.unmodifiable(updated);
+    }
+    await _commit();
+  }
+
+  List<DashboardShortcutBinding> _dashboardShortcutChanges(
+    String dashboardUuid,
+    String tileUuid,
+    Map<DashboardShortcutTarget, String> shortcuts,
+  ) {
+    final updated = [
+      for (final binding in dashboardShortcuts)
+        if (binding.target.dashboardUuid != dashboardUuid ||
+            binding.target.tileUuid != tileUuid)
+          binding,
+    ];
+    final reserved = {
+      ?vault.controlShortcut,
+      for (final binding in updated) binding.shortcut,
+    };
+    for (final entry in shortcuts.entries) {
+      final target = entry.key;
+      if (target.dashboardUuid != dashboardUuid ||
+          target.tileUuid != tileUuid) {
+        throw _missingDashboardShortcut;
+      }
+      final shortcut = _shortcut(entry.value);
+      if (shortcut == null) continue;
+      if (!reserved.add(shortcut)) throw _duplicateShortcut;
+      updated.add(DashboardShortcutBinding(target, shortcut));
+    }
+    return updated;
+  }
 
   Set<String> failedDesktopShortcuts = const {};
-  ({String scope, String error})? backgroundSignalFailure;
-  final _runningSignals = <(String, String, String), Future<void>>{};
+  ({String scope, String error})? _backgroundControlFailure;
+  final _runningDashboardControls = <(String, String, String), Future<void>>{};
 
   String? get controlShortcutId => switch (vault.controlShortcut) {
     final shortcut? => 'open:$shortcut',
@@ -1316,9 +1413,14 @@ class AppModel extends ChangeNotifier {
     _notifySoon();
   }
 
-  void reportBackgroundSignal(String scope, String? error) {
-    if (signalScope != scope) return;
-    backgroundSignalFailure = error == null
+  String? get backgroundControlError {
+    final failure = _backgroundControlFailure;
+    return failure?.scope == controlScope ? failure?.error : null;
+  }
+
+  void reportBackgroundControlError(String scope, String? error) {
+    if (controlScope != scope) return;
+    _backgroundControlFailure = error == null
         ? null
         : (scope: scope, error: error);
     _notifySoon();
@@ -1326,7 +1428,8 @@ class AppModel extends ChangeNotifier {
 
   Future<void> setControlShortcut(String raw) async {
     final shortcut = _shortcut(raw);
-    if (shortcut != null && signals.any((item) => item.shortcut == shortcut)) {
+    if (shortcut != null &&
+        dashboardShortcuts.any((binding) => binding.shortcut == shortcut)) {
       throw _duplicateShortcut;
     }
     if (vault.controlShortcut == shortcut) return;
@@ -1334,103 +1437,59 @@ class AppModel extends ChangeNotifier {
     await _commit();
   }
 
-  Future<List<UnitSignal>> loadSignals(String scope, SignalInput input) async {
-    final current = _signalTarget(scope);
-    if (input.fixed) return const [];
-    final api = _clientFor(current.url);
-    final saved = await collectPages<UnitSignal>(
-      limit: pageLimit,
-      fetch: (offset, limit) {
-        _signalTarget(scope);
-        return api.inputSignals(current.token!, input, offset, limit);
-      },
+  Future<void> requestUnitFirmwareUpdate(String uuid) {
+    final current = _signedTarget();
+    return _clientFor(current.url)
+        .requestFirmwareUpdate(current.token!, uuid, latest: true);
+  }
+
+  Future<void> fireBoundDashboardShortcut(
+    String scope,
+    DashboardShortcutBinding binding,
+  ) async {
+    if (!isNativeDesktop) return;
+    final current = _controlTarget(scope);
+    final target = binding.target;
+    if (dashboardShortcut(target) != binding.shortcut) return;
+    final board = await _clientFor(current.url)
+        .readDashboard(current.token!, target.dashboardUuid);
+    _controlTarget(scope);
+    if (dashboardShortcut(target) != binding.shortcut) return;
+    final action = target.resolve(board);
+    if (action == null) throw _missingDashboardShortcut;
+    await fireDashboardControl(
+      scope,
+      target.tileUuid,
+      target.fingerprint,
+      action.unitIoUuid,
+      action.payload,
     );
-    _signalTarget(scope);
-    final byId = {for (final signal in saved) signal.id: signal};
-    return byId.values.toList()..sort((a, b) => a.name.compareTo(b.name));
   }
 
-  Future<UnitSignal> saveSignal(String scope, UnitSignal signal) async {
-    final current = _signalTarget(scope);
-    final shortcut = _shortcut(signal.shortcut ?? '');
-    _checkSignalShortcut(signal.id, shortcut);
-    final saved = signal.isPreset
-        ? signal.input.preset(vault.language)!
-        : await _clientFor(current.url).saveInputSignal(current.token!, signal);
-    _signalTarget(scope);
-    _checkSignalShortcut(saved.id, shortcut);
-    final items = [
-      for (final item in signals)
-        if (item.id != saved.id) item,
-    ];
-    if (shortcut != null) {
-      items.add(saved.withShortcut(shortcut, binding: true));
-    }
-    if (shortcut != null || items.length != signals.length) {
-      await _writeSignalBindings(scope, items);
-    }
-    return saved;
-  }
-
-  Future<void> deleteSignal(String scope, UnitSignal signal) async {
-    final current = _signalTarget(scope);
-    if (signal.stored) {
-      await _clientFor(current.url).deleteInputSignal(current.token!, signal);
-    }
-    _signalTarget(scope);
-    final remaining = signals.where((item) => item.id != signal.id).toList();
-    if (remaining.length != signals.length) {
-      await _writeSignalBindings(scope, remaining);
-    }
-  }
-
-  Future<void> _writeSignalBindings(String scope, List<UnitSignal> items) {
-    if (items.isEmpty) {
-      vault.signals.remove(scope);
-    } else {
-      vault.signals[scope] = List.unmodifiable(items);
-    }
-    return _commit();
-  }
-
-  Future<void> fireBoundSignal(String scope, UnitSignal binding) async {
-    final current = _signalTarget(scope);
-    final signal = binding.isPreset
-        ? binding.input.preset(vault.language)!
-        : await _clientFor(current.url)
-              .readInputSignal(current.token!, binding.input, binding.id);
-    _signalTarget(scope);
-    if (signalShortcut(binding.id) != binding.shortcut) return;
-    await fireSignal(scope, signal);
-  }
-
-  Future<void> fireSignal(String scope, UnitSignal signal) async {
-    final current = _signalTarget(scope);
-    final run = (scope, signal.id, signal.payload);
-    final running = _runningSignals[run];
+  Future<void> fireDashboardControl(
+    String scope,
+    String tileUuid,
+    String action,
+    String input,
+    String payload,
+  ) async {
+    final current = _controlTarget(scope);
+    final key = (scope, tileUuid, action);
+    final running = _runningDashboardControls[key];
     if (running != null) return running;
-    final api = _clientFor(current.url);
-    final request = signal.firmware
-        ? api.requestFirmwareUpdate(
-            current.token!,
-            signal.input.unitUuid,
-            latest: true,
-          )
-        : api.publishInputMessage(
-            current.token!,
-            signal.input.uuid,
-            signal.payload,
-          );
-    _runningSignals[run] = request;
+
+    final request = _clientFor(current.url)
+        .publishInputMessage(current.token!, input, payload);
+    _runningDashboardControls[key] = request;
     try {
       await request;
     } finally {
-      _runningSignals.remove(run);
+      _runningDashboardControls.remove(key);
     }
   }
 
-  InstanceRecord _signalTarget(String scope) {
-    if (signalScope != scope) {
+  InstanceRecord _controlTarget(String scope) {
+    if (controlScope != scope) {
       throw const LocalFailure(
         'Войдите на инстанс, для которого сохранена команда.',
         'Sign into the instance where this command was saved.',
@@ -1444,15 +1503,10 @@ class AppModel extends ChangeNotifier {
     'This shortcut is already assigned in the client.',
   );
 
-  void _checkSignalShortcut(String id, String? shortcut) {
-    if (shortcut != null &&
-        (vault.controlShortcut == shortcut ||
-            signals.any(
-              (item) => item.id != id && item.shortcut == shortcut,
-            ))) {
-      throw _duplicateShortcut;
-    }
-  }
+  static const _missingDashboardShortcut = LocalFailure(
+    'Команда на панели изменилась. Проверьте сочетание клавиш в настройках плитки.',
+    'The dashboard command changed. Check its shortcut in the tile settings.',
+  );
 
   String? _shortcut(String raw) {
     if (raw.trim().isEmpty) return null;

@@ -465,6 +465,13 @@ const screenTree = <ScreenNode>[
   ScreenNode('/units/:uuid', ScreenKind.menu, 'Аппарат', 'Unit'),
   ScreenNode('/units/:uuid#overview', ScreenKind.cell, 'Обзор', 'Overview'),
   ScreenNode(
+    '/units/:uuid#update-firmware',
+    ScreenKind.cell,
+    'Обновить до последнего тега',
+    'Update to latest tag',
+    need: ScreenNeed.creator,
+  ),
+  ScreenNode(
     '/units/:uuid#nodes',
     ScreenKind.cell,
     'Входы и выходы',
@@ -671,44 +678,6 @@ const screenTree = <ScreenNode>[
     'Редактировать YAML',
     'Edit YAML',
     need: ScreenNeed.creator,
-  ),
-  ScreenNode(
-    '/units/:uuid/io/:io#signals',
-    ScreenKind.cell,
-    'Сигналы',
-    'Signals',
-  ),
-  ScreenNode(
-    '/units/:uuid/io/:io/signals',
-    ScreenKind.list,
-    'Сигналы',
-    'Signals',
-    tone: 'io',
-    need: ScreenNeed.signedIn,
-  ),
-  ScreenNode(
-    '/units/:uuid/io/:io/signals#compose',
-    ScreenKind.cell,
-    'Новый сигнал',
-    'New signal',
-  ),
-  ScreenNode(
-    '/units/:uuid/io/:io/signals#edit',
-    ScreenKind.cell,
-    'Редактировать',
-    'Edit',
-  ),
-  ScreenNode(
-    '/units/:uuid/io/:io/signals#signal',
-    ScreenKind.cell,
-    'Сигнал',
-    'Signal',
-  ),
-  ScreenNode(
-    '/units/:uuid/io/:io/signals#empty',
-    ScreenKind.cell,
-    'Нет сигналов',
-    'No signals',
   ),
   ScreenNode(
     '/units/:uuid/io/:io/settings',

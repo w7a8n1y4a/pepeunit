@@ -50,6 +50,7 @@ class _DashboardsPageState extends State<DashboardsPage>
     final model = AppScope.of(context);
     final language = model.vault.language;
     final limit = model.cappedLimit(catalogPageSize);
+    final controlError = model.backgroundControlError;
     return CatalogPage(
       language: language,
       title: localized(language, 'Панели', 'Dashboards'),
@@ -97,6 +98,9 @@ class _DashboardsPageState extends State<DashboardsPage>
       ),
       busy: loading,
       failure: failure,
+      beforeResults: controlError == null
+          ? null
+          : CatalogError(language: language, error: controlError),
       retry: load,
       items: [
         for (final dashboard in _dashboards)

@@ -3,8 +3,10 @@ set -euo pipefail
 
 target=${1:?linux, android or aab}
 version=${CLIENT_VERSION:?}
-options=(--release --dart-define="CLIENT_VERSION=$version"
-  --dart-define="INSTANCE_URL=${INSTANCE_URL:-}")
+options=(--release --dart-define="CLIENT_VERSION=$version")
+if [[ -n "${INSTANCE_URL:-}" ]]; then
+  options+=(--dart-define="INSTANCE_URL=$INSTANCE_URL")
+fi
 mkdir -p /app/output
 
 if [[ "$target" == linux ]]; then

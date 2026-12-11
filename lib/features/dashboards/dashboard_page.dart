@@ -2,37 +2,54 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/pepeunit_api.dart';
 import '../../app_scope.dart';
 import '../../dashboards/dashboard.dart';
+import '../../dashboards/dashboard_shortcut.dart';
+import '../../desktop/desktop_channel.dart';
+import '../../desktop/shortcut.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../workspace/app_shell.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import 'dashboard_canvas.dart';
+import 'dashboard_control_editor.dart';
+import 'dashboard_control_tile.dart';
+import 'dashboard_link.dart';
 import 'dashboard_tile_editor.dart';
 import 'dashboards_chrome.dart';
 import 'panel_visualization.dart';
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({required this.uuid, super.key});
+  const DashboardPage({required this.uuid, this.tileUuid, super.key});
 
   final String uuid;
+  final String? tileUuid;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
 }
 
-class _DashboardPageState extends State<DashboardPage> {
+class _DashboardPageState extends State<DashboardPage>
+    with WidgetsBindingObserver {
   final _canvas = GlobalKey<DashboardCanvasState>();
   final _schemas = <String, DashboardSourceSchema>{};
   final _schemaRequests = <String, Future<DashboardSourceSchema?>>{};
+  final _chartContents =
+      <String, ({Object inputs, DashboardTileContent content})>{};
+  final _preparedSeries =
+      Expando<
+        ({DashboardSourceSchema schema, String? path, DashboardSeries series})
+      >();
+  final _shortcutDrafts = <String, Map<DashboardShortcutTarget, String>>{};
   Dashboard? _dashboard;
   Dashboard? _draft;
-  Dashboard? _seriesBoard;
+  Map<String, DashboardPanel> _seriesTiles = const {};
   Map<String, List<DashboardSeries>> _series = const {};
+  int? _seriesRange;
   String? _failure;
   String? _dataFailure;
   Timer? _timer;
@@ -45,10 +62,20 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _loading = true;
   bool _saving = false;
   bool _reading = false;
+  late bool _appVisible;
   bool _standaloneFullscreen = false;
+  String? _focusedRouteTile;
 
   Dashboard? get _visible => _draft ?? _dashboard;
   bool get _busy => _loading || _saving;
+
+  @override
+  void initState() {
+    super.initState();
+    final binding = WidgetsBinding.instance;
+    _appVisible = _isAppVisible(binding.lifecycleState);
+    binding.addObserver(this);
+  }
 
   @override
   void didChangeDependencies() {
@@ -64,13 +91,33 @@ class _DashboardPageState extends State<DashboardPage> {
   void didUpdateWidget(DashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.uuid != widget.uuid) _reset();
+    if (oldWidget.tileUuid != widget.tileUuid) {
+      _focusedRouteTile = null;
+      _focusRequestedTile();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final visible = _isAppVisible(state);
+    if (_appVisible == visible) return;
+    _appVisible = visible;
+    if (_scheduleRefresh()) _refreshCurrentPage();
+  }
+
+  bool _isAppVisible(AppLifecycleState? state) => switch (state) {
+    AppLifecycleState.hidden ||
+    AppLifecycleState.paused ||
+    AppLifecycleState.detached => false,
+    _ => true,
+  };
 
   void _reset() {
     _timer?.cancel();
@@ -79,10 +126,13 @@ class _DashboardPageState extends State<DashboardPage> {
     _dataRequest++;
     _dashboard = null;
     _draft = null;
-    _seriesBoard = null;
+    _seriesTiles = const {};
     _series = const {};
+    _seriesRange = null;
     _schemas.clear();
     _schemaRequests.clear();
+    _chartContents.clear();
+    _shortcutDrafts.clear();
     _failure = null;
     _dataFailure = null;
     _from = null;
@@ -91,6 +141,7 @@ class _DashboardPageState extends State<DashboardPage> {
     _reading = false;
     _saving = false;
     _standaloneFullscreen = false;
+    _focusedRouteTile = null;
     final generation = _generation;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && generation == _generation) _load();
@@ -126,6 +177,8 @@ class _DashboardPageState extends State<DashboardPage> {
     setState(() {
       _dashboard = dashboard;
       _draft = null;
+      final ids = dashboard.tiles.map((tile) => tile.uuid).toSet();
+      _chartContents.removeWhere((uuid, _) => !ids.contains(uuid));
     });
     final uuids = {
       for (final tile in dashboard.tiles)
@@ -134,38 +187,90 @@ class _DashboardPageState extends State<DashboardPage> {
     _inspectBoard(uuids);
     _scheduleRefresh();
     _readData(replace: true);
+    _focusRequestedTile();
   }
 
-  void _scheduleRefresh() {
+  void _focusRequestedTile() {
+    final uuid = widget.tileUuid;
+    if (uuid == null || _focusedRouteTile == uuid || _visible == null) return;
+    final generation = _generation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          generation == _generation &&
+          widget.tileUuid == uuid &&
+          _canvas.currentState?.focusTile(uuid) == true) {
+        _focusedRouteTile = uuid;
+      }
+    });
+  }
+
+  bool _scheduleRefresh() {
     _timer?.cancel();
+    _timer = null;
     final dashboard = _visible;
-    if (dashboard == null) return;
-    if (dashboard.refreshSeconds > 0 && dashboard.tiles.isNotEmpty) {
-      _timer = Timer.periodic(Duration(seconds: dashboard.refreshSeconds), (_) {
-        if (mounted && (ModalRoute.isCurrentOf(context) ?? true)) _readData();
-      });
+    if (!_appVisible ||
+        dashboard == null ||
+        dashboard.refreshSeconds <= 0 ||
+        !dashboard.tiles.any((tile) => tile.sources.isNotEmpty)) {
+      return false;
+    }
+    _timer = Timer.periodic(
+      Duration(seconds: dashboard.refreshSeconds),
+      (_) => _refreshCurrentPage(),
+    );
+    return true;
+  }
+
+  void _refreshCurrentPage() {
+    if (mounted && _appVisible && (ModalRoute.isCurrentOf(context) ?? true)) {
+      _readData(quiet: true);
+    }
+  }
+
+  void _refreshManually() {
+    if (_busy || _reading) return;
+    if (_draft == null) {
+      _load();
+    } else {
+      _readData();
     }
   }
 
   Future<void> _inspectBoard(Set<String> uuids) async {
     final generation = _generation;
     final pending = uuids.where((uuid) => !_schemas.containsKey(uuid)).toList();
+    var updated = false;
     for (var start = 0; start < pending.length; start += 4) {
       if (!mounted || generation != _generation) return;
-      await Future.wait(pending.skip(start).take(4).map(_inspect));
+      final schemas = await Future.wait(
+        pending
+            .skip(start)
+            .take(4)
+            .map((uuid) => _inspect(uuid, redraw: false)),
+      );
+      updated = updated || schemas.any((schema) => schema != null);
     }
+    if (updated && mounted && generation == _generation) setState(() {});
   }
 
-  Future<DashboardSourceSchema?> _inspect(String uuid) {
+  Future<DashboardSourceSchema?> _inspect(
+    String uuid, {
+    bool redraw = true,
+  }) async {
     final cached = _schemas[uuid];
-    if (cached != null) return Future.value(cached);
-    return _schemaRequests.putIfAbsent(uuid, () async {
+    if (cached != null) return cached;
+    final generation = _generation;
+    final schema = await _schemaRequests.putIfAbsent(uuid, () async {
       final model = AppScope.of(context);
-      final generation = _generation;
       try {
         final schema = await model.inspectDashboardSource(uuid);
         if (!mounted || generation != _generation) return null;
-        setState(() => _schemas[uuid] = schema);
+        _schemas[uuid] = schema;
+        for (final tile in _visible?.tiles ?? const <DashboardPanel>[]) {
+          if (tile.sources.any((source) => source.unitIoUuid == uuid)) {
+            _chartContents.remove(tile.uuid);
+          }
+        }
         return schema;
       } catch (_) {
         return null;
@@ -173,53 +278,99 @@ class _DashboardPageState extends State<DashboardPage> {
         if (generation == _generation) _schemaRequests.remove(uuid);
       }
     });
+    if (schema != null && redraw && mounted && generation == _generation) {
+      setState(() {});
+    }
+    return schema;
   }
 
-  Future<void> _readData({bool replace = false}) async {
+  Future<void> _readData({bool replace = false, bool quiet = false}) async {
     final dashboard = _visible;
     if (dashboard == null || (!replace && _reading)) return;
     final preview = _draft != null;
     final request = ++_dataRequest;
-    if (dashboard.tiles.isEmpty) {
+    final charts = dashboard.tiles
+        .where((tile) => tile.sources.isNotEmpty)
+        .toList();
+    if (charts.isEmpty) {
       setState(() {
         _reading = false;
         _dataFailure = null;
-        _seriesBoard = null;
+        _seriesTiles = const {};
         _series = const {};
+        _seriesRange = null;
       });
       return;
     }
     final to = DateTime.now().toUtc();
     final from = to.subtract(Duration(seconds: dashboard.timeRangeSeconds));
-    setState(() {
-      _reading = true;
-      _dataFailure = null;
-    });
+    final previous = _series;
+    _reading = true;
+    if (!quiet ||
+        _seriesRange != dashboard.timeRangeSeconds ||
+        _dataFailure != null) {
+      setState(() => _dataFailure = null);
+    }
     try {
       final model = AppScope.of(context);
       final data = await (preview
           ? model.previewDashboardData(
               dashboard.uuid,
-              tiles: dashboard.tiles,
+              tiles: charts,
               timeRangeSeconds: dashboard.timeRangeSeconds,
               from: from,
               to: to,
+              previous: previous,
             )
-          : model.dashboardData(dashboard.uuid, from: from, to: to));
+          : model.dashboardData(
+              dashboard.uuid,
+              from: from,
+              to: to,
+              previous: previous,
+            ));
       if (!mounted || request != _dataRequest) return;
+      final rangeChanged = _seriesRange != dashboard.timeRangeSeconds;
+      final windowChanged = _from != from || _to != to;
+      if (quiet &&
+          identical(data, previous) &&
+          !rangeChanged &&
+          _seriesTiles.length == charts.length &&
+          charts.every((tile) {
+            final prior = _seriesTiles[tile.uuid];
+            return prior != null &&
+                _sameTileData(tile, prior) &&
+                !(windowChanged && _usesTimeBounds(tile, data[tile.uuid]));
+          })) {
+        _from = from;
+        _to = to;
+        _reading = false;
+        return;
+      }
       setState(() {
-        _seriesBoard = dashboard;
+        final nextTiles = {for (final tile in charts) tile.uuid: tile};
+        _chartContents.removeWhere((uuid, _) {
+          if (!_seriesTiles.containsKey(uuid)) return false;
+          final old = _seriesTiles[uuid]!;
+          final tile = nextTiles[uuid];
+          return tile == null ||
+              rangeChanged ||
+              !_sameTileData(tile, old) ||
+              !identical(previous[uuid], data[uuid]) ||
+              windowChanged && _usesTimeBounds(tile, data[uuid]);
+        });
+        _seriesTiles = nextTiles;
+        _seriesRange = dashboard.timeRangeSeconds;
         _series = data;
         _from = from;
         _to = to;
+        _reading = false;
       });
     } catch (error) {
       if (mounted && request == _dataRequest) {
-        setState(() => _dataFailure = '$error');
-      }
-    } finally {
-      if (mounted && request == _dataRequest) {
-        setState(() => _reading = false);
+        setState(() {
+          _dataFailure = '$error';
+          _reading = false;
+        });
       }
     }
   }
@@ -233,9 +384,34 @@ class _DashboardPageState extends State<DashboardPage> {
       _saving = true;
     });
     try {
-      final saved = await AppScope.of(context).saveDashboard(dashboard);
+      final model = AppScope.of(context);
+      final shortcuts = Map.of(_shortcutDrafts);
+      final scope = model.controlScope;
+      if (scope != null) {
+        for (final entry in shortcuts.entries) {
+          model.checkDashboardShortcuts(
+            scope,
+            dashboard.uuid,
+            entry.key,
+            entry.value,
+          );
+        }
+      }
+      final saved = await model.saveDashboard(dashboard);
       if (!mounted || generation != _generation) return;
       _show(saved);
+      if (scope != null) {
+        for (final entry in shortcuts.entries) {
+          await model.setDashboardShortcuts(
+            scope,
+            saved.uuid,
+            entry.key,
+            entry.value,
+          );
+          if (!mounted || generation != _generation) return;
+          _shortcutDrafts.remove(entry.key);
+        }
+      }
     } catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -257,6 +433,7 @@ class _DashboardPageState extends State<DashboardPage> {
       setState(() {
         _draft = null;
         _failure = null;
+        _shortcutDrafts.clear();
       });
       _scheduleRefresh();
       _readData(replace: true);
@@ -293,68 +470,115 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
-  Future<void> _tileEditor([DashboardPanel? existing]) async {
+  Future<void> _tileEditor([
+    DashboardPanel? existing,
+    String kind = 'chart',
+  ]) async {
     final board = _visible;
     if (board == null ||
         _busy ||
+        (!isNativeDesktop && (existing?.type ?? kind) == 'controls') ||
         (existing == null && board.tiles.length >= 32)) {
       return;
     }
     final generation = _generation;
     final model = AppScope.of(context);
+    final position = existing == null
+        ? nextDashboardTile(
+            board.tiles,
+            viewportAspectRatio: _canvas.currentState?.aspectRatio,
+          )
+        : (x: existing.x, y: existing.y, w: existing.w, h: existing.h);
+    Map<DashboardShortcutTarget, String>? hotkeys;
     final result = await showDialog<DashboardTileEdit>(
       context: context,
-      builder: (context) => DashboardTileEditor(
-        model: model,
-        language: model.vault.language,
-        panel: existing,
-        position: existing == null
-            ? nextDashboardTile(
-                board.tiles,
-                viewportAspectRatio: _canvas.currentState?.aspectRatio,
-              )
-            : (x: existing.x, y: existing.y, w: existing.w, h: existing.h),
-        inspect: _inspect,
-        sourceNames: {
-          for (final series
-              in _series[existing?.uuid] ?? const <DashboardSeries>[])
-            series.unitIoUuid: series.name,
-        },
-        preview: (tile) => _DashboardTilePreview(
-          tile: tile,
+      builder: (context) => switch (existing?.type ?? kind) {
+        'controls' => DashboardControlEditor(
+          model: model,
           language: model.vault.language,
-          read: (draft) async {
-            if (!mounted || generation != _generation) {
+          position: position,
+          panel: existing,
+          dashboardUuid: isNativeDesktop ? board.uuid : null,
+          shortcuts: _shortcutDrafts[existing?.uuid],
+          checkShortcuts: (keys) {
+            final id = existing?.uuid ?? keys.keys.firstOrNull?.tileUuid;
+            final scope = model.controlScope;
+            if (id == null || scope == null) return;
+            model.checkDashboardShortcuts(scope, board.uuid, id, keys);
+            final chords = {
+              for (final entry in _shortcutDrafts.entries)
+                if (entry.key != id)
+                  ...entry.value.values.map(normalizeShortcut),
+            };
+            if (keys.values.map(normalizeShortcut).any(chords.contains)) {
               throw const LocalFailure(
-                'Сеанс изменился',
-                'The session changed',
+                'Горячая клавиша уже назначена другой плитке.',
+                'The shortcut is already assigned to another tile.',
               );
             }
-            final to = DateTime.now().toUtc();
-            final from = to.subtract(Duration(seconds: board.timeRangeSeconds));
-            final data = await model.previewDashboardData(
-              board.uuid,
-              tiles: [draft],
-              timeRangeSeconds: board.timeRangeSeconds,
-              from: from,
-              to: to,
-            );
-            return (series: data[draft.uuid] ?? const [], from: from, to: to);
           },
-          render: (tile, data) => _visualization(
-            tile,
-            model.vault.language,
-            data.series,
-            start: data.from,
-            end: data.to,
+          onShortcuts: (keys) => hotkeys = keys,
+        ),
+        'link' => DashboardLinkEditor(
+          language: model.vault.language,
+          position: position,
+          panel: existing,
+          tiles: board.tiles,
+        ),
+        _ => DashboardTileEditor(
+          model: model,
+          language: model.vault.language,
+          panel: existing,
+          position: position,
+          inspect: _inspect,
+          sourceNames: {
+            for (final series
+                in _series[existing?.uuid] ?? const <DashboardSeries>[])
+              series.unitIoUuid: series.name,
+          },
+          preview: (tile) => _DashboardTilePreview(
+            tile: tile,
+            language: model.vault.language,
+            read: (draft) async {
+              if (!mounted || generation != _generation) {
+                throw const LocalFailure(
+                  'Сеанс изменился',
+                  'The session changed',
+                );
+              }
+              final to = DateTime.now().toUtc();
+              final from = to.subtract(
+                Duration(seconds: board.timeRangeSeconds),
+              );
+              final data = await model.previewDashboardData(
+                board.uuid,
+                tiles: [draft],
+                timeRangeSeconds: board.timeRangeSeconds,
+                from: from,
+                to: to,
+              );
+              return (series: data[draft.uuid] ?? const [], from: from, to: to);
+            },
+            render: (tile, data) => _visualization(
+              tile,
+              model.vault.language,
+              data.series,
+              start: data.from,
+              end: data.to,
+            ),
           ),
         ),
-      ),
+      },
     );
     if (!mounted || generation != _generation || result == null) return;
     final current = _visible;
     if (current == null) return;
     final tile = result.tile;
+    if (isNativeDesktop && result.remove && existing?.control != null) {
+      _shortcutDrafts[existing!.uuid] = const {};
+    } else if (tile != null && hotkeys != null) {
+      _shortcutDrafts[tile.uuid] = hotkeys!;
+    }
     final changed = current.copyWith(
       tiles: [
         for (final currentTile in current.tiles)
@@ -368,7 +592,10 @@ class _DashboardPageState extends State<DashboardPage> {
     if (_draft == null) {
       await _save(changed);
     } else {
-      setState(() => _draft = changed);
+      setState(() {
+        _draft = changed;
+        if (result.remove) _chartContents.remove(existing?.uuid);
+      });
       _scheduleRefresh();
       _readData(replace: true);
     }
@@ -396,15 +623,67 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   DashboardTileContent _chart(DashboardPanel tile, String language) {
-    final displayed = _seriesBoard;
-    final prior = displayed?.tiles
-        .where((item) => item.uuid == tile.uuid)
-        .firstOrNull;
+    final isAction = tile.control != null || tile.link != null;
+    final prior = _seriesTiles[tile.uuid];
     final matching =
-        displayed?.timeRangeSeconds == _visible?.timeRangeSeconds &&
+        !isAction &&
+        _seriesRange == _visible?.timeRangeSeconds &&
         prior != null &&
         _sameTileData(tile, prior);
-    if (_reading && !matching) {
+    final loading = !isAction && _reading && !matching;
+    final enabled = isAction && _draft == null && !_busy;
+    final data = matching
+        ? _series[tile.uuid] ?? const <DashboardSeries>[]
+        : const <DashboardSeries>[];
+    final hasTimeBounds = matching && _usesTimeBounds(tile, data);
+    final start = hasTimeBounds ? _from : null;
+    final end = hasTimeBounds ? _to : null;
+    final inputs = (tile, language, loading, enabled, data, start, end);
+    final cached = _chartContents[tile.uuid];
+    if (cached != null && cached.inputs == inputs) return cached.content;
+    final content = _buildChart(
+      tile,
+      language,
+      data,
+      start,
+      end,
+      loading,
+      enabled,
+    );
+    _chartContents[tile.uuid] = (inputs: inputs, content: content);
+    return content;
+  }
+
+  DashboardTileContent _buildChart(
+    DashboardPanel tile,
+    String language,
+    List<DashboardSeries> data,
+    DateTime? start,
+    DateTime? end,
+    bool loading,
+    bool enabled,
+  ) {
+    if (tile.control case final control?) {
+      return DashboardTileContent(
+        DashboardControlTile(
+          model: AppScope.of(context),
+          language: language,
+          control: control,
+          tileUuid: tile.uuid,
+          enabled: enabled,
+        ),
+      );
+    }
+    if (tile.link case final link?) {
+      return DashboardTileContent(
+        DashboardLinkTile(
+          link: link,
+          language: language,
+          open: enabled ? (uri) => _openLink(uri, language) : null,
+        ),
+      );
+    }
+    if (loading) {
       return const DashboardTileContent(
         Center(child: CircularProgressIndicator(strokeWidth: 2)),
       );
@@ -412,14 +691,53 @@ class _DashboardPageState extends State<DashboardPage> {
     final visualization = _visualization(
       tile,
       language,
-      matching ? _series[tile.uuid] ?? const [] : const [],
-      start: matching ? _from : null,
-      end: matching ? _to : null,
+      data,
+      start: start,
+      end: end,
       showNotice: false,
     );
     return DashboardTileContent(
       visualization,
       notice: visualization.buildNotice(context),
+    );
+  }
+
+  Future<void> _openLink(Uri uri, String language) async {
+    if (uri.hasScheme) {
+      try {
+        if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+      } catch (_) {
+        // The launcher can report an unavailable application by throwing.
+      }
+    } else {
+      final current = '/dashboards/${Uri.encodeComponent(widget.uuid)}';
+      final tile = uri.path.isEmpty
+          ? dashboardFragmentTile(uri)
+          : uri.path == current
+          ? uri.queryParameters['tile']
+          : null;
+      if (tile != null) {
+        if (_canvas.currentState?.focusTile(tile) == true) return;
+      } else if (uri.path.isNotEmpty) {
+        final router = GoRouter.maybeOf(context);
+        if (router != null) {
+          if (_fullscreen) _toggleFullscreen();
+          router.push<void>(uri.toString());
+          return;
+        }
+      }
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          localized(
+            language,
+            'Не удалось открыть ссылку.',
+            'Could not open the link.',
+          ),
+        ),
+      ),
     );
   }
 
@@ -437,17 +755,12 @@ class _DashboardPageState extends State<DashboardPage> {
     final series = [
       for (final item in data)
         if (sources.containsKey(item.unitIoUuid))
-          switch (_schemas[item.unitIoUuid]) {
-            final schema? => item.withSchema(
-              schema,
-              fieldPath: sources[item.unitIoUuid]?.fieldPath,
-            ),
-            null => item,
-          },
+          _prepareSeries(item, sources[item.unitIoUuid]?.fieldPath),
     ];
     return PanelVisualization(
       key: ValueKey(tile.uuid),
       type: tile.type,
+      imageFormat: tile.imageFormat,
       statistic: tile.statistic,
       showTime: tile.showTime,
       showSource: tile.showSource,
@@ -461,6 +774,20 @@ class _DashboardPageState extends State<DashboardPage> {
       start: start,
       end: end,
     );
+  }
+
+  DashboardSeries _prepareSeries(DashboardSeries source, String? path) {
+    final schema = _schemas[source.unitIoUuid];
+    if (schema == null) return source;
+    final cached = _preparedSeries[source];
+    if (cached != null &&
+        identical(cached.schema, schema) &&
+        cached.path == path) {
+      return cached.series;
+    }
+    final series = source.withSchema(schema, fieldPath: path);
+    _preparedSeries[source] = (schema: schema, path: path, series: series);
+    return series;
   }
 
   bool get _fullscreen =>
@@ -483,9 +810,12 @@ class _DashboardPageState extends State<DashboardPage> {
 
   List<Widget> _actions(Dashboard board, String language, double width) {
     final draft = _draft;
-    final compact = width < (language == 'ru' ? 870 : 800);
-    if (draft != null) {
-      return [
+    final compact =
+        width < (language == 'ru' ? 870 : 800) ||
+        (width >= 940 && width < 1060);
+    final canAdd = !_busy && board.tiles.length < 32;
+    return [
+      if (draft != null) ...[
         CatalogButton(
           label: localized(language, 'Отмена', 'Cancel'),
           icon: Icons.close,
@@ -503,43 +833,62 @@ class _DashboardPageState extends State<DashboardPage> {
           busy: _saving,
           onPressed: _saving ? null : () => _save(draft),
         ),
-      ];
-    }
-    return [
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 132),
-        child: CatalogButton(
-          label: localized(language, 'Изменить', 'Edit'),
-          icon: Icons.edit_outlined,
-          hint: 'edit-layout',
-          iconOnly: compact,
-          onPressed: _busy ? null : () => setState(() => _draft = board),
+      ] else
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 132),
+          child: CatalogButton(
+            label: localized(language, 'Изменить', 'Edit'),
+            icon: Icons.edit_outlined,
+            hint: 'edit-layout',
+            iconOnly: compact,
+            onPressed: _busy ? null : () => setState(() => _draft = board),
+          ),
         ),
-      ),
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 165),
-        child: CatalogButton(
-          label: localized(language, 'Добавить график', 'Add a chart'),
-          icon: Icons.add,
-          hint: 'panels',
-          iconOnly: compact,
-          primary: true,
-          onPressed: _busy || board.tiles.length >= 32 ? null : _tileEditor,
+      if (draft == null) ...[
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 165),
+          child: CatalogButton(
+            label: localized(language, 'Добавить график', 'Add a chart'),
+            icon: Icons.add,
+            hint: 'panels',
+            iconOnly: compact,
+            primary: true,
+            onPressed: canAdd ? _tileEditor : null,
+          ),
         ),
-      ),
-      if (GoRouter.maybeOf(context) != null) _dashboardSettings(language),
+        if (isNativeDesktop)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 200),
+            child: CatalogButton(
+              label: localized(language, 'Добавить управление', 'Add controls'),
+              icon: Icons.gamepad_outlined,
+              hint: 'add-controls',
+              iconOnly: width < 1260,
+              onPressed: canAdd ? () => _tileEditor(null, 'controls') : null,
+            ),
+          ),
+        _dashboardSettings(language, canAdd),
+      ],
     ];
   }
 
-  Widget _dashboardSettings(String language) => DashboardMenu(
+  Widget _dashboardSettings(String language, bool canAdd) => DashboardMenu(
     alignment: AlignmentDirectional.bottomEnd,
     items: [
       MenuItemButton(
-        style: dashboardMenuItemStyle(danger: true),
-        leadingIcon: const Icon(Icons.delete_outline),
-        onPressed: _busy ? null : _openDelete,
-        child: Text(localized(language, 'Удалить дашборд', 'Delete dashboard')),
+        leadingIcon: const Icon(Icons.link),
+        onPressed: canAdd ? () => _tileEditor(null, 'link') : null,
+        child: Text(localized(language, 'Добавить ссылку', 'Add link')),
       ),
+      if (GoRouter.maybeOf(context) != null)
+        MenuItemButton(
+          style: dashboardMenuItemStyle(danger: true),
+          leadingIcon: const Icon(Icons.delete_outline),
+          onPressed: _busy ? null : _openDelete,
+          child: Text(
+            localized(language, 'Удалить дашборд', 'Delete dashboard'),
+          ),
+        ),
     ],
     builder: (_, controller, _) => CatalogButton(
       label: localized(language, 'Настройки дашборда', 'Dashboard settings'),
@@ -609,6 +958,9 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Widget _dashboardCanvas(Dashboard board, String language, bool fullscreen) {
     final actions = _canvasActions(board, language, fullscreen);
+    final tiles = isNativeDesktop
+        ? board.tiles
+        : board.tiles.where((tile) => tile.type != 'controls').toList();
     const actionSize = 44.0;
     const spacing = 4.0;
     return LayoutBuilder(
@@ -623,7 +975,7 @@ class _DashboardPageState extends State<DashboardPage> {
           children: [
             DashboardCanvas(
               key: _canvas,
-              tiles: board.tiles,
+              tiles: tiles,
               language: language,
               editing: _draft != null && !_saving,
               tileBuilder: (tile) => _chart(tile, language),
@@ -686,11 +1038,7 @@ class _DashboardPageState extends State<DashboardPage> {
               onInterval: _busy
                   ? null
                   : (value) => _setPreferences(refresh: value),
-              onRefresh: _busy || _reading
-                  ? null
-                  : _draft == null
-                  ? _load
-                  : _readData,
+              onRefresh: _busy ? null : _refreshManually,
               tight: width < 405,
               iconOnlyRefresh: width < 310,
             );
@@ -725,6 +1073,8 @@ class _DashboardPageState extends State<DashboardPage> {
                 error: failure,
                 retry: _readData,
               ),
+            if (AppScope.of(context).backgroundControlError case final error?)
+              CatalogError(language: language, error: error),
             if (_loading || _saving)
               const LinearProgressIndicator(minHeight: 2),
             if (board != null)
@@ -747,6 +1097,26 @@ bool _sameTileData(DashboardPanel a, DashboardPanel b) {
         current.fieldPath == previous.fieldPath &&
         current.lastOnly == previous.lastOnly;
   });
+}
+
+bool _usesTimeBounds(DashboardPanel tile, List<DashboardSeries>? data) {
+  if (data == null || !data.any((series) => series.points.isNotEmpty)) {
+    return false;
+  }
+  return switch (tile.type) {
+    'stat' ||
+    'text' ||
+    'table' ||
+    'logs' ||
+    'image' ||
+    'gauge' ||
+    'bargauge' ||
+    'piechart' ||
+    'xychart' ||
+    'histogram' ||
+    'trend' => false,
+    _ => true,
+  };
 }
 
 typedef _TilePreviewData = ({

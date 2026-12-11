@@ -17,6 +17,8 @@ Section or action | What it does | Who can use it
 
 The `Updates` tile in `Overview` shows the installed tag, the last update status, and its error. The creator also sees the tag selected by the server from the Unit settings. The other tiles show network, memory, clock, and CPU data from the latest [state message](/developer/mqtt/state-mqtt-send).
 
+In `Overview`, the creator can select `Update to latest tag` to request a firmware update for the configured branch and release asset.
+
 ## Settings
 
 Use `Save name` to rename the Unit. Use `Save settings` to save visibility and update options. Before changing a manually selected version, the server compares the contracts. If fields change, the client displays the selected tag, the proposed tag, and the warnings. Close the dialog to cancel saving. Confirm to send the settings to the server, which validates the manifest and applies the [update rules](/development-pepeunit/mechanics/update-system#when-a-unit-updates).
@@ -32,6 +34,6 @@ Action | What it does
 `Storage` | Reads and downloads [stored state](/developer/state-storage-unit)
 `Delete unit` | Removes the Unit, its UnitIO, links, and access grants after confirmation
 
-Send commands from the [input's signals](/user/unit/io#signals).
+Send commands from a control tile. [Dashboard controls](/user/dashboards).
 
 Logs are collected by DataPipe on the `log` output. The default retention is one day from receipt. The creator can change the [collection settings](/user/datapipe/datapipe#unit-logs).

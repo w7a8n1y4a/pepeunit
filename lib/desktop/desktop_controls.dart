@@ -45,11 +45,12 @@ class DesktopControls {
   }
 
   void _sync() {
+    final scope = model.controlScope;
     final wanted = {
       ?model.controlShortcutId: ?model.vault.controlShortcut,
-      for (final signal in model.signals)
-        if (!signal.input.fixed || signal.isPreset)
-          signal.shortcutId: ?signal.shortcut,
+      if (scope != null)
+        for (final binding in model.dashboardShortcuts)
+          binding.shortcutId(scope): binding.shortcut,
     };
     if (mapEquals(wanted, _wanted)) return;
     _wanted = wanted;
@@ -122,16 +123,17 @@ class DesktopControls {
       await _open(activationToken);
       return;
     }
-    final scope = model.signalScope;
-    final signal = model.signals
-        .where((item) => item.shortcutId == id)
+    final scope = model.controlScope;
+    if (scope == null) return;
+    final binding = model.dashboardShortcuts
+        .where((item) => item.shortcutId(scope) == id)
         .firstOrNull;
-    if (scope == null || signal == null) return;
+    if (binding == null) return;
     try {
-      await model.fireBoundSignal(scope, signal);
-      if (!_closed) model.reportBackgroundSignal(scope, null);
+      await model.fireBoundDashboardShortcut(scope, binding);
+      if (!_closed) model.reportBackgroundControlError(scope, null);
     } catch (error) {
-      if (!_closed) model.reportBackgroundSignal(scope, '$error');
+      if (!_closed) model.reportBackgroundControlError(scope, '$error');
     }
   }
 }

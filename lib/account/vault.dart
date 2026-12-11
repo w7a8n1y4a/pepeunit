@@ -1,9 +1,10 @@
 import 'dart:convert';
 
+import '../dashboards/dashboard_shortcut.dart';
+import '../desktop/shortcut.dart';
 import '../instances/instance.dart';
 import '../locale/languages.dart';
 import '../locale/time_zones.dart';
-import '../units/unit_signal.dart';
 import 'alerts.dart';
 
 class Vault {
@@ -20,12 +21,12 @@ class Vault {
     this.timeZone = '0',
     this.libraryRaw = false,
     this.controlShortcut,
-    Map<String, List<UnitSignal>>? signals,
+    Map<String, List<DashboardShortcutBinding>>? dashboardShortcuts,
     List<String>? allow,
     List<String>? deny,
     List<String>? pinned,
     List<InstanceRecord>? instances,
-  }) : signals = signals ?? {},
+  }) : dashboardShortcuts = dashboardShortcuts ?? {},
        allow = allow ?? [],
        deny = deny ?? [],
        pinned = pinned ?? [],
@@ -52,7 +53,7 @@ class Vault {
   /// Library texts open as source, not rendered.
   bool libraryRaw;
   String? controlShortcut;
-  final Map<String, List<UnitSignal>> signals;
+  final Map<String, List<DashboardShortcutBinding>> dashboardShortcuts;
 
   /// Empty means every discovered instance is admitted.
   final List<String> allow;
@@ -117,7 +118,7 @@ class Vault {
       timeZone: timeZone,
       libraryRaw: libraryRaw,
       controlShortcut: controlShortcut,
-      signals: Map.of(signals),
+      dashboardShortcuts: Map.of(dashboardShortcuts),
       allow: [...allow],
       deny: [...deny],
       pinned: [...pinned],
@@ -141,10 +142,11 @@ class Vault {
       'timeZone': timeZone,
       'libraryRaw': libraryRaw,
       'controlShortcut': controlShortcut,
-      'signals': {
-        for (final entry in signals.entries)
-          entry.key: [for (final signal in entry.value) signal.toJson()],
-      },
+      if (dashboardShortcuts.isNotEmpty)
+        'dashboardShortcuts': {
+          for (final entry in dashboardShortcuts.entries)
+            entry.key: [for (final binding in entry.value) binding.toJson()],
+        },
       'allow': allow,
       'deny': deny,
       'pinned': pinned,
@@ -173,7 +175,7 @@ class Vault {
         String value => normalizeShortcut(value),
         _ => null,
       },
-      signals: _signals(json['signals']),
+      dashboardShortcuts: _dashboardShortcuts(json['dashboardShortcuts']),
       allow: _urls(json['allow']),
       deny: _urls(json['deny']),
       pinned: _urls(json['pinned']),
@@ -185,13 +187,14 @@ class Vault {
   }
 }
 
-Map<String, List<UnitSignal>> _signals(Object? raw) {
+Map<String, List<DashboardShortcutBinding>> _dashboardShortcuts(Object? raw) {
   if (raw is! Map) return {};
   return {
     for (final entry in raw.entries)
       if (entry.key is String && entry.value is List)
         entry.key as String: List.unmodifiable([
-          for (final value in entry.value as List) ?UnitSignal.decode(value),
+          for (final value in entry.value as List)
+            ?DashboardShortcutBinding.decode(value),
         ]),
   };
 }

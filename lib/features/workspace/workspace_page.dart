@@ -35,6 +35,7 @@ class WorkspaceSurface extends StatelessWidget {
     this.color,
     this.opacity = 0.84,
     this.grain,
+    this.isolateGrainPaint = true,
     this.isError = false,
     super.key,
   });
@@ -44,6 +45,7 @@ class WorkspaceSurface extends StatelessWidget {
   final Color? color;
   final double opacity;
   final GrainTile? grain;
+  final bool isolateGrainPaint;
   final bool isError;
 
   @override
@@ -63,6 +65,7 @@ class WorkspaceSurface extends StatelessWidget {
                 key: ValueKey(tile),
                 tile: tile,
                 opacity: opacity,
+                isolatePaint: isolateGrainPaint,
               ),
             ),
           ),
