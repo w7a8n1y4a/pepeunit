@@ -2,7 +2,7 @@
 
 ## Работа с бэкапами
 
-`backup.sh` из репозитория развёртывания сохраняет дамп PostgreSQL, архив ClickHouse, том Grafana и файл настроек с ключами. Записи DataPipe попадают в бэкап после записи в базы. Данные Redis, EMQX и Loki в архив не входят. Храните архив вместе с ревизиями Compose, сервера и клиента, поскольку имя архива отражает версию только при доступном API.
+`backup.sh` из репозитория развёртывания сохраняет дамп PostgreSQL, архив ClickHouse и файл настроек с ключами. Записи DataPipe попадают в бэкап после записи в базы. Данные Redis, EMQX, Loki и Alloy в архив не входят. Храните архив вместе с ревизиями Compose, сервера и клиента, поскольку имя архива отражает версию только при доступном API.
 
 ### Создание бэкапа
 
@@ -33,6 +33,6 @@ bash backup.sh restore backups/ARCHIVE.tar
 ```bash
 python3 make_env.py
 docker compose pull
-docker compose up -d --force-recreate backend frontend nginx prometheus grafana
+docker compose up -d --force-recreate --remove-orphans backend frontend nginx prometheus alloy
 docker compose ps
 ```

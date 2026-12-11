@@ -492,9 +492,7 @@ void main() {
     },
   );
 
-  testWidgets('a signed-in user can open panels with admin Grafana disabled', (
-    tester,
-  ) async {
+  testWidgets('a signed-in user can open panels', (tester) async {
     final api = _DashApi();
     await _show(tester, api, const DashboardsPage(scope: searchScaleTick));
     expect(api.order, 'desc');
@@ -681,7 +679,6 @@ Future<void> _show(WidgetTester tester, _DashApi api, Widget page) async {
       role: 'User',
       userUuid: 'me',
       active: true,
-      grafana: false,
     ),
   );
   await tester.pumpWidget(

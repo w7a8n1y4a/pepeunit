@@ -317,7 +317,7 @@ List<String> peerActions({required String? trust, required bool federation}) {
 /// Owner controls on `/peers/tune`.
 List<String> tuneActions({required bool owner}) {
   if (!owner) return const [];
-  return const ['settings', 'resources', 'ops', 'track'];
+  return const ['settings', 'dashboard', 'ops', 'track'];
 }
 
 /// Screens gathered under `/peers/tune/settings`. Avatar is the last cell.

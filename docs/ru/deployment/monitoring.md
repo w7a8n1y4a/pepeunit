@@ -1,23 +1,9 @@
 # Мониторинг инстанса
 
-## Сервисы
+На главной странице инстанса доступны общие счётчики, графики нагрузки, версии известных инстансов и время их последнего опроса. Сервер кэширует публичный обзор, в который попадают агрегированные данные по аппаратам.
 
-[Prometheus](/deployment/dependencies/prometheus) собирает метрики REST, брокера и Docker. [Logporter](/deployment/dependencies/logporter) отдаёт метрики контейнеров. [Loki](/deployment/dependencies/loki) хранит журналы от [сборщика](/deployment/dependencies/promtail).
+Администраторы и владелец открывают Dashboard на карточке инстанса. В нём доступны интенсивность запросов и задержки, трафик и активность MQTT, а также CPU, память, сеть и дисковый ввод-вывод Docker. Владелец также может просматривать сгруппированные события сервера и искать по журналам контейнеров. [Панели DataPipe](/user/dashboards) открываются из раздела Dashboard.
 
-Сервер раз в минуту читает метрики Logporter и замеряет размеры PostgreSQL и ClickHouse. [История ресурсов](/deployment/instance-settings#ресурсы) доступна владельцу в Pepeunit. Ежедневная сводка об ошибках получает журналы Backend из Loki.
+[Prometheus](/deployment/dependencies/prometheus) собирает метрики сервера, брокера и контейнеров через [Logporter](/deployment/dependencies/logporter). [Alloy](/deployment/dependencies/alloy) передаёт логи в [Loki](/deployment/dependencies/loki) для Dashboard владельца и ежедневной сводки об ошибках. Сервер также раз в минуту замеряет потребление ресурсов, включая размеры PostgreSQL и ClickHouse, и хранит историю в ClickHouse.
 
-## Grafana Dashboards
-
-Штатные панели мониторинга подключаются из `data/grafana/provisioning/dashboards` в `Main Org` Grafana. Они доступны администратору Grafana. [Пользовательские панели DataPipe](/user/dashboards) открываются в Pepeunit.
-
-| Панель | Что показывает |
-| --- | --- |
-| Docker Logs | Логи контейнеров |
-| Backend Aggregated Logs | Сгруппированные события Backend с выбором уровня |
-| Backend Load Metrics | Запросы к серверу и их длительность |
-| EMQX Load Metrics | Нагрузка MQTT |
-| Docker Resource Metrics | CPU, память, диск и сеть контейнеров |
-
-## Выключение мониторинга
-
-Отдельно управляются сбор метрик Prometheus, данные Loki и история ресурсов. Чтобы выключить публикацию метрик сервера, измените `pu_ff_prometheus_enable`. Если убираете Prometheus или Loki из своего Compose, обновите зависимости сервисов и provisioning Grafana. При отключении Logporter сервер теряет источник замеров CPU, RAM и сети.
+Флаг `pu_ff_prometheus_enable` управляет публикацией метрик сервера. Dashboard читает метрики через `PU_DASHBOARD_PROMETHEUS_URL`, а журналы через `PU_NOTIFICATION_LOKI_URL`.

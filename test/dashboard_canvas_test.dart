@@ -868,7 +868,6 @@ Future<AppModel> _model(_DashboardCanvasApi api, String language) async {
       userUuid: 'user',
       role: 'User',
       active: true,
-      grafana: false,
     ),
   );
   return model;

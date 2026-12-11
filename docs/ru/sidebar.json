@@ -15,12 +15,11 @@
           { "text": "Backend", "link": "/deployment/dependencies/backend" },
           { "text": "DataPipe", "link": "/deployment/dependencies/datapipe" },
           { "text": "Frontend", "link": "/deployment/dependencies/frontend" },
-          { "text": "Grafana", "link": "/deployment/dependencies/grafana" },
           { "text": "Nginx", "link": "/deployment/dependencies/nginx" },
           { "text": "Prometheus", "link": "/deployment/dependencies/prometheus" },
           { "text": "Logporter", "link": "/deployment/dependencies/logporter" },
           { "text": "Loki", "link": "/deployment/dependencies/loki" },
-          { "text": "Promtail", "link": "/deployment/dependencies/promtail" }
+          { "text": "Alloy", "link": "/deployment/dependencies/alloy" }
         ]
       },
       {
@@ -42,8 +41,7 @@
           { "text": "Frontend", "link": "/deployment/env-variables/frontend" },
           { "text": "PostgreSQL", "link": "/deployment/env-variables/postgresql" },
           { "text": "ClickHouse", "link": "/deployment/env-variables/clickhouse" },
-          { "text": "EMQX", "link": "/deployment/env-variables/emqx" },
-          { "text": "Grafana", "link": "/deployment/env-variables/grafana" }
+          { "text": "EMQX", "link": "/deployment/env-variables/emqx" }
         ]
       },
       { "text": "Мониторинг", "link": "/deployment/monitoring" }

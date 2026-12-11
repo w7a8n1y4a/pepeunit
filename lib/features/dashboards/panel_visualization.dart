@@ -15,6 +15,7 @@ import 'dashboard_image.dart';
 
 part 'panel_chart_plot.dart';
 part 'panel_chart_shapes.dart';
+part 'panel_monitoring_shapes.dart';
 
 const _chartAxisSize = 12.0;
 const _chartLabelSize = 13.0;
@@ -165,6 +166,8 @@ class _PanelVisualizationState extends State<PanelVisualization> {
 
     final plotColors = _plotColors;
     final body = switch (type) {
+      'category-bars' => _CategoryBars(available, language),
+      'series-heatmap' => _SeriesHeatmap(available, language),
       'image' => DashboardImage(
         value: available.first.points.last.value,
         language: language,

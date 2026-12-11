@@ -496,7 +496,6 @@ class _ControlsModel extends AppModel {
         userUuid: 'owner',
         role: 'User',
         active: true,
-        grafana: false,
       ),
     );
   }

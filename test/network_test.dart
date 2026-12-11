@@ -234,7 +234,7 @@ void main() {
       );
       expect(tuneActions(owner: true), [
         'settings',
-        'resources',
+        'dashboard',
         'ops',
         'track',
       ]);
@@ -485,7 +485,7 @@ void main() {
         for (final field in category.fields) field.key,
     ];
     expect(keys.toSet().length, keys.length);
-    expect(keys.length, 64);
+    expect(keys.length, 63);
     for (final category in settingCategories) {
       expect(category.fields.length, lessThanOrEqualTo(6));
       if (category.id != 'instance') {
@@ -1261,7 +1261,6 @@ class _DirectoryApi extends PepeunitApi {
       url: '$origin$instancePath',
       version: '1.6.0',
       notifications: origin != 'https://devunit.pepeunit.com',
-      grafana: false,
       telegram: origin == 'https://unit.pepeunit.com',
       federation: true,
       users: 4,

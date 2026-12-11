@@ -20,7 +20,7 @@ bash tests/run-isolated.sh api-e2e
 | Набор | Область |
 | --- | --- |
 | `src/tests/integration` | Хранилища PostgreSQL, Redis и ClickHouse, Git-ревизии, окружение, запись DataPipe, метрики, Telegram и запуск тестов |
-| `src/tests/api_e2e` | Регистрация и вход, Repo и Unit, архивы и версии, MQTT и контракты IO, DataPipe, права, Grafana, опрос соседнего инстанса и операции |
+| `src/tests/api_e2e` | Регистрация и вход, Repo и Unit, архивы и версии, MQTT и контракты IO, DataPipe, права, опрос соседнего инстанса и операции |
 
 ## Переменные интеграционного тестирования
 

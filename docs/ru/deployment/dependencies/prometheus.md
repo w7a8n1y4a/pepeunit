@@ -1,6 +1,6 @@
 # Prometheus
 
-`prometheus` собирает данные для [мониторинга](/deployment/monitoring) и отдаёт их Grafana. `make_env.py` создаёт `data/prometheus/prometheus.yml` из шаблона.
+`prometheus` собирает данные для [мониторинга](/deployment/monitoring) и отдаёт их Dashboard инстанса. `make_env.py` создаёт `data/prometheus/prometheus.yml` из шаблона.
 
 | Цель | Путь | Интервал |
 | --- | --- | --- |

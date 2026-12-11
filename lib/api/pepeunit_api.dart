@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../alerts/notice.dart';
 import '../dashboards/dashboard.dart';
+import '../instances/dashboard.dart';
 import '../instances/directory_user.dart';
 import '../instances/instance.dart';
 import '../instances/portrait.dart';
@@ -351,6 +352,49 @@ class PepeunitApi {
       },
     );
     return _list(response, InstanceResourceSample.fromJson);
+  }
+
+  Future<PublicInstanceDashboard> publicInstanceDashboard() async {
+    final response = await _send(
+      'GET',
+      '/instance/dashboard/public',
+      json: false,
+    );
+    return PublicInstanceDashboard.fromJson(_object(response));
+  }
+
+  Future<InstanceDashboard> instanceDashboard(
+    String token,
+    String window,
+  ) async {
+    final response = await _send(
+      'GET',
+      '/instance/dashboard',
+      token: token,
+      query: {'window': window},
+    );
+    return InstanceDashboard.fromJson(_object(response));
+  }
+
+  Future<InstanceDashboardLogs> instanceDashboardLogs(
+    String token, {
+    required String window,
+    required String source,
+    required String search,
+    String? level,
+  }) async {
+    final response = await _send(
+      'GET',
+      '/instance/dashboard/logs',
+      token: token,
+      query: {
+        'window': window,
+        'source': source,
+        'search': search.isEmpty ? null : search,
+        'level': level,
+      },
+    );
+    return InstanceDashboardLogs.fromJson(_object(response));
   }
 
   Future<InstanceNetworkTraffic> instanceNetworkTraffic(String token) async {

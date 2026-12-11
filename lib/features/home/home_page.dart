@@ -17,6 +17,7 @@ import '../library/docs_page.dart' show docsAddress;
 import '../workspace/app_shell.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
+import 'public_instance_dashboard.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -66,6 +67,11 @@ class HomePage extends StatelessWidget {
             portrait: portrait,
             image: target == null ? null : model.iconOf(target.url),
           ),
+          if (target != null)
+            PublicInstanceDashboardContent(
+              key: ValueKey(target.url),
+              url: target.url,
+            ),
           if (operations.isNotEmpty)
             _HomeSection(
               title: localized(language, 'Рабочие разделы', 'Workspace'),

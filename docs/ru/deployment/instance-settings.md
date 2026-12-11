@@ -20,7 +20,6 @@
 -- | -- | --
 pu_ff_federation_enable | True | Федерацию: обмен портретами и публичными репозиториями между `Peer`
 pu_ff_prometheus_enable | True | Метрики [Backend](/deployment/dependencies/backend) для [Prometheus](/deployment/dependencies/prometheus)
-pu_ff_grafana_integration_enable | True | Настройка прав служебных панелей [Grafana](/deployment/dependencies/grafana). Не включится, пока пусты `PU_GRAFANA_ADMIN_USER` или `PU_GRAFANA_ADMIN_PASSWORD`
 pu_ff_datapipe_enable | True | [DataPipe](/deployment/dependencies/datapipe) и его настройки в клиенте
 pu_ff_notification_enable | True | Уведомления
 pu_ff_telegram_bot_enable | False | Telegram Bot. Пока [поля подключения](#telegram-bot) не заполнены, включить бота нельзя
@@ -77,7 +76,7 @@ pu_instance_github_token_pat | пусто | Токен `GitHub` только д�
 
 ## Ресурсы
 
-В разделе `Ресурсы` на странице инстанса владелец видит CPU, RAM, скорость сети и размеры баз относительно лимитов. В клиенте доступны интервалы 1, 6 и 24 часа. `GET /api/v1/instance/resources` принимает `start_datetime` и `end_datetime` и отдаёт замеры за последние 90 дней в пределах запроса. Для месячного трафика есть отдельный `GET /api/v1/instance/traffic`.
+Dashboard инстанса показывает нагрузку CPU, RAM и сети. API истории ресурсов также отдаёт размеры баз относительно лимитов. `GET /api/v1/instance/resources` принимает `start_datetime` и `end_datetime` и отдаёт замеры за последние 90 дней в пределах запроса. Для месячного трафика есть отдельный `GET /api/v1/instance/traffic`.
 
 | Настройка | По умолчанию | Назначение |
 | --- | --- | --- |

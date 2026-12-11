@@ -40,13 +40,13 @@ On a fresh installation, `make_env.py` replaces `<32-bit-key>` with 32 random by
 | `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD` | Required | Broker administrator credentials used to configure EMQX |
 | `PU_MQTT_REDIS_AUTH_URL` | Value of `PU_REDIS_URL` | Address of the same Redis database from EMQX |
 
-## Grafana and monitoring
+## Monitoring
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `PU_GRAFANA_ADMIN_USER`, `PU_GRAFANA_ADMIN_PASSWORD` | Empty | Grafana administrator required for built-in integration |
+| `PU_DASHBOARD_PROMETHEUS_URL` | `http://prometheus:9090` | Metrics source for the instance dashboard |
 | `PU_LOGPORTER_URL` | `http://logporter:9333` | Container metrics source for resource history |
-| `PU_NOTIFICATION_LOKI_URL` | `http://loki:3100` | Server log source for the daily report |
+| `PU_NOTIFICATION_LOKI_URL` | `http://loki:3100` | Logs for the owner dashboard and daily report |
 
 ## Testing
 

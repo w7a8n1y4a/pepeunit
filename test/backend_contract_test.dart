@@ -62,6 +62,79 @@ void main() {
     expect((await api.portrait()).url, 'https://instance.example$path');
   });
 
+  testWidgets('administrators see monitoring and only owners open log search', (
+    tester,
+  ) async {
+    final requests = <http.Request>[];
+    final api = _api((request) async {
+      requests.add(request);
+      expect(request.headers['x-auth-token'], 'token');
+      switch (request.url.path) {
+        case '$_root/instance/dashboard':
+          return _json({
+            'status': {'prometheus': true},
+            'metrics': [
+              {
+                'id': 'http_requests_total',
+                'group': 'backend',
+                'title': 'HTTP requests',
+                'unit': 'per_second',
+                'kind': 'series',
+                'series': [
+                  {
+                    'name': 'HTTP',
+                    'points': [
+                      {'timestamp': '2026-12-11T08:30:00Z', 'value': 2},
+                    ],
+                  },
+                ],
+              },
+            ],
+          });
+        case '$_root/instance/dashboard/logs':
+          return _json({'entries': [], 'groups': []});
+        default:
+          fail('Unexpected path ${request.url.path}');
+      }
+    });
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    addTearDown(model.dispose);
+    final active = InstanceRecord(
+      url: devInstanceUrl,
+      token: 'token',
+      role: 'Admin',
+      active: true,
+    );
+    model.vault.instances.add(active);
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(
+          home: InstancePage(url: devInstanceUrl, initialSection: 'dashboard'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('HTTP-запросы'), findsOneWidget);
+    expect(find.text('Журналы'), findsNothing);
+    expect(requests.single.url.queryParameters, {'window': '6h'});
+
+    active.role = 'Owner';
+    model.notifyListeners();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Журналы'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'timeout');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(requests.last.url.queryParameters, {
+      'window': '6h',
+      'source': 'backend',
+      'search': 'timeout',
+    });
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'manifest tools upload unit.yml and read validation paths and UTF-8',
     () async {

@@ -1,23 +1,9 @@
 # Instance monitoring
 
-## Services
+The instance home page shows aggregate counts, workload charts, and the versions and last observations of known instances. The server caches this public overview, which contains aggregate data for devices.
 
-[Prometheus](/deployment/dependencies/prometheus) scrapes REST, broker, and Docker metrics. [Logporter](/deployment/dependencies/logporter) exposes container metrics. [Loki](/deployment/dependencies/loki) stores logs from the [collector](/deployment/dependencies/promtail).
+Administrators and the owner can open Dashboard on the instance card to view server throughput and latency, MQTT traffic and activity, and Docker CPU, memory, network, and disk usage. The owner can also view grouped backend events and search container logs. [DataPipe dashboards](/user/dashboards) still open from the Dashboards section.
 
-Once a minute, the server reads Logporter metrics and measures PostgreSQL and ClickHouse storage usage. The owner can view [resource history](/deployment/instance-settings#resources) in Pepeunit. The daily error report reads Backend logs from Loki.
+[Prometheus](/deployment/dependencies/prometheus) scrapes server, broker, and [Logporter](/deployment/dependencies/logporter) container metrics. [Alloy](/deployment/dependencies/alloy) sends logs to [Loki](/deployment/dependencies/loki) for the owner dashboard and daily error report. The server also samples resource usage once a minute, including PostgreSQL and ClickHouse storage, and keeps the history in ClickHouse.
 
-## Grafana Dashboards
-
-The standard monitoring dashboards are provisioned from `data/grafana/provisioning/dashboards` into Grafana's `Main Org`. They are available to the Grafana administrator. [User DataPipe dashboards](/user/dashboards) open in Pepeunit.
-
-| Dashboard | Shows |
-| --- | --- |
-| Docker Logs | Container logs |
-| Backend Aggregated Logs | Grouped Backend events with level filtering |
-| Backend Load Metrics | Requests to the server and their duration |
-| EMQX Load Metrics | MQTT load |
-| Docker Resource Metrics | CPU, memory, disk, and network metrics for containers |
-
-## Disabling monitoring
-
-Prometheus metrics, Loki data, and resource history can be configured independently. To turn off server metrics, change `pu_ff_prometheus_enable`. If removing Prometheus or Loki from your Compose stack, update service dependencies and Grafana provisioning. Turning off Logporter removes the source for server CPU, RAM, and network samples.
+The `pu_ff_prometheus_enable` flag controls publication of server metrics. The dashboard reads Prometheus through `PU_DASHBOARD_PROMETHEUS_URL` and uses `PU_NOTIFICATION_LOKI_URL` to read logs.

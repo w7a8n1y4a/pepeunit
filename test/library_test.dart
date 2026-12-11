@@ -14,7 +14,7 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/client_version.dart';
-import 'package:pepeunit_client/features/home/home_page.dart';
+import 'package:pepeunit_client/features/network/network_search_page.dart';
 import 'package:pepeunit_client/features/library/doc_find_bar.dart';
 import 'package:pepeunit_client/features/library/about_text.dart';
 import 'package:pepeunit_client/features/library/doc_search_panel.dart';
@@ -474,7 +474,9 @@ void main() {
 
     Future<void> openDocs(WidgetTester tester, Size size) async {
       await start(tester);
-      final router = GoRouter.of(tester.element(find.byType(HomePage)));
+      final router = GoRouter.of(
+        tester.element(find.byType(NetworkSearchPage)),
+      );
       tester.view.physicalSize = size;
       router.go('/library/docs');
       await settle(tester);
@@ -679,7 +681,9 @@ void main() {
         },
       );
       model.vault.docsLanguage = 'en';
-      final router = GoRouter.of(tester.element(find.byType(HomePage)));
+      final router = GoRouter.of(
+        tester.element(find.byType(NetworkSearchPage)),
+      );
       final originalAnchor = slugOf('Подготовка');
       router.go(docsAddress(doc: path, anchor: originalAnchor));
       await settle(tester);
@@ -758,7 +762,7 @@ void main() {
         await tester.tap(find.bySemanticsLabel('В главное меню'));
         await settle(tester);
         expect(find.byType(DocsPage), findsNothing);
-        expect(find.byType(HomePage), findsOneWidget);
+        expect(find.byType(NetworkSearchPage), findsOneWidget);
       });
     }
 
@@ -813,7 +817,7 @@ void main() {
           files: files,
           openLink: (uri) async => opened.add(uri),
         );
-        GoRouter.of(tester.element(find.byType(HomePage)))
+        GoRouter.of(tester.element(find.byType(NetworkSearchPage)))
             .go('/library/docs?doc=guide%2Farticle');
         await tester.pumpAndSettle();
         expect(find.text('.md'), findsOneWidget);
@@ -954,7 +958,9 @@ void main() {
       tester,
     ) async {
       await start(tester);
-      final router = GoRouter.of(tester.element(find.byType(HomePage)));
+      final router = GoRouter.of(
+        tester.element(find.byType(NetworkSearchPage)),
+      );
       router.go(
         '/library/docs?doc=development-pepeunit%2Fmechanics%2Ffederation',
       );
@@ -973,7 +979,7 @@ void main() {
       await start(tester);
       await tester.tap(find.text('Документация'));
       await settle(tester);
-      // "Grafana Мониторинг" links to Prometheus, which sits in a folded
+      // The monitoring article links to Prometheus, which sits in a folded
       // group: following the link unfolds it.
       await tester.tap(find.text('Мониторинг'));
       await settle(tester);
@@ -1271,7 +1277,9 @@ void main() {
       tester,
     ) async {
       await start(tester);
-      final router = GoRouter.of(tester.element(find.byType(HomePage)));
+      final router = GoRouter.of(
+        tester.element(find.byType(NetworkSearchPage)),
+      );
       tester.view.physicalSize = const Size(320, 800);
       router.go('/library/about/support');
       await tester.pumpAndSettle();
@@ -1351,7 +1359,7 @@ void main() {
 
     testWidgets('a cursor resting on a cell opens nothing', (tester) async {
       await start(tester, withTips: tips);
-      final cell = tester.getCenter(find.bySemanticsLabel('Сеть инстансов'));
+      final cell = tester.getCenter(find.text('Добавить инстанс'));
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       await mouse.moveTo(cell);
@@ -1395,7 +1403,7 @@ void main() {
       tester,
     ) async {
       await start(tester, withTips: tips);
-      final context = tester.element(find.byType(HomePage));
+      final context = tester.element(find.byType(NetworkSearchPage));
       GoRouter.of(context).go('/people/login');
       await tester.pumpAndSettle();
       final back = tester.getCenter(find.bySemanticsLabel('Назад'));
@@ -1419,7 +1427,7 @@ void main() {
           'tooltip/ru/library.about.updates.md': 'Подсказка обновления.',
         },
       );
-      final context = tester.element(find.byType(HomePage));
+      final context = tester.element(find.byType(NetworkSearchPage));
       GoRouter.of(context).push('/library/about');
       await tester.pumpAndSettle();
       await tester.longPress(find.text('Проверить обновления'));

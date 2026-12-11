@@ -1,6 +1,6 @@
 # Prometheus
 
-`prometheus` collects [monitoring](/deployment/monitoring) data and serves it to Grafana. `make_env.py` generates `data/prometheus/prometheus.yml` from a template.
+`prometheus` collects [monitoring](/deployment/monitoring) data and serves it to the instance dashboard. `make_env.py` generates `data/prometheus/prometheus.yml` from a template.
 
 | Target | Path | Interval |
 | --- | --- | --- |

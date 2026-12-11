@@ -23,14 +23,14 @@ cp .env.local.example .env.local
 | `PU_MQTT_HOST`, `PU_MQTT_PORT` | Broker address and port for devices. Use the host's LAN IP and port 1883 for a local deployment |
 | `PU_POSTGRES_DATABASE_URL` | Set `postgresql://user:password@postgres:5432/pepeunit` with your own credentials |
 | `PU_CLICKHOUSE_DATABASE_URL` | Native DSN, for example `clickhouse://admin:password@clickhouse:9000/default`. Set your own password |
-| `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD`, `PU_GRAFANA_ADMIN_USER`, `PU_GRAFANA_ADMIN_PASSWORD` | Replace the example credentials with your instance's credentials |
+| `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD` | Replace the example credentials with your instance's credentials |
 | `PU_SECRET_KEY`, `PU_ENCRYPT_KEY` | Leave `<32-bit-key>` when installing for the first time. The generator creates the keys and saves them in this file |
 
 The deployment serves the API at `/api/v1` and Swagger at `/docs`. See the [environment reference](/deployment/env-variables/backend) for further settings.
 
 ## Generating configs
 
-`make_env.py` generates `.env` for Compose and the Nginx, Prometheus, and Grafana configuration from templates. Rerun it after editing settings. Keep the owner settings file with the [backup](/deployment/docker/backup-update).
+`make_env.py` generates `.env` for Compose and the Nginx and Prometheus configuration from templates. Rerun it after editing settings. Keep the owner settings file with the [backup](/deployment/docker/backup-update).
 
 ## Ports
 

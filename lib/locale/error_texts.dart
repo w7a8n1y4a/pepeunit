@@ -227,9 +227,6 @@ const _ru = <String, String>{
       'Лимит записывается как 20/s или 20/m: число в секунду или в минуту.',
   'INSTANCE_SETTINGS_BYTES_RATE_INVALID':
       'Лимит записывается как 1MB/s: объём в секунду.',
-  'INSTANCE_SETTINGS_GRAFANA_CREDENTIALS':
-      'Grafana не включить: на сервере не заданы логин и пароль её '
-      'администратора.',
   'INSTANCE_SETTINGS_GITHUB_TOKEN_PAIR':
       'Имя и токен GitHub задаются вместе: заполните оба поля или оба '
       'очистите.',
@@ -611,9 +608,6 @@ const _en = <String, String>{
       'minute.',
   'INSTANCE_SETTINGS_BYTES_RATE_INVALID':
       'The limit is written as 1MB/s: a size per second.',
-  'INSTANCE_SETTINGS_GRAFANA_CREDENTIALS':
-      'Grafana cannot be turned on: the server has no login and password of '
-      'its administrator.',
   'INSTANCE_SETTINGS_GITHUB_TOKEN_PAIR':
       'The GitHub name and token go together: fill in both fields or clear '
       'both.',

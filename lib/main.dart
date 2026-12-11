@@ -177,7 +177,14 @@ class _PepeunitAppState extends State<PepeunitApp> {
 
   late final GoRouter _router = GoRouter(
     routes: [
-      GoRoute(path: '/', builder: (context, state) => const HomePage()),
+      GoRoute(
+        path: '/',
+        redirect: (context, state) {
+          final model = AppScope.of(context);
+          return model.ready && model.target == null ? '/peers/search' : null;
+        },
+        builder: (context, state) => const HomePage(),
+      ),
       GoRoute(
         path: '/search',
         builder: (context, state) => const EntitySearchPage(),

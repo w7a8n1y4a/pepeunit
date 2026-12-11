@@ -1,10 +1,10 @@
 # Nginx configurations
 
-The web client, API, and Grafana share the instance address. HTTP and MQTT are served on separate ports.
+The web client and API share the instance address. HTTP and MQTT are served on separate ports.
 
 ## Nginx Docker Compose
 
-`make_env.py` generates `data/nginx/nginx.conf` from its template. Nginx sends `/` to `frontend:80`, the API and documentation paths `/api/v1`, `/docs`, and `/redoc` to `pepeunit-http:5000` on a dedicated Compose network, and `/grafana/` to `grafana:3000`. Prometheus scrapes `/api/v1/metrics` directly on the Compose network. [Nginx template](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/data/nginx/nginx.conf.template)
+`make_env.py` generates `data/nginx/nginx.conf` from its template. Nginx sends `/` to `frontend:80`, the API and documentation paths `/api/v1`, `/docs`, and `/redoc` to `pepeunit-http:5000` on a dedicated Compose network. Prometheus scrapes `/api/v1/metrics` directly on the Compose network. [Nginx template](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/data/nginx/nginx.conf.template)
 
 The bundled Nginx allows 30 requests per second per IP address and 2000 requests per second total on the main API routes. The request body limit is 50 MiB. Nginx sends `X-Real-IP` from `172.29.65.2` on a dedicated Compose network. When [starting the Backend from the console](/deployment/dependencies/backend#starting-from-the-console), pass the address your proxy connects from in `--trusted-proxy`.
 
@@ -52,13 +52,13 @@ server {
 }
 ```
 
-For HTTP redirection, add a port 80 vhost that redirects to HTTPS while preserving any certificate validation route. Check the configuration with `nginx -t`, then check `/api/v1`, `/docs`, and `/grafana/` on the instance address. The domain must resolve and be reachable from the containers.
+For HTTP redirection, add a port 80 vhost that redirects to HTTPS while preserving any certificate validation route. Check the configuration with `nginx -t`, then check `/api/v1` and `/docs` on the instance address. The domain must resolve and be reachable from the containers.
 
 In the internal Nginx template's `http` block, set `set_real_ip_from` to the address it sees from the external proxy and set `real_ip_header X-Forwarded-For`. When Docker publishes the port, the source can be the Compose network gateway. Regenerate the configuration and verify the client addresses in the logs.
 
 ## Nginx One Config
 
-A single Nginx can provide TLS and routing if it can reach each upstream. Copy the routes from the standard template and preserve the original URI and `Host`, browser CORS handling, archive downloads, request limits, and `/grafana/` access. Set `INSTANCE_URL` to the public instance origin. [Frontend configuration](/deployment/env-variables/frontend).
+A single Nginx can provide TLS and routing if it can reach each upstream. Copy the routes from the standard template and preserve the original URI and `Host`, browser CORS handling, archive downloads, and request limits. Set `INSTANCE_URL` to the public instance origin. [Frontend configuration](/deployment/env-variables/frontend).
 
 ## EMQX API over HTTPS
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +7,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
+import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/home/home_page.dart';
@@ -117,11 +121,35 @@ void main() {
     'home opens the bundled guide and adapts to the active instance',
     (tester) async {
       _size(tester, const Size(390, 844));
-      final model = AppModel(
-        store: MemoryVaultStore(),
-        api: (_) =>
-            throw StateError('The home page must not fetch from an API'),
+      final api = PepeunitApi(
+        'https://devunit.pepeunit.com',
+        client: MockClient((request) async {
+          expect(request.url.path, '/api/v1/instance/dashboard/public');
+          expect(request.headers['x-auth-token'], isNull);
+          return http.Response(
+            jsonEncode({
+              'generated_at': '2026-12-11T08:30:00Z',
+              'totals': {'user_count': 3, 'unit_count': 7, 'repo_count': 2},
+              'instance_load': [],
+              'device_activity': [],
+              'instances': [
+                {
+                  'url': devInstanceUrl,
+                  'version': '1.6.1',
+                  'user_count': 3,
+                  'unit_count': 7,
+                },
+              ],
+              'versions': [
+                {'version': '1.6.1', 'count': 1},
+              ],
+            }),
+            200,
+          );
+        }),
       );
+      addTearDown(api.close);
+      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
       addTearDown(model.dispose);
       await tester.pumpWidget(
         AppScope(model: model, child: const PepeunitApp(background: false)),
@@ -156,12 +184,12 @@ void main() {
       expect(find.text('Стенд для проверки датчиков'), findsOneWidget);
       expect(find.text('Гостевой доступ'), findsOneWidget);
       expect(find.text('Войти'), findsOneWidget);
+      expect(find.text('Инстансы по версиям'), findsOneWidget);
       expect(find.byKey(units), findsNothing);
 
       active
         ..token = 'session'
         ..role = 'Owner'
-        ..grafana = false
         ..notifications = false;
       model.notifyListeners();
       tester.view.physicalSize = const Size(320, 844);

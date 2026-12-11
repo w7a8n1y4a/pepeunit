@@ -20,7 +20,7 @@ The `Tests` command in instance management starts API E2E in the background. The
 | Suite | Coverage |
 | --- | --- |
 | `src/tests/integration` | PostgreSQL, Redis, ClickHouse, Git revisions, environment generation, DataPipe writes, metrics, Telegram, and test launcher |
-| `src/tests/api_e2e` | Registration and sign-in, Repos and Units, release assets and versions, MQTT and IO contracts, DataPipe, permissions, Grafana, peer polling, and operations |
+| `src/tests/api_e2e` | Registration and sign-in, Repos and Units, release assets and versions, MQTT and IO contracts, DataPipe, permissions, peer polling, and operations |
 
 ## Integration test variables
 

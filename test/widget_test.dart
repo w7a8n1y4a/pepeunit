@@ -14,6 +14,7 @@ import 'package:pepeunit_client/api/backend_version.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/client_version.dart';
+import 'package:pepeunit_client/features/network/network_search_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/locale/failure.dart';
 import 'package:pepeunit_client/main.dart';
@@ -94,7 +95,7 @@ void main() {
     expect(find.text('О приложении'), findsAtLeastNWidgets(2));
     await tester.tap(find.text('Главная'));
     await tester.pumpAndSettle();
-    expect(find.text('Инстанс не выбран'), findsOneWidget);
+    expect(find.byType(NetworkSearchPage), findsOneWidget);
 
     await tester.tap(find.text('Аккаунт'));
     await tester.pumpAndSettle();
@@ -102,7 +103,7 @@ void main() {
     expect(find.bySemanticsLabel('Регистрация'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Назад'));
     await tester.pumpAndSettle();
-    expect(find.text('Инстанс не выбран'), findsOneWidget);
+    expect(find.byType(NetworkSearchPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

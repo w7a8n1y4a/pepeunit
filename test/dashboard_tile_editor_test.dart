@@ -146,7 +146,6 @@ void main() {
           userUuid: 'owner',
           role: 'User',
           active: true,
-          grafana: false,
         ),
       );
       final previews = <DashboardPanel>[];

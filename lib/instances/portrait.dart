@@ -6,12 +6,10 @@ class InstancePortrait {
     this.description = '',
     this.license = '',
     this.swagger = '',
-    this.grafanaUrl = '',
     this.telegramBot = '',
     this.iconUuid,
     this.datapipe,
     this.notifications,
-    this.grafana,
     this.prometheus,
     this.telegram,
     this.federation,
@@ -43,12 +41,10 @@ class InstancePortrait {
   final String description;
   final String license;
   final String swagger;
-  final String grafanaUrl;
   final String telegramBot;
   final String? iconUuid;
   final bool? datapipe;
   final bool? notifications;
-  final bool? grafana;
   final bool? prometheus;
   final bool? telegram;
   final bool? federation;
@@ -81,7 +77,6 @@ class InstancePortrait {
     String? iconUuid,
     bool? datapipe,
     bool? notifications,
-    bool? grafana,
     bool? prometheus,
     bool? telegram,
     bool? federation,
@@ -101,12 +96,10 @@ class InstancePortrait {
       description: description,
       license: license,
       swagger: swagger,
-      grafanaUrl: grafanaUrl,
       telegramBot: telegramBot ?? this.telegramBot,
       iconUuid: iconUuid ?? this.iconUuid,
       datapipe: datapipe ?? this.datapipe,
       notifications: notifications ?? this.notifications,
-      grafana: grafana ?? this.grafana,
       prometheus: prometheus ?? this.prometheus,
       telegram: telegram ?? this.telegram,
       federation: federation ?? this.federation,
@@ -139,7 +132,6 @@ class InstancePortrait {
       datapipe: settings['pu_ff_datapipe_enable'] as bool? ?? datapipe,
       notifications:
           settings['pu_ff_notification_enable'] as bool? ?? notifications,
-      grafana: settings['pu_ff_grafana_integration_enable'] as bool? ?? grafana,
       prometheus: settings['pu_ff_prometheus_enable'] as bool? ?? prometheus,
       telegram: settings['pu_ff_telegram_bot_enable'] as bool? ?? telegram,
       federation: settings['pu_ff_federation_enable'] as bool? ?? federation,
@@ -209,12 +201,10 @@ InstancePortrait portraitFromJson(
     description: json['description'] as String? ?? '',
     license: json['license'] as String? ?? '',
     swagger: json['swagger'] as String? ?? '',
-    grafanaUrl: json['grafana'] as String? ?? '',
     telegramBot: json['telegram_bot'] as String? ?? '',
     iconUuid: json['icon_uuid'] as String?,
     datapipe: flags['pu_ff_datapipe_enable'] as bool?,
     notifications: flags['pu_ff_notification_enable'] as bool?,
-    grafana: flags['pu_ff_grafana_integration_enable'] as bool?,
     prometheus: flags['pu_ff_prometheus_enable'] as bool?,
     telegram: flags['pu_ff_telegram_bot_enable'] as bool?,
     federation: flags['pu_ff_federation_enable'] as bool?,

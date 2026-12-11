@@ -20,7 +20,6 @@ Setting | Default | What it enables
 -- | -- | --
 pu_ff_federation_enable | True | Federation: exchange of profiles and public repositories between peers
 pu_ff_prometheus_enable | True | [Backend](/deployment/dependencies/backend) metrics for [Prometheus](/deployment/dependencies/prometheus)
-pu_ff_grafana_integration_enable | True | Configure permissions for the monitoring dashboards in [Grafana](/deployment/dependencies/grafana). Will not turn on while `PU_GRAFANA_ADMIN_USER` or `PU_GRAFANA_ADMIN_PASSWORD` is empty
 pu_ff_datapipe_enable | True | [DataPipe](/deployment/dependencies/datapipe) and its settings in the client
 pu_ff_notification_enable | True | Notifications
 pu_ff_telegram_bot_enable | False | Telegram Bot. The bot cannot be enabled until the [connection fields](#telegram-bot) are filled in
@@ -77,7 +76,7 @@ The name and the token are filled in only together.
 
 ## Resources
 
-In `Resources` on the instance page, the owner can view CPU, RAM, network speed, and database sizes relative to their limits. The client offers 1-, 6-, and 24-hour ranges. `GET /api/v1/instance/resources` takes `start_datetime` and `end_datetime` and returns requested samples from the last 90 days. Monthly traffic has a separate `GET /api/v1/instance/traffic` endpoint.
+The instance dashboard shows CPU, RAM, and network load. The resource history API also exposes database sizes relative to their limits. `GET /api/v1/instance/resources` takes `start_datetime` and `end_datetime` and returns requested samples from the last 90 days. Monthly traffic has a separate `GET /api/v1/instance/traffic` endpoint.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |

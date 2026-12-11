@@ -20,6 +20,7 @@ import 'dashboards/dashboard.dart';
 import 'dashboards/dashboard_shortcut.dart';
 import 'desktop/desktop_channel.dart' show isNativeDesktop;
 import 'desktop/shortcut.dart';
+import 'instances/dashboard.dart';
 import 'instances/directory_user.dart';
 import 'instances/hosted_url.dart';
 import 'instances/instance.dart';
@@ -2127,6 +2128,30 @@ class AppModel extends ChangeNotifier {
         .instanceResources(current.token!, start: start, end: end);
   }
 
+  Future<PublicInstanceDashboard> publicInstanceDashboard(String url) =>
+      _clientFor(url).publicInstanceDashboard();
+
+  Future<InstanceDashboard> instanceDashboard(String window) {
+    final current = _staffTarget();
+    return _clientFor(current.url).instanceDashboard(current.token!, window);
+  }
+
+  Future<InstanceDashboardLogs> instanceDashboardLogs({
+    required String window,
+    required String source,
+    required String search,
+    String? level,
+  }) {
+    final current = _ownerTarget();
+    return _clientFor(current.url).instanceDashboardLogs(
+      current.token!,
+      window: window,
+      source: source,
+      search: search,
+      level: level,
+    );
+  }
+
   Future<InstanceNetworkTraffic> instanceNetworkTraffic() {
     final current = _ownerTarget();
     return _clientFor(current.url).instanceNetworkTraffic(current.token!);
@@ -2430,7 +2455,6 @@ class AppModel extends ChangeNotifier {
 
   void _applyFlags(InstanceRecord record, InstancePortrait portrait) {
     record.notifications = portrait.notifications;
-    record.grafana = portrait.grafana;
     record.telegram = portrait.telegram;
   }
 

@@ -7,7 +7,6 @@ class InstanceRecord {
     this.userUuid,
     this.role,
     this.notifications,
-    this.grafana,
     this.telegram,
     this.active = false,
   });
@@ -17,7 +16,6 @@ class InstanceRecord {
   String? userUuid;
   String? role;
   bool? notifications;
-  bool? grafana;
   bool? telegram;
   bool active;
 
@@ -34,7 +32,6 @@ class InstanceRecord {
       userUuid: userUuid,
       role: role,
       notifications: notifications,
-      grafana: grafana,
       telegram: telegram,
       active: active,
     );
@@ -47,7 +44,6 @@ class InstanceRecord {
       'userUuid': userUuid,
       'role': role,
       'notifications': notifications,
-      'grafana': grafana,
       'telegram': telegram,
       'active': active,
     };
@@ -60,7 +56,6 @@ class InstanceRecord {
       userUuid: json['userUuid'] as String?,
       role: json['role'] as String?,
       notifications: json['notifications'] as bool?,
-      grafana: json['grafana'] as bool?,
       telegram: json['telegram'] as bool?,
       active: json['active'] as bool? ?? false,
     );

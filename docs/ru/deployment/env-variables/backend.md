@@ -40,13 +40,13 @@
 | `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD` | Обязательны | Реквизиты администратора брокера для настройки EMQX |
 | `PU_MQTT_REDIS_AUTH_URL` | Значение `PU_REDIS_URL` | Адрес той же базы Redis со стороны EMQX |
 
-## Grafana и мониторинг
+## Мониторинг
 
 | Переменная | По умолчанию | Назначение |
 | --- | --- | --- |
-| `PU_GRAFANA_ADMIN_USER`, `PU_GRAFANA_ADMIN_PASSWORD` | Пусто | Администратор Grafana, нужен для встроенной интеграции |
+| `PU_DASHBOARD_PROMETHEUS_URL` | `http://prometheus:9090` | Источник метрик для Dashboard инстанса |
 | `PU_LOGPORTER_URL` | `http://logporter:9333` | Источник метрик контейнеров для истории ресурсов |
-| `PU_NOTIFICATION_LOKI_URL` | `http://loki:3100` | Источник серверных логов для ежедневной сводки |
+| `PU_NOTIFICATION_LOKI_URL` | `http://loki:3100` | Логи для Dashboard владельца и ежедневной сводки |
 
 ## Тестирование
 

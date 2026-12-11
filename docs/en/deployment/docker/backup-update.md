@@ -2,7 +2,7 @@
 
 ## Working with backups
 
-The deployment repository's `backup.sh` saves the PostgreSQL dump, the ClickHouse archive, the Grafana volume, and the settings file with its keys. DataPipe records enter the backup once they have been written to a database. Redis, EMQX, and Loki data are outside the archive. Keep the archive with the Compose, server, and client revisions. Its filename identifies the running version only when the API is reachable.
+The deployment repository's `backup.sh` saves the PostgreSQL dump, the ClickHouse archive, and the settings file with its keys. DataPipe records enter the backup once they have been written to a database. Redis, EMQX, Loki, and Alloy data are outside the archive. Keep the archive with the Compose, server, and client revisions. Its filename identifies the running version only when the API is reachable.
 
 ### Creating a backup
 
@@ -33,6 +33,6 @@ Create a backup first. Update the deployment files, then review the image tags a
 ```bash
 python3 make_env.py
 docker compose pull
-docker compose up -d --force-recreate backend frontend nginx prometheus grafana
+docker compose up -d --force-recreate --remove-orphans backend frontend nginx prometheus alloy
 docker compose ps
 ```

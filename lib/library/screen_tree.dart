@@ -992,11 +992,11 @@ const screenTree = <ScreenNode>[
     need: ScreenNeed.staff,
   ),
   ScreenNode(
-    '/peers/instance#resources',
+    '/peers/instance#dashboard',
     ScreenKind.cell,
-    'Ресурсы инстанса',
-    'Instance resources',
-    need: ScreenNeed.owner,
+    'Панель мониторинга',
+    'Dashboard',
+    need: ScreenNeed.staff,
   ),
   ScreenNode(
     '/peers/instance#users',

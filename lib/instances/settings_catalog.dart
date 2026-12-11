@@ -144,7 +144,6 @@ final settingCategories = <SettingCategory>[
     fields: [
       _flag('pu_ff_federation_enable', 'Федерация', 'Federation'),
       _flag('pu_ff_prometheus_enable', 'Prometheus', 'Prometheus'),
-      _flag('pu_ff_grafana_integration_enable', 'Grafana', 'Grafana'),
     ],
   ),
   SettingCategory(

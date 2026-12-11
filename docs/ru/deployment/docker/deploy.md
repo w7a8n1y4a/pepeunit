@@ -23,14 +23,14 @@ cp .env.local.example .env.local
 | `PU_MQTT_HOST`, `PU_MQTT_PORT` | Адрес и порт брокера для устройств. Для локальной установки используйте IP сервера и порт 1883 |
 | `PU_POSTGRES_DATABASE_URL` | Укажите `postgresql://user:password@postgres:5432/pepeunit` со своими реквизитами |
 | `PU_CLICKHOUSE_DATABASE_URL` | Нативный DSN, например `clickhouse://admin:password@clickhouse:9000/default`. Задайте свой пароль |
-| `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD`, `PU_GRAFANA_ADMIN_USER`, `PU_GRAFANA_ADMIN_PASSWORD` | Замените примеры на реквизиты вашего инстанса |
+| `PU_MQTT_USERNAME`, `PU_MQTT_PASSWORD` | Замените примеры на реквизиты вашего инстанса |
 | `PU_SECRET_KEY`, `PU_ENCRYPT_KEY` | При первой установке оставьте `<32-bit-key>`. Генератор создаст ключи и сохранит их в этом файле |
 
 API доступен по `/api/v1`, а Swagger — по `/docs`. Используйте [справочник переменных](/deployment/env-variables/backend) для дополнительных настроек.
 
 ## Генерация конфигов
 
-`make_env.py` создаёт `.env` для Compose и конфигурации Nginx, Prometheus и Grafana из шаблонов. После изменения параметров повторно запускайте генератор. Сохраните исходный файл настроек вместе с [бэкапом](/deployment/docker/backup-update).
+`make_env.py` создаёт `.env` для Compose и конфигурации Nginx и Prometheus из шаблонов. После изменения параметров повторно запускайте генератор. Сохраните исходный файл настроек вместе с [бэкапом](/deployment/docker/backup-update).
 
 ## Порты
 

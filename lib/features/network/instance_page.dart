@@ -24,8 +24,8 @@ import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
+import 'instance_dashboard.dart';
 import 'instance_operations.dart';
-import 'instance_resources_page.dart';
 import 'instance_settings_content.dart';
 import 'network_chrome.dart';
 import 'users_page.dart';
@@ -120,7 +120,8 @@ class _InstancePageState extends State<InstancePage> {
     final federation = model.portraitOf(target?.url ?? '')?.federation != false;
     final active = switch (_section) {
       'overview' || 'icon' => 'overview',
-      'resources' when owner => 'resources',
+      'dashboard' when commands => 'dashboard',
+      'resources' when owner => 'dashboard-history',
       'users-directory' when signedIn => 'users-directory',
       'ops' when commands => 'ops',
       'settings' when owner => 'instance',
@@ -131,8 +132,9 @@ class _InstancePageState extends State<InstancePage> {
       _ => 'overview',
     };
     final settingsCategory = settingCategory(active);
-    final navigationActive = active == 'resource-limits'
-        ? 'resources'
+    final navigationActive =
+        active == 'resource-limits' || active == 'dashboard-history'
+        ? 'dashboard'
         : settingsCategory == null
         ? active
         : 'settings';
@@ -151,8 +153,10 @@ class _InstancePageState extends State<InstancePage> {
         embedded: true,
         onDirectoryNavigation: _resetScroll,
       ),
-      'resources' => InstanceResourcesContent(
-        key: ValueKey(session),
+      'dashboard' || 'dashboard-history' => InstanceDashboardContent(
+        key: ValueKey((session, active, target?.role)),
+        owner: owner,
+        showResourceHistory: active == 'dashboard-history',
         onLimits: () => _select('resource-limits'),
       ),
       'ops' => InstanceOperations(key: ValueKey(session)),
@@ -402,11 +406,11 @@ class _InstancePageState extends State<InstancePage> {
         label: localized(language, 'Команды', 'Commands'),
         icon: 'assets/icons/objects/terminal.svg',
       ),
-    if (owner)
+    if (commands)
       (
-        id: 'resources',
-        label: localized(language, 'Ресурсы', 'Resources'),
-        icon: 'assets/icons/status/info.svg',
+        id: 'dashboard',
+        label: localized(language, 'Панель мониторинга', 'Dashboard'),
+        icon: 'assets/icons/sections/panel.svg',
       ),
     if (canModerate)
       (
@@ -532,7 +536,9 @@ class _InstancePageState extends State<InstancePage> {
           children: [
             for (final option in options)
               HintTarget(
-                id: 'instance-sections',
+                id: option.id == 'dashboard'
+                    ? 'dashboard'
+                    : 'instance-sections',
                 title: option.label,
                 color: networkColor,
                 child: Semantics(
@@ -821,7 +827,6 @@ class _InstancePageState extends State<InstancePage> {
     final features = <(String, bool?)>[
       ('DataPipe', portrait.datapipe),
       (localized(language, 'Федерация', 'Federation'), portrait.federation),
-      ('Grafana', portrait.grafana),
       (
         localized(language, 'Уведомления', 'Notifications'),
         portrait.notifications,
