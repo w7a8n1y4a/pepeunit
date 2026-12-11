@@ -958,7 +958,10 @@ class _DashboardPageState extends State<DashboardPage>
 
   Widget _dashboardCanvas(Dashboard board, String language, bool fullscreen) {
     final actions = _canvasActions(board, language, fullscreen);
-    final tiles = isNativeDesktop
+    final showControls =
+        isNativeDesktop ||
+        AppScope.of(context).showTestDashboardControls(board.uuid);
+    final tiles = showControls
         ? board.tiles
         : board.tiles.where((tile) => tile.type != 'controls').toList();
     const actionSize = 44.0;

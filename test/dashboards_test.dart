@@ -508,6 +508,40 @@ void main() {
     expect(find.bySemanticsLabel('Поиск'), findsOneWidget);
   });
 
+  testWidgets(
+    'the permitted test dashboard can send a command outside desktop',
+    (tester) async {
+      final api = _DashboardControlApi();
+      final model = _TestDashboardModel(api);
+      addTearDown(model.dispose);
+      model.vault.instances.add(
+        InstanceRecord(
+          url: devInstanceUrl,
+          token: 't',
+          userUuid: 'me',
+          active: true,
+        ),
+      );
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(home: DashboardPage(uuid: 'd1')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Run command'), findsNothing);
+
+      model.allowControls = true;
+      model.notifyListeners();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Run command'));
+      await tester.pumpAndSettle();
+      expect(api.sent, [('t', 'input', '0')]);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
+
   testWidgets('a hidden dashboard stops polling until it becomes visible', (
     tester,
   ) async {
@@ -765,5 +799,53 @@ class _DashboardRefreshApi extends _DashApi {
         },
       ],
     }, previous: previous);
+  }
+}
+
+class _TestDashboardModel extends AppModel {
+  _TestDashboardModel(_DashboardControlApi api)
+    : super(store: MemoryVaultStore(), api: (_) => api);
+
+  bool allowControls = false;
+
+  @override
+  bool showTestDashboardControls(String dashboardUuid) =>
+      allowControls && dashboardUuid == _dashboard.uuid;
+}
+
+class _DashboardControlApi extends _DashboardRefreshApi {
+  final sent = <(String, String, String)>[];
+
+  @override
+  Future<Dashboard> readDashboard(String token, String uuid) async =>
+      _dashboard.copyWith(
+        refreshSeconds: 0,
+        tiles: const [
+          DashboardPanel(
+            uuid: 'control',
+            title: 'Device controls',
+            type: 'controls',
+            x: -4,
+            y: -3,
+            w: 8,
+            h: 6,
+            control: DashboardControl(
+              unitIoUuid: 'input',
+              mode: 'buttons',
+              buttons: [
+                DashboardControlButton(label: 'Run command', payload: '0'),
+              ],
+            ),
+          ),
+        ],
+      );
+
+  @override
+  Future<void> publishInputMessage(
+    String token,
+    String uuid,
+    String state,
+  ) async {
+    sent.add((token, uuid, state));
   }
 }

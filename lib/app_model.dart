@@ -72,7 +72,9 @@ class AppModel extends ChangeNotifier {
     http.Client? client,
     this.openLink,
   }) : files = files ?? PlatformKeyFilePort(),
-       _readHostedUrl = hostedUrl ?? readHostedInstanceUrl,
+       _readHostedConfig = hostedUrl == null
+           ? readHostedInstanceConfig
+           : (() async => HostedInstanceConfig(instanceUrl: await hostedUrl())),
        _apiClient = client ?? http.Client(),
        _icons = IconStore(openDisk: iconDisk ?? openIconDisk) {
     this.api = api ?? _cachedApi;
@@ -81,7 +83,8 @@ class AppModel extends ChangeNotifier {
   final VaultStore store;
   final KeyFilePort files;
   late final PepeunitApi Function(String origin) api;
-  final Future<String?> Function() _readHostedUrl;
+  final Future<HostedInstanceConfig> Function() _readHostedConfig;
+  HostedInstanceConfig _hostedConfig = const HostedInstanceConfig();
   final Future<void> Function(Uri uri)? openLink;
 
   Vault vault = Vault.fresh();
@@ -292,7 +295,10 @@ class AppModel extends ChangeNotifier {
   /// does not hold the start.
   Future<void> load({String? hostedUrl, bool waitForNetwork = true}) async {
     vault = await store.read();
-    final chosen = _canonicalHostedUrl(hostedUrl ?? await _readHostedUrl());
+    _hostedConfig = hostedUrl == null
+        ? await _readHostedConfig()
+        : HostedInstanceConfig(instanceUrl: hostedUrl);
+    final chosen = _canonicalHostedUrl(_hostedConfig.instanceUrl);
     final current = vault.target;
     if (chosen != null &&
         (current == null ||
@@ -1320,6 +1326,15 @@ class AppModel extends ChangeNotifier {
     if (current == null || !current.signedIn || user == null) return null;
     return jsonEncode([current.url, user]);
   }
+
+  bool showTestDashboardControls(String dashboardUuid) =>
+      kIsWeb &&
+      controlScope != null &&
+      _hostedConfig.allowsTestDashboardControls(
+        browserUrl: Uri.base,
+        instanceUrl: target?.url,
+        dashboardUuid: dashboardUuid,
+      );
 
   List<DashboardShortcutBinding> get dashboardShortcuts => isNativeDesktop
       ? vault.dashboardShortcuts[controlScope] ?? const []
