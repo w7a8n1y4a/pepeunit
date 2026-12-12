@@ -41,8 +41,13 @@ void main() {
     );
     final store = MemoryVaultStore()
       ..vault = Vault(instances: [instance], deny: [_pending]);
-    final peers = {_pending: 'Pending', _blocked: 'Blocking'};
+    final peers = {
+      devInstanceUrl: 'Trust',
+      _pending: 'Pending',
+      _blocked: 'Blocking',
+    };
     var moderationReads = 0;
+    var selfPolls = 0;
     final png = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAQ'
       'ottjwAAAAASUVORK5CYII=',
@@ -70,6 +75,7 @@ void main() {
             for (final peer in peers.entries)
               {
                 'uuid': switch (peer.key) {
+                  devInstanceUrl => 'self-id',
                   _pending => 'pending-id',
                   _blocked => 'blocked-id',
                   _ => 'tracked-id',
@@ -86,8 +92,13 @@ void main() {
         return http.Response.bytes(png, 200);
       }
       if (request.method == 'POST') {
-        expect(request.url.path, '/api/v1/peers');
         expect(request.headers['x-auth-token'], 'instance-token');
+        if (request.url.path == '/api/v1/peers/self-id/scan') {
+          expect(request.url.host, Uri.parse(devInstanceUrl).host);
+          selfPolls++;
+          return http.Response('', 204);
+        }
+        expect(request.url.path, '/api/v1/peers');
         expect(jsonDecode(request.body), {'url': _tracked});
         peers[_tracked] = 'Trust';
         return http.Response('{}', 201);
@@ -118,6 +129,7 @@ void main() {
     final moderationButton = find.byKey(
       const ValueKey('instance-section-moderation'),
     );
+    final self = find.byKey(const ValueKey('open:$devInstanceUrl'));
     final pending = find.byKey(const ValueKey('open:$_pending'));
     final blocked = find.byKey(const ValueKey('open:$_blocked'));
     final tracked = find.byKey(const ValueKey('open:$_tracked'));
@@ -125,6 +137,7 @@ void main() {
     expect(add, findsOneWidget);
     expect(moderationButton, findsNothing);
     expect(find.text('Отслеживать инстанс'), findsNothing);
+    expect(self, findsOneWidget);
     expect(pending, findsNothing);
     expect(moderationReads, 0);
 
@@ -141,8 +154,31 @@ void main() {
     WorkspaceStatus status(Finder card) => tester.widget<WorkspaceStatus>(
       find.descendant(of: card, matching: find.byType(WorkspaceStatus)),
     );
+    expect(status(self).label, 'Доверенный');
+    expect(status(self).tone, WorkspaceStatusTone.success);
     expect(status(pending).tone, WorkspaceStatusTone.pending);
     expect(status(blocked).tone, WorkspaceStatusTone.error);
+
+    await tester.tap(find.widgetWithText(CatalogButton, 'Доверенный'));
+    await tester.pumpAndSettle();
+    expect(self, findsOneWidget);
+    expect(pending, findsNothing);
+    await tester.tap(self);
+    await tester.pumpAndSettle();
+    expect(moderation, findsNothing);
+    expect(
+      find.byKey(const ValueKey('instance-section-peer-moderation')),
+      findsOneWidget,
+    );
+    expect(find.text('Блокировать'), findsOneWidget);
+    expect(find.text('Удалить'), findsOneWidget);
+    await tester.tap(find.text('Опрос'));
+    await tester.pumpAndSettle();
+    expect(selfPolls, 1);
+    router.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CatalogButton, 'Все'));
+    await tester.pumpAndSettle();
 
     await tester.tap(add);
     await tester.pumpAndSettle();
@@ -165,6 +201,7 @@ void main() {
     await tester.tap(waitingFilter);
     await tester.pumpAndSettle();
     expect(pending, findsOneWidget);
+    expect(self, findsNothing);
     expect(tracked, findsNothing);
     expect(blocked, findsNothing);
     await tester.tap(pending);

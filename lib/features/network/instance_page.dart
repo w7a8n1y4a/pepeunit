@@ -148,7 +148,6 @@ class _InstancePageState extends State<InstancePage> {
     final commands = signedIn && target?.managesPeers == true;
     final peer = model.peers[url];
     final canModeratePeer =
-        !current &&
         widget.initialSection == 'peer-moderation' &&
         target?.signedIn == true &&
         target?.managesPeers == true &&
@@ -463,7 +462,7 @@ class _InstancePageState extends State<InstancePage> {
       ),
     if (commands || canModeratePeer)
       (
-        id: commands ? 'moderation' : 'peer-moderation',
+        id: canModeratePeer ? 'peer-moderation' : 'moderation',
         label: localized(language, 'Модерация', 'Moderation'),
         icon: 'assets/icons/actions/admin.svg',
       ),
