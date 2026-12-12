@@ -1,6 +1,6 @@
 # Network
 
-Use `Network` to find Pepeunit instances and open their cards. How instances learn about each other: [Federation](/development-pepeunit/mechanics/federation).
+Use `Network` to find Pepeunit instances and open their cards. Enable the `Blocked` filter to see blocked instances. See how instances learn about each other in [Federation](/development-pepeunit/mechanics/federation).
 
 ## Favorite instance
 
@@ -20,12 +20,12 @@ Section or action | Purpose
 -- | --
 `Overview` | Status and counts of users, units, and repositories. The version and role appear below the avatar
 `Copy address` | The button next to the full API address in the overview
-`Sign in again` | Refreshes the session in the instance management section
 `Telegram Bot` | Opens the instance bot to link [notifications](/user/alerts#settings)
+`Sign in again` | Refreshes the session in the instance management section
 `Instance users` | User directory and cards in the right pane
 `Settings` | Configuration groups available to the [Owner](/development-pepeunit/mechanics/roles#owner)
 `Commands` | Operations available to administrators and owners
-`Moderation` | For a neighboring instance: `Trust`, `Block`, `Scan`, `Delete`. [Admin](/development-pepeunit/mechanics/roles#admin) and `Owner` only
+`Moderation` | The favorite instance’s server-side peer list. Available to [Admin](/development-pepeunit/mechanics/roles#admin) and `Owner`
 
 ## Your own instance lists
 
@@ -35,6 +35,12 @@ Open `Search settings` in `Network`. The lists expand above the results and are 
 - `Deny list` hides the listed instances
 
 Open a list and select an address to add or remove it. Select `Add instance` in the upper right to save an address the app doesn't know yet. Enter its origin or its full `/api/v1/instance` link.
+
+## Instance federation
+
+Open the favorite instance card and choose `Moderation` in its left menu. The list shows peer domains, avatars, and statuses. It opens with all statuses selected. Trusted peers are green, waiting peers yellow, and blocked peers red.
+
+Owners can select `Add instance` and enter an address. The server adds the peer as `Trusted` and polls it on schedule when federation is enabled. Automatically discovered peers enter as `Waiting`. Administrators and owners can open a peer card from the list and select `Trust` or `Block`. [How polling works](/development-pepeunit/mechanics/federation#how-an-instance-polls-peers).
 
 ## Users
 

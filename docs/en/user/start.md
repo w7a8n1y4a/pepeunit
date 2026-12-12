@@ -22,7 +22,8 @@ Section | What it is for | When it is available
 -- | -- | --
 `Account` | Key, profile, app settings | Always
 `Network` | Choosing an instance, users, management | Always
-`Tools` | Manifest validation, README generator | Always
+`Home` | Overview and public dashboards of the favorite instance | When an instance is selected
+`Tools` | Manifest validation, README generator | When an instance is selected
 `Documentation` | Usage and deployment guides | Always
 `About` | Version, updates, client downloads | Always
 `Repositories` | [Repo](/user/repo) with programs for devices | After signing in on the favorite instance

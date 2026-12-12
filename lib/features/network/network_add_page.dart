@@ -5,10 +5,9 @@ import '../../app_scope.dart';
 import '../../hive/hex_order.dart';
 import '../../hive/hex_scene.dart';
 import '../../instances/instance.dart';
-import '../../navigation/back.dart';
+import '../../locale/languages.dart';
 import '../hex_page.dart';
 import '../line_input.dart';
-import '../../locale/languages.dart';
 
 class NetworkAddPage extends StatefulWidget {
   const NetworkAddPage({this.track = false, super.key});
@@ -45,7 +44,7 @@ class _NetworkAddPageState extends State<NetworkAddPage> {
     final slots = <HexSlot>[
       HexSlot(
         id: 'url',
-        title: localized(language, 'Ссылка current', 'Current link'),
+        title: localized(language, 'Адрес инстанса', 'Instance address'),
         color: color,
         q: url.$1,
         r: url.$2,
@@ -81,7 +80,7 @@ class _NetworkAddPageState extends State<NetworkAddPage> {
     return HexPage(
       slots: slots,
       onTap: (id) {
-        if (id == 'back') popOrHome(context);
+        if (id == 'back') _close();
         if (id == 'confirm') _submit();
         if (id == 'error') setState(() => _open = true);
       },
@@ -105,7 +104,7 @@ class _NetworkAddPageState extends State<NetworkAddPage> {
         await model.rememberInstance(value);
       }
       if (!mounted) return;
-      context.pop();
+      _close();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -113,5 +112,21 @@ class _NetworkAddPageState extends State<NetworkAddPage> {
         _failure = '$error';
       });
     }
+  }
+
+  void _close() {
+    if (context.canPop()) {
+      context.pop();
+      return;
+    }
+    final target = AppScope.of(context).target;
+    context.go(
+      widget.track && target != null
+          ? Uri(
+              path: '/peers/instance',
+              queryParameters: {'url': target.url, 'section': 'moderation'},
+            ).toString()
+          : '/peers/search',
+    );
   }
 }

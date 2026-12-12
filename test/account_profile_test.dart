@@ -327,6 +327,45 @@ void main() {
   });
 
   test(
+    'key sign-in loads the avatar when the first favorite is selected',
+    () async {
+      final png = _png(64, 64);
+      final api = _LoginProfileApi()
+        ..remoteIcon = png
+        ..alertsBarrier = Completer<void>();
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (_) => api,
+        hostedUrl: () async => null,
+      );
+      addTearDown(model.dispose);
+      await model.load();
+
+      await model.adoptIdentity(Identity.generate(), loadProfile: true);
+
+      expect(model.profileLoading, isFalse);
+      expect(api.profileReads, 0);
+
+      final avatarLoaded = Completer<void>();
+      model.addListener(() {
+        if (model.vault.iconPng != null && !avatarLoaded.isCompleted) {
+          avatarLoaded.complete();
+        }
+      });
+      await model.selectTarget(_favorite);
+      await avatarLoaded.future.timeout(const Duration(seconds: 5));
+
+      expect(model.target?.role, 'User');
+      expect(api.profileReads, 1);
+      expect(model.vault.iconPng, base64.encode(png));
+      expect(model.profileLoading, isTrue);
+
+      api.alertsBarrier!.complete();
+      await _waitForProfile(model);
+    },
+  );
+
+  test(
     'a failed profile restore does not prevent sign-in or manual retry',
     () async {
       final api = _LoginProfileApi()..profileError = StateError('unavailable');
@@ -836,6 +875,7 @@ class _LoginProfileApi extends _ProfileApi {
   final challengeStarted = Completer<void>();
   Completer<void>? peerUrlsBarrier;
   Completer<void>? profileBarrier;
+  Completer<void>? alertsBarrier;
   final profileStarted = Completer<void>();
 
   @override
@@ -853,6 +893,12 @@ class _LoginProfileApi extends _ProfileApi {
     if (profileError case final error?) throw error;
     await profileBarrier?.future;
     return super.readDirectoryUser(token, uuid);
+  }
+
+  @override
+  Future<Map<String, Object?>> notificationSettings(String token) async {
+    await alertsBarrier?.future;
+    return super.notificationSettings(token);
   }
 
   @override

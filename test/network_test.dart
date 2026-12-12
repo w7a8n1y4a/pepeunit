@@ -4,6 +4,8 @@ import 'dart:ui' show Tristate;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pepeunit_client/account/identity.dart';
 import 'package:pepeunit_client/account/vault.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
@@ -606,14 +608,10 @@ void main() {
   test('peer pages stop at the reported total', () async {
     final seen = <int>[];
     final urls = await collectPages<String>(
-      limit: 2,
-      fetch: (offset, limit) async {
+      fetch: (offset) async {
         seen.add(offset);
         const all = ['a', 'b', 'c'];
-        return (
-          total: all.length,
-          items: all.skip(offset).take(limit).toList(),
-        );
+        return (total: all.length, items: all.skip(offset).take(2).toList());
       },
     );
     expect(urls, ['a', 'b', 'c']);
@@ -793,6 +791,60 @@ void main() {
     expect(model.visibleInstances(), contains(_unit));
   });
 
+  test(
+    'remote portraits and icons load when the peer detail list fails',
+    () async {
+      final client = MockClient((request) async {
+        final uri = request.url;
+        return switch (uri.path) {
+          instancePath => http.Response(
+            jsonEncode({
+              'version': uri.host == 'dcunit.pepeunit.com' ? '1.5.9' : '1.6.0',
+              'icon_uuid': 'instance-icon',
+            }),
+            200,
+          ),
+          '$apiV1Path/peers' => http.Response('{}', 403),
+          '$apiV1Path/peers/addresses' => http.Response(
+            jsonEncode({
+              'urls': [_dc],
+            }),
+            200,
+          ),
+          '$apiV1Path/icons/instance-icon' => http.Response.bytes([42], 200),
+          _ => http.Response('{}', 200),
+        };
+      });
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        hostedUrl: () async => mainInstanceUrl,
+        client: client,
+        iconDisk: () async => null,
+      );
+      addTearDown(model.dispose);
+
+      await model.load();
+
+      expect(model.networkFailure, contains('403'));
+      expect(model.visibleInstances(), contains(_dc));
+      expect(model.portraitOf(_dc)?.version, '1.5.9');
+      expect(model.iconOf(_dc), [42]);
+      expect(model.iconOf(mainInstanceUrl), [42]);
+
+      await model.loadInstancePortrait(_unit);
+
+      expect(model.portraitOf(_unit)?.version, '1.6.0');
+      expect(model.iconOf(_unit), [42]);
+      expect(model.vault.pinned, isEmpty);
+      expect(model.target?.url, mainInstanceUrl);
+
+      await model.selectTarget(_dc);
+
+      expect(model.discovered, isEmpty);
+      expect(model.networkFailure, contains('1.5.9'));
+    },
+  );
+
   test('only the owner can post a tracked peer', () async {
     final api = _QuietApi();
     final store = MemoryVaultStore();
@@ -944,6 +996,7 @@ void main() {
     model.portraits[_unit] = const InstancePortrait(
       url: _unit,
       version: '1.6.0',
+      telegram: true,
     );
     await tester.pumpWidget(
       AppScope(
@@ -953,6 +1006,16 @@ void main() {
     );
     await tester.pumpAndSettle();
     final reauth = find.bySemanticsLabel(RegExp(r'^Перезайти'));
+    final manageActions = tester
+        .widgetList<CatalogButton>(find.byType(CatalogButton))
+        .where(
+          (button) => button.hint == 'telegram' || button.hint == 'identity',
+        );
+    expect(manageActions.map((button) => button.hint), [
+      'telegram',
+      'identity',
+    ]);
+    expect(manageActions.first.primary, isTrue);
     expect(find.textContaining('v1.6.0'), findsOneWidget);
     expect(
       tester.getSemantics(reauth).flagsCollection.isEnabled,
@@ -1034,7 +1097,7 @@ void main() {
     expect(artworkBounds.top - cardBounds.top, closeTo(inset, .01));
     expect(artworkBounds.left - cardBounds.left, closeTo(inset, .01));
     expect(cardBounds.right - artworkBounds.right, closeTo(inset, .01));
-    expect(find.text('Фильтры'), findsNothing);
+    expect(find.text('Фильтры'), findsOneWidget);
     expect(find.text('Пользователи'), findsNothing);
     final settingsButton = find.text('Настройки поиска');
     final createButton = find.text('Добавить инстанс');
@@ -1140,13 +1203,14 @@ void main() {
     expect(usersDirectory, findsNothing);
     expect(
       find.byKey(const ValueKey('instance-section-moderation')),
-      findsOneWidget,
+      findsNothing,
     );
-
-    await tester.tap(find.byKey(const ValueKey('instance-section-moderation')));
-    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('instance-section-peer-moderation')),
+      findsNothing,
+    );
     for (final action in ['Доверять', 'Блокировать', 'Удалить']) {
-      expect(find.bySemanticsLabel(action), findsOneWidget);
+      expect(find.bySemanticsLabel(action), findsNothing);
     }
     await tester.tap(find.byKey(const ValueKey('workspace-back')));
     await tester.pumpAndSettle();
@@ -1160,6 +1224,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Обзор инстанса'), findsOneWidget);
     expect(usersDirectory, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('instance-section-moderation')),
+      findsOneWidget,
+    );
     final settings = find.byKey(const ValueKey('instance-section-settings'));
     final operations = find.byKey(const ValueKey('instance-section-ops'));
     expect(settings, findsOneWidget);
@@ -1307,6 +1375,12 @@ class _QuietApi extends _DirectoryApi {
   Future<void> createPeer(String token, String url) async {
     created.add(url);
   }
+
+  @override
+  Future<({int total, List<PeerHead> items})> moderationPeerPage(
+    String token, {
+    required int offset,
+  }) => peers(offset: offset, limit: 100);
 
   @override
   Future<({String role, String uuid})> user(String token, String uuid) async {

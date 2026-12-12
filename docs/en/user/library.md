@@ -1,6 +1,6 @@
 # Documentation, tools, and client information
 
-Open the relevant section from the sidebar. All three are available without signing in.
+Open the relevant section from the sidebar. Documentation and client information are available immediately. Select an instance to use Tools.
 
 ## Documentation
 

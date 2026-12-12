@@ -1,0 +1,204 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:pepeunit_client/account/vault.dart';
+import 'package:pepeunit_client/account/vault_store.dart';
+import 'package:pepeunit_client/app_model.dart';
+import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/network/instance_peers_page.dart';
+import 'package:pepeunit_client/features/network/network_search_page.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/features/workspace/workspace_page.dart';
+import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/main.dart';
+
+const _pending = 'https://pending.example$instancePath';
+const _blocked = 'https://blocked.example$instancePath';
+const _tracked = 'https://tracked.example$instancePath';
+
+void main() {
+  testWidgets('favorite instance moderation is separate from public Network', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final platform = tester.binding.platformDispatcher;
+    platform.defaultRouteNameTestValue = '/peers/search';
+    addTearDown(platform.clearDefaultRouteNameTestValue);
+
+    final instance = InstanceRecord(
+      url: devInstanceUrl,
+      token: 'instance-token',
+      userUuid: 'staff-user',
+      role: 'Owner',
+      active: true,
+    );
+    final store = MemoryVaultStore()
+      ..vault = Vault(instances: [instance], deny: [_pending]);
+    final peers = {_pending: 'Pending', _blocked: 'Blocking'};
+    var moderationReads = 0;
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAQ'
+      'ottjwAAAAASUVORK5CYII=',
+    );
+    final client = MockClient((request) async {
+      if (request.url.path == '/api/v1/peers' && request.method == 'GET') {
+        if (request.headers['x-auth-token'] != 'instance-token') {
+          return http.Response('{}', 503);
+        }
+        moderationReads++;
+      }
+      final body = switch ((request.method, request.url.path)) {
+        ('GET', instancePath) => {
+          'version': '1.6.0',
+          'feature_flags': {'pu_ff_notification_enable': false},
+          if (request.url.host == 'tracked.example') 'icon_uuid': 'peer-icon',
+        },
+        ('GET', '/api/v1/peers/addresses') => {
+          'total_count': peers.length,
+          'urls': peers.keys.toList(),
+        },
+        ('GET', '/api/v1/peers') => {
+          'total_count': peers.length,
+          'peers': [
+            for (final peer in peers.entries)
+              {
+                'uuid': switch (peer.key) {
+                  _pending => 'pending-id',
+                  _blocked => 'blocked-id',
+                  _ => 'tracked-id',
+                },
+                'url': peer.key,
+                'trust_status': peer.value,
+              },
+          ],
+        },
+        _ => <String, Object?>{},
+      };
+      if (request.url.toString() == _pending) return http.Response('', 503);
+      if (request.url.path == '/api/v1/icons/peer-icon') {
+        return http.Response.bytes(png, 200);
+      }
+      if (request.method == 'POST') {
+        expect(request.url.path, '/api/v1/peers');
+        expect(request.headers['x-auth-token'], 'instance-token');
+        expect(jsonDecode(request.body), {'url': _tracked});
+        peers[_tracked] = 'Trust';
+        return http.Response('{}', 201);
+      }
+      if (request.method == 'PATCH') {
+        expect(request.url.path, '/api/v1/peers/pending-id');
+        expect(request.headers['x-auth-token'], 'instance-token');
+        final patch = jsonDecode(request.body) as Map<String, Object?>;
+        peers[_pending] = patch['trust_status']! as String;
+      }
+      return http.Response(jsonEncode(body), 200);
+    });
+    final model = AppModel(
+      store: store,
+      client: client,
+      hostedUrl: () async => null,
+      iconDisk: () async => null,
+    );
+    await model.load();
+    addTearDown(model.dispose);
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+
+    final add = find.widgetWithText(CatalogButton, 'Добавить инстанс');
+    final moderation = find.byType(InstancePeersPage);
+    final moderationButton = find.byKey(
+      const ValueKey('instance-section-moderation'),
+    );
+    final pending = find.byKey(const ValueKey('open:$_pending'));
+    final blocked = find.byKey(const ValueKey('open:$_blocked'));
+    final tracked = find.byKey(const ValueKey('open:$_tracked'));
+    final router = GoRouter.of(tester.element(find.byType(NetworkSearchPage)));
+    expect(add, findsOneWidget);
+    expect(moderationButton, findsNothing);
+    expect(find.text('Отслеживать инстанс'), findsNothing);
+    expect(pending, findsNothing);
+    expect(moderationReads, 0);
+
+    await tester.tap(find.byKey(const ValueKey('shell-instance')));
+    await tester.pumpAndSettle();
+    final instanceLocation = router.state.uri;
+    await tester.tap(moderationButton);
+    await tester.pumpAndSettle();
+    expect(router.state.uri, instanceLocation);
+    expect(moderation, findsOneWidget);
+    expect(moderationReads, greaterThan(0));
+    expect(pending, findsOneWidget);
+    expect(blocked, findsOneWidget);
+    WorkspaceStatus status(Finder card) => tester.widget<WorkspaceStatus>(
+      find.descendant(of: card, matching: find.byType(WorkspaceStatus)),
+    );
+    expect(status(pending).tone, WorkspaceStatusTone.pending);
+    expect(status(blocked).tone, WorkspaceStatusTone.error);
+
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'https://tracked.example');
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Подтвердить'));
+    await tester.pumpAndSettle();
+    expect(moderation, findsOneWidget);
+    expect(tracked, findsOneWidget);
+    expect(status(tracked).tone, WorkspaceStatusTone.success);
+    expect(tester.widget<CatalogCard>(tracked).image, png);
+    expect(model.vault.pinned, isEmpty);
+
+    model.target!.role = 'Admin';
+    model.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(add, findsNothing);
+    expect(pending, findsOneWidget);
+    final waitingFilter = find.widgetWithText(CatalogButton, 'Ожидает');
+    await tester.tap(waitingFilter);
+    await tester.pumpAndSettle();
+    expect(pending, findsOneWidget);
+    expect(tracked, findsNothing);
+    expect(blocked, findsNothing);
+    await tester.tap(pending);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Доверять'));
+    await tester.pumpAndSettle();
+    expect(peers[_pending], 'Trust');
+    await tester.tap(find.text('Блокировать'));
+    await tester.pumpAndSettle();
+    expect(peers[_pending], 'Blocking');
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(pending, findsNothing);
+    await tester.tap(find.widgetWithText(CatalogButton, 'Заблокирован'));
+    await tester.pumpAndSettle();
+    expect(pending, findsOneWidget);
+    expect(model.vault.deny, [_pending]);
+
+    model.target!.role = 'User';
+    model.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(moderation, findsNothing);
+    expect(moderationButton, findsNothing);
+    router.go('/peers/search');
+    await tester.pumpAndSettle();
+    expect(add, findsOneWidget);
+    expect(find.text('Настройки поиска'), findsOneWidget);
+    expect(blocked, findsNothing);
+    await tester.tap(find.text('Фильтры'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CatalogButton, 'Заблокирован'));
+    await tester.pumpAndSettle();
+    expect(blocked, findsOneWidget);
+    expect(pending, findsNothing);
+  });
+}

@@ -55,7 +55,7 @@ class InstancePolicy {
 class NetworkQuery {
   String text = '';
 
-  /// Blocked peers stay hidden until an Admin or Owner turns that status on.
+  /// Blocked peers stay hidden until the user turns that status on.
   final Set<String> trust = {
     for (final status in trustStatuses)
       if (status != 'Blocking') status,
@@ -487,15 +487,12 @@ List<BoardSlot> cardBoard(List<String> ids, {bool wide = false}) {
 }
 
 Future<List<T>> collectPages<T>({
-  required Future<({int total, List<T> items})> Function(int offset, int limit)
-  fetch,
-  required int limit,
+  required Future<({int total, List<T> items})> Function(int offset) fetch,
 }) async {
-  final pageLimit = limit < 1 ? 1 : limit;
   final all = <T>[];
   var offset = 0;
   while (offset < 100000) {
-    final page = await fetch(offset, pageLimit);
+    final page = await fetch(offset);
     all.addAll(page.items);
     offset += page.items.length;
     if (page.items.isEmpty || offset >= page.total) break;

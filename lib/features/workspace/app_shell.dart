@@ -483,7 +483,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                         size: _navigationIconSize,
                       ),
                       selected: path == '/',
-                      onPressed: () => onOpen('/'),
+                      onPressed: target == null ? null : () => onOpen('/'),
                     ),
                     for (final item in menuSections)
                       if (item.id != 'people' && item.id != 'library')
@@ -532,7 +532,10 @@ class _WorkspaceSidebar extends StatelessWidget {
                         selected:
                             path == destination ||
                             path.startsWith('$destination/'),
-                        onPressed: () => onOpen(destination),
+                        onPressed:
+                            destination == '/library/tools' && target == null
+                            ? null
+                            : () => onOpen(destination),
                       ),
                   ],
                 ),

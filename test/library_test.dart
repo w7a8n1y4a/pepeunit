@@ -25,6 +25,7 @@ import 'package:pepeunit_client/features/workspace/detail_layout.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/hive/bevel.dart';
 import 'package:pepeunit_client/hive/hex_motion.dart';
+import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/features/library/md_view.dart';
 import 'package:pepeunit_client/library/library.dart';
 import 'package:pepeunit_client/library/markdown.dart';
@@ -389,6 +390,7 @@ void main() {
       KeyFilePort? files,
       http.Client? client,
       Future<void> Function(Uri)? openLink,
+      String? targetUrl,
     }) async {
       if (withTips != null) {
         final real = Library.instance;
@@ -400,8 +402,12 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.runAsync(Library.instance.load);
+      final store = MemoryVaultStore();
+      if (targetUrl != null) {
+        store.vault.instances.add(InstanceRecord(url: targetUrl, active: true));
+      }
       final model = AppModel(
-        store: MemoryVaultStore(),
+        store: store,
         files: files,
         client: client,
         openLink: openLink,
@@ -1291,7 +1297,7 @@ void main() {
     });
 
     testWidgets('Library: tools hold the generator', (tester) async {
-      await start(tester);
+      await start(tester, targetUrl: devInstanceUrl);
       await tester.tap(find.text('Инструменты'));
       await tester.pumpAndSettle();
       expect(find.text('Генератор README'), findsOneWidget);

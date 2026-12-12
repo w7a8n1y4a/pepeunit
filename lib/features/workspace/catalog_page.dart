@@ -34,6 +34,7 @@ class CatalogPage extends StatefulWidget {
     this.busy = false,
     this.failure,
     this.retry,
+    this.emptyLabel,
     super.key,
   });
 
@@ -52,6 +53,7 @@ class CatalogPage extends StatefulWidget {
   final bool busy;
   final String? failure;
   final VoidCallback? retry;
+  final String? emptyLabel;
 
   @override
   State<CatalogPage> createState() => _CatalogPageState();
@@ -115,7 +117,8 @@ class _CatalogPageState extends State<CatalogPage> {
           WorkspaceSurface(
             padding: const EdgeInsets.all(20),
             child: Text(
-              localized(language, 'Ничего не найдено', 'No results found'),
+              widget.emptyLabel ??
+                  localized(language, 'Ничего не найдено', 'No results found'),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ),

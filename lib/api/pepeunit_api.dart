@@ -14,7 +14,6 @@ import '../locale/failure.dart';
 import '../registry/repo.dart';
 import '../units/manifest.dart';
 import '../units/unit.dart';
-import 'backend_version.dart';
 
 class ApiException implements Exception {
   ApiException(this.status, this.body);
@@ -179,17 +178,7 @@ class PepeunitApi {
     final profileUrl = '$origin$instancePath';
     final response = await _client.get(Uri.parse(profileUrl)).timeout(_timeout);
     _ensureOk(response);
-    final json = _object(response);
-    final version = json['version'] as String? ?? '';
-    if (version.isNotEmpty && !backendCompatible(version)) {
-      throw ApiException.local(
-        'На инстансе установлена версия $version. Этот клиент поддерживает '
-            '$backendVersionRange. Обновите клиент или выберите другой инстанс.',
-        'The instance is running version $version. This client supports '
-            '$backendVersionRange. Update the client or choose another instance.',
-      );
-    }
-    return portraitFromJson(json, url: profileUrl);
+    return portraitFromJson(_object(response), url: profileUrl);
   }
 
   /// Error code names with their numbers. Public, like the portrait.
@@ -219,12 +208,24 @@ class PepeunitApi {
   Future<({int total, List<PeerHead> items})> peers({
     required int offset,
     required int limit,
+  }) => _peerPage(offset: offset, limit: limit);
+
+  Future<({int total, List<PeerHead> items})> moderationPeerPage(
+    String token, {
+    required int offset,
+  }) => _peerPage(offset: offset, token: token);
+
+  Future<({int total, List<PeerHead> items})> _peerPage({
+    required int offset,
+    int? limit,
+    String? token,
   }) async {
     final response = await _send(
       'GET',
       '/peers',
+      token: token,
       query: {'offset': offset, 'limit': limit},
-      json: false,
+      json: token != null,
     );
     final json = _object(response);
     final items = <PeerHead>[];

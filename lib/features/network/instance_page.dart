@@ -27,6 +27,7 @@ import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 import 'instance_dashboard.dart';
 import 'instance_operations.dart';
+import 'instance_peers_page.dart';
 import 'instance_settings_content.dart';
 import 'network_chrome.dart';
 import 'users_page.dart';
@@ -62,6 +63,7 @@ class _InstancePageState extends State<InstancePage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _watchResign());
+    _loadPortrait();
   }
 
   @override
@@ -89,6 +91,7 @@ class _InstancePageState extends State<InstancePage> {
       _message = null;
       _confirmDelete = false;
       _watchResign();
+      _loadPortrait();
     }
   }
 
@@ -102,6 +105,26 @@ class _InstancePageState extends State<InstancePage> {
 
   void _resetScroll() {
     if (_contentScroll.hasClients) _contentScroll.jumpTo(0);
+  }
+
+  void _loadPortrait() {
+    final url = widget.url;
+    if (url.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || widget.url != url) return;
+      final model = AppScope.of(context);
+      try {
+        await model.loadInstancePortrait(url);
+      } catch (error) {
+        if (!mounted ||
+            widget.url != url ||
+            model.portraitOf(url) != null ||
+            _pending != null) {
+          return;
+        }
+        setState(() => _failure = '$error');
+      }
+    });
   }
 
   void _select(String id) {
@@ -124,8 +147,9 @@ class _InstancePageState extends State<InstancePage> {
     final owner = signedIn && target?.ownsInstance == true;
     final commands = signedIn && target?.managesPeers == true;
     final peer = model.peers[url];
-    final canModerate =
+    final canModeratePeer =
         !current &&
+        widget.initialSection == 'peer-moderation' &&
         target?.signedIn == true &&
         target?.managesPeers == true &&
         peer != null;
@@ -139,7 +163,8 @@ class _InstancePageState extends State<InstancePage> {
       'ops' when commands => 'ops',
       'settings' when owner => 'instance',
       'settings' when commands => 'ops',
-      'moderation' when canModerate => 'moderation',
+      'moderation' when commands => 'moderation',
+      'peer-moderation' when canModeratePeer => 'peer-moderation',
       final category when owner && settingCategory(category) != null =>
         category,
       _ => 'overview',
@@ -156,7 +181,7 @@ class _InstancePageState extends State<InstancePage> {
       signedIn: signedIn,
       owner: owner,
       commands: commands,
-      canModerate: canModerate,
+      canModeratePeer: canModeratePeer,
     );
     final session = (target?.url, target?.userUuid);
     final content = switch (active) {
@@ -177,7 +202,12 @@ class _InstancePageState extends State<InstancePage> {
         ),
       ),
       'ops' => InstanceOperations(key: ValueKey(session)),
-      'moderation' when canModerate => _moderation(language, peer, federation),
+      'moderation' => InstancePeersPage(key: ValueKey(session)),
+      'peer-moderation' when canModeratePeer => _moderation(
+        language,
+        peer,
+        federation,
+      ),
       'overview' => _overview(
         model,
         language,
@@ -406,7 +436,7 @@ class _InstancePageState extends State<InstancePage> {
     required bool signedIn,
     required bool owner,
     required bool commands,
-    required bool canModerate,
+    required bool canModeratePeer,
   }) => [
     (
       id: 'overview',
@@ -431,9 +461,9 @@ class _InstancePageState extends State<InstancePage> {
         label: localized(language, 'Панель мониторинга', 'Dashboard'),
         icon: 'assets/icons/sections/panel.svg',
       ),
-    if (canModerate)
+    if (commands || canModeratePeer)
       (
-        id: 'moderation',
+        id: commands ? 'moderation' : 'peer-moderation',
         label: localized(language, 'Модерация', 'Moderation'),
         icon: 'assets/icons/actions/admin.svg',
       ),
@@ -555,9 +585,11 @@ class _InstancePageState extends State<InstancePage> {
           children: [
             for (final option in options)
               HintTarget(
-                id: option.id == 'dashboard'
-                    ? 'dashboard'
-                    : 'instance-sections',
+                id: switch (option.id) {
+                  'dashboard' || 'moderation' => option.id,
+                  'peer-moderation' => 'peer',
+                  _ => 'instance-sections',
+                },
                 title: option.label,
                 color: networkColor,
                 child: Semantics(
@@ -792,6 +824,13 @@ class _InstancePageState extends State<InstancePage> {
               spacing: 8,
               runSpacing: 8,
               children: [
+                if (portrait?.telegram == true)
+                  _action(
+                    'telegram',
+                    localized(language, 'Телеграм бот', 'Telegram Bot'),
+                    () => _telegram(language, model),
+                    primary: true,
+                  ),
                 if (current && model.vault.hasKey)
                   _action(
                     'identity',
@@ -806,12 +845,6 @@ class _InstancePageState extends State<InstancePage> {
                     localized(language, 'Войти в аккаунт', 'Sign in'),
                     () => context.push('/people'),
                     primary: true,
-                  ),
-                if (portrait?.telegram == true)
-                  _action(
-                    'telegram',
-                    localized(language, 'Телеграм бот', 'Telegram Bot'),
-                    () => _telegram(language, model),
                   ),
               ],
             ),

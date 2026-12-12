@@ -129,6 +129,7 @@ class WorkspaceSurface extends StatelessWidget {
 enum WorkspaceStatusTone {
   neutral(workspaceSecondary),
   success(addColor),
+  pending(Color(0xFFFFD54F)),
   warning(Color(0xFFFFA392)),
   error(Color(0xFFFF7777));
 

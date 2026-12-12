@@ -258,6 +258,12 @@ class _PepeunitAppState extends State<PepeunitApp> {
           ),
           GoRoute(
             path: 'track',
+            redirect: (context, _) {
+              final model = AppScope.of(context);
+              return model.signedIn && model.target?.ownsInstance == true
+                  ? null
+                  : '/peers/search';
+            },
             builder: (context, state) => const NetworkAddPage(track: true),
           ),
           GoRoute(
@@ -702,6 +708,8 @@ class _PepeunitAppState extends State<PepeunitApp> {
           ),
           GoRoute(
             path: 'tools',
+            redirect: (context, _) =>
+                AppScope.of(context).target == null ? '/peers/search' : null,
             builder: (context, state) => const ToolsPage(),
           ),
           GoRoute(

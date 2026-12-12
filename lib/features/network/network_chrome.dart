@@ -41,7 +41,7 @@ String trustLabel(String language, String trust) {
 
 WorkspaceStatusTone trustStatusTone(String trust) => switch (trust) {
   'Trust' => WorkspaceStatusTone.success,
-  'Pending' => WorkspaceStatusTone.warning,
+  'Pending' => WorkspaceStatusTone.pending,
   'Blocking' => WorkspaceStatusTone.error,
   _ => WorkspaceStatusTone.neutral,
 };

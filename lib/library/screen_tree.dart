@@ -5,7 +5,7 @@ import '../locale/languages.dart';
 enum ScreenKind { menu, search, list, form, card, pick, text, cell }
 
 /// Who may use a screen or a cell, from the least to the most.
-enum ScreenNeed { open, signedIn, creator, staff, owner }
+enum ScreenNeed { open, target, signedIn, creator, staff, owner }
 
 /// One screen of the client, a route pattern of `lib/main.dart`, or one cell
 /// of a screen: the address of the screen, `#`, and the id of the cell.
@@ -943,7 +943,12 @@ const screenTree = <ScreenNode>[
     open: true,
     need: ScreenNeed.owner,
   ),
-  ScreenNode('/peers/track#url', ScreenKind.cell, 'Ссылка', 'Link'),
+  ScreenNode(
+    '/peers/track#url',
+    ScreenKind.cell,
+    'Адрес инстанса',
+    'Instance address',
+  ),
   ScreenNode(
     '/peers/track#confirm',
     ScreenKind.cell,
@@ -1024,6 +1029,36 @@ const screenTree = <ScreenNode>[
     ScreenKind.cell,
     'Телеграм',
     'Telegram',
+    tone: 'add',
+  ),
+  ScreenNode(
+    '/peers/instance#moderation',
+    ScreenKind.cell,
+    'Модерация',
+    'Moderation',
+    need: ScreenNeed.staff,
+  ),
+  ScreenNode(
+    '/peers/instance#moderation-add',
+    ScreenKind.cell,
+    'Добавить инстанс',
+    'Add instance',
+    tone: 'add',
+    need: ScreenNeed.owner,
+  ),
+  ScreenNode(
+    '/peers/instance#moderation-refresh',
+    ScreenKind.cell,
+    'Обновить список',
+    'Refresh list',
+    need: ScreenNeed.staff,
+  ),
+  ScreenNode(
+    '/peers/instance#moderation-peer',
+    ScreenKind.cell,
+    'Соседний инстанс',
+    'Peer instance',
+    need: ScreenNeed.staff,
   ),
   ScreenNode(
     '/peers/instance#peer',
@@ -1580,6 +1615,7 @@ const screenTree = <ScreenNode>[
     'Инструменты',
     'Tools',
     open: true,
+    need: ScreenNeed.target,
   ),
   ScreenNode(
     '/library/tools#readme',

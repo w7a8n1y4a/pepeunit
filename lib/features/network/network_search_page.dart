@@ -46,7 +46,6 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
     final model = AppScope.of(context);
     final language = model.vault.language;
     final target = model.target;
-    final staff = target?.managesPeers == true;
     final urls = model.visibleInstances();
     final last = urls.isEmpty ? 0 : (urls.length - 1) ~/ catalogPageSize;
     final offset = _offset.clamp(0, last * catalogPageSize);
@@ -79,21 +78,20 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
         },
       ),
       filters: [
-        if (staff)
-          CatalogFilterGroup(
-            label: localized(language, 'Статус доверия', 'Trust status'),
-            choices: [
-              for (final status in trustStatuses)
-                (
-                  label: trustLabel(language, status),
-                  selected: model.query.trust.contains(status),
-                  onTap: () {
-                    setState(() => _offset = 0);
-                    model.toggleTrust(status);
-                  },
-                ),
-            ],
-          ),
+        CatalogFilterGroup(
+          label: localized(language, 'Статус доверия', 'Trust status'),
+          choices: [
+            for (final status in trustStatuses)
+              (
+                label: trustLabel(language, status),
+                selected: model.query.trust.contains(status),
+                onTap: () {
+                  setState(() => _offset = 0);
+                  model.toggleTrust(status);
+                },
+              ),
+          ],
+        ),
       ],
       beforeResults: _showSettings
           ? NetworkSearchSettings(

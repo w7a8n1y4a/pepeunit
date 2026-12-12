@@ -4,6 +4,7 @@ import 'dart:ui' show Tristate;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/alerts.dart';
 import 'package:pepeunit_client/account/identity.dart';
 import 'package:pepeunit_client/account/key_file_port.dart';
@@ -61,12 +62,15 @@ void main() {
       AppScope(model: model, child: const PepeunitApp(background: false)),
     );
     await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(NetworkSearchPage)));
 
     for (final section in [
+      'Главная',
       'Аппараты',
       'Репозитории',
       'Уведомления',
       'Панели',
+      'Инструменты',
     ]) {
       final button = tester.widget<TextButton>(
         find.ancestor(
@@ -93,7 +97,7 @@ void main() {
     await tester.tap(version);
     await tester.pumpAndSettle();
     expect(find.text('О приложении'), findsAtLeastNWidgets(2));
-    await tester.tap(find.text('Главная'));
+    router.go('/library/tools');
     await tester.pumpAndSettle();
     expect(find.byType(NetworkSearchPage), findsOneWidget);
 
@@ -105,6 +109,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(NetworkSearchPage), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    await model.adoptIdentity(
+      Identity(
+        publicKey: Uint8List.fromList([1]),
+        secretKey: Uint8List.fromList([2]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(model.vault.hasKey, isTrue);
+    for (final section in ['Главная', 'Инструменты']) {
+      final button = tester.widget<TextButton>(
+        find.ancestor(
+          of: find.text(section),
+          matching: find.byType(TextButton),
+        ),
+      );
+      expect(button.onPressed, isNull);
+    }
   });
 
   test('secret key file round-trips and the public key is derived', () {

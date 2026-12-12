@@ -11,6 +11,7 @@ import 'account/identity.dart';
 import 'account/key_file_port.dart';
 import 'account/vault.dart';
 import 'account/vault_store.dart';
+import 'api/backend_version.dart';
 import 'api/icon_disk.dart';
 import 'api/icon_disk_open.dart';
 import 'api/icon_store.dart';
@@ -92,7 +93,7 @@ class AppModel extends ChangeNotifier {
   bool networkBusy = false;
   String? networkFailure;
   String? profileLoadFailure;
-  bool get profileLoading => _signInProfile != null;
+  bool get profileLoading => _signInProfile != null && target != null;
 
   /// One HTTP client is shared by every origin the model talks to, so a
   /// page or an icon does not open a fresh pool and handshake per call.
@@ -149,7 +150,13 @@ class AppModel extends ChangeNotifier {
   int _noticeRetrySeconds = 3;
   final Set<String> discovered = {};
   final Map<String, PeerHead> peers = {};
+  Iterable<PeerHead> get moderationPeers => peers.values;
+  var moderationBusy = false;
+  String? moderationFailure;
+  var _moderationTicket = 0;
+  var _peerDirectoryRevision = 0;
   final Map<String, InstancePortrait> portraits = {};
+  final _portraitReads = <String, Future<InstancePortrait>>{};
 
   /// Icon bytes, keyed by origin and uuid. Reads go through [_icons].
   final IconStore _icons;
@@ -318,11 +325,13 @@ class AppModel extends ChangeNotifier {
     }
   }
 
-  /// With no favorite the built-in instances still get their portraits and
-  /// icons, so the search shows them like live ones.
+  /// With no favorite the known instances still get their portraits and icons.
   Future<void> _loadDefaults() async {
     final ticket = ++_ticket;
-    await _loadPortraits(ticket, defaultInstanceUrls.where(vault.admits));
+    await _loadPortraits(
+      visibleInstances(searched: false),
+      () => ticket == _ticket && !_disposed,
+    );
     if (ticket == _ticket && !_disposed) notifyListeners();
   }
 
@@ -347,11 +356,8 @@ class AppModel extends ChangeNotifier {
     }
     vault.publicKey = publicKey;
     vault.secretKey = identity.secretKeyBase64;
-    _signInProfile = null;
+    _signInProfile = loadProfile ? _SignInProfile(vault) : null;
     profileLoadFailure = null;
-    final profile = loadProfile && target != null
-        ? _SignInProfile(vault)
-        : null;
     final epoch = _targetEpoch;
     await _commit();
     if (_disposed ||
@@ -361,7 +367,6 @@ class AppModel extends ChangeNotifier {
       return;
     }
     if (loadProfile) {
-      _signInProfile = profile;
       unawaited(refreshTarget());
     } else {
       await refreshTarget();
@@ -1718,6 +1723,8 @@ class AppModel extends ChangeNotifier {
     _ticket++;
     _targetEpoch++;
     _clearCatalogs();
+    peers.clear();
+    discovered.clear();
     for (final instance in vault.instances) {
       instance.active = false;
     }
@@ -1767,9 +1774,14 @@ class AppModel extends ChangeNotifier {
     final current = vault.target;
     if (current == null) return;
     final ticket = ++_ticket;
+    bool active() => ticket == _ticket && !_disposed;
     networkBusy = true;
     networkFailure = null;
     notifyListeners();
+    final knownUrls = visibleInstances(searched: false).toSet()
+      ..remove(current.url);
+    final known = _loadPortraits(knownUrls, active);
+    Future<void>? currentIcon;
     try {
       final client = _clientFor(current.url);
       final portrait = await client.portrait();
@@ -1779,6 +1791,20 @@ class AppModel extends ChangeNotifier {
           ? portrait
           : portrait.applySettings(targetSettings!);
       portraits[current.url] = effective;
+      currentIcon = _loadPortraitIcon(
+        current.url,
+        () => ticket == _ticket && !_disposed,
+      );
+      _notifySoon();
+      final version = portrait.version;
+      if (version.isNotEmpty && !backendCompatible(version)) {
+        throw ApiException.local(
+          'На инстансе установлена версия $version. Этот клиент поддерживает '
+              '$backendVersionRange. Обновите клиент или выберите другой инстанс.',
+          'The instance is running version $version. This client supports '
+              '$backendVersionRange. Update the client or choose another instance.',
+        );
+      }
       _applyFlags(current, effective);
       await _ensureTargetSession(current, client);
       if (ticket != _ticket || _disposed) return;
@@ -1793,58 +1819,53 @@ class AppModel extends ChangeNotifier {
       await _commit();
       final limit = effective.pagination < 1 ? 100 : effective.pagination;
       final pageLimit = cappedLimit(limit);
-      // The url list and the peer rows do not depend on each other.
-      final urlsFuture = collectPages(
-        limit: pageLimit,
-        fetch: (offset, size) => client.peerUrls(offset: offset, limit: size),
-      );
-      final headsFuture = collectPages(
-        limit: pageLimit,
-        fetch: (offset, size) => client.peers(offset: offset, limit: size),
-      );
-      final List<String> urls;
-      final List<PeerHead> heads;
-      try {
-        urls = await urlsFuture;
-        heads = await headsFuture;
-      } catch (_) {
-        unawaited(urlsFuture.then((_) {}, onError: (_) {}));
-        unawaited(headsFuture.then((_) {}, onError: (_) {}));
-        rethrow;
-      }
-      if (ticket != _ticket) return;
-      peers.clear();
-      for (final head in heads) {
-        final canonical = _keepUrl(head.url);
-        if (canonical.isEmpty) continue;
-        peers[canonical] = PeerHead(
-          uuid: head.uuid,
-          url: canonical,
-          trust: head.trust,
-          lastPing: head.lastPing,
-          collectionStatus: head.collectionStatus,
-          collectionError: head.collectionError,
-          consecutiveSuccessCount: head.consecutiveSuccessCount,
-          lastSuccessDatetime: head.lastSuccessDatetime,
-          lastAttemptDatetime: head.lastAttemptDatetime,
-          portrait: head.portrait,
-        );
-        if (head.portrait != null) {
-          portraits[canonical] ??= head.portrait!;
+      final directoryRevision = _peerDirectoryRevision;
+      Object? directoryFailure;
+      Future<List<T>?> readDirectory<T>(Future<List<T>> request) async {
+        try {
+          return await request;
+        } catch (error) {
+          directoryFailure ??= error;
+          return null;
         }
       }
-      discovered
-        ..clear()
-        ..addAll(urls.map(_keepUrl))
-        ..addAll(peers.keys)
-        ..remove('');
+
+      final (urls, heads) = await (
+        readDirectory(
+          collectPages(
+            fetch: (offset) =>
+                client.peerUrls(offset: offset, limit: pageLimit),
+          ),
+        ),
+        readDirectory(
+          collectPages(
+            fetch: (offset) => client.peers(offset: offset, limit: pageLimit),
+          ),
+        ),
+      ).wait;
+      if (ticket != _ticket || _disposed) return;
+      if (directoryRevision == _peerDirectoryRevision) {
+        if (heads case final rows?) _replacePeers(rows);
+        if (urls case final rows?) {
+          discovered
+            ..clear()
+            ..addAll(rows.map(_keepUrl))
+            ..remove('');
+        }
+        discovered.addAll(peers.keys);
+      }
       for (final url in {...discovered, current.url}) {
         _ensureRecord(url);
       }
+      if (directoryFailure case final failure?) networkFailure = '$failure';
       await _commit();
       await _loadPortraits(
-        ticket,
-        {...discovered, current.url}.where((url) => url != current.url),
+        discovered.where(
+          (url) =>
+              url != current.url &&
+              (!knownUrls.contains(url) || !portraits.containsKey(url)),
+        ),
+        active,
       );
     } catch (error) {
       if (ticket != _ticket || _disposed) return;
@@ -1854,6 +1875,7 @@ class AppModel extends ChangeNotifier {
         profileLoadFailure = _problem(instanceHost(current.url), error);
       }
     } finally {
+      await Future.wait([known, ?currentIcon]);
       if (ticket == _ticket && !_disposed) {
         networkBusy = false;
         _syncNoticeStream();
@@ -1977,7 +1999,13 @@ class AppModel extends ChangeNotifier {
             uuid: iconUuid,
             fetch: () => client.icon(iconUuid),
           );
-          if (pngSize(bytes) != null) png = bytes;
+          if (pngSize(bytes) == null) return;
+          if (restore == null) {
+            png = bytes;
+          } else if (active() && vault.iconPng == restore.icon) {
+            vault.iconPng = base64.encode(bytes);
+            await _commit();
+          }
         } catch (error) {
           problems.add(_problem(host, error));
         }
@@ -1999,8 +2027,7 @@ class AppModel extends ChangeNotifier {
         vault.login = user.login ?? '';
       }
       final savedPng = png;
-      if (savedPng != null &&
-          (restore == null || vault.iconPng == restore.icon)) {
+      if (savedPng != null) {
         vault.iconPng = base64.encode(savedPng);
       }
       final savedAlerts = alerts;
@@ -2035,29 +2062,98 @@ class AppModel extends ChangeNotifier {
   /// Does not create a peer, whatever the role is.
   Future<void> rememberInstance(String raw) async {
     final url = canonicalInstanceUrl(raw);
-    final client = _clientFor(url);
-    final portrait = await client.portrait();
-    portraits[url] = portrait;
-    final uuid = portrait.iconUuid;
-    if (uuid != null && uuid.isNotEmpty) {
-      try {
-        await _icons.load(
-          origin: originOf(url),
-          uuid: uuid,
-          fetch: () => client.icon(uuid),
-        );
-      } catch (_) {}
-    }
+    await _readPortrait(url, () => !_disposed);
+    if (_disposed) return;
     if (!vault.pinned.contains(url)) vault.pinned.add(url);
     _ensureRecord(url);
     await _commit();
+  }
+
+  Future<void> loadInstancePortrait(String raw) async {
+    final url = canonicalInstanceUrl(raw);
+    if (url == target?.url) return;
+    bool active() => !_disposed && url != target?.url;
+    if (portraits.containsKey(url)) {
+      await _loadPortraitIcon(url, active);
+    } else {
+      await _readPortrait(url, active);
+    }
+  }
+
+  Future<void> refreshModerationPeers() async {
+    final current = target;
+    if (_disposed ||
+        current == null ||
+        !current.signedIn ||
+        !current.managesPeers) {
+      return;
+    }
+    final ticket = ++_moderationTicket;
+    final userUuid = current.userUuid;
+    bool active() => ticket == _moderationTicket && !_disposed;
+    bool hasAccess() =>
+        active() &&
+        current.userUuid == userUuid &&
+        current.signedIn &&
+        current.managesPeers;
+    moderationBusy = true;
+    moderationFailure = null;
+    notifyListeners();
+    try {
+      final client = _clientFor(current.url);
+      final token = current.token!;
+      final rows = await collectPages(
+        fetch: (offset) => client.moderationPeerPage(token, offset: offset),
+      );
+      if (!hasAccess()) return;
+      _peerDirectoryRevision++;
+      _replacePeers(rows);
+      discovered.addAll(peers.keys);
+      unawaited(
+        _loadPortraits(
+          peers.keys.where((url) => url != current.url),
+          hasAccess,
+          onlyMissing: true,
+        ),
+      );
+    } catch (error) {
+      if (hasAccess()) moderationFailure = '$error';
+    } finally {
+      if (active()) {
+        moderationBusy = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  void _replacePeers(List<PeerHead> rows) {
+    discovered.removeAll(peers.keys);
+    peers.clear();
+    for (final head in rows) {
+      final canonical = _keepUrl(head.url);
+      if (canonical.isEmpty) continue;
+      peers[canonical] = canonical == head.url
+          ? head
+          : PeerHead(
+              uuid: head.uuid,
+              url: canonical,
+              trust: head.trust,
+              lastPing: head.lastPing,
+              collectionStatus: head.collectionStatus,
+              collectionError: head.collectionError,
+              consecutiveSuccessCount: head.consecutiveSuccessCount,
+              lastSuccessDatetime: head.lastSuccessDatetime,
+              lastAttemptDatetime: head.lastAttemptDatetime,
+              portrait: head.portrait,
+            );
+    }
   }
 
   Future<void> createPeer(String raw) async {
     final current = _staffTarget();
     final url = canonicalInstanceUrl(raw);
     await _clientFor(current.url).createPeer(current.token!, url);
-    await refreshTarget();
+    if (identical(current, target)) await refreshModerationPeers();
   }
 
   /// Owner asks the current instance to start tracking [raw] as a peer.
@@ -2073,7 +2169,7 @@ class AppModel extends ChangeNotifier {
       throw StateError('peer');
     }
     await _clientFor(current.url).updatePeer(current.token!, head.uuid, trust);
-    await refreshTarget();
+    if (identical(current, target)) await refreshModerationPeers();
   }
 
   Future<void> deletePeer(String url) async {
@@ -2081,7 +2177,7 @@ class AppModel extends ChangeNotifier {
     final head = peers[url];
     if (head == null) throw StateError('peer');
     await _clientFor(current.url).deletePeer(current.token!, head.uuid);
-    await refreshTarget();
+    if (identical(current, target)) await refreshModerationPeers();
   }
 
   Future<void> scanPeer(String url) async {
@@ -2089,7 +2185,7 @@ class AppModel extends ChangeNotifier {
     final head = peers[url];
     if (head == null) throw StateError('peer');
     await _clientFor(current.url).scanPeer(current.token!, head.uuid);
-    await refreshTarget();
+    if (identical(current, target)) await refreshModerationPeers();
   }
 
   Future<void> scanAll() async {
@@ -2393,7 +2489,9 @@ class AppModel extends ChangeNotifier {
       _targetEpoch++;
       _ticket++;
       _clearCatalogs();
-      _signInProfile = null;
+      peers.clear();
+      discovered.clear();
+      if (target != null) _signInProfile = null;
       profileLoadFailure = null;
     }
     var found = false;
@@ -2409,6 +2507,9 @@ class AppModel extends ChangeNotifier {
   void _clearCatalogs() {
     _directoryTicket++;
     _registryTicket++;
+    _moderationTicket++;
+    moderationBusy = false;
+    moderationFailure = null;
     directory = null;
     registry = null;
     directoryOffset = 0;
@@ -2497,33 +2598,43 @@ class AppModel extends ChangeNotifier {
     record.telegram = portrait.telegram;
   }
 
-  Future<void> _loadPortraits(int ticket, Iterable<String> urls) async {
+  Future<void> _loadPortraits(
+    Iterable<String> urls,
+    bool Function() active, {
+    bool onlyMissing = false,
+  }) async {
     final pending = urls.toList();
-    final jobs = <(String origin, String uuid)>[];
-    void take(String url, String? uuid) {
-      if (uuid == null || uuid.isEmpty) return;
-      jobs.add((originOf(url), uuid));
-    }
-
     await _lanes(pending.length, (index) async {
-      if (ticket != _ticket) return false;
+      if (!active()) return false;
       final url = pending[index];
       try {
-        final portrait = await _clientFor(url).portrait();
-        if (ticket != _ticket) return false;
-        portraits[url] = portrait;
-        take(url, portrait.iconUuid);
-        _notifySoon();
-      } catch (_) {
-        take(url, portraits[url]?.iconUuid);
-      }
-      return true;
+        if (onlyMissing && portraitOf(url) != null) {
+          await _loadPortraitIcon(url, active);
+        } else {
+          await _readPortrait(url, active);
+        }
+      } catch (_) {}
+      return active();
     });
-    if (ticket != _ticket) return;
-    final targetUrl = vault.target?.url;
-    if (targetUrl != null) take(targetUrl, portraits[targetUrl]?.iconUuid);
-    await _fillIconJobs(jobs, () => ticket == _ticket);
   }
+
+  Future<void> _readPortrait(String url, bool Function() active) async {
+    try {
+      final portrait = await (_portraitReads[url] ??= _clientFor(url)
+          .portrait()
+          .whenComplete(() {
+            _portraitReads.remove(url);
+          }));
+      if (!active()) return;
+      portraits[url] = portrait;
+      _notifySoon();
+    } finally {
+      if (active()) await _loadPortraitIcon(url, active);
+    }
+  }
+
+  Future<void> _loadPortraitIcon(String url, bool Function() active) =>
+      _fillIcons(url: url, uuids: [portraitOf(url)?.iconUuid], active: active);
 
   String _keepUrl(String raw) {
     try {
