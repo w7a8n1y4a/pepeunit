@@ -80,6 +80,8 @@ The resource history shows CPU and memory usage for the whole Linux VM or machin
 
 `GET /api/v1/instance/resources` takes `start_datetime` and `end_datetime` and returns requested samples from the last 90 days. Monthly traffic has a separate `GET /api/v1/instance/traffic` endpoint.
 
+The Owner's **Dashboard → Limits** tab shows monthly traffic and current PostgreSQL and ClickHouse usage against the configured limits. `GET /api/v1/instance/storage` reads the current database sizes and limits in bytes.
+
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `pu_instance_pg_size_limit` | `1073741824` | PostgreSQL database size in bytes |
@@ -91,7 +93,7 @@ The resource history shows CPU and memory usage for the whole Linux VM or machin
 
 The first four values are positive integers up to `9223372036854775807`. The server uses them to calculate usage and generate [notifications](/user/alerts). The monthly period starts at midnight UTC on the selected day or on the last day of a shorter month. The monthly volume is estimated from sampled minutes. See [monitoring](/deployment/monitoring) for metric sources.
 
-The `Owner` can change **Network interfaces** under **Dashboard → History and limits → Limits**. The server reads the setting from PostgreSQL on each sample. When the selected interfaces change, the first reading establishes the new baseline and the following reading provides the next traffic sample.
+The `Owner` can change **Network interfaces** under **Dashboard → Limits → Edit limits**. The server reads the setting from PostgreSQL on each sample. When the selected interfaces change, the first reading establishes the new baseline and the following reading provides the next traffic sample.
 
 An empty setting enables automatic selection from the lowest-metric usable default routes for IPv4 and IPv6. Each interface is counted once. Set the list explicitly if a VPN, multiple uplinks, or bridges change where external traffic passes. Select interfaces at a single network layer to avoid counting the same traffic twice. The counters include all traffic on the selected interfaces, including LAN traffic.
 

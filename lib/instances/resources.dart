@@ -63,6 +63,44 @@ class InstanceNetworkTraffic {
   }
 }
 
+class InstanceStorageUsage {
+  const InstanceStorageUsage({
+    required this.postgres,
+    required this.clickhouse,
+  });
+
+  final DatabaseStorageUsage postgres;
+  final DatabaseStorageUsage clickhouse;
+
+  factory InstanceStorageUsage.fromJson(Map<String, Object?> json) {
+    return InstanceStorageUsage(
+      postgres: DatabaseStorageUsage.fromJson(
+        json['postgres'] as Map<String, Object?>,
+      ),
+      clickhouse: DatabaseStorageUsage.fromJson(
+        json['clickhouse'] as Map<String, Object?>,
+      ),
+    );
+  }
+}
+
+class DatabaseStorageUsage {
+  const DatabaseStorageUsage({
+    required this.usedBytes,
+    required this.limitBytes,
+  });
+
+  final num usedBytes;
+  final num limitBytes;
+
+  factory DatabaseStorageUsage.fromJson(Map<String, Object?> json) {
+    return DatabaseStorageUsage(
+      usedBytes: json['used_bytes'] as num,
+      limitBytes: json['limit_bytes'] as num,
+    );
+  }
+}
+
 const instanceResourceLimitKeys = {
   'pu_instance_pg_size_limit',
   'pu_instance_cc_size_limit',

@@ -2146,9 +2146,20 @@ class AppModel extends ChangeNotifier {
   Future<PublicInstanceDashboard> publicInstanceDashboard(String url) =>
       _clientFor(url).publicInstanceDashboard();
 
-  Future<InstanceDashboard> instanceDashboard(String window) {
+  Future<InstanceDashboard> instanceDashboard(
+    String window, {
+    String? group,
+    Future<void>? abortTrigger,
+    InstanceDashboardResponseCache? responseCache,
+  }) {
     final current = _staffTarget();
-    return _clientFor(current.url).instanceDashboard(current.token!, window);
+    return _clientFor(current.url).instanceDashboard(
+      current.token!,
+      window,
+      group: group,
+      abortTrigger: abortTrigger,
+      responseCache: responseCache,
+    );
   }
 
   Future<InstanceDashboardLogs> instanceDashboardLogs({
@@ -2156,6 +2167,10 @@ class AppModel extends ChangeNotifier {
     required String source,
     required String search,
     String? level,
+    String? container,
+    List<String> levels = const [],
+    String? view,
+    Future<void>? abortTrigger,
   }) {
     final current = _ownerTarget();
     return _clientFor(current.url).instanceDashboardLogs(
@@ -2164,12 +2179,21 @@ class AppModel extends ChangeNotifier {
       source: source,
       search: search,
       level: level,
+      container: container,
+      levels: levels,
+      view: view,
+      abortTrigger: abortTrigger,
     );
   }
 
   Future<InstanceNetworkTraffic> instanceNetworkTraffic() {
     final current = _ownerTarget();
     return _clientFor(current.url).instanceNetworkTraffic(current.token!);
+  }
+
+  Future<InstanceStorageUsage> instanceStorageUsage() {
+    final current = _ownerTarget();
+    return _clientFor(current.url).instanceStorageUsage(current.token!);
   }
 
   /// Backend allows Admin and Owner (`[UserRole.ADMIN]`) to start integration tests.

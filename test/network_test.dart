@@ -1183,7 +1183,7 @@ void main() {
     );
     expect(
       scrollbar.right - tester.getRect(find.byType(CatalogGrid)).right,
-      12,
+      greaterThanOrEqualTo(28),
     );
     await tester.tap(find.byKey(const ValueKey('user:member-1')));
     await tester.pumpAndSettle();

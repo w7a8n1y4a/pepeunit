@@ -17,6 +17,7 @@ class MonitoringPanel extends StatelessWidget {
     this.maximum,
     this.available = true,
     this.showHistory = false,
+    this.statisticsTable = false,
     super.key,
   });
 
@@ -29,6 +30,7 @@ class MonitoringPanel extends StatelessWidget {
   final double? maximum;
   final bool available;
   final bool showHistory;
+  final bool statisticsTable;
 
   @override
   Widget build(BuildContext context) => DetailSection(
@@ -65,6 +67,7 @@ class MonitoringPanel extends StatelessWidget {
   );
 
   Widget _plot(String type) => PanelVisualization(
+    key: statisticsTable && key != null ? PageStorageKey((key, type)) : null,
     type: type,
     series: series,
     unit: unit,
@@ -72,7 +75,9 @@ class MonitoringPanel extends StatelessWidget {
     maximum: maximum,
     language: language,
     showTime: type != 'stat' && type != 'category-bars',
-    showSource: series.length > 1 || type == 'series-heatmap',
+    showSource:
+        statisticsTable || series.length > 1 || type == 'series-heatmap',
+    statisticsTable: statisticsTable,
   );
 }
 

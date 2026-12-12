@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart' show PointerSignalEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -49,6 +50,24 @@ class WorkspaceFullscreen extends InheritedWidget {
       active != oldWidget.active;
 }
 
+class WorkspaceScrollTargets extends InheritedWidget {
+  const WorkspaceScrollTargets(this._routes, {required super.child, super.key});
+
+  final Map<ScrollController, ModalRoute<dynamic>?> _routes;
+
+  static WorkspaceScrollTargets? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<WorkspaceScrollTargets>();
+
+  void register(ScrollController controller, ModalRoute<dynamic>? route) =>
+      _routes[controller] = route;
+
+  void unregister(ScrollController controller) => _routes.remove(controller);
+
+  @override
+  bool updateShouldNotify(WorkspaceScrollTargets oldWidget) =>
+      !identical(_routes, oldWidget._routes);
+}
+
 class WorkspaceShell extends StatefulWidget {
   const WorkspaceShell({
     required this.router,
@@ -74,16 +93,31 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   var _drawerOpen = false;
   var _fullscreen = false;
   var _gpuCacheLimited = false;
+  final _scrollTargets = <ScrollController, ModalRoute<dynamic>?>{};
 
   GoRouter get router => widget.router;
 
   late Uri _location;
 
   bool get _viewingDashboard {
+    if (const {
+      '/peers/instance',
+      '/peers/tune/resources',
+    }.contains(_location.path)) {
+      return true;
+    }
     final segments = _location.pathSegments;
     return segments.length == 2 &&
         segments.first == 'dashboards' &&
         !const {'new', 'search'}.contains(segments[1]);
+  }
+
+  void _onSidebarWheel(PointerSignalEvent event) {
+    for (final entry in _scrollTargets.entries) {
+      if (entry.value?.isCurrent == false) continue;
+      forwardWorkspaceWheel(entry.key, event);
+      return;
+    }
   }
 
   @override
@@ -171,16 +205,19 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
               body: Row(
                 children: [
                   if (!mobile && showNavigation && !readingDocs)
-                    SafeArea(
-                      right: false,
-                      minimum: const EdgeInsets.all(12),
-                      child: SizedBox(
-                        width: sidebarWidth,
-                        child: WorkspaceSelection(
-                          _WorkspaceSidebar(
-                            location: _location,
-                            onOpen: (next) => _open(model, next),
-                            onSearch: openSearch,
+                    WorkspaceWheelRegion(
+                      onWheel: _onSidebarWheel,
+                      child: SafeArea(
+                        right: false,
+                        minimum: const EdgeInsets.all(12),
+                        child: SizedBox(
+                          width: sidebarWidth,
+                          child: WorkspaceSelection(
+                            _WorkspaceSidebar(
+                              location: _location,
+                              onOpen: (next) => _open(model, next),
+                              onSearch: openSearch,
+                            ),
                           ),
                         ),
                       ),
@@ -209,7 +246,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                             child: MediaQuery.removeViewInsets(
                               context: context,
                               removeBottom: !fullScreen,
-                              child: widget.child,
+                              child: WorkspaceScrollTargets(
+                                _scrollTargets,
+                                child: widget.child,
+                              ),
                             ),
                           ),
                         ),

@@ -1,1 +1,1 @@
-Selects Backend or all Docker container logs.
+Choose Backend or an individual container by name.

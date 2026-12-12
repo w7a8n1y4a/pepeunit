@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../dashboards/dashboard.dart';
 
 Iterable<Map<String, Object?>> _rows(Object? value) =>
@@ -42,37 +44,73 @@ class PublicDashboardPeer {
 
 class InstanceDashboard {
   InstanceDashboard.fromJson(Map<String, Object?> json)
-    : metrics = _rows(json['metrics'])
-          .map(InstanceDashboardMetric.fromJson)
-          .toList(),
+    : metrics = _readMetrics(json['metrics']),
       prometheus = (json['status'] as Map)['prometheus'] == true;
 
   final List<InstanceDashboardMetric> metrics;
   final bool prometheus;
+
+  static List<InstanceDashboardMetric> _readMetrics(Object? value) {
+    final timestamps = <String, DateTime>{};
+    DateTime parseTime(String text) =>
+        timestamps[text] ??= DateTime.parse(text);
+    return [
+      for (final row in _rows(value))
+        InstanceDashboardMetric.fromJson(row, parseTime: parseTime),
+    ];
+  }
+}
+
+class InstanceDashboardResponseCache {
+  static const _maxResponseBytes = 8 * 1024 * 1024;
+
+  Uint8List? _body;
+  InstanceDashboard? _snapshot;
+
+  InstanceDashboard parse(Uint8List body, InstanceDashboard Function() decode) {
+    final previous = _body;
+    if (previous != null && _sameBody(previous, body)) return _snapshot!;
+
+    final snapshot = decode();
+    final retain = body.length <= _maxResponseBytes;
+    _body = retain ? body : null;
+    _snapshot = retain ? snapshot : null;
+    return snapshot;
+  }
+
+  bool _sameBody(Uint8List previous, Uint8List current) {
+    if (previous.length != current.length) return false;
+    for (var index = 0; index < current.length; index++) {
+      if (previous[index] != current[index]) return false;
+    }
+    return true;
+  }
 }
 
 class InstanceDashboardMetric {
-  InstanceDashboardMetric.fromJson(Map<String, Object?> json)
-    : id = json['id'] as String,
-      group = json['group'] as String,
-      title = json['title'] as String,
-      unit = json['unit'] as String,
-      kind = json['kind'] as String,
-      available = json['available'] != false,
-      series = [
-        for (final (index, source) in _rows(json['series']).indexed)
-          DashboardSeries(
-            unitIoUuid: '${json['id']}:$index',
-            name: source['name'] as String,
-            points: [
-              for (final point in _rows(source['points']))
-                DashboardPoint(
-                  time: DateTime.parse(point['timestamp'] as String),
-                  value: point['value'],
-                ),
-            ],
-          ),
-      ];
+  InstanceDashboardMetric.fromJson(
+    Map<String, Object?> json, {
+    DateTime Function(String) parseTime = DateTime.parse,
+  }) : id = json['id'] as String,
+       group = json['group'] as String,
+       title = json['title'] as String,
+       unit = json['unit'] as String,
+       kind = json['kind'] as String,
+       available = json['available'] != false,
+       series = [
+         for (final (index, source) in _rows(json['series']).indexed)
+           DashboardSeries(
+             unitIoUuid: '${json['id']}:$index',
+             name: source['name'] as String,
+             points: [
+               for (final point in _rows(source['points']))
+                 DashboardPoint(
+                   time: parseTime(point['timestamp'] as String),
+                   value: point['value'],
+                 ),
+             ],
+           ),
+       ];
 
   final String id;
   final String group;
@@ -85,11 +123,18 @@ class InstanceDashboardMetric {
 
 class InstanceDashboardLogs {
   InstanceDashboardLogs.fromJson(Map<String, Object?> json)
-    : entries = _rows(json['entries']).map(InstanceLogEntry.fromJson).toList(),
+    : hasContainerInventory = json['containers'] is List,
+      containers =
+          (json['containers'] as List?)?.whereType<String>().toList() ??
+          const [],
+      entries = _rows(json['entries']).map(InstanceLogEntry.fromJson).toList()
+        ..sort((left, right) => left.timestamp.compareTo(right.timestamp)),
       groups = _rows(json['groups']).map(InstanceLogGroup.fromJson).toList(),
       aggregationAvailable = json['aggregation_available'] != false,
       truncated = json['truncated'] == true;
 
+  final bool hasContainerInventory;
+  final List<String> containers;
   final List<InstanceLogEntry> entries;
   final List<InstanceLogGroup> groups;
   final bool aggregationAvailable;
@@ -101,12 +146,14 @@ class InstanceLogEntry {
     : timestamp = DateTime.parse(json['timestamp'] as String),
       container = json['container'] as String? ?? '',
       level = json['level'] as String?,
-      message = json['message'] as String;
+      message = json['message'] as String,
+      traceback = json['traceback'] as String?;
 
   final DateTime timestamp;
   final String container;
   final String? level;
   final String message;
+  final String? traceback;
 }
 
 class InstanceLogGroup {

@@ -809,7 +809,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
         ),
         scaffoldBackgroundColor: sceneBackground,
         colorScheme: const ColorScheme.dark(
-          primary: Color(0xFFFF9800),
+          primary: Color(0xFF78D1EF),
           surface: sceneBackground,
           onSurface: Color(0xFFFFFFFF),
         ),

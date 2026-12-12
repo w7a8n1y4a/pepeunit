@@ -1,1 +1,1 @@
-Opens instance usage measurements, monthly traffic, and resource limits.
+Opens the monthly traffic, PostgreSQL, and ClickHouse usage limits.

@@ -103,6 +103,9 @@ class DashboardTimingControls extends StatelessWidget {
     required this.onRefresh,
     required this.tight,
     required this.iconOnlyRefresh,
+    this.periods = _periods,
+    this.spread = false,
+    this.refreshHint = 'card',
     super.key,
   });
 
@@ -114,6 +117,9 @@ class DashboardTimingControls extends StatelessWidget {
   final VoidCallback? onRefresh;
   final bool tight;
   final bool iconOnlyRefresh;
+  final List<int> periods;
+  final bool spread;
+  final String refreshHint;
 
   static const _periods = [
     300,
@@ -148,6 +154,7 @@ class DashboardTimingControls extends StatelessWidget {
     final refresh = localized(language, 'Обновить', 'Refresh');
     final refreshes = {0, 5, 15, 30, 60, 300, refreshSeconds}.toList()..sort();
     return Wrap(
+      alignment: spread ? WrapAlignment.spaceBetween : WrapAlignment.start,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 6,
       runSpacing: 4,
@@ -160,7 +167,7 @@ class DashboardTimingControls extends StatelessWidget {
             icon: tight ? Icons.schedule_outlined : null,
             maxWidth: tight ? 96 : 160,
             value: range,
-            options: _periods,
+            options: periods,
             optionLabel: _duration,
             onChanged: onRange,
           ),
@@ -170,7 +177,7 @@ class DashboardTimingControls extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               _DashboardTimingButton(
-                hint: 'card',
+                hint: refreshHint,
                 title: refresh,
                 label: iconOnlyRefresh ? null : refresh,
                 icon: Icons.refresh,

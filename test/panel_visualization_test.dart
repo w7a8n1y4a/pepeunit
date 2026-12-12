@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
@@ -8,6 +9,71 @@ import 'package:pepeunit_client/features/units/unit_panels.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 
 void main() {
+  testWidgets(
+    'dense heatmaps inspect a bucket without a widget for every cell',
+    (tester) async {
+      final series = [
+        for (var row = 0; row < 24; row++)
+          DashboardSeries(
+            unitIoUuid: 'row-$row',
+            name: 'Container $row',
+            points: [
+              for (var minute = 0; minute <= 360; minute++)
+                DashboardPoint(
+                  time: _start.add(Duration(minutes: minute)),
+                  value: row > 0
+                      ? row
+                      : switch (minute) {
+                          0 => 8,
+                          1 => 24,
+                          _ => null,
+                        },
+                ),
+            ],
+          ),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 720,
+                height: 350,
+                child: PanelVisualization(
+                  type: 'series-heatmap',
+                  language: 'en',
+                  unit: 'By',
+                  series: series,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(Tooltip).evaluate().length, lessThanOrEqualTo(24));
+      final label = tester.getRect(find.text('Container 0'));
+      final firstBucket = Offset(label.right + 1, label.center.dy);
+      final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await pointer.addPointer(location: Offset.zero);
+      await pointer.moveTo(firstBucket);
+      await tester.pump();
+      expect(find.textContaining('24 B'), findsOneWidget);
+
+      await pointer.moveTo(firstBucket.translate(100, 0));
+      await tester.pump();
+      expect(find.textContaining('No data'), findsOneWidget);
+      await pointer.removePointer();
+      await tester.pump();
+      expect(find.textContaining('No data'), findsNothing);
+
+      await tester.tapAt(firstBucket);
+      await tester.pump();
+      expect(find.textContaining('24 B'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('decimal prefixes keep three significant digits at boundaries', () {
     String bytes(double value) =>
         dashboardNumberLabel(value, unit: 'By', language: 'ru');

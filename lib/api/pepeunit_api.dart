@@ -86,6 +86,7 @@ class PepeunitApi {
     Object? body,
     List<String>? pairs,
     Duration? timeout,
+    Future<void>? abortTrigger,
     bool bytes = false,
     bool json = true,
   }) async {
@@ -93,6 +94,13 @@ class PepeunitApi {
     final headers = json ? _jsonHeaders(token) : null;
     final encoded = body == null ? null : _encodeBody(body);
     final Future<http.Response> pending = switch (method) {
+      'GET' when abortTrigger != null =>
+        _client
+            .send(
+              http.AbortableRequest('GET', uri, abortTrigger: abortTrigger)
+                ..headers.addAll(headers ?? const {}),
+            )
+            .then(http.Response.fromStream),
       'POST' => _client.post(uri, headers: headers, body: encoded),
       'PATCH' => _client.patch(uri, headers: headers, body: encoded),
       'PUT' => _client.put(uri, headers: headers, body: encoded),
@@ -365,15 +373,25 @@ class PepeunitApi {
 
   Future<InstanceDashboard> instanceDashboard(
     String token,
-    String window,
-  ) async {
+    String window, {
+    String? group,
+    Future<void>? abortTrigger,
+    InstanceDashboardResponseCache? responseCache,
+  }) async {
     final response = await _send(
       'GET',
       '/instance/dashboard',
       token: token,
-      query: {'window': window},
+      query: {'window': window, 'group': ?group},
+      abortTrigger: abortTrigger,
+      bytes: responseCache != null,
     );
-    return InstanceDashboard.fromJson(_object(response));
+    InstanceDashboard decode() {
+      if (responseCache != null) _ensureOk(response);
+      return InstanceDashboard.fromJson(_object(response));
+    }
+
+    return responseCache?.parse(response.bodyBytes, decode) ?? decode();
   }
 
   Future<InstanceDashboardLogs> instanceDashboardLogs(
@@ -382,6 +400,10 @@ class PepeunitApi {
     required String source,
     required String search,
     String? level,
+    String? container,
+    List<String> levels = const [],
+    String? view,
+    Future<void>? abortTrigger,
   }) async {
     final response = await _send(
       'GET',
@@ -392,7 +414,11 @@ class PepeunitApi {
         'source': source,
         'search': search.isEmpty ? null : search,
         'level': level,
+        'container': container,
+        'levels': levels.isEmpty ? null : levels.join(','),
+        'view': view,
       },
+      abortTrigger: abortTrigger,
     );
     return InstanceDashboardLogs.fromJson(_object(response));
   }
@@ -400,6 +426,11 @@ class PepeunitApi {
   Future<InstanceNetworkTraffic> instanceNetworkTraffic(String token) async {
     final response = await _send('GET', '/instance/traffic', token: token);
     return InstanceNetworkTraffic.fromJson(_object(response));
+  }
+
+  Future<InstanceStorageUsage> instanceStorageUsage(String token) async {
+    final response = await _send('GET', '/instance/storage', token: token);
+    return InstanceStorageUsage.fromJson(_object(response));
   }
 
   Future<void> reboot(String token) async {

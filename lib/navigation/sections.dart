@@ -58,7 +58,7 @@ const menuSections = <MenuSection>[
   MenuSection(
     id: 'dashboards',
     titles: {'ru': 'Панели', 'en': 'Dashboards'},
-    color: Color(0xFFFFFF33),
+    color: Color(0xFF52D6C2),
     q: -1,
     r: 0,
     icon: 'assets/icons/sections/panel.svg',

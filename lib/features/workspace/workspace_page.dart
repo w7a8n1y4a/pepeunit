@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -12,6 +13,55 @@ import 'workspace_selection.dart';
 
 const workspaceBorder = Color(0xFF414149);
 const workspaceSecondary = Color(0xFFC0C0C9);
+
+void forwardWorkspaceWheel(
+  ScrollController controller,
+  PointerSignalEvent signal,
+) {
+  if (signal is! PointerScrollEvent || controller.positions.length != 1) return;
+  final position = controller.position;
+  if (!position.hasContentDimensions) return;
+  final delta = axisDirectionIsReversed(position.axisDirection)
+      ? -signal.scrollDelta.dy
+      : signal.scrollDelta.dy;
+  final destination = (position.pixels + delta).clamp(
+    position.minScrollExtent,
+    position.maxScrollExtent,
+  );
+  if (delta == 0 || destination == position.pixels) return;
+  GestureBinding.instance.pointerSignalResolver.register(signal, (_) {
+    if (!controller.positions.contains(position)) return;
+    position.pointerScroll(delta);
+    signal.respond(allowPlatformDefault: false);
+  });
+}
+
+class WorkspaceWheelRegion extends StatelessWidget {
+  const WorkspaceWheelRegion({
+    required this.onWheel,
+    required this.child,
+    super.key,
+  });
+
+  final ValueChanged<PointerSignalEvent> onWheel;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.passthrough,
+    children: [
+      child,
+      // Handle the wheel before a scrollable under this region can claim it.
+      Positioned.fill(
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerSignal: onWheel,
+        ),
+      ),
+    ],
+  );
+}
+
 final workspaceDangerButtonGrain = GrainTile(errorColor, 5, seed: 23);
 final _workspaceErrorGrain = GrainTile(
   Color.lerp(hexFill, errorColor, .27)!,
@@ -79,7 +129,7 @@ class WorkspaceSurface extends StatelessWidget {
 enum WorkspaceStatusTone {
   neutral(workspaceSecondary),
   success(addColor),
-  warning(Color(0xFFFFCF5A)),
+  warning(Color(0xFFFFA392)),
   error(Color(0xFFFF7777));
 
   const WorkspaceStatusTone(this.color);
@@ -150,7 +200,6 @@ class WorkspacePage extends StatelessWidget {
     this.actions = const [],
     this.primaryAction,
     this.compactActions,
-    this.headerEndInset = 0,
     this.titleStyle,
     this.matchBottomInset = false,
     this.onBack,
@@ -167,7 +216,6 @@ class WorkspacePage extends StatelessWidget {
   final List<Widget> actions;
   final Widget? primaryAction;
   final List<Widget>? compactActions;
-  final double headerEndInset;
   final TextStyle? titleStyle;
   final bool matchBottomInset;
   final VoidCallback? onBack;
@@ -320,10 +368,7 @@ class WorkspacePage extends StatelessWidget {
               final content = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: EdgeInsetsDirectional.only(end: headerEndInset),
-                    child: headerContent,
-                  ),
+                  headerContent,
                   SizedBox(height: dense ? 6 : 22),
                   if (scrollable) child else Expanded(child: child),
                 ],

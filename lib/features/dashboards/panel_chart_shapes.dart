@@ -179,27 +179,52 @@ class _ChartPainter extends CustomPainter {
       ..strokeWidth = 2.2;
     final path = Path();
     final dots = Paint();
-    Offset? last;
+    _PlotPoint? last;
+    Offset? segmentStart;
     var segmentLength = 0;
+    var pendingHorizontal = false;
+
+    void lineTo(_PlotPoint point) {
+      final offset = _point(rect, point.x, point.y!);
+      path.lineTo(offset.dx, offset.dy);
+    }
+
+    void finishSegment() {
+      final point = last;
+      if (point == null) return;
+      if (segmentLength == 1) {
+        canvas.drawCircle(segmentStart!, 3.4, dots);
+      } else if (pendingHorizontal) {
+        lineTo(point);
+      }
+      last = null;
+      segmentLength = 0;
+      pendingHorizontal = false;
+    }
+
     for (final point in series.points) {
       final y = point.y;
       if (y == null) {
-        if (segmentLength == 1) canvas.drawCircle(last!, 3.4, dots);
-        last = null;
-        segmentLength = 0;
+        finishSegment();
         continue;
       }
-      final offset = _point(rect, point.x, y);
-      if (last == null) {
+      final previous = last;
+      if (previous == null) {
+        final offset = _point(rect, point.x, y);
+        segmentStart = offset;
         dots.color = _valueColor(y, series.color);
         path.moveTo(offset.dx, offset.dy);
+      } else if (y == previous.y) {
+        pendingHorizontal = true;
       } else {
-        path.lineTo(offset.dx, offset.dy);
+        if (pendingHorizontal) lineTo(previous);
+        lineTo(point);
+        pendingHorizontal = false;
       }
       segmentLength++;
-      last = offset;
+      last = point;
     }
-    if (segmentLength == 1) canvas.drawCircle(last!, 3.4, dots);
+    finishSegment();
     canvas.drawPath(path, paint);
   }
 

@@ -22,7 +22,7 @@ Color logLevelColor(String level) {
     case 'info':
       return const Color(0xFF00C853);
     case 'warning':
-      return const Color(0xFFFFC107);
+      return const Color(0xFFFFA392);
     case 'error':
       return errorColor;
     case 'critical':
@@ -375,7 +375,7 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
         CodeWordButton(
           label: localized(language, 'Сброс', 'Reset'),
           font: font,
-          color: const Color(0xFFFFC107),
+          color: accessColor,
           enabled: !loading && pending == null,
           busy: pending == 'reset',
           onTap: _reset,

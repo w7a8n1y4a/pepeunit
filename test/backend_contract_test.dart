@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -74,25 +75,62 @@ void main() {
           return _json({
             'status': {'prometheus': true},
             'metrics': [
-              {
-                'id': 'http_requests_total',
-                'group': 'backend',
-                'title': 'HTTP requests',
-                'unit': 'per_second',
-                'kind': 'series',
-                'series': [
-                  {
-                    'name': 'HTTP',
-                    'points': [
-                      {'timestamp': '2026-12-11T08:30:00Z', 'value': 2},
-                    ],
-                  },
-                ],
-              },
+              for (final id in ['http_requests_total', 'http_requests_status'])
+                {
+                  'id': id,
+                  'group': 'backend',
+                  'title': 'HTTP requests',
+                  'unit': 'per_second',
+                  'kind': 'series',
+                  'series': [
+                    {
+                      'name': 'HTTP',
+                      'points': [
+                        {'timestamp': '2026-12-11T08:30:00Z', 'value': 2},
+                      ],
+                    },
+                  ],
+                },
             ],
           });
         case '$_root/instance/dashboard/logs':
-          return _json({'entries': [], 'groups': []});
+          final grouped = request.url.queryParameters['view'] == 'grouped';
+          return _json({
+            'containers': ['backend', 'postgres'],
+            'entries': grouped
+                ? []
+                : [
+                    for (var index = 0; index < 24; index++)
+                      {
+                        'timestamp': '2026-12-11T08:25:00Z',
+                        'container': 'backend',
+                        'level': 'INFO',
+                        'message': 'Previous log $index',
+                      },
+                    {
+                      'timestamp': '2026-12-11T08:31:00Z',
+                      'container': 'backend',
+                      'level': 'ERROR',
+                      'message': 'Recent message',
+                      'traceback': 'complete\ntrace',
+                    },
+                    {
+                      'timestamp': '2026-12-11T08:30:00Z',
+                      'container': 'backend',
+                      'level': 'INFO',
+                      'message': 'Earlier message',
+                    },
+                  ],
+            'groups': grouped
+                ? [
+                    {
+                      'message': 'Grouped message',
+                      'count': 4,
+                      'traceback': 'representative\ntrace',
+                    },
+                  ]
+                : [],
+          });
         default:
           fail('Unexpected path ${request.url.path}');
       }
@@ -115,23 +153,117 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('HTTP-запросы'), findsOneWidget);
+    expect(find.text('HTTP-запросы в секунду'), findsOneWidget);
     expect(find.text('Журналы'), findsNothing);
-    expect(requests.single.url.queryParameters, {'window': '6h'});
+    expect(requests.single.url.queryParameters, {
+      'window': '1h',
+      'group': 'backend',
+    });
+    final portrait = find.byKey(const ValueKey('instance-portrait'));
+    final portraitTop = tester.getTopLeft(portrait).dy;
+    final scroll = tester
+        .widget<CustomScrollView>(
+          find.byKey(const ValueKey('instance-dashboard-scroll')),
+        )
+        .controller!;
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(portrait).dy, portraitTop);
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
 
     active.role = 'Owner';
     model.notifyListeners();
     await tester.pumpAndSettle();
     await tester.tap(find.text('Журналы'));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('instance-dashboard-scroll')),
+      findsNothing,
+    );
+    expect(find.text('Журнал инстанса'), findsNothing);
+    final console = find.byKey(const ValueKey('instance-log-console'));
+    expect(tester.getBottomRight(console).dy, greaterThan(540));
+    expect(tester.widget<ListView>(console).controller, same(scroll));
+    expect(
+      tester
+          .getRect(find.byKey(const ValueKey('instance-content-scrollbar')))
+          .right,
+      800,
+    );
+    final earlier = find.textContaining('Earlier message', findRichText: true);
+    final recent = find.textContaining('Recent message', findRichText: true);
+    expect(tester.getCenter(earlier).dy, lessThan(tester.getCenter(recent).dy));
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(portrait),
+        scrollDelta: const Offset(0, -80),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(scroll.offset, 80);
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(requests.last.url.queryParameters['levels'], isNull);
+    final trace = find.byTooltip('Стек ошибки');
+    await tester.ensureVisible(trace);
+    await tester.tap(trace);
+    await tester.pumpAndSettle();
+    final modal = find.byType(CodeModal);
+    expect(tester.widget<CodeModal>(modal).copy(), 'complete\ntrace');
+    Navigator.of(tester.element(modal)).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Backend').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Все контейнеры'), findsNothing);
+    await tester.tap(find.text('postgres'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Все уровни'));
+    await tester.pumpAndSettle();
+    final filters = find.byType(Dialog);
+    Finder level(String label) => find.descendant(
+      of: filters,
+      matching: find.widgetWithText(CatalogButton, label),
+    );
+    await tester.tap(level('Все уровни'));
+    await tester.pumpAndSettle();
+    await tester.tap(level('ERROR'));
+    await tester.tap(level('CRITICAL'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Применить'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Полный журнал'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('По группам'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Поиск по тексту'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'timeout');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(requests.last.url.queryParameters, {
-      'window': '6h',
-      'source': 'backend',
+      'window': '1h',
+      'source': 'docker',
+      'container': 'postgres',
       'search': 'timeout',
+      'levels': 'ERROR,CRITICAL',
+      'view': 'grouped',
     });
+    expect(find.text('×4'), findsOneWidget);
+    await tester.ensureVisible(trace);
+    await tester.tap(trace);
+    await tester.pumpAndSettle();
+    expect(tester.widget<CodeModal>(modal).copy(), 'representative\ntrace');
+    Navigator.of(tester.element(modal)).pop();
+    await tester.pumpAndSettle();
+    final beforeRefresh = requests.length;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(requests.length, beforeRefresh + 1);
+    expect(requests.last.url.queryParameters['container'], 'postgres');
     expect(tester.takeException(), isNull);
   });
 
@@ -845,21 +977,18 @@ void main() {
   );
 
   testWidgets(
-    'the owner browses history and opens limits in the instance workspace',
+    'the owner sees current usage and opens the resource limit settings',
     (tester) async {
-      final spans = <Duration>[];
       final api = _api((request) async {
         expect(request.headers['x-auth-token'], 't');
         switch (request.url.path) {
-          case '$_root/instance/resources':
-            final query = request.url.queryParameters;
-            spans.add(
-              DateTime.parse(query['end_datetime']!)
-                  .difference(DateTime.parse(query['start_datetime']!)),
-            );
-            return _json([_sample]);
           case '$_root/instance/settings':
             return _json({});
+          case '$_root/instance/storage':
+            return _json({
+              'postgres': {'used_bytes': 2048, 'limit_bytes': 8192},
+              'clickhouse': {'used_bytes': 3072, 'limit_bytes': 12288},
+            });
           case '$_root/instance/traffic':
             return _json({
               'period_start': '2026-12-01T00:00:00Z',
@@ -896,18 +1025,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(spans, [const Duration(hours: 1)]);
-      expect(find.byType(DataTable), findsOneWidget);
-      expect(find.text('2.2%'), findsOneWidget);
       expect(find.textContaining('1 КБ / 4 КБ'), findsOneWidget);
-
-      await tester.tap(find.text('6 ч'));
-      await tester.pumpAndSettle();
-      expect(spans, [const Duration(hours: 1), const Duration(hours: 6)]);
-      expect(find.byType(DataTable), findsOneWidget);
+      expect(find.textContaining('2 КБ / 8 КБ'), findsOneWidget);
+      expect(find.textContaining('3 КБ / 12 КБ'), findsOneWidget);
+      expect(find.text('Осталось 6 КБ'), findsOneWidget);
+      expect(find.text('Осталось 9 КБ'), findsOneWidget);
+      expect(find.text('Обновить'), findsNothing);
+      expect(find.text('Обновить трафик'), findsNothing);
+      expect(find.byType(DataTable), findsNothing);
       expect(find.byType(CodeModal), findsNothing);
 
-      await tester.tap(find.text('Лимиты'));
+      final edit = find.text('Настроить лимиты');
+      await tester.ensureVisible(edit);
+      await tester.pump();
+      await tester.tap(edit);
       await tester.pumpAndSettle();
       expect(find.byType(TextFormField), findsWidgets);
       expect(tester.takeException(), isNull);

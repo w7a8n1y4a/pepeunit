@@ -38,6 +38,7 @@ class PanelVisualization extends StatefulWidget {
     this.imageFormat = DashboardImageFormat.png,
     this.colors,
     this.showNotice = true,
+    this.statisticsTable = false,
     super.key,
   });
 
@@ -55,6 +56,7 @@ class PanelVisualization extends StatefulWidget {
   final DashboardImageFormat imageFormat;
   final DashboardColors? colors;
   final bool showNotice;
+  final bool statisticsTable;
 
   bool get _countsSamples => type == 'stat' && statistic == 'count';
 
@@ -227,6 +229,7 @@ class _PanelVisualizationState extends State<PanelVisualization> {
         showTime: showTime,
         showSource: showSource,
         colors: plotColors,
+        statisticsTable: widget.statisticsTable,
       ),
     };
 

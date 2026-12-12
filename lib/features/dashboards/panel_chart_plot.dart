@@ -21,6 +21,16 @@ class _ChartSeries {
   Color get color => colorOverride ?? source.color;
 
   late final statistics = _statistics();
+  late final median = _median();
+
+  double? _median() {
+    final values = [for (final point in points) ?point.y]..sort();
+    if (values.isEmpty) return null;
+    final middle = values.length ~/ 2;
+    return values.length.isOdd
+        ? values[middle]
+        : (values[middle - 1] + values[middle]) / 2;
+  }
 
   ({double min, double last, double max})? _statistics() {
     double? last;
@@ -156,6 +166,7 @@ class _NumericChart extends StatefulWidget {
     required this.showTime,
     required this.showSource,
     required this.colors,
+    required this.statisticsTable,
     super.key,
   });
 
@@ -169,6 +180,7 @@ class _NumericChart extends StatefulWidget {
   final bool showTime;
   final bool showSource;
   final _PlotColors? colors;
+  final bool statisticsTable;
 
   @override
   State<_NumericChart> createState() => _NumericChartState();
@@ -282,17 +294,19 @@ class _NumericChartState extends State<_NumericChart> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final scaler = MediaQuery.textScalerOf(context);
+              final table = widget.statisticsTable && labels.isNotEmpty;
               final side =
                   data.mode == _PlotMode.line &&
                   widget.showSource &&
                   labels.isNotEmpty &&
-                  constraints.maxWidth >= scaler.scale(470) &&
+                  constraints.maxWidth >= scaler.scale(table ? 610 : 470) &&
                   constraints.maxHeight >= scaler.scale(88);
               if (side) {
-                final width = (constraints.maxWidth * .31).clamp(
-                  scaler.scale(142),
-                  scaler.scale(244),
-                );
+                final width = (constraints.maxWidth * (table ? .44 : .31))
+                    .clamp(
+                      scaler.scale(table ? 282 : 142),
+                      scaler.scale(table ? 480 : 244),
+                    );
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -303,6 +317,24 @@ class _NumericChartState extends State<_NumericChart> {
                       child: _PlotStatistics(
                         labels: labels,
                         language: language,
+                        showMedian: table,
+                      ),
+                    ),
+                  ],
+                );
+              }
+              if (table && constraints.maxHeight >= scaler.scale(170)) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: plot),
+                    const Divider(height: 16),
+                    SizedBox(
+                      height: constraints.maxHeight * .36,
+                      child: _PlotStatistics(
+                        labels: labels,
+                        language: language,
+                        showMedian: true,
                       ),
                     ),
                   ],
@@ -803,18 +835,244 @@ class _PlotFooter extends StatelessWidget {
   }
 }
 
-class _PlotStatistics extends StatelessWidget {
-  const _PlotStatistics({required this.labels, required this.language});
+typedef _StatisticsLabel = ({String name, Color color, _ChartSeries series});
 
-  final List<({String name, Color color, _ChartSeries series})> labels;
+enum _StatisticsColumn {
+  series('Ряд', 'Series'),
+  median('Мед.', 'Median'),
+  last('Посл.', 'Last'),
+  max('Макс.', 'Max'),
+  min('Мин.', 'Min');
+
+  const _StatisticsColumn(this.ru, this.en);
+
+  final String ru;
+  final String en;
+
+  double? value(_ChartSeries series) => switch (this) {
+    _StatisticsColumn.series => null,
+    _StatisticsColumn.median => series.median,
+    _StatisticsColumn.last => series.statistics?.last,
+    _StatisticsColumn.max => series.statistics?.max,
+    _StatisticsColumn.min => series.statistics?.min,
+  };
+}
+
+class _PlotStatistics extends StatefulWidget {
+  const _PlotStatistics({
+    required this.labels,
+    required this.language,
+    this.showMedian = false,
+  });
+
+  final List<_StatisticsLabel> labels;
   final String language;
+  final bool showMedian;
 
   @override
-  Widget build(BuildContext context) => ListView.builder(
+  State<_PlotStatistics> createState() => _PlotStatisticsState();
+}
+
+class _PlotStatisticsState extends State<_PlotStatistics> {
+  final _tableScroll = ScrollController();
+  _StatisticsColumn? _sortColumn;
+  var _ascending = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final stored = PageStorage.maybeOf(context)?.readState(context);
+    if (stored case (final _StatisticsColumn column, final bool ascending)) {
+      _sortColumn = column;
+      _ascending = ascending;
+    }
+  }
+
+  @override
+  void dispose() {
+    _tableScroll.dispose();
+    super.dispose();
+  }
+
+  void _sortBy(_StatisticsColumn column) {
+    setState(() {
+      _ascending = _sortColumn == column
+          ? !_ascending
+          : column == _StatisticsColumn.series;
+      _sortColumn = column;
+    });
+    PageStorage.maybeOf(context)?.writeState(context, (column, _ascending));
+    if (_tableScroll.hasClients) _tableScroll.jumpTo(0);
+  }
+
+  String get language => widget.language;
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.showMedian ? _table() : _legend();
+
+  List<_StatisticsLabel> _tableLabels() {
+    final column = _sortColumn;
+    if (column == null) return widget.labels;
+    final rows = widget.labels.indexed.toList();
+    rows.sort((left, right) {
+      final comparison = _compare(column, left.$2, right.$2);
+      return comparison == 0 ? left.$1.compareTo(right.$1) : comparison;
+    });
+    return [for (final (_, label) in rows) label];
+  }
+
+  int _compare(
+    _StatisticsColumn column,
+    _StatisticsLabel left,
+    _StatisticsLabel right,
+  ) {
+    final names = left.name.toLowerCase().compareTo(right.name.toLowerCase());
+    if (column == _StatisticsColumn.series) return _ascending ? names : -names;
+    final a = column.value(left.series);
+    final b = column.value(right.series);
+    if (a == null) return b == null ? names : 1;
+    if (b == null) return -1;
+    final values = a.compareTo(b);
+    if (values == 0) return names;
+    return _ascending ? values : -values;
+  }
+
+  Widget _table() {
+    final labels = _tableLabels();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          spacing: 4,
+          children: [
+            for (final column in _StatisticsColumn.values)
+              Expanded(
+                flex: column == _StatisticsColumn.series ? 3 : 1,
+                child: _heading(column),
+              ),
+          ],
+        ),
+        const Divider(height: 12),
+        Expanded(
+          child: ListView.separated(
+            key: const PageStorageKey('statistics-scroll'),
+            controller: _tableScroll,
+            primary: false,
+            padding: EdgeInsets.zero,
+            itemCount: labels.length,
+            separatorBuilder: (_, index) => const Divider(height: 10),
+            itemBuilder: (context, index) {
+              final label = labels[index];
+              final stats = label.series.statistics;
+              if (stats == null) return const SizedBox.shrink();
+              final source = label.series.source;
+              return _tableRow(label.name, label.color, [
+                for (final value in [
+                  label.series.median!,
+                  stats.last,
+                  stats.max,
+                  stats.min,
+                ])
+                  if (source.unit == 's')
+                    dashboardNumberLabel(
+                      value * 1000,
+                      language: language,
+                      unit: 'ms',
+                      fixedUnit: true,
+                    )
+                  else
+                    source.displayValue(value, language),
+              ]);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _heading(_StatisticsColumn column) {
+    final label = localized(language, column.ru, column.en);
+    final active = _sortColumn == column;
+    final direction = _ascending
+        ? localized(language, 'По возрастанию', 'Ascending')
+        : localized(language, 'По убыванию', 'Descending');
+    final hint = active
+        ? '$label · $direction'
+        : localized(language, 'Сортировать по «$label»', 'Sort by $label');
+    return Tooltip(
+      message: hint,
+      child: InkWell(
+        onTap: () => _sortBy(column),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Align(
+            alignment: column == _StatisticsColumn.series
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.centerEnd,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 2,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: workspaceSecondary,
+                      fontSize: _chartAxisSize,
+                    ),
+                  ),
+                  Icon(
+                    active
+                        ? (_ascending
+                              ? Icons.keyboard_arrow_up
+                              : Icons.keyboard_arrow_down)
+                        : Icons.unfold_more,
+                    size: 12,
+                    color: workspaceSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tableRow(String name, Color color, List<String> values) => Row(
+    spacing: 4,
+    children: [
+      Expanded(flex: 3, child: _tableText(name, color)),
+      for (final value in values)
+        Expanded(child: _tableText(value, Colors.white, trailing: true)),
+    ],
+  );
+
+  Widget _tableText(String value, Color color, {bool trailing = false}) {
+    final label = Text(
+      value,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: color, fontSize: _chartAxisSize),
+    );
+    return Tooltip(
+      message: value,
+      child: trailing
+          ? Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FittedBox(fit: BoxFit.scaleDown, child: label),
+            )
+          : label,
+    );
+  }
+
+  Widget _legend() => ListView.builder(
     primary: false,
     addRepaintBoundaries: false,
     padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-    itemCount: labels.length + 1,
+    itemCount: widget.labels.length + 1,
     itemBuilder: (context, index) {
       if (index == 0) {
         return _row([
@@ -823,7 +1081,7 @@ class _PlotStatistics extends StatelessWidget {
           localized(language, 'Макс.', 'Max'),
         ], workspaceSecondary);
       }
-      final label = labels[index - 1];
+      final label = widget.labels[index - 1];
       final stats = label.series.statistics;
       if (stats == null) return const SizedBox.shrink();
       return Padding(
@@ -889,6 +1147,8 @@ class _PlotAreaState extends State<_PlotArea> {
   _PlotSelection? _selection;
   (_ChartData, Size, String?, TextScaler, bool)? _lastLayout;
   _PlotLayout? _layout;
+  Object? _plotKey;
+  Widget? _plot;
 
   @override
   void dispose() {
@@ -913,10 +1173,6 @@ class _PlotAreaState extends State<_PlotArea> {
   @override
   Widget build(BuildContext context) {
     final data = widget.data;
-    final seriesLabel = data.series
-        .map((series) => series.label(showSource: widget.showSource))
-        .whereType<String>()
-        .join(', ');
     final theme = Theme.of(context);
     final fontFamily = theme.textTheme.bodySmall?.fontFamily;
     final scaler = MediaQuery.textScalerOf(context);
@@ -935,10 +1191,36 @@ class _PlotAreaState extends State<_PlotArea> {
             showXAxis,
             _labels,
           );
+          _selection = _selectionIn(_layout!.rect);
         }
         final layout = _layout!;
+        final plotKey = (layoutKey, widget.colors, widget.showSource);
+        if (_plotKey != plotKey) {
+          _plotKey = plotKey;
+          final seriesLabel = data.series
+              .map((series) => series.label(showSource: widget.showSource))
+              .whereType<String>()
+              .join(', ');
+          _plot = Semantics(
+            label: seriesLabel.isEmpty ? null : seriesLabel,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _ChartPainter(
+                  data: data,
+                  layout: layout,
+                  fontFamily: fontFamily,
+                  scaler: scaler,
+                  showXAxis: showXAxis,
+                  colors: widget.colors,
+                  labels: _labels,
+                ),
+                size: Size.infinite,
+              ),
+            ),
+          );
+        }
         final area = layout.rect;
-        final selection = _selection = _selectionIn(area);
+        final selection = _selection;
         final tooltip = selection == null
             ? null
             : [
@@ -959,21 +1241,7 @@ class _PlotAreaState extends State<_PlotArea> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Semantics(
-                  label: seriesLabel.isEmpty ? null : seriesLabel,
-                  child: CustomPaint(
-                    painter: _ChartPainter(
-                      data: data,
-                      layout: layout,
-                      fontFamily: fontFamily,
-                      scaler: scaler,
-                      showXAxis: showXAxis,
-                      colors: widget.colors,
-                      labels: _labels,
-                    ),
-                    size: Size.infinite,
-                  ),
-                ),
+                _plot!,
                 if (selection != null)
                   Positioned(
                     left: selection.offset.dx,
@@ -990,31 +1258,9 @@ class _PlotAreaState extends State<_PlotArea> {
                   Positioned(
                     right: 8,
                     top: 8,
-                    child: IgnorePointer(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: math.max(30, size.width - 18),
-                        ),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surface,
-                            border: Border.all(color: workspaceBorder),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            child: Text(
-                              tooltip,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: _chartValueSize),
-                            ),
-                          ),
-                        ),
-                      ),
+                    child: _PlotTooltip(
+                      text: tooltip,
+                      maxWidth: math.max(30, size.width - 18),
                     ),
                   ),
               ],
@@ -1024,6 +1270,36 @@ class _PlotAreaState extends State<_PlotArea> {
       },
     );
   }
+}
+
+class _PlotTooltip extends StatelessWidget {
+  const _PlotTooltip({required this.text, required this.maxWidth});
+
+  final String text;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          border: Border.all(color: workspaceBorder),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Text(
+            text,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: _chartValueSize),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 typedef _PlotSelection = ({

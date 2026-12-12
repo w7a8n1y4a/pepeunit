@@ -218,19 +218,25 @@ String dashboardNumberLabel(
   required String language,
   String? unit,
   double? step,
+  bool compact = false,
+  bool fixedUnit = false,
 }) {
   if (!value.isFinite) return '—';
   final display = _DisplayUnit.parse(unit, language);
   final number = value.toDouble();
-  if (step == null && display.label.isEmpty) {
+  if (!compact && step == null && display.label.isEmpty) {
     if (value is int) return value.toString();
     if (number == number.truncateToDouble()) return _decimal(number, 17);
   }
 
-  final metric = display.metric;
+  final metric =
+      display.metric ??
+      (compact && display.label.isEmpty
+          ? const _MetricUnit('', '', min: 0)
+          : null);
   var scale = display.scale;
   var scaled = number;
-  if (metric != null && scaled != 0) {
+  if (!fixedUnit && metric != null && scaled != 0) {
     while (scaled.abs() >= 1000 && scale < metric.max) {
       scaled /= 1000;
       scale++;

@@ -1117,28 +1117,10 @@ const screenTree = <ScreenNode>[
     open: true,
   ),
   ScreenNode(
-    '/peers/tune/resources#period',
-    ScreenKind.cell,
-    'Интервал',
-    'Period',
-  ),
-  ScreenNode(
-    '/peers/tune/resources#history',
-    ScreenKind.cell,
-    'Нагрузка',
-    'Resource usage',
-  ),
-  ScreenNode(
-    '/peers/tune/resources#traffic',
-    ScreenKind.cell,
-    'Месячный трафик',
-    'Monthly traffic',
-  ),
-  ScreenNode(
     '/peers/tune/resources#limits',
     ScreenKind.cell,
-    'Лимиты',
-    'Limits',
+    'Настроить лимиты',
+    'Edit limits',
   ),
   ScreenNode(
     '/peers/tune/:category',
