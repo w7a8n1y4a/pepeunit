@@ -1,6 +1,6 @@
 import 'languages.dart';
 
-/// One fixed UTC offset and the largest city people use as its name.
+/// One fixed UTC offset and a city used as its label.
 /// The client displays clocks with this offset. It does not follow daylight saving.
 class TimeZoneOption {
   const TimeZoneOption(this.minutes, this.cities);
@@ -29,7 +29,7 @@ const timeZones = <TimeZoneOption>[
   TimeZoneOption(0, {'ru': 'Лондон', 'en': 'London'}),
   TimeZoneOption(60, {'ru': 'Лагос', 'en': 'Lagos'}),
   TimeZoneOption(120, {'ru': 'Каир', 'en': 'Cairo'}),
-  TimeZoneOption(180, {'ru': 'Москва', 'en': 'Moscow'}),
+  TimeZoneOption(180, {'ru': 'Архангельск', 'en': 'Arkhangelsk'}),
   TimeZoneOption(210, {'ru': 'Тегеран', 'en': 'Tehran'}),
   TimeZoneOption(240, {'ru': 'Дубай', 'en': 'Dubai'}),
   TimeZoneOption(270, {'ru': 'Кабул', 'en': 'Kabul'}),
