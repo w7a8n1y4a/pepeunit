@@ -381,6 +381,15 @@ class PepeunitApi {
     return NetworkVersionDay.historyFromJson(_object(response));
   }
 
+  Future<List<NetworkDeviceHour>?> publicInstanceDevices() async {
+    final response = await _send(
+      'GET',
+      '/instance/dashboard/public/devices',
+      json: false,
+    );
+    return NetworkDeviceHour.historyFromJson(_object(response));
+  }
+
   Future<InstanceDashboard> instanceDashboard(
     String token,
     String window, {

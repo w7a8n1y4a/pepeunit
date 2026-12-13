@@ -7,11 +7,30 @@ Iterable<Map<String, Object?>> _rows(Object? value) =>
 
 class PublicInstanceDashboard {
   PublicInstanceDashboard.fromJson(Map<String, Object?> json)
-    : instances = _rows(json['instances'])
+    : statistics = FederationStatistics.fromJson(
+        (json['statistics'] as Map).cast<String, Object?>(),
+      ),
+      instances = _rows(json['instances'])
           .map(PublicDashboardPeer.fromJson)
           .toList();
 
+  final FederationStatistics statistics;
   final List<PublicDashboardPeer> instances;
+}
+
+class FederationStatistics {
+  FederationStatistics.fromJson(Map<String, Object?> json)
+    : activeInstances = json['active_instances'] as int,
+      repositories = json['repositories'] as int,
+      devices = json['devices'] as int,
+      connectionsPercent = (json['connections_percent'] as num?)?.toDouble(),
+      users = json['users'] as int;
+
+  final int activeInstances;
+  final int repositories;
+  final int devices;
+  final double? connectionsPercent;
+  final int users;
 }
 
 class PublicDashboardPeer {
@@ -54,6 +73,24 @@ class NetworkVersionDay {
     return history == null
         ? null
         : _rows(history).map(NetworkVersionDay.fromJson).toList();
+  }
+}
+
+class NetworkDeviceHour {
+  const NetworkDeviceHour({required this.timestamp, required this.count});
+
+  NetworkDeviceHour.fromJson(Map<String, Object?> json)
+    : timestamp = DateTime.parse(json['timestamp'] as String).toUtc(),
+      count = json['count'] as int;
+
+  final DateTime timestamp;
+  final int count;
+
+  static List<NetworkDeviceHour>? historyFromJson(Map<String, Object?> json) {
+    final history = json['device_history'];
+    return history == null
+        ? null
+        : _rows(history).map(NetworkDeviceHour.fromJson).toList();
   }
 }
 

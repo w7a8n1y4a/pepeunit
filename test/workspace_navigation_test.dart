@@ -16,6 +16,8 @@ import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_tile_editor.dart';
 import 'package:pepeunit_client/features/home/home_page.dart';
+import 'package:pepeunit_client/features/home/network_device_history.dart';
+import 'package:pepeunit_client/features/home/network_version_history.dart';
 import 'package:pepeunit_client/features/library/docs_page.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/features/network/network_search_page.dart';
@@ -121,18 +123,31 @@ void main() {
   });
 
   testWidgets(
-    'home shows the public network table and opens only instance domains',
+    'home shows network statistics, instances, and two history charts',
     (tester) async {
       _size(tester, const Size(390, 844));
       const neighborOrigin = 'http://neighbor.example:8080';
       const neighborUrl = '$neighborOrigin$instancePath';
       var dashboardReads = 0;
+      var deviceReads = 0;
       var versionReads = 0;
       final versions = Completer<http.Response>();
       final api = PepeunitApi(
         'https://devunit.pepeunit.com',
         client: MockClient((request) async {
           expect(request.headers['x-auth-token'], isNull);
+          if (request.url.path == '/api/v1/instance/dashboard/public/devices') {
+            deviceReads++;
+            return http.Response(
+              jsonEncode({
+                'device_history': [
+                  {'timestamp': '2026-12-11T08:00:00Z', 'count': 8},
+                  {'timestamp': '2026-12-11T09:00:00Z', 'count': 9},
+                ],
+              }),
+              200,
+            );
+          }
           if (request.url.path ==
               '/api/v1/instance/dashboard/public/versions') {
             versionReads++;
@@ -142,6 +157,13 @@ void main() {
           dashboardReads++;
           return http.Response(
             jsonEncode({
+              'statistics': {
+                'active_instances': 2,
+                'repositories': 2,
+                'devices': 8,
+                'connections_percent': 40.0,
+                'users': 12,
+              },
               'instances': [
                 {
                   'url': devInstanceUrl,
@@ -183,6 +205,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(dashboardReads, 0);
+      expect(deviceReads, 0);
       expect(versionReads, 0);
       final table = find.byKey(const ValueKey('home-network-table'));
       expect(table, findsNothing);
@@ -192,6 +215,18 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(table, findsOneWidget);
+      expect(deviceReads, 1);
+      final statistics = find.byKey(const ValueKey('home-network-statistics'));
+      final deviceChart = find.byType(NetworkDeviceHistory);
+      final versionChart = find.byType(NetworkVersionHistory);
+      expect(
+        tester.getTopLeft(statistics).dy,
+        lessThan(tester.getTopLeft(table).dy),
+      );
+      expect(
+        tester.getTopLeft(table).dy,
+        lessThan(tester.getTopLeft(deviceChart).dy),
+      );
       expect(find.text('История версий инстансов'), findsNothing);
       expect(versionReads, 1);
       versions.complete(
@@ -209,6 +244,32 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(dashboardReads, 1);
+      expect(
+        tester.getTopLeft(deviceChart).dy,
+        lessThan(tester.getTopLeft(versionChart).dy),
+      );
+      final statValues = {
+        'active-instances': '2 шт.',
+        'repositories': '2 шт.',
+        'devices': '8 шт.',
+        'connections': '40 %',
+        'users': '12 шт.',
+      };
+      Offset? previous;
+      final colors = <Color>{};
+      for (final MapEntry(key: name, value: value) in statValues.entries) {
+        final tile = find.byKey(ValueKey('home-network-stat-$name'));
+        final position = tester.getTopLeft(tile);
+        if (previous != null) {
+          expect(position.dy, previous.dy);
+          expect(position.dx, greaterThan(previous.dx));
+        }
+        previous = position;
+        final number = find.descendant(of: tile, matching: find.text(value));
+        expect(number, findsOneWidget);
+        colors.add(tester.widget<Text>(number).style!.color!);
+      }
+      expect(colors, hasLength(5));
       final headings = [
         for (final column in [
           'domain',
@@ -336,6 +397,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(horizontalPan, findsNothing);
       expect(tester.getRect(table).right, lessThan(960));
+      expect(
+        find.byKey(const ValueKey('home-network-statistics-scrollbar')),
+        findsNothing,
+      );
 
       tester.view.physicalSize = const Size(1440, 844);
       await tester.pumpAndSettle();
@@ -371,7 +436,7 @@ void main() {
   testWidgets('the Home table scrolls all instances and sorts the full list', (
     tester,
   ) async {
-    _size(tester, const Size(1440, 960));
+    _size(tester, const Size(1440, 1080));
     const count = 25;
     String url(int index) => 'https://peer-$index.example$instancePath';
     final model = AppModel(
@@ -379,6 +444,13 @@ void main() {
       client: MockClient((request) async {
         final response = switch (request.url.path) {
           '/api/v1/instance/dashboard/public' => {
+            'statistics': {
+              'active_instances': 25,
+              'repositories': 0,
+              'devices': 0,
+              'connections_percent': null,
+              'users': 300,
+            },
             'instances': [
               for (var index = 0; index < count; index++)
                 {
@@ -391,6 +463,7 @@ void main() {
           '/api/v1/instance/dashboard/public/versions' => {
             'version_history': [],
           },
+          '/api/v1/instance/dashboard/public/devices' => {'device_history': []},
           _ => throw StateError('Unexpected request to ${request.url.path}'),
         };
         return http.Response(jsonEncode(response), 200);

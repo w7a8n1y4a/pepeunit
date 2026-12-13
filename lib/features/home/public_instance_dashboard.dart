@@ -4,7 +4,9 @@ import '../../app_scope.dart';
 import '../../instances/dashboard.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
+import 'network_device_history.dart';
 import 'network_instances_table.dart';
+import 'network_statistics.dart';
 import 'network_version_history.dart';
 
 class PublicInstanceDashboardContent extends StatefulWidget {
@@ -21,6 +23,7 @@ class _PublicInstanceDashboardContentState
     extends State<PublicInstanceDashboardContent> {
   Future<PublicInstanceDashboard>? _dashboard;
   Future<List<NetworkVersionDay>?>? _versions;
+  Future<List<NetworkDeviceHour>?>? _devices;
 
   static const _loading = WorkspaceSurface(
     padding: EdgeInsets.all(16),
@@ -47,13 +50,30 @@ class _PublicInstanceDashboardContentState
             }
             final dashboard = snapshot.data;
             if (dashboard == null) return _loading;
-            return NetworkInstancesTable(
-              language: language,
-              currentUrl: widget.url,
-              peers: dashboard.instances,
-              open: model.openExternal,
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 16,
+              children: [
+                NetworkStatistics(
+                  language: language,
+                  statistics: dashboard.statistics,
+                ),
+                NetworkInstancesTable(
+                  language: language,
+                  currentUrl: widget.url,
+                  peers: dashboard.instances,
+                  open: model.openExternal,
+                ),
+              ],
             );
           },
+        ),
+        FutureBuilder(
+          future: _devices ??= model.publicInstanceDevices(widget.url),
+          builder: (context, snapshot) =>
+              snapshot.connectionState == ConnectionState.done
+              ? NetworkDeviceHistory(language: language, history: snapshot.data)
+              : _loading,
         ),
         FutureBuilder(
           future: _versions ??= model.publicInstanceVersions(widget.url),

@@ -2254,6 +2254,9 @@ class AppModel extends ChangeNotifier {
   Future<List<NetworkVersionDay>?> publicInstanceVersions(String url) =>
       _clientFor(url).publicInstanceVersions();
 
+  Future<List<NetworkDeviceHour>?> publicInstanceDevices(String url) =>
+      _clientFor(url).publicInstanceDevices();
+
   Future<InstanceDashboard> instanceDashboard(
     String window, {
     String? group,
