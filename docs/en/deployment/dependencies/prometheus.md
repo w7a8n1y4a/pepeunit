@@ -9,4 +9,4 @@
 | `logporter:9333` | `/metrics` | 15 s |
 | `prometheus:9090` | `/metrics` | 15 s |
 
-The `pu_ff_prometheus_enable` flag controls Backend metrics access. [Instance settings](/deployment/instance-settings#flags).
+The Backend publishes metrics at `/api/v1/metrics` whenever it is running. The `pepeunit_federation_instances_by_version` metric reports the current version distribution.

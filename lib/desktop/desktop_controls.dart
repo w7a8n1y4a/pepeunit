@@ -48,7 +48,7 @@ class DesktopControls {
     final scope = model.controlScope;
     final wanted = {
       ?model.controlShortcutId: ?model.vault.controlShortcut,
-      if (scope != null)
+      if (scope != null && model.dataPipeEnabled)
         for (final binding in model.dashboardShortcuts)
           binding.shortcutId(scope): binding.shortcut,
     };

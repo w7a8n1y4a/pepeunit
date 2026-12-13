@@ -658,8 +658,10 @@ class _PepeunitAppState extends State<PepeunitApp> {
       ),
       GoRoute(
         path: '/dashboards',
-        redirect: (_, state) =>
-            state.uri.path == '/dashboards' ? '/dashboards/search' : null,
+        redirect: (context, state) {
+          if (!AppScope.of(context).dataPipeEnabled) return '/';
+          return state.uri.path == '/dashboards' ? '/dashboards/search' : null;
+        },
         builder: (context, state) => const DashboardsMenuPage(),
         routes: [
           GoRoute(

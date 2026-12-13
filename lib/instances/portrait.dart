@@ -10,7 +10,6 @@ class InstancePortrait {
     this.iconUuid,
     this.datapipe,
     this.notifications,
-    this.prometheus,
     this.telegram,
     this.federation,
     this.users,
@@ -45,7 +44,6 @@ class InstancePortrait {
   final String? iconUuid;
   final bool? datapipe;
   final bool? notifications;
-  final bool? prometheus;
   final bool? telegram;
   final bool? federation;
   final int? users;
@@ -77,7 +75,6 @@ class InstancePortrait {
     String? iconUuid,
     bool? datapipe,
     bool? notifications,
-    bool? prometheus,
     bool? telegram,
     bool? federation,
     String? email,
@@ -100,7 +97,6 @@ class InstancePortrait {
       iconUuid: iconUuid ?? this.iconUuid,
       datapipe: datapipe ?? this.datapipe,
       notifications: notifications ?? this.notifications,
-      prometheus: prometheus ?? this.prometheus,
       telegram: telegram ?? this.telegram,
       federation: federation ?? this.federation,
       users: users,
@@ -132,7 +128,6 @@ class InstancePortrait {
       datapipe: settings['pu_ff_datapipe_enable'] as bool? ?? datapipe,
       notifications:
           settings['pu_ff_notification_enable'] as bool? ?? notifications,
-      prometheus: settings['pu_ff_prometheus_enable'] as bool? ?? prometheus,
       telegram: settings['pu_ff_telegram_bot_enable'] as bool? ?? telegram,
       federation: settings['pu_ff_federation_enable'] as bool? ?? federation,
       email: settings['pu_instance_owner_email'] as String? ?? email,
@@ -205,7 +200,6 @@ InstancePortrait portraitFromJson(
     iconUuid: json['icon_uuid'] as String?,
     datapipe: flags['pu_ff_datapipe_enable'] as bool?,
     notifications: flags['pu_ff_notification_enable'] as bool?,
-    prometheus: flags['pu_ff_prometheus_enable'] as bool?,
     telegram: flags['pu_ff_telegram_bot_enable'] as bool?,
     federation: flags['pu_ff_federation_enable'] as bool?,
     users: _int(metrics['user_count']),

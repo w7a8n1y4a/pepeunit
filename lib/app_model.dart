@@ -217,6 +217,8 @@ class AppModel extends ChangeNotifier {
   InstancePortrait? portraitOf(String url) =>
       portraits[url] ?? peers[url]?.portrait;
 
+  bool get dataPipeEnabled => portraitOf(target?.url ?? '')?.datapipe != false;
+
   /// `pu_instance_max_pagination_size` from the instance profile.
   int get pageLimit {
     final url = target?.url;
@@ -765,7 +767,7 @@ class AppModel extends ChangeNotifier {
 
   void _syncDashboardTotal() {
     final current = target;
-    if (current == null || !current.signedIn) {
+    if (current == null || !current.signedIn || !dataPipeEnabled) {
       if (_dashboardKey == null) return;
       _dashboardKey = null;
       _dashboardTicket++;
@@ -788,7 +790,7 @@ class AppModel extends ChangeNotifier {
     try {
       final page = await _clientFor(record.url)
           .dashboards(token: token, offset: 0, limit: 1);
-      if (ticket != _dashboardTicket) return;
+      if (ticket != _dashboardTicket || !dataPipeEnabled) return;
       dashboardTotal = page.count;
       notifyListeners();
     } catch (_) {}
@@ -1468,12 +1470,13 @@ class AppModel extends ChangeNotifier {
     String scope,
     DashboardShortcutBinding binding,
   ) async {
-    if (!isNativeDesktop) return;
+    if (!isNativeDesktop || !dataPipeEnabled) return;
     final current = _controlTarget(scope);
     final target = binding.target;
     if (dashboardShortcut(target) != binding.shortcut) return;
     final board = await _clientFor(current.url)
         .readDashboard(current.token!, target.dashboardUuid);
+    if (!dataPipeEnabled) return;
     _controlTarget(scope);
     if (dashboardShortcut(target) != binding.shortcut) return;
     final action = target.resolve(board);
@@ -1494,6 +1497,12 @@ class AppModel extends ChangeNotifier {
     String input,
     String payload,
   ) async {
+    if (!dataPipeEnabled) {
+      throw const LocalFailure(
+        'На инстансе отключён DataPipe.',
+        'DataPipe is disabled on this instance.',
+      );
+    }
     final current = _controlTarget(scope);
     final key = (scope, tileUuid, action);
     final running = _runningDashboardControls[key];
@@ -2241,6 +2250,9 @@ class AppModel extends ChangeNotifier {
 
   Future<PublicInstanceDashboard> publicInstanceDashboard(String url) =>
       _clientFor(url).publicInstanceDashboard();
+
+  Future<List<NetworkVersionDay>?> publicInstanceVersions(String url) =>
+      _clientFor(url).publicInstanceVersions();
 
   Future<InstanceDashboard> instanceDashboard(
     String window, {

@@ -19,7 +19,6 @@
 Настройка | По умолчанию | Что включает
 -- | -- | --
 pu_ff_federation_enable | True | Федерацию: обмен портретами и публичными репозиториями между `Peer`
-pu_ff_prometheus_enable | True | Метрики [Backend](/deployment/dependencies/backend) для [Prometheus](/deployment/dependencies/prometheus)
 pu_ff_datapipe_enable | True | [DataPipe](/deployment/dependencies/datapipe) и его настройки в клиенте
 pu_ff_notification_enable | True | Уведомления
 pu_ff_telegram_bot_enable | False | Telegram Bot. Пока [поля подключения](#telegram-bot) не заполнены, включить бота нельзя

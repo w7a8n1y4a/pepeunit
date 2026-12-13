@@ -9,4 +9,4 @@
 | `logporter:9333` | `/metrics` | 15 с |
 | `prometheus:9090` | `/metrics` | 15 с |
 
-Доступ к метрикам Backend управляется флагом `pu_ff_prometheus_enable`. [Настройки](/deployment/instance-settings#флаги).
+Backend публикует метрики по адресу `/api/v1/metrics` в течение всего времени работы. Метрика `pepeunit_federation_instances_by_version` показывает текущее распределение версий.

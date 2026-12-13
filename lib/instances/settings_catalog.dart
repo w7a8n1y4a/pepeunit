@@ -142,10 +142,7 @@ final settingCategories = <SettingCategory>[
     id: 'instance-flags',
     titles: {'ru': 'Флаги', 'en': 'Flags'},
     icon: 'assets/icons/status/flag.svg',
-    fields: [
-      _flag('pu_ff_federation_enable', 'Федерация', 'Federation'),
-      _flag('pu_ff_prometheus_enable', 'Prometheus', 'Prometheus'),
-    ],
+    fields: [_flag('pu_ff_federation_enable', 'Федерация', 'Federation')],
   ),
   SettingCategory(
     id: 'contacts',

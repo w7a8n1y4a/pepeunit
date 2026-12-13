@@ -19,7 +19,6 @@ To restart the server, open `Network` → the favorite instance → `Commands` �
 Setting | Default | What it enables
 -- | -- | --
 pu_ff_federation_enable | True | Federation: exchange of profiles and public repositories between peers
-pu_ff_prometheus_enable | True | [Backend](/deployment/dependencies/backend) metrics for [Prometheus](/deployment/dependencies/prometheus)
 pu_ff_datapipe_enable | True | [DataPipe](/deployment/dependencies/datapipe) and its settings in the client
 pu_ff_notification_enable | True | Notifications
 pu_ff_telegram_bot_enable | False | Telegram Bot. The bot cannot be enabled until the [connection fields](#telegram-bot) are filled in

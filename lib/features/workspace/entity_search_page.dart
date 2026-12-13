@@ -74,7 +74,7 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
   Timer? _timer;
   _EntityKind? _kind;
   Future<List<_Results>>? _search;
-  (String?, String?, int)? _session;
+  (String?, String?, int, bool)? _session;
   var _offset = 0;
   var _pending = false;
 
@@ -83,7 +83,12 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
     super.didChangeDependencies();
     final model = AppScope.of(context);
     final target = model.target;
-    final next = (target?.url, target?.token, model.pageLimit);
+    final next = (
+      target?.url,
+      target?.token,
+      model.pageLimit,
+      model.dataPipeEnabled,
+    );
     if (_session == next) return;
     _session = next;
     _offset = 0;
@@ -104,7 +109,7 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
       _EntityKind.nodes,
       _EntityKind.repositories,
       _EntityKind.users,
-      _EntityKind.dashboards,
+      if (model.dataPipeEnabled) _EntityKind.dashboards,
     ],
     _EntityKind.instances,
   ];

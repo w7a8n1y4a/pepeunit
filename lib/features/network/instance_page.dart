@@ -882,7 +882,6 @@ class _InstancePageState extends State<InstancePage> {
         localized(language, 'Уведомления', 'Notifications'),
         portrait.notifications,
       ),
-      ('Prometheus', portrait.prometheus),
       ('Telegram', portrait.telegram),
     ];
     if (!features.any((item) => item.$2 != null)) return null;

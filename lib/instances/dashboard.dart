@@ -7,39 +7,54 @@ Iterable<Map<String, Object?>> _rows(Object? value) =>
 
 class PublicInstanceDashboard {
   PublicInstanceDashboard.fromJson(Map<String, Object?> json)
-    : generatedAt = DateTime.parse(json['generated_at'] as String),
-      totals = (json['totals'] as Map).cast<String, num?>(),
-      instanceLoad = _rows(json['instance_load']).toList(),
-      deviceActivity = _rows(json['device_activity']).toList(),
-      instances = _rows(json['instances'])
+    : instances = _rows(json['instances'])
           .map(PublicDashboardPeer.fromJson)
-          .toList(),
-      versions = {
-        for (final row in _rows(json['versions']))
-          row['version'] as String: row['count'] as num,
-      };
+          .toList();
 
-  final DateTime generatedAt;
-  final Map<String, num?> totals;
-  final List<Map<String, Object?>> instanceLoad;
-  final List<Map<String, Object?>> deviceActivity;
   final List<PublicDashboardPeer> instances;
-  final Map<String, num> versions;
 }
 
 class PublicDashboardPeer {
   PublicDashboardPeer.fromJson(Map<String, Object?> json)
     : url = json['url'] as String,
+      isUp = json['is_up'] as bool?,
       version = json['version'] as String?,
-      scrapedAt = DateTime.tryParse(json['last_scraped_at'] as String? ?? ''),
+      lastCheckedAt = DateTime.tryParse(
+        json['last_scraped_at'] as String? ?? '',
+      ),
+      firstSeenAt = DateTime.tryParse(json['first_seen_at'] as String? ?? ''),
       users = json['user_count'] as num?,
-      devices = json['unit_count'] as num?;
+      devices = json['unit_count'] as num?,
+      repositories = json['repo_count'] as num?,
+      flags = (json['flags'] as Map?)?.cast<String, bool>() ?? const {};
 
   final String url;
+  final bool? isUp;
   final String? version;
-  final DateTime? scrapedAt;
+  final DateTime? lastCheckedAt;
+  final DateTime? firstSeenAt;
   final num? users;
   final num? devices;
+  final num? repositories;
+  final Map<String, bool> flags;
+}
+
+class NetworkVersionDay {
+  const NetworkVersionDay({required this.date, required this.counts});
+
+  NetworkVersionDay.fromJson(Map<String, Object?> json)
+    : date = DateTime.parse('${json['date']}T00:00:00Z'),
+      counts = (json['counts'] as Map).cast<String, int>();
+
+  final DateTime date;
+  final Map<String, int> counts;
+
+  static List<NetworkVersionDay>? historyFromJson(Map<String, Object?> json) {
+    final history = json['version_history'];
+    return history == null
+        ? null
+        : _rows(history).map(NetworkVersionDay.fromJson).toList();
+  }
 }
 
 class InstanceDashboard {

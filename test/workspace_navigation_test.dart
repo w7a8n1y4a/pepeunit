@@ -13,6 +13,8 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_tile_editor.dart';
 import 'package:pepeunit_client/features/home/home_page.dart';
 import 'package:pepeunit_client/features/library/docs_page.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
@@ -80,18 +82,19 @@ void main() {
 
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
-    final brandText = paragraph('Pepeunit');
-    final word = brandText
+    copied = null;
+    final mobileTitle = paragraph(heading);
+    final word = mobileTitle
         .getBoxesForSelection(
-          const TextSelection(baseOffset: 0, extentOffset: 8),
+          TextSelection(baseOffset: 0, extentOffset: heading.length),
         )
         .first
         .toRect();
-    await tester.longPressAt(brandText.localToGlobal(word.center));
+    await tester.longPressAt(mobileTitle.localToGlobal(word.center));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Копировать'));
     await tester.pumpAndSettle();
-    expect(copied, 'Pepeunit');
+    expect(copied, heading);
     expect(tester.takeException(), isNull);
   });
 
@@ -118,30 +121,49 @@ void main() {
   });
 
   testWidgets(
-    'home opens the bundled guide and adapts to the active instance',
+    'home shows the public network table and opens only instance domains',
     (tester) async {
       _size(tester, const Size(390, 844));
+      const neighborOrigin = 'http://neighbor.example:8080';
+      const neighborUrl = '$neighborOrigin$instancePath';
+      var dashboardReads = 0;
+      var versionReads = 0;
+      final versions = Completer<http.Response>();
       final api = PepeunitApi(
         'https://devunit.pepeunit.com',
         client: MockClient((request) async {
-          expect(request.url.path, '/api/v1/instance/dashboard/public');
           expect(request.headers['x-auth-token'], isNull);
+          if (request.url.path ==
+              '/api/v1/instance/dashboard/public/versions') {
+            versionReads++;
+            return versions.future;
+          }
+          expect(request.url.path, '/api/v1/instance/dashboard/public');
+          dashboardReads++;
           return http.Response(
             jsonEncode({
-              'generated_at': '2026-12-11T08:30:00Z',
-              'totals': {'user_count': 3, 'unit_count': 7, 'repo_count': 2},
-              'instance_load': [],
-              'device_activity': [],
               'instances': [
                 {
                   'url': devInstanceUrl,
                   'version': '1.6.1',
                   'user_count': 3,
                   'unit_count': 7,
+                  'repo_count': 2,
+                  'is_up': true,
+                  'last_scraped_at': '2026-12-11T08:30:00Z',
+                  'first_seen_at': '2026-11-30T08:30:00Z',
+                  'flags': {
+                    'pu_ff_datapipe_enable': true,
+                    'pu_ff_federation_enable': false,
+                  },
                 },
-              ],
-              'versions': [
-                {'version': '1.6.1', 'count': 1},
+                {
+                  'url': neighborUrl,
+                  'version': '1.6.2',
+                  'user_count': 9,
+                  'unit_count': 1,
+                  'is_up': false,
+                },
               ],
             }),
             200,
@@ -149,43 +171,187 @@ void main() {
         }),
       );
       addTearDown(api.close);
-      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+      final opened = <Uri>[];
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (_) => api,
+        openLink: (uri) async => opened.add(uri),
+      );
       addTearDown(model.dispose);
       await tester.pumpWidget(
         AppScope(model: model, child: const PepeunitApp(background: false)),
       );
       await tester.pumpAndSettle();
-      final router = GoRouter.of(tester.element(find.byType(HomePage)));
-      const units = ValueKey('home-units');
-      const dashboards = ValueKey('home-dashboards');
-      const alerts = ValueKey('home-alerts');
-      expect(find.text('Инстанс не выбран'), findsOneWidget);
-      expect(find.byKey(units), findsNothing);
-      final start = find.byKey(const ValueKey('home-quick-start'));
-      await tester.ensureVisible(start);
-      await tester.tap(start);
-      await tester.pumpAndSettle();
-      expect(router.state.uri.path, '/library/docs');
-      expect(router.state.uri.queryParameters['doc'], 'user/start');
-
-      router.go('/');
+      expect(dashboardReads, 0);
+      expect(versionReads, 0);
+      final table = find.byKey(const ValueKey('home-network-table'));
+      expect(table, findsNothing);
       final active = InstanceRecord(url: devInstanceUrl, active: true);
       model.vault.instances.add(active);
-      model.portraits[devInstanceUrl] = const InstancePortrait(
-        url: devInstanceUrl,
-        name: 'Лаборатория',
-        version: '1.6.1',
-        description: 'Стенд для проверки датчиков',
-        units: 7,
-      );
       model.notifyListeners();
+      await tester.pump();
+      await tester.pump();
+      expect(table, findsOneWidget);
+      expect(find.text('История версий инстансов'), findsNothing);
+      expect(versionReads, 1);
+      versions.complete(
+        http.Response(
+          jsonEncode({
+            'version_history': [
+              {
+                'date': '2026-12-11',
+                'counts': {'1.6.1': 1, '1.6.2': 1},
+              },
+            ],
+          }),
+          200,
+        ),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('Лаборатория'), findsOneWidget);
-      expect(find.text('Стенд для проверки датчиков'), findsOneWidget);
-      expect(find.text('Гостевой доступ'), findsOneWidget);
-      expect(find.text('Войти'), findsOneWidget);
-      expect(find.text('Инстансы по версиям'), findsOneWidget);
-      expect(find.byKey(units), findsNothing);
+      expect(dashboardReads, 1);
+      final headings = [
+        for (final column in [
+          'domain',
+          'up',
+          'users',
+          'version',
+          'repositories',
+          'devices',
+          'lastChecked',
+          'firstSeen',
+          'flags',
+        ])
+          find.descendant(
+            of: find.byKey(ValueKey('home-network-column:$column')),
+            matching: find.byType(Text),
+          ),
+      ];
+      Iterable<String?> headingLabels() =>
+          headings.map((heading) => tester.widget<Text>(heading).data);
+      TextStyle effectiveStyle(Finder text) =>
+          DefaultTextStyle.of(tester.element(text)).style
+              .merge(tester.widget<Text>(text).style);
+
+      final horizontalPan = find.descendant(
+        of: table,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is SingleChildScrollView &&
+              widget.scrollDirection == Axis.horizontal,
+        ),
+      );
+      expect(horizontalPan, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('home-network-vertical-scrollbar')),
+        findsNothing,
+      );
+      expect(headingLabels(), [
+        'Домен',
+        'Онлайн',
+        'Польз.',
+        'Версия',
+        'Репо',
+        'Апп.',
+        'Проверка',
+        'Добавлен',
+        'Флаги',
+      ]);
+      for (final heading in headings) {
+        expect(tester.widget<Text>(heading).textAlign, TextAlign.start);
+        expect(effectiveStyle(heading).fontSize, 16);
+      }
+      final currentRow = find.byKey(
+        const ValueKey('home-network-row:$devInstanceUrl'),
+      );
+      final neighborRow = find.byKey(
+        const ValueKey('home-network-row:$neighborUrl'),
+      );
+      expect(
+        tester.getTopLeft(neighborRow).dy,
+        lessThan(tester.getTopLeft(currentRow).dy),
+      );
+      expect(tester.getSize(currentRow).height, inInclusiveRange(43, 47));
+      for (final row in [currentRow, neighborRow]) {
+        expect(
+          find.descendant(of: row, matching: find.byType(TextButton)),
+          findsOneWidget,
+        );
+      }
+      final currentDomain = find.byKey(
+        const ValueKey('home-instance-site:$devInstanceUrl'),
+      );
+      final neighborDomain = find.byKey(
+        const ValueKey('home-instance-site:$neighborUrl'),
+      );
+      TextStyle? domainStyle(Finder finder) =>
+          tester.widget<TextButton>(finder).style?.textStyle?.resolve({});
+      expect(domainStyle(currentDomain)?.fontWeight, FontWeight.w700);
+      expect(domainStyle(neighborDomain)?.fontWeight, FontWeight.w400);
+      expect(domainStyle(currentDomain)?.fontSize, 16);
+      List<Finder> values(Finder row) {
+        final text = find.descendant(of: row, matching: find.byType(Text));
+        return [for (var index = 1; index <= 7; index++) text.at(index)];
+      }
+
+      final currentValues = values(currentRow);
+      final neighborValues = values(neighborRow);
+      for (final cell in [...currentValues, ...neighborValues]) {
+        final text = tester.widget<Text>(cell);
+        final style = effectiveStyle(cell);
+        expect(style.fontWeight, anyOf(isNull, FontWeight.w400));
+        expect(style.fontSize, 16);
+        expect(style.height, 1.2);
+        expect(text.textAlign, TextAlign.start);
+      }
+      expect(
+        tester.widget<Text>(currentValues[5]).data,
+        matches(r'^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$'),
+      );
+      expect(tester.widget<Text>(currentValues[5]).maxLines, 2);
+      expect(
+        tester.widget<Text>(currentValues[6]).data,
+        matches(r'^\d{2}\.\d{2}\.\d{4}$'),
+      );
+      expect(tester.widget<Text>(neighborValues[6]).data, '—');
+      final flags = tester.widget<Tooltip>(
+        find.descendant(of: currentRow, matching: find.byType(Tooltip)),
+      );
+      expect(flags.message, contains('DataPipe · включён'));
+      expect(flags.message, contains('Федерация · выключен'));
+      expect(flags.message, contains('Уведомления · нет данных'));
+      expect(flags.message, contains('Телеграм бот · нет данных'));
+      expect(flags.message!.split('\n'), hasLength(4));
+      expect(find.text('T'), findsOneWidget);
+      expect(find.text('F'), findsOneWidget);
+      expect(find.text('История версий инстансов'), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-quick-start')), findsNothing);
+      expect(find.text('Нагрузка инстанса за 7 дней'), findsNothing);
+
+      await tester.tap(neighborDomain);
+      await tester.pumpAndSettle();
+      expect(opened, [Uri.parse(neighborOrigin)]);
+      expect(find.byType(HomePage), findsOneWidget);
+
+      tester.view.physicalSize = const Size(960, 844);
+      await tester.pumpAndSettle();
+      expect(horizontalPan, findsNothing);
+      expect(tester.getRect(table).right, lessThan(960));
+
+      tester.view.physicalSize = const Size(1440, 844);
+      await tester.pumpAndSettle();
+      expect(headingLabels(), [
+        'Домен',
+        'Доступен',
+        'Пользователи',
+        'Версия',
+        'Репозитории',
+        'Аппараты',
+        'Последняя проверка',
+        'Добавлен',
+        'Флаги',
+      ]);
+      expect(tester.getSize(neighborRow).height, closeTo(36, 1));
+      expect(tester.getSize(currentRow).height, closeTo(36, 1));
 
       active
         ..token = 'session'
@@ -194,14 +360,138 @@ void main() {
       model.notifyListeners();
       tester.view.physicalSize = const Size(320, 844);
       await tester.pumpAndSettle();
-      expect(find.text('Войти'), findsNothing);
-      expect(find.text('Настройки инстанса'), findsOneWidget);
-      expect(find.byKey(units), findsOneWidget);
-      expect(find.byKey(dashboards), findsOneWidget);
-      expect(find.byKey(alerts), findsNothing);
+      expect(dashboardReads, 1);
+      expect(find.text('Настройки инстанса'), findsNothing);
+      expect(table, findsOneWidget);
+      expect(horizontalPan, findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('the Home table scrolls all instances and sorts the full list', (
+    tester,
+  ) async {
+    _size(tester, const Size(1440, 960));
+    const count = 25;
+    String url(int index) => 'https://peer-$index.example$instancePath';
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      client: MockClient((request) async {
+        final response = switch (request.url.path) {
+          '/api/v1/instance/dashboard/public' => {
+            'instances': [
+              for (var index = 0; index < count; index++)
+                {
+                  'url': url(index),
+                  'user_count': index,
+                  'repo_count': index == 1 ? 100 : index,
+                },
+            ],
+          },
+          '/api/v1/instance/dashboard/public/versions' => {
+            'version_history': [],
+          },
+          _ => throw StateError('Unexpected request to ${request.url.path}'),
+        };
+        return http.Response(jsonEncode(response), 200);
+      }),
+    );
+    addTearDown(model.dispose);
+    model.vault.instances.add(
+      InstanceRecord(url: devInstanceUrl, active: true),
+    );
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+
+    final table = find.byKey(const ValueKey('home-network-table'));
+    Finder domain(int index) =>
+        find.byKey(ValueKey('home-instance-site:${url(index)}'));
+    final scrollbar = find.byKey(
+      const ValueKey('home-network-vertical-scrollbar'),
+    );
+    expect(scrollbar, findsOneWidget);
+    final bar = tester.widget<RawScrollbar>(scrollbar);
+    expect(bar.thumbVisibility, isTrue);
+    expect(bar.interactive, isTrue);
+    final scroll = bar.controller!;
+    expect(scroll.position.axis, Axis.vertical);
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    final firstRow = find.byKey(ValueKey('home-network-row:${url(count - 1)}'));
+    expect(
+      scroll.position.viewportDimension,
+      closeTo(20 * tester.getSize(firstRow).height, 1),
+    );
+    expect(domain(count - 1).hitTestable(), findsOneWidget);
+    expect(domain(0).hitTestable(), findsNothing);
+
+    final repositories = find.byKey(
+      const ValueKey('home-network-column:repositories'),
+    );
+    final headingPosition = tester.getTopLeft(repositories);
+    await tester.dragFrom(
+      tester.getTopRight(scrollbar) + const Offset(-5, 80),
+      const Offset(0, 100),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(scroll.position.pixels, greaterThan(0));
+    expect(tester.getTopLeft(repositories), headingPosition);
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+
+    final list = find.descendant(
+      of: find.byKey(const ValueKey('home-network-rows')),
+      matching: find.byType(Scrollable),
+    );
+    expect(list, findsOneWidget);
+    await tester.drag(list, const Offset(0, -68));
+    await tester.pumpAndSettle();
+    expect(scroll.position.pixels, greaterThan(0));
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    for (var index = count - 1; index >= 0; index--) {
+      await tester.scrollUntilVisible(domain(index), 54, scrollable: list);
+      expect(domain(index).hitTestable(), findsOneWidget, reason: url(index));
+    }
+    expect(scroll.position.pixels, greaterThan(0));
+
+    await tester.tap(repositories);
+    await tester.pumpAndSettle();
+    expect(domain(0).hitTestable(), findsOneWidget);
+    expect(domain(1).hitTestable(), findsNothing);
+    await tester.tap(repositories);
+    await tester.pumpAndSettle();
+    expect(domain(1).hitTestable(), findsOneWidget);
+    expect(
+      tester.getTopLeft(domain(1)).dy,
+      lessThan(tester.getTopLeft(domain(count - 1)).dy),
+    );
+    expect(
+      find.descendant(of: table, matching: find.byType(CatalogPagination)),
+      findsNothing,
+    );
+
+    final horizontalPan = find.descendant(
+      of: table,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal,
+      ),
+    );
+    tester.view.physicalSize = const Size(960, 960);
+    await tester.pumpAndSettle();
+    expect(horizontalPan, findsNothing);
+
+    tester.view.physicalSize = const Size(390, 960);
+    await tester.pumpAndSettle();
+    expect(horizontalPan, findsOneWidget);
+    expect(tester.getRect(scrollbar).right, lessThanOrEqualTo(390));
+    expect(domain(1).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a phone opens search and selects an instance from the header', (
     tester,
@@ -370,6 +660,96 @@ void main() {
     expect(model.target?.url, devInstanceUrl);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'disabling DataPipe closes dashboards and removes their entries',
+    (tester) async {
+      _size(tester, const Size(1366, 850));
+      final dashboardRequests = <String>[];
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        client: MockClient((request) async {
+          final path = request.url.path;
+          if (path.startsWith('/api/v1/dashboards')) {
+            dashboardRequests.add(path);
+          }
+          return http.Response(switch (path) {
+            '/api/v1/dashboards/greenhouse' =>
+              '{"uuid":"greenhouse","name":"Greenhouse"}',
+            _ => '{}',
+          }, 200);
+        }),
+      );
+      model.vault.instances.add(
+        InstanceRecord(url: devInstanceUrl, token: 'session', active: true),
+      );
+      addTearDown(model.dispose);
+      await tester.pumpWidget(
+        AppScope(model: model, child: const PepeunitApp(background: false)),
+      );
+      await tester.pumpAndSettle();
+
+      final sidebarEntry = find.widgetWithText(TextButton, 'Панели');
+      expect(sidebarEntry, findsOneWidget);
+      final router = GoRouter.of(tester.element(find.byType(HomePage)));
+      unawaited(router.push('/dashboards/greenhouse'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DashboardPage), findsOneWidget);
+      expect(dashboardRequests, contains('/api/v1/dashboards/greenhouse'));
+      expect(find.text('Greenhouse'), findsOneWidget);
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is CatalogButton && widget.label == 'Добавить график',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(DashboardTileEditor), findsOneWidget);
+
+      model.portraits[devInstanceUrl] = const InstancePortrait(
+        url: devInstanceUrl,
+        datapipe: false,
+      );
+      model.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(sidebarEntry, findsNothing);
+      expect(find.byType(DashboardPage, skipOffstage: false), findsNothing);
+      expect(find.byType(DashboardTileEditor), findsNothing);
+
+      dashboardRequests.clear();
+      for (final path in [
+        '/dashboards',
+        '/dashboards/search',
+        '/dashboards/new',
+        '/dashboards/greenhouse?tile=chart',
+        '/dashboards/greenhouse/delete',
+      ]) {
+        router.go(path);
+        await tester.pumpAndSettle();
+        expect(router.state.uri.path, '/');
+        expect(find.byType(HomePage), findsOneWidget);
+      }
+
+      router.go('/search');
+      await tester.pumpAndSettle();
+      final search = find.byType(EntitySearchPage);
+      expect(
+        find.descendant(of: search, matching: find.text('Панели')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: search, matching: find.text('Аппараты')),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('entity-search-field')),
+        'Greenhouse',
+      );
+      await tester.pumpAndSettle();
+      expect(dashboardRequests, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('global search discards replies from a previous query', (
     tester,

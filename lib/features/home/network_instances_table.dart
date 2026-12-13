@@ -1,0 +1,478 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../hive/hex_scene.dart';
+import '../../hive/hint.dart';
+import '../../instances/dashboard.dart';
+import '../../instances/instance.dart';
+import '../../library/updates.dart' show compareVersions;
+import '../../locale/languages.dart';
+import '../workspace/detail_layout.dart';
+import '../workspace/workspace_page.dart';
+
+class NetworkInstancesTable extends StatefulWidget {
+  const NetworkInstancesTable({
+    required this.language,
+    required this.currentUrl,
+    required this.peers,
+    required this.open,
+    super.key,
+  });
+
+  final String language;
+  final String currentUrl;
+  final List<PublicDashboardPeer> peers;
+  final Future<void> Function(Uri) open;
+
+  @override
+  State<NetworkInstancesTable> createState() => _NetworkInstancesTableState();
+}
+
+enum _Column {
+  domain(116, 170, ('Домен', 'Domain')),
+  up(66, 78, ('Доступен', 'Is Up'), shortLabels: ('Онлайн', 'Is Up')),
+  users(61, 115, ('Пользователи', 'Users'), shortLabels: ('Польз.', 'Users')),
+  version(66, 78, ('Версия', 'Version')),
+  repositories(
+    53,
+    110,
+    ('Репозитории', 'Repositories'),
+    shortLabels: ('Репо', 'Repos'),
+  ),
+  devices(51, 85, ('Аппараты', 'Units'), shortLabels: ('Апп.', 'Units')),
+  lastChecked(
+    84,
+    143,
+    ('Последняя проверка', 'Last Checked'),
+    shortLabels: ('Проверка', 'Checked'),
+  ),
+  firstSeen(84, 95, ('Добавлен', 'First Seen')),
+  flags(64, 64, ('Флаги', 'Flags'));
+
+  const _Column(
+    this.compactWidth,
+    this.fullWidth,
+    this.labels, {
+    this.shortLabels,
+  });
+
+  final double compactWidth;
+  final double fullWidth;
+  final (String, String) labels;
+  final (String, String)? shortLabels;
+}
+
+const _flagNames = [
+  ('pu_ff_datapipe_enable', 'DataPipe', 'DataPipe'),
+  ('pu_ff_federation_enable', 'Федерация', 'Federation'),
+  ('pu_ff_notification_enable', 'Уведомления', 'Notifications'),
+  ('pu_ff_telegram_bot_enable', 'Телеграм бот', 'Telegram Bot'),
+];
+
+class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
+  static const _visibleRows = 20;
+  static const _fontSize = 16.0;
+  static const _lineHeight = 1.2;
+  static const _verticalGutter = 10.0;
+  final _horizontal = ScrollController();
+  final _vertical = ScrollController();
+  var _sort = _Column.users;
+  var _ascending = false;
+
+  @override
+  void dispose() {
+    _horizontal.dispose();
+    _vertical.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final language = widget.language;
+    String t(String ru, String en) => localized(language, ru, en);
+    final current = originOf(widget.currentUrl);
+    final peers = widget.peers.toList()..sort(_comparePeers);
+    return DetailSection(
+      key: const ValueKey('home-network-table'),
+      title: t('Сеть инстансов', 'Instance network'),
+      child: peers.isEmpty
+          ? Text(t('Нет данных об инстансах', 'No instance data'))
+          : _table(peers, current, language),
+    );
+  }
+
+  Widget _table(
+    List<PublicDashboardPeer> peers,
+    String current,
+    String language,
+  ) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scrollRows = peers.length > _visibleRows;
+      final gutter = scrollRows ? _verticalGutter : 0.0;
+      final availableWidth = math.max(0.0, constraints.maxWidth - gutter);
+      final scaledFontSize = MediaQuery.textScalerOf(context).scale(_fontSize);
+      final scale = math.max(1.0, scaledFontSize / _fontSize);
+      final fullWidth = _Column.values.fold<double>(
+        0,
+        (sum, column) => sum + column.fullWidth * scale,
+      );
+      final compact = availableWidth < fullWidth;
+      double baseWidth(_Column column) =>
+          (compact ? column.compactWidth : column.fullWidth) * scale;
+      final minimumWidth = _Column.values.fold<double>(
+        0,
+        (sum, column) => sum + baseWidth(column),
+      );
+      final spareWidth = math.max(0.0, availableWidth - minimumWidth);
+      double width(_Column column) =>
+          baseWidth(column) +
+          switch (column) {
+            _Column.domain => spareWidth * .7,
+            _Column.lastChecked || _Column.firstSeen => spareWidth * .15,
+            _ => 0,
+          };
+      final rowHeight = math.max(
+        36.0,
+        scaledFontSize * _lineHeight * (compact ? 2 : 1) + 6,
+      );
+      final headingHeight = math.max(
+        40.0,
+        scaledFontSize * _lineHeight * 2 + 6,
+      );
+      final widths = _Column.values.map(width).toList();
+      Widget rowAt(int index) => _row(peers[index], current, widths, rowHeight);
+      Widget table = SizedBox(
+        width: minimumWidth + spareWidth,
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(
+            fontSize: _fontSize,
+            height: _lineHeight,
+            fontWeight: FontWeight.w400,
+          ),
+          child: Column(
+            children: [
+              SizedBox(
+                height: headingHeight,
+                child: DecoratedBox(
+                  decoration: _rowDivider,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final column in _Column.values)
+                        _column(
+                          column,
+                          widths[column.index],
+                          language,
+                          compact: compact,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (scrollRows)
+                SizedBox(
+                  height: rowHeight * _visibleRows,
+                  child: ListView.builder(
+                    key: const ValueKey('home-network-rows'),
+                    controller: _vertical,
+                    primary: false,
+                    padding: EdgeInsets.zero,
+                    itemExtent: rowHeight,
+                    itemCount: peers.length,
+                    itemBuilder: (context, index) => rowAt(index),
+                  ),
+                )
+              else
+                for (var index = 0; index < peers.length; index++) rowAt(index),
+            ],
+          ),
+        ),
+      );
+      if (availableWidth < minimumWidth) {
+        table = Scrollbar(
+          controller: _horizontal,
+          thumbVisibility: true,
+          notificationPredicate: (notification) =>
+              notification.metrics.axis == Axis.horizontal,
+          child: SingleChildScrollView(
+            controller: _horizontal,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(bottom: 8),
+            child: table,
+          ),
+        );
+      }
+      if (scrollRows) {
+        table = RawScrollbar(
+          key: const ValueKey('home-network-vertical-scrollbar'),
+          controller: _vertical,
+          thumbVisibility: true,
+          interactive: true,
+          thickness: 6,
+          radius: const Radius.circular(3),
+          thumbColor: workspaceSecondary,
+          crossAxisMargin: 2,
+          scrollbarOrientation: ScrollbarOrientation.right,
+          padding: EdgeInsets.only(top: headingHeight),
+          notificationPredicate: (notification) =>
+              notification.metrics.axis == Axis.vertical,
+          child: Padding(
+            padding: EdgeInsets.only(right: gutter),
+            child: table,
+          ),
+        );
+      }
+      return ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: table,
+      );
+    },
+  );
+
+  static const _rowDivider = BoxDecoration(
+    border: Border(bottom: BorderSide(color: workspaceBorder)),
+  );
+
+  Widget _column(
+    _Column column,
+    double width,
+    String language, {
+    required bool compact,
+  }) {
+    final (ru, en) = column.labels;
+    final (shortRu, shortEn) = compact
+        ? column.shortLabels ?? column.labels
+        : column.labels;
+    final label = localized(language, ru, en);
+    final visible = localized(language, shortRu, shortEn);
+    final sorted = _sort == column;
+    Widget content = Row(
+      spacing: 3,
+      children: [
+        Flexible(
+          child: Text(
+            visible,
+            textAlign: TextAlign.start,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (sorted)
+          Icon(
+            _ascending ? Icons.arrow_upward : Icons.arrow_downward,
+            size: 14,
+          ),
+      ],
+    );
+    content = _cell(width, content);
+    if (column != _Column.flags) {
+      content = InkWell(
+        onTap: () {
+          if (_vertical.hasClients) _vertical.jumpTo(0);
+          setState(() {
+            _ascending = !sorted || !_ascending;
+            _sort = column;
+          });
+        },
+        child: content,
+      );
+    }
+    if (visible != label) content = Tooltip(message: label, child: content);
+    return Semantics(
+      key: ValueKey('home-network-column:${column.name}'),
+      header: true,
+      value: sorted
+          ? _ascending
+                ? localized(language, 'По возрастанию', 'Ascending')
+                : localized(language, 'По убыванию', 'Descending')
+          : null,
+      child: content,
+    );
+  }
+
+  Widget _cell(double width, Widget child) => SizedBox(
+    width: width,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Align(alignment: AlignmentDirectional.centerStart, child: child),
+    ),
+  );
+
+  Widget _row(
+    PublicDashboardPeer peer,
+    String current,
+    List<double> widths,
+    double height,
+  ) {
+    final language = widget.language;
+    final site = Uri.parse(originOf(peer.url));
+    final domain = site.authority;
+    final selected = site.toString() == current;
+    Text value(Object? value, {Color? color, int lines = 1}) => Text(
+      value?.toString() ?? '—',
+      textAlign: TextAlign.start,
+      maxLines: lines,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: color),
+    );
+    String t(String ru, String en) => localized(language, ru, en);
+    final cells = [
+      HintTarget(
+        id: 'instance-site',
+        title: domain,
+        color: hexMuted,
+        child: Semantics(
+          link: true,
+          child: TextButton(
+            key: ValueKey('home-instance-site:${peer.url}'),
+            onPressed: () => widget.open(site),
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              alignment: AlignmentDirectional.centerStart,
+              textStyle: TextStyle(
+                fontSize: _fontSize,
+                height: _lineHeight,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+            child: Text(
+              domain,
+              textAlign: TextAlign.start,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      ),
+      switch (peer.isUp) {
+        true => value(t('Да', 'Yes'), color: addColor),
+        false => value(t('Нет', 'No'), color: errorColor),
+        null => value(null, color: workspaceSecondary),
+      },
+      value(peer.users),
+      value(peer.version),
+      value(peer.repositories),
+      value(peer.devices),
+      value(_date(peer.lastCheckedAt, withTime: true), lines: 2),
+      value(_date(peer.firstSeenAt)),
+      _flags(peer.flags, language),
+    ];
+    return SizedBox(
+      key: ValueKey('home-network-row:${peer.url}'),
+      height: height,
+      child: DecoratedBox(
+        decoration: _rowDivider,
+        child: Row(
+          children: [
+            for (final (index, cell) in cells.indexed)
+              _cell(widths[index], cell),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _flags(Map<String, bool> flags, String language) {
+    final slotWidth = MediaQuery.textScalerOf(context).scale(12);
+    final entries = [
+      for (final (key, ru, en) in _flagNames)
+        (label: localized(language, ru, en), value: flags[key]),
+    ];
+    final description = entries
+        .map((entry) {
+          final state = switch (entry.value) {
+            true => localized(language, 'включён', 'enabled'),
+            false => localized(language, 'выключен', 'disabled'),
+            null => localized(language, 'нет данных', 'unknown'),
+          };
+          return '${entry.label} · $state';
+        })
+        .join('\n');
+    return Tooltip(
+      message: description,
+      excludeFromSemantics: true,
+      child: Semantics(
+        label: description,
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 2,
+          children: [
+            for (final entry in entries)
+              SizedBox(
+                width: slotWidth,
+                child: Text(
+                  switch (entry.value) {
+                    true => 'T',
+                    false => 'F',
+                    null => '—',
+                  },
+                  textAlign: TextAlign.start,
+                  style: TextStyle(
+                    color: switch (entry.value) {
+                      true => addColor,
+                      false => errorColor,
+                      null => workspaceSecondary,
+                    },
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  int _comparePeers(PublicDashboardPeer left, PublicDashboardPeer right) {
+    final domain = Uri.parse(left.url).authority
+        .compareTo(Uri.parse(right.url).authority);
+    final order = switch (_sort) {
+      _Column.domain => _ascending ? domain : -domain,
+      _Column.up => _compare(_upRank(left.isUp), _upRank(right.isUp)),
+      _Column.users => _compare(left.users, right.users),
+      _Column.version => _compare(
+        left.version,
+        right.version,
+        compare: (a, b) => compareVersions(a, b) ?? a.compareTo(b),
+      ),
+      _Column.repositories => _compare(left.repositories, right.repositories),
+      _Column.devices => _compare(left.devices, right.devices),
+      _Column.lastChecked => _compare(left.lastCheckedAt, right.lastCheckedAt),
+      _Column.firstSeen => _compare(left.firstSeenAt, right.firstSeenAt),
+      _Column.flags => 0,
+    };
+    if (order != 0) return order;
+    return domain == 0 ? left.url.compareTo(right.url) : domain;
+  }
+
+  int _compare<T extends Comparable<T>>(
+    T? left,
+    T? right, {
+    int Function(T, T)? compare,
+  }) {
+    if (left == null) return right == null ? 0 : 1;
+    if (right == null) return -1;
+    final order = compare == null
+        ? left.compareTo(right)
+        : compare(left, right);
+    return _ascending ? order : -order;
+  }
+}
+
+int? _upRank(bool? up) => switch (up) {
+  true => 1,
+  false => 0,
+  null => null,
+};
+
+String? _date(DateTime? value, {bool withTime = false}) {
+  if (value == null) return null;
+  final local = value.toLocal();
+  String pad(int part) => part.toString().padLeft(2, '0');
+  final date = '${pad(local.day)}.${pad(local.month)}.${local.year}';
+  return withTime ? '$date ${pad(local.hour)}:${pad(local.minute)}' : date;
+}

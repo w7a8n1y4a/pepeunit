@@ -1,1 +1,0 @@
-Opens your DataPipe dashboards.

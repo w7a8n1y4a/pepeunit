@@ -487,7 +487,8 @@ void main() {
         for (final field in category.fields) field.key,
     ];
     expect(keys.toSet().length, keys.length);
-    expect(keys.length, 64);
+    expect(keys.length, 63);
+    expect(keys, isNot(contains('pu_ff_prometheus_enable')));
     for (final category in settingCategories) {
       expect(category.fields.length, lessThanOrEqualTo(6));
       if (category.id != 'instance') {

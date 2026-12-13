@@ -155,6 +155,15 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       ? router.routeInformationProvider.value.uri
       : router.state.uri;
 
+  bool get _viewingPanels {
+    final configuration = router.routerDelegate.currentConfiguration;
+    final top = configuration.lastOrNull;
+    final uri = top is ImperativeRouteMatch
+        ? top.matches.uri
+        : configuration.uri;
+    return uri.pathSegments.firstOrNull == 'dashboards';
+  }
+
   void _onRouteChanged() {
     void update() {
       if (!mounted) return;
@@ -180,6 +189,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   @override
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
+    if (!model.dataPipeEnabled && _viewingPanels) {
+      // The router can restore a pushed page without running its redirects.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !model.dataPipeEnabled && _viewingPanels) router.go('/');
+      });
+    }
     final path = _location.path;
     final fullScreen = path == '/background-only';
     final readingDocs = path == '/library/docs';
@@ -486,7 +501,9 @@ class _WorkspaceSidebar extends StatelessWidget {
                       onPressed: target == null ? null : () => onOpen('/'),
                     ),
                     for (final item in menuSections)
-                      if (item.id != 'people' && item.id != 'library')
+                      if (item.id != 'people' &&
+                          item.id != 'library' &&
+                          (item.id != 'dashboards' || model.dataPipeEnabled))
                         _NavButton(
                           title: item.title(language),
                           hint: 'shell-section',

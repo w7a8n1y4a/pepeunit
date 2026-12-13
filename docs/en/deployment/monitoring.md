@@ -1,6 +1,6 @@
 # Instance monitoring
 
-The instance home page shows aggregate counts, workload charts, and the versions and last observations of known instances. The server caches this public overview, which contains aggregate data for devices.
+The home page shows instances known to the selected instance, their versions, and when they were last observed.
 
 [Prometheus](/deployment/dependencies/prometheus) scrapes server, broker, and [Logporter](/deployment/dependencies/logporter) container metrics. [Alloy](/deployment/dependencies/alloy) sends logs to [Loki](/deployment/dependencies/loki) for the owner dashboard and daily error report.
 
@@ -14,4 +14,6 @@ The server samples [instance resources](/deployment/instance-settings#resources)
 
 When the server runs directly on Linux, it reads `/proc`. The supplied Compose file mounts `/proc/stat`, `/proc/meminfo`, and `/proc/1/net/{dev,route,ipv6_route}` from the Linux machine running Docker. These mounts are read-only and appear under `/host/proc` in the container. If the host kernel has no `/proc/1/net/ipv6_route`, omit that mount from your Compose file. Select external interfaces in [instance settings](/deployment/instance-settings#resources).
 
-The `pu_ff_prometheus_enable` flag controls publication of server metrics. The dashboard reads Prometheus through `PU_DASHBOARD_PROMETHEUS_URL` and uses `PU_NOTIFICATION_LOKI_URL` to read logs.
+The dashboard reads metrics through `PU_DASHBOARD_PROMETHEUS_URL` and reports when Prometheus data is unavailable. It reads logs through `PU_NOTIFICATION_LOKI_URL`.
+
+At startup and once per UTC hour, the server saves the version distribution in PostgreSQL. The latest snapshot replaces the counts for its UTC date. `GET /api/v1/instance/dashboard/public/versions` returns the recorded dates within the last 90 UTC days, including today. The server prunes older entries.
