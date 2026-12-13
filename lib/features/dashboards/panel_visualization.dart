@@ -35,6 +35,7 @@ class PanelVisualization extends StatefulWidget {
     this.statistic = 'last',
     this.showTime = true,
     this.showSource = false,
+    this.showLegend = true,
     this.imageFormat = DashboardImageFormat.png,
     this.colors,
     this.showNotice = true,
@@ -53,6 +54,7 @@ class PanelVisualization extends StatefulWidget {
   final String statistic;
   final bool showTime;
   final bool showSource;
+  final bool showLegend;
   final DashboardImageFormat imageFormat;
   final DashboardColors? colors;
   final bool showNotice;
@@ -114,11 +116,7 @@ class _PanelVisualizationState extends State<PanelVisualization> {
   List<_PlotSeries> _prepareSeries() => [
     for (final (index, input) in widget.series.indexed)
       if (widget._hasSamples(input))
-        _PlotSeries(
-          input,
-          unit: widget.unit,
-          color: _seriesColors[index % _seriesColors.length],
-        ),
+        _PlotSeries(input, unit: widget.unit, color: panelSeriesColor(index)),
   ];
 
   @override
@@ -228,6 +226,7 @@ class _PanelVisualizationState extends State<PanelVisualization> {
         end: end,
         showTime: showTime,
         showSource: showSource,
+        showLegend: widget.showLegend,
         colors: plotColors,
         statisticsTable: widget.statisticsTable,
       ),
@@ -257,6 +256,9 @@ const _seriesColors = [
   Color(0xFFA8C3F7),
   Color(0xFFDCB7D7),
 ];
+
+Color panelSeriesColor(int index) =>
+    _seriesColors[index % _seriesColors.length];
 
 class _PlotColors {
   const _PlotColors(this.start, this.end);

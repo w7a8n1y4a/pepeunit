@@ -11,52 +11,71 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(
-        MaterialApp(
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(1.25)),
-            child: child!,
-          ),
-          home: Scaffold(
-            body: NetworkVersionHistory(
-              language: 'ru',
-              history: [
-                NetworkVersionDay(
-                  date: DateTime.utc(2026, 12, 3),
-                  counts: const {'1.6.0': 3},
-                ),
-                NetworkVersionDay(
-                  date: DateTime.utc(2026, 12, 1),
-                  counts: const {'1.6.0': 2, '1.5.9': 3},
-                ),
-              ],
-            ),
-          ),
+      final history = [
+        NetworkVersionDay(
+          date: DateTime.utc(2026, 12, 3),
+          counts: const {'1.6.0': 3},
         ),
-      );
+        NetworkVersionDay(
+          date: DateTime.utc(2026, 12, 1),
+          counts: const {'1.6.0': 2, '1.5.9': 3},
+        ),
+      ];
+      await tester.pumpWidget(_chart(history, DateTime.utc(2026, 12, 3, 22)));
 
       const firstMessage = '01.12.2026 UTC\nВсего 5\n1.6.0 · 2\n1.5.9 · 3';
       final first = find.byTooltip(firstMessage);
       final third = find.byTooltip('03.12.2026 UTC\nВсего 3\n1.6.0 · 3');
       expect(find.byType(Tooltip), findsNWidgets(2));
-      expect(find.text('02.12'), findsOneWidget);
+      expect(find.text('03.12'), findsOneWidget);
       expect(find.text('5'), findsOneWidget);
       expect(find.text('1.5.9'), findsOneWidget);
       expect(tester.widget<Text>(find.text('5')).style?.fontSize, 13);
       expect(tester.widget<Text>(find.text('1.5.9')).style?.fontSize, 14);
-      expect(
-        tester.getCenter(third).dx - tester.getCenter(first).dx,
-        closeTo(2 * tester.getSize(first).width, .01),
-      );
+      final slot = tester.getSize(third).width;
+      final rightmost = tester.getCenter(third).dx;
+      expect(slot, lessThan(5));
+      expect(rightmost, greaterThan(350));
+      expect(rightmost - tester.getCenter(first).dx, closeTo(2 * slot, .01));
 
       await tester.tap(first);
       await tester.pumpAndSettle();
 
       expect(find.text(firstMessage), findsOneWidget);
+
+      // A new UTC day moves the earlier data left within the same window.
+      final updated = [
+        ...history,
+        NetworkVersionDay(
+          date: DateTime.utc(2026, 12, 4),
+          counts: const {'1.6.0': 4},
+        ),
+      ];
+      await tester.pumpWidget(_chart(updated, DateTime.utc(2026, 12, 4)));
+      final fourth = find.byTooltip('04.12.2026 UTC\nВсего 4\n1.6.0 · 4');
+      expect(tester.getCenter(third).dx, closeTo(rightmost - slot, .01));
+      expect(tester.getCenter(fourth).dx, closeTo(rightmost, .01));
+
+      // If that day's measurement hasn't arrived yet, its slot stays empty.
+      await tester.pumpWidget(_chart(updated, DateTime.utc(2026, 12, 5)));
+      expect(find.text('05.12'), findsOneWidget);
+      expect(find.byType(Tooltip), findsNWidgets(3));
+      expect(tester.getCenter(fourth).dx, closeTo(rightmost - slot, .01));
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a measured zero retains its day while an absent day is blank', (
+    tester,
+  ) async {
+    final now = DateTime.utc(2026, 12, 3);
+    await tester.pumpWidget(
+      _chart([NetworkVersionDay(date: now, counts: const {})], now),
+    );
+    expect(find.byTooltip('03.12.2026 UTC\nВсего 0'), findsOneWidget);
+    expect(find.byType(Tooltip), findsOneWidget);
+    expect(find.text('История версий пока пуста'), findsNothing);
+  });
 
   testWidgets('unavailable history is distinct from empty history', (
     tester,
@@ -77,3 +96,14 @@ void main() {
     }
   });
 }
+
+Widget _chart(List<NetworkVersionDay> history, DateTime now) => MaterialApp(
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context)
+        .copyWith(textScaler: const TextScaler.linear(1.25)),
+    child: child!,
+  ),
+  home: Scaffold(
+    body: NetworkVersionHistory(language: 'ru', history: history, now: now),
+  ),
+);

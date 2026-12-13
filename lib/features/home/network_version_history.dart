@@ -8,19 +8,29 @@ import '../../locale/languages.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 
+const _versionWindowDays = 90;
+
 class NetworkVersionHistory extends StatelessWidget {
   const NetworkVersionHistory({
     required this.language,
     required this.history,
+    this.now,
     super.key,
   });
 
   final String language;
   final List<NetworkVersionDay>? history;
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
     final days = [...?history]..sort((a, b) => a.date.compareTo(b.date));
+    final current = (now ?? DateTime.now()).toUtc();
+    final latest = days.lastOrNull?.date.toUtc();
+    final anchor = latest != null && latest.isAfter(current) ? latest : current;
+    final end = DateTime.utc(anchor.year, anchor.month, anchor.day);
+    final start = end.subtract(const Duration(days: _versionWindowDays - 1));
+    days.removeWhere((day) => day.date.isBefore(start));
     final versions = {
       for (final day in days)
         for (final entry in day.counts.entries)
@@ -37,7 +47,7 @@ class NetworkVersionHistory extends StatelessWidget {
     );
     return DetailSection(
       title: title,
-      child: colors.isEmpty
+      child: days.isEmpty
           ? Padding(
               padding: const EdgeInsets.symmetric(vertical: 14),
               child: Center(
@@ -62,34 +72,40 @@ class NetworkVersionHistory extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 12,
               children: [
-                _VersionPlot(language: language, days: days, colors: colors),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 14,
-                  runSpacing: 7,
-                  children: [
-                    for (final entry in colors.entries)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 5,
-                        children: [
-                          SizedBox.square(
-                            dimension: 10,
-                            child: ColoredBox(color: entry.value),
-                          ),
-                          Flexible(
-                            child: Text(
-                              entry.key,
-                              style: const TextStyle(
-                                color: workspaceSecondary,
-                                fontSize: 14,
+                _VersionPlot(
+                  language: language,
+                  days: days,
+                  start: start,
+                  colors: colors,
+                ),
+                if (colors.isNotEmpty)
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 14,
+                    runSpacing: 7,
+                    children: [
+                      for (final entry in colors.entries)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 5,
+                          children: [
+                            SizedBox.square(
+                              dimension: 10,
+                              child: ColoredBox(color: entry.value),
+                            ),
+                            Flexible(
+                              child: Text(
+                                entry.key,
+                                style: const TextStyle(
+                                  color: workspaceSecondary,
+                                  fontSize: 14,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
+                          ],
+                        ),
+                    ],
+                  ),
               ],
             ),
     );
@@ -100,19 +116,20 @@ class _VersionPlot extends StatelessWidget {
   const _VersionPlot({
     required this.language,
     required this.days,
+    required this.start,
     required this.colors,
   });
 
   final String language;
   final List<NetworkVersionDay> days;
+  final DateTime start;
   final Map<String, Color> colors;
   static const _axisFontSize = 13.0;
 
   @override
   Widget build(BuildContext context) {
-    final start = days.first.date;
-    final span = days.last.date.difference(start).inDays + 1;
-    final peak = days.map(_total).reduce(math.max);
+    const span = _versionWindowDays;
+    final peak = days.map(_total).fold(1, math.max);
     final step = _tickStep(peak);
     final ticks = (peak / step).ceil();
     final font = MediaQuery.textScalerOf(context).scale(_axisFontSize);
@@ -265,6 +282,12 @@ class _VersionBars extends CustomPainter {
           fill..color = entry.value,
         );
         lower -= height;
+      }
+      if (lower == size.height) {
+        canvas.drawRect(
+          Rect.fromLTWH(x, lower - 1, bar, 1),
+          fill..color = workspaceSecondary,
+        );
       }
     }
   }

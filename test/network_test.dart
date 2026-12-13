@@ -18,6 +18,7 @@ import 'package:pepeunit_client/features/workspace/detail_layout.dart';
 import 'package:pepeunit_client/instances/directory_user.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
+import 'package:pepeunit_client/instances/overview_resources.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/instances/session.dart';
 import 'package:pepeunit_client/instances/settings_catalog.dart';
@@ -947,109 +948,71 @@ void main() {
     expect(session.uuid, 'user-1');
   });
 
-  test('re-login waits a minute before the next registration', () async {
-    final api = _SessionApi();
-    final model = AppModel(
-      store: MemoryVaultStore(),
-      api: (_) => api,
-      hostedUrl: () async => null,
-    );
-    await model.load();
-    await model.adoptIdentity(Identity.generate());
-    model.vault.instances.add(InstanceRecord(url: _unit, active: true));
-
-    await model.resign(_unit);
-    expect(api.registered, isTrue);
-    expect(api.challenges, 2);
-    expect(model.resignCooldownLeft(_unit) > Duration.zero, isTrue);
-
-    await model.resign(_unit);
-    expect(api.challenges, 2);
-
-    model.resignAt[_unit] =
-        DateTime.now().millisecondsSinceEpoch -
-        const Duration(seconds: 61).inMilliseconds;
-    expect(model.resignCooldownLeft(_unit), Duration.zero);
-    await model.resign(_unit);
-    expect(api.challenges, 3);
-  });
-
-  testWidgets('the re-login action stays inactive for a minute', (
-    tester,
-  ) async {
-    final api = _SessionApi();
-    final model = AppModel(
-      store: MemoryVaultStore(),
-      api: (_) => api,
-      hostedUrl: () async => null,
-    );
-    await model.load();
-    await model.adoptIdentity(Identity.generate());
-    model.vault.instances.add(
-      InstanceRecord(
+  testWidgets(
+    'Telegram appears to the left of the favorite control only for the favorite instance',
+    (tester) async {
+      final api = _DirectoryApi('https://unit.pepeunit.com');
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (_) => api,
+        hostedUrl: () async => null,
+      );
+      addTearDown(model.dispose);
+      await model.load();
+      await model.adoptIdentity(Identity.generate());
+      final favoriteRecord = InstanceRecord(
         url: _unit,
         token: 't',
         userUuid: 'user-1',
         role: 'User',
         active: true,
-      ),
-    );
-    model.portraits[_unit] = const InstancePortrait(
-      url: _unit,
-      version: '1.6.0',
-      telegram: true,
-    );
-    await tester.pumpWidget(
-      AppScope(
-        model: model,
-        child: const MaterialApp(home: InstancePage(url: _unit)),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final reauth = find.bySemanticsLabel(RegExp(r'^Перезайти'));
-    final manageActions = tester
-        .widgetList<CatalogButton>(find.byType(CatalogButton))
-        .where(
-          (button) => button.hint == 'telegram' || button.hint == 'identity',
-        );
-    expect(manageActions.map((button) => button.hint), [
-      'telegram',
-      'identity',
-    ]);
-    expect(manageActions.first.primary, isTrue);
-    expect(find.textContaining('v1.6.0'), findsOneWidget);
-    expect(
-      tester.getSemantics(reauth).flagsCollection.isEnabled,
-      Tristate.isTrue,
-    );
-
-    await tester.ensureVisible(reauth);
-    await tester.tap(reauth);
-    for (var i = 0; i < 20 && api.challenges != 2; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pumpAndSettle();
-    expect(find.textContaining(RegExp(r'1:00|0:59')), findsOneWidget);
-    expect(
-      tester.getSemantics(reauth).flagsCollection.isEnabled,
-      Tristate.isFalse,
-    );
-    expect(api.challenges, 2);
-
-    await tester.tap(reauth, warnIfMissed: false);
-    await tester.pump();
-    expect(api.challenges, 2);
-
-    model.resignAt[_unit] =
-        DateTime.now().millisecondsSinceEpoch -
-        const Duration(seconds: 61).inMilliseconds;
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Перезайти'), findsOneWidget);
-    expect(
-      tester.getSemantics(reauth).flagsCollection.isEnabled,
-      Tristate.isTrue,
-    );
-  });
+      );
+      model.vault.instances.add(favoriteRecord);
+      model.portraits[_unit] = const InstancePortrait(
+        url: _unit,
+        version: '1.6.0',
+        telegram: true,
+      );
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(home: InstancePage(url: _unit)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final bot = find.byKey(const ValueKey('instance-telegram'));
+      final favorite = find.byKey(const ValueKey('instance-favorite'));
+      final button = tester.widget<CatalogButton>(bot);
+      expect(button.primary, isTrue);
+      expect(button.danger, isFalse);
+      expect(button.onPressed, isNotNull);
+      expect(
+        tester.getRect(bot).right,
+        lessThan(tester.getRect(favorite).left),
+      );
+      expect(
+        tester.getCenter(bot).dy,
+        closeTo(tester.getCenter(favorite).dy, 1),
+      );
+      expect(find.textContaining('v1.6.0'), findsOneWidget);
+      expect(find.text('Управление инстансом'), findsNothing);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpAndSettle();
+      expect(tester.widget<CatalogButton>(bot).iconOnly, isTrue);
+      expect(
+        tester.getRect(bot).right,
+        lessThan(tester.getRect(favorite).left),
+      );
+      favoriteRecord.active = false;
+      model.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(bot, findsNothing);
+      expect(favorite, findsOneWidget);
+    },
+  );
 
   testWidgets('the network catalog and instance actions follow the session', (
     tester,
@@ -1223,7 +1186,10 @@ void main() {
     await tester.ensureVisible(current);
     await tester.tap(current);
     await tester.pumpAndSettle();
-    expect(find.text('Обзор инстанса'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('instance-overview-details')),
+      findsOneWidget,
+    );
     expect(usersDirectory, findsOneWidget);
     expect(
       find.byKey(const ValueKey('instance-section-moderation')),
@@ -1300,6 +1266,15 @@ void main() {
 
 class _DirectoryApi extends PepeunitApi {
   _DirectoryApi(super.origin);
+
+  @override
+  Future<InstanceOverviewResources> publicInstanceResources() async =>
+      InstanceOverviewResources(
+        rangeStart: DateTime.utc(2026, 12, 6),
+        rangeEnd: DateTime.utc(2026, 12, 13),
+        instanceLoad: const [],
+        deviceActivity: const [],
+      );
 
   static const _member = DirectoryUser(
     uuid: 'member-1',

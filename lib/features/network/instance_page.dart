@@ -1,11 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../account/alerts.dart';
 import '../../account/icon_file.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
@@ -13,6 +10,7 @@ import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../instances/instance.dart';
 import '../../instances/network_view.dart';
+import '../../instances/overview_resources.dart';
 import '../../instances/portrait.dart';
 import '../../instances/settings_catalog.dart';
 import '../../locale/failure.dart';
@@ -23,10 +21,12 @@ import '../workspace/app_shell.dart';
 import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
+import '../workspace/instance_statistics_strip.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 import 'instance_dashboard.dart';
 import 'instance_operations.dart';
+import 'instance_overview_charts.dart';
 import 'instance_peers_page.dart';
 import 'instance_settings_content.dart';
 import 'network_chrome.dart';
@@ -57,12 +57,11 @@ class _InstancePageState extends State<InstancePage> {
   String? _failure;
   String? _message;
   var _confirmDelete = false;
-  Timer? _resignClock;
+  Future<InstanceOverviewResources>? _overviewResources;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _watchResign());
     _loadPortrait();
   }
 
@@ -90,7 +89,7 @@ class _InstancePageState extends State<InstancePage> {
       _failure = null;
       _message = null;
       _confirmDelete = false;
-      _watchResign();
+      _overviewResources = null;
       _loadPortrait();
     }
   }
@@ -99,7 +98,6 @@ class _InstancePageState extends State<InstancePage> {
   void dispose() {
     _scrollTargets?.unregister(_contentScroll);
     _contentScroll.dispose();
-    _resignClock?.cancel();
     super.dispose();
   }
 
@@ -153,6 +151,8 @@ class _InstancePageState extends State<InstancePage> {
         target?.managesPeers == true &&
         peer != null;
     final portrait = model.portraitOf(url);
+    final showTelegram = current && portrait?.telegram == true;
+    final showSignIn = current && !signedIn && !model.vault.hasKey;
     final federation = model.portraitOf(target?.url ?? '')?.federation != false;
     final active = switch (_section) {
       'overview' || 'icon' => 'overview',
@@ -207,13 +207,7 @@ class _InstancePageState extends State<InstancePage> {
         peer,
         federation,
       ),
-      'overview' => _overview(
-        model,
-        language,
-        portrait,
-        peer,
-        current: current,
-      ),
+      'overview' => _overview(model, language, portrait, peer),
       _ => _settingsPanel(language, active, session),
     };
     final image = url.isEmpty
@@ -266,8 +260,22 @@ class _InstancePageState extends State<InstancePage> {
                     : instanceHost(url),
                 primaryAction: url.isEmpty
                     ? null
-                    : _favorite(model, language, current),
+                    : !showSignIn && !showTelegram
+                    ? _favorite(model, language, current)
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 8,
+                        children: [
+                          if (showSignIn) _signInButton(language),
+                          if (showTelegram)
+                            Flexible(child: _telegramButton(model, language)),
+                          Flexible(child: _favorite(model, language, current)),
+                        ],
+                      ),
                 compactActions: [
+                  if (showSignIn) _signInButton(language),
+                  if (showTelegram)
+                    _telegramButton(model, language, iconOnly: true),
                   if (url.isNotEmpty)
                     _favorite(model, language, current, iconOnly: true),
                 ],
@@ -351,11 +359,42 @@ class _InstancePageState extends State<InstancePage> {
     );
   }
 
+  Widget _signInButton(String language) => CatalogButton(
+    label: localized(language, 'Войти в аккаунт', 'Sign in'),
+    hint: 'identity',
+    icon: Icons.login_rounded,
+    iconOnly: true,
+    onPressed: _pending == null ? () => context.push('/people') : null,
+  );
+
+  Widget _telegramButton(
+    AppModel model,
+    String language, {
+    bool iconOnly = false,
+  }) => CatalogButton(
+    key: const ValueKey('instance-telegram'),
+    label: localized(language, 'Телеграм бот', 'Telegram Bot'),
+    hint: 'telegram',
+    leading: SvgPicture.asset(
+      'assets/icons/services/telegram.svg',
+      width: 20,
+      height: 20,
+      colorFilter: ColorFilter.mode(
+        _pending == null ? sceneBackground : hexMuted,
+        BlendMode.srcIn,
+      ),
+    ),
+    iconOnly: iconOnly,
+    primary: true,
+    busy: _pending == 'telegram',
+    onPressed: _pending == null ? () => _telegram(language, model) : null,
+  );
+
   Widget _address(String url, String language) => Row(
-    mainAxisSize: MainAxisSize.min,
+    key: const ValueKey('instance-overview-address'),
     spacing: 8,
     children: [
-      Flexible(
+      Expanded(
         child: SelectableText(
           url,
           style: const TextStyle(color: workspaceSecondary),
@@ -638,9 +677,8 @@ class _InstancePageState extends State<InstancePage> {
     AppModel model,
     String language,
     InstancePortrait? portrait,
-    PeerHead? peer, {
-    required bool current,
-  }) {
+    PeerHead? peer,
+  ) {
     final url = widget.url;
     if (url.isEmpty) {
       return WorkspaceSurface(
@@ -650,213 +688,27 @@ class _InstancePageState extends State<InstancePage> {
         ),
       );
     }
-    final cooling = current ? model.resignCooldownLeft(url) : Duration.zero;
-    final metrics = [
-      (localized(language, 'Пользователи', 'Users'), portrait?.users),
-      (localized(language, 'Аппараты', 'Units'), portrait?.units),
-      (localized(language, 'Репозитории', 'Repositories'), portrait?.repos),
-    ];
-    final testStatus = portrait?.testsStatus;
-    final testPercent = portrait?.testsPercent;
-    final ping = peer?.lastPing;
-    final successCount = peer?.consecutiveSuccessCount ?? 0;
-    final pollingStatus = peer?.collectionStatus;
-    final tiles = [
-      DetailSection(
-        key: const ValueKey('instance-overview-statistics'),
-        title: localized(language, 'Статистика', 'Statistics'),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 10,
-          children: [
-            for (final (label, count) in metrics)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${count ?? '—'}',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  Text(
-                    label,
-                    style: const TextStyle(color: workspaceSecondary),
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ),
-      if (testStatus != null || testPercent != null)
-        DetailSection(
-          key: const ValueKey('instance-overview-tests'),
-          title: localized(
-            language,
-            'Интеграционные тесты',
-            'Integration tests',
-          ),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (testPercent != null)
-                Text(
-                  '${testPercent.round()}%',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-              if (testStatus != null)
-                WorkspaceStatus(
-                  label: integrationTestStatusLabel(language, testStatus),
-                  tone: WorkspaceStatusTone.fromResult(testStatus),
-                ),
-            ],
-          ),
-        ),
-      if (portrait != null) ?_instanceFeatures(language, portrait),
-      if (ping != null || successCount > 0 || pollingStatus != null)
-        DetailSection(
-          title: localized(
-            language,
-            'Связь с инстансом',
-            'Instance connection',
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 6,
-            children: [
-              if (ping != null)
-                Text(
-                  '${localized(language, 'Пинг', 'Ping')}: ${ping.round()} ${localized(language, 'мс', 'ms')}',
-                ),
-              if (successCount > 0)
-                Text(
-                  '${localized(language, 'Успешные опросы подряд', 'Consecutive successful polls')}: $successCount',
-                ),
-              if (pollingStatus != null) ...[
-                Text(localized(language, 'Статус опроса', 'Polling status')),
-                WorkspaceStatus(
-                  label: switch (pollingStatus) {
-                    'Success' => localized(language, 'Успешно', 'Succeeded'),
-                    'Timeout' => localized(
-                      language,
-                      'Время ожидания истекло',
-                      'Timed out',
-                    ),
-                    'Blocking' => trustLabel(language, pollingStatus),
-                    'Error' => localized(language, 'Ошибка', 'Error'),
-                    _ => pollingStatus,
-                  },
-                  tone: switch (pollingStatus) {
-                    'Timeout' => WorkspaceStatusTone.warning,
-                    'Blocking' => WorkspaceStatusTone.error,
-                    _ => WorkspaceStatusTone.fromResult(pollingStatus),
-                  },
-                ),
-              ],
-            ],
-          ),
-        ),
-    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        OverflowBar(
-          alignment: MainAxisAlignment.spaceBetween,
-          spacing: 12,
-          overflowSpacing: 8,
-          overflowAlignment: OverflowBarAlignment.start,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                localized(language, 'Обзор инстанса', 'Instance overview'),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            _address(url, language),
-          ],
+        InstanceStatisticsStrip(
+          id: 'instance-overview',
+          language: language,
+          repositories: portrait?.repos,
+          devices: portrait?.units,
+          connectionsPercent: portrait?.connectionsPercent,
+          users: portrait?.users,
         ),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            const gap = 14.0;
-            final width = constraints.maxWidth;
-            final columns = switch (width) {
-              >= 850 when tiles.length == 3 => 3,
-              >= 600 => 2,
-              _ => 1,
-            };
-            if (columns == 1) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: gap,
-                children: tiles,
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: gap,
-              children: [
-                for (var start = 0; start < tiles.length; start += columns)
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: gap,
-                      children: [
-                        for (final tile in tiles.skip(start).take(columns))
-                          Expanded(child: tile),
-                      ],
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-        if (current || portrait?.telegram == true)
-          DetailSection(
-            title: localized(
-              language,
-              'Управление инстансом',
-              'Manage instance',
-            ),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (portrait?.telegram == true)
-                  _action(
-                    'telegram',
-                    localized(language, 'Телеграм бот', 'Telegram Bot'),
-                    () => _telegram(language, model),
-                    primary: true,
-                  ),
-                if (current && model.vault.hasKey)
-                  _action(
-                    'identity',
-                    cooling > Duration.zero
-                        ? '${localized(language, 'Перезайти', 'Sign in again')} (${cooldownClock(cooling)})'
-                        : localized(language, 'Перезайти', 'Sign in again'),
-                    cooling > Duration.zero ? null : () => _resign(model),
-                  ),
-                if (current && !model.vault.hasKey)
-                  _action(
-                    'identity',
-                    localized(language, 'Войти в аккаунт', 'Sign in'),
-                    () => context.push('/people'),
-                    primary: true,
-                  ),
-              ],
-            ),
-          ),
+        _overviewDetails(language, url, portrait),
+        _overviewChecks(language, portrait, peer),
         if (portrait != null &&
-            (portrait.email.isNotEmpty ||
-                portrait.telegramContact.isNotEmpty ||
-                portrait.license.isNotEmpty))
+            (portrait.email.isNotEmpty || portrait.telegramContact.isNotEmpty))
           DetailSection(
             title: localized(
               language,
-              'Контакты и лицензия',
-              'Contact and license',
+              'Контактная информация',
+              'Contact information',
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -865,12 +717,206 @@ class _InstancePageState extends State<InstancePage> {
                 if (portrait.email.isNotEmpty) SelectableText(portrait.email),
                 if (portrait.telegramContact.isNotEmpty)
                   SelectableText(portrait.telegramContact),
-                if (portrait.license.isNotEmpty)
-                  SelectableText(portrait.license),
               ],
             ),
           ),
+        FutureBuilder(
+          future: _overviewResources ??= model.publicInstanceResources(url),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const WorkspaceSurface(
+                padding: EdgeInsets.all(16),
+                child: LinearProgressIndicator(),
+              );
+            }
+            if (snapshot.hasError) {
+              return CatalogError(
+                language: language,
+                error: '${snapshot.error}',
+                retry: () => setState(() => _overviewResources = null),
+              );
+            }
+            return InstanceOverviewCharts(
+              language: language,
+              resources: snapshot.requireData,
+            );
+          },
+        ),
       ],
+    );
+  }
+
+  Widget _overviewChecks(
+    String language,
+    InstancePortrait? portrait,
+    PeerHead? peer,
+  ) {
+    final testStatus = portrait?.testsStatus;
+    final testPercent = portrait?.testsPercent;
+    final ping = peer?.lastPing;
+    final pollingStatus = peer?.collectionStatus;
+    String t(String ru, String en) => localized(language, ru, en);
+    final cards = [
+      _overviewCheck(
+        'tests',
+        t('Интеграционные тесты', 'Integration tests'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (testPercent != null) _checkValue('${testPercent.round()}%'),
+            if (testStatus != null)
+              WorkspaceStatus(
+                label: integrationTestStatusLabel(language, testStatus),
+                tone: WorkspaceStatusTone.fromResult(testStatus),
+                compact: true,
+              ),
+            if (testPercent == null && testStatus == null) _checkValue('—'),
+          ],
+        ),
+      ),
+      _overviewCheck(
+        'ping',
+        t('Пинг', 'Ping'),
+        _checkValue(ping == null ? '—' : '${ping.round()} ${t('мс', 'ms')}'),
+      ),
+      _overviewCheck(
+        'poll-successes',
+        t('Успешные опросы подряд', 'Consecutive successful polls'),
+        _checkValue(peer?.consecutiveSuccessCount.toString() ?? '—'),
+      ),
+      _overviewCheck(
+        'poll-status',
+        t('Статус опроса', 'Polling status'),
+        pollingStatus == null
+            ? _checkValue('—')
+            : WorkspaceStatus(
+                label: switch (pollingStatus) {
+                  'Success' => t('Успешно', 'Succeeded'),
+                  'Timeout' => t('Время ожидания истекло', 'Timed out'),
+                  'Blocking' => trustLabel(language, pollingStatus),
+                  'Error' => t('Ошибка', 'Error'),
+                  _ => pollingStatus,
+                },
+                tone: switch (pollingStatus) {
+                  'Timeout' => WorkspaceStatusTone.warning,
+                  'Blocking' => WorkspaceStatusTone.error,
+                  _ => WorkspaceStatusTone.fromResult(pollingStatus),
+                },
+              ),
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 14.0;
+        final scaler = MediaQuery.textScalerOf(context);
+        final width = constraints.maxWidth;
+        final columns = width >= scaler.scale(680)
+            ? 4
+            : width >= scaler.scale(320)
+            ? 2
+            : 1;
+        if (columns == 1) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: gap,
+            children: cards,
+          );
+        }
+        return Column(
+          spacing: gap,
+          children: [
+            for (var start = 0; start < cards.length; start += columns)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: gap,
+                  children: [
+                    for (final card in cards.skip(start).take(columns))
+                      Expanded(child: card),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _overviewCheck(String id, String title, Widget value) =>
+      WorkspaceSurface(
+        key: ValueKey('instance-overview-$id'),
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          spacing: 6,
+          children: [
+            Text(title, style: const TextStyle(color: workspaceSecondary)),
+            value,
+          ],
+        ),
+      );
+
+  Widget _checkValue(String value) => Text(
+    value,
+    style: const TextStyle(
+      fontSize: 22,
+      height: 1.1,
+      fontWeight: FontWeight.w600,
+    ),
+  );
+
+  Widget _overviewDetails(
+    String language,
+    String url,
+    InstancePortrait? portrait,
+  ) {
+    final flags = portrait == null
+        ? null
+        : _instanceFeatures(language, portrait);
+    final flagsCard = flags == null
+        ? null
+        : WorkspaceSurface(
+            key: const ValueKey('instance-overview-flags-card'),
+            padding: const EdgeInsets.all(16),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: flags,
+            ),
+          );
+    final addressCard = WorkspaceSurface(
+      key: const ValueKey('instance-overview-address-card'),
+      padding: const EdgeInsets.all(16),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: _address(url, language),
+      ),
+    );
+    return LayoutBuilder(
+      key: const ValueKey('instance-overview-details'),
+      builder: (context, constraints) {
+        if (flagsCard == null) return addressCard;
+        if (constraints.maxWidth < 520) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [flagsCard, addressCard],
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 14,
+            children: [
+              Expanded(child: flagsCard),
+              Expanded(child: addressCard),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -885,39 +931,49 @@ class _InstancePageState extends State<InstancePage> {
       ('Telegram', portrait.telegram),
     ];
     if (!features.any((item) => item.$2 != null)) return null;
-    return DetailSection(
+    return Column(
       key: const ValueKey('instance-overview-flags'),
-      title: localized(language, 'Флаги', 'Feature flags'),
-      child: Wrap(
-        spacing: 16,
-        runSpacing: 8,
-        children: [
-          for (final (label, enabled) in features)
-            if (enabled != null)
-              Semantics(
-                label:
-                    '$label: ${enabled ? localized(language, 'Включено', 'Enabled') : localized(language, 'Выключено', 'Disabled')}',
-                excludeSemantics: true,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      enabled
-                          ? Icons.check_circle_outline
-                          : Icons.remove_circle_outline,
-                      size: 15,
-                      color: enabled ? addColor : hexMuted,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      label,
-                      style: const TextStyle(color: workspaceSecondary),
-                    ),
-                  ],
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            localized(language, 'Флаги', 'Feature flags'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          children: [
+            for (final (label, enabled) in features)
+              if (enabled != null)
+                Semantics(
+                  label:
+                      '$label: ${enabled ? localized(language, 'Включено', 'Enabled') : localized(language, 'Выключено', 'Disabled')}',
+                  excludeSemantics: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        enabled
+                            ? Icons.check_circle_outline
+                            : Icons.remove_circle_outline,
+                        size: 15,
+                        color: enabled ? addColor : hexMuted,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        label,
+                        style: const TextStyle(color: workspaceSecondary),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1131,16 +1187,6 @@ class _InstancePageState extends State<InstancePage> {
     );
   }
 
-  Future<void> _resign(AppModel model) async {
-    final url = widget.url;
-    if (model.target?.url != url ||
-        model.resignCooldownLeft(url) != Duration.zero) {
-      return;
-    }
-    await _run('identity', () => model.resign(url));
-    _watchResign();
-  }
-
   Future<void> _telegram(String language, AppModel model) async {
     final url = widget.url;
     if (!model.vault.hasKey) {
@@ -1157,24 +1203,6 @@ class _InstancePageState extends State<InstancePage> {
     await _run('telegram', () async {
       final link = await model.verificationLink(url);
       await model.openExternal(Uri.parse(link));
-    });
-  }
-
-  void _watchResign() {
-    _resignClock?.cancel();
-    if (!mounted ||
-        AppScope.of(context).resignCooldownLeft(widget.url) == Duration.zero) {
-      _resignClock = null;
-      return;
-    }
-    _resignClock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      setState(() {});
-      if (AppScope.of(context).resignCooldownLeft(widget.url) ==
-          Duration.zero) {
-        _resignClock?.cancel();
-        _resignClock = null;
-      }
     });
   }
 

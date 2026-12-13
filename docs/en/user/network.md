@@ -18,10 +18,9 @@ The button above your account in the menu shows the favorite instance's address 
 
 Section or action | Purpose
 -- | --
-`Overview` | Status and counts of users, units, and repositories. The version and role appear below the avatar
+`Overview` | Repositories, units, connection percentage, users, feature flags, and seven days of hourly load history. The version and role appear below the avatar
 `Copy address` | The button next to the full API address in the overview
-`Telegram Bot` | Opens the instance bot to link [notifications](/user/alerts#settings)
-`Sign in again` | Refreshes the session in the instance management section
+`Telegram Bot` | The favorite instance’s header button for linking [notifications](/user/alerts#settings)
 `Instance users` | User directory and cards in the right pane
 `Settings` | Configuration groups available to the [Owner](/development-pepeunit/mechanics/roles#owner)
 `Commands` | Operations available to administrators and owners

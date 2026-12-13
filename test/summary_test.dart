@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:url_launcher/link.dart';
 import 'package:pepeunit_client/features/network/line_cell.dart';
 import 'package:pepeunit_client/registry/repo.dart';
@@ -11,6 +15,8 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
+import 'package:pepeunit_client/features/network/instance_overview_charts.dart';
+import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 
@@ -249,19 +255,67 @@ void main() {
     tester,
   ) async {
     const botUrl = 'https://example.com/instance-bot';
-    final model = AppModel(store: MemoryVaultStore());
+    var resourceReads = 0;
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      hostedUrl: () async => null,
+      client: MockClient((request) async {
+        expect(request.url.path, '/api/v1/instance/resources/public');
+        expect(request.headers['x-auth-token'], isNull);
+        resourceReads++;
+        return http.Response(
+          jsonEncode({
+            'range_start': '2026-12-06T00:00:00Z',
+            'range_end': '2026-12-13T00:00:00Z',
+            'instance_load': [
+              {
+                'timestamp': '2026-12-11T08:00:00Z',
+                'cpu_percent': 18.5,
+                'ram_percent': 37,
+              },
+            ],
+            'device_activity': [
+              {
+                'timestamp': '2026-12-11T08:00:00Z',
+                'requests': 120,
+                'bytes': 2400,
+                'data_pipe_bytes': 1800,
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
     await model.load();
     addTearDown(model.dispose);
+    model.vault.instances.add(
+      InstanceRecord(url: devInstanceUrl, active: true),
+    );
     model.portraits[devInstanceUrl] = const InstancePortrait(
       url: devInstanceUrl,
       version: '1.6.0',
       users: 12,
       units: 34,
       repos: 56,
-      unitIos: 78,
+      unitIos: 80,
+      links: 17,
       email: 'contact@example.com',
+      telegramContact: '@instance_owner',
+      license: 'AGPL-3.0',
       telegram: true,
       telegramBot: botUrl,
+      federation: false,
+      testsStatus: 'Success',
+      testsPercent: 95,
+    );
+    model.peers[devInstanceUrl] = const PeerHead(
+      uuid: 'peer-1',
+      url: devInstanceUrl,
+      trust: 'Trust',
+      lastPing: 25,
+      collectionStatus: 'Success',
+      consecutiveSuccessCount: 5,
     );
     final launches = <MethodCall>[];
     const channel = MethodChannel('plugins.flutter.io/url_launcher');
@@ -284,20 +338,71 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Обзор инстанса'), findsOneWidget);
+    expect(find.text('Обзор инстанса'), findsNothing);
     expect(find.text(devInstanceUrl), findsOneWidget);
     expect(find.textContaining('v1.6.0'), findsOneWidget);
+    expect(find.text('Контактная информация'), findsOneWidget);
     expect(find.text('contact@example.com'), findsOneWidget);
-    for (final (label, value) in [
-      ('Пользователи', '12'),
-      ('Аппараты', '34'),
-      ('Репозитории', '56'),
+    expect(find.text('@instance_owner'), findsOneWidget);
+    expect(find.text('AGPL-3.0'), findsNothing);
+    final statistics = find.byKey(
+      const ValueKey('instance-overview-statistics'),
+    );
+    Rect? previous;
+    for (final (id, label, value) in [
+      ('repositories', 'Репозитории', '56 шт.'),
+      ('devices', 'Аппараты', '34 шт.'),
+      ('connections', 'Связи', '50 %'),
+      ('users', 'Пользователи', '12 шт.'),
     ]) {
-      expect(find.text(label), findsOneWidget);
-      expect(find.text(value), findsOneWidget);
+      final tile = find.byKey(ValueKey('instance-overview-stat-$id'));
+      expect(
+        find.descendant(of: tile, matching: find.text(label)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tile, matching: find.text(value)),
+        findsOneWidget,
+      );
+      final position = tester.getRect(tile);
+      if (previous != null) {
+        expect(position.left, greaterThan(previous.left));
+        expect(position.top, previous.top);
+      }
+      previous = position;
     }
-    expect(find.textContaining('UnitIO'), findsNothing);
-    expect(find.text('78'), findsNothing);
+    final flags = find.byKey(const ValueKey('instance-overview-flags'));
+    expect(
+      tester.getRect(flags).top,
+      greaterThan(tester.getRect(statistics).bottom),
+    );
+    expect(find.bySemanticsLabel('Федерация: Выключено'), findsOneWidget);
+    for (final (id, label, value) in [
+      ('tests', 'Интеграционные тесты', '95%'),
+      ('ping', 'Пинг', '25 мс'),
+      ('poll-successes', 'Успешные опросы подряд', '5'),
+      ('poll-status', 'Статус опроса', 'Успешно'),
+    ]) {
+      final card = find.byKey(ValueKey('instance-overview-$id'));
+      expect(
+        find.descendant(of: card, matching: find.text(label)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text(value)),
+        findsOneWidget,
+      );
+    }
+    expect(find.widgetWithText(WorkspaceStatus, 'Пройдены'), findsOneWidget);
+    expect(find.widgetWithText(WorkspaceStatus, 'Успешно'), findsOneWidget);
+    expect(resourceReads, 1);
+    final charts = tester.widget<InstanceOverviewCharts>(
+      find.byType(InstanceOverviewCharts),
+    );
+    expect(charts.resources.instanceLoad.single.cpuPercent, 18.5);
+    expect(charts.resources.instanceLoad.single.networkWidthPercent, isNull);
+    expect(charts.resources.deviceActivity.single.requests, 120);
+    expect(charts.resources.deviceActivity.single.dataPipeBytes, 1800);
 
     final copy = find.bySemanticsLabel('Скопировать адрес');
     final address = find.widgetWithText(SelectableText, devInstanceUrl);
@@ -318,8 +423,9 @@ void main() {
     expect(launches, isEmpty);
 
     final bot = find.bySemanticsLabel('Телеграм бот');
-    final manage = find.text('Управление инстансом');
-    expect(tester.getRect(bot).left, closeTo(tester.getRect(manage).left, 1));
+    final favorite = find.byKey(const ValueKey('instance-favorite'));
+    expect(tester.getRect(bot).right, lessThan(tester.getRect(favorite).left));
+    expect(find.text('Управление инстансом'), findsNothing);
     await tester.ensureVisible(bot);
     await tester.tap(bot);
     await tester.pumpAndSettle();

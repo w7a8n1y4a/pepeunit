@@ -76,6 +76,29 @@ class _AboutPageState extends State<AboutPage> {
                 style: const TextStyle(color: workspaceSecondary),
               ),
               const SelectableText(clientVersion),
+              Semantics(
+                link: true,
+                child: TextButton(
+                  onPressed: () => model.openExternal(
+                    Uri.parse('${githubSource.repository}/blob/master/LICENSE'),
+                  ),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: theme.bodyMedium?.copyWith(
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                  child: Text(
+                    localized(
+                      language,
+                      'Лицензия AGPL-3.0',
+                      'AGPL-3.0 license',
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),

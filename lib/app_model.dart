@@ -27,6 +27,7 @@ import 'instances/hosted_url.dart';
 import 'instances/instance.dart';
 import 'instances/link.dart';
 import 'instances/network_view.dart';
+import 'instances/overview_resources.dart';
 import 'instances/portrait.dart';
 import 'instances/resources.dart';
 import 'instances/session.dart';
@@ -193,19 +194,11 @@ class AppModel extends ChangeNotifier {
       localized(vault.language, 'Нет входа', 'Not signed in');
 
   static const profileCooldown = Duration(minutes: 1);
-  static const resignCooldown = Duration(minutes: 1);
   static const registrationCooldown = Duration(minutes: 2);
-
-  /// Epoch milliseconds of the last successful re-login, per instance url.
-  final Map<String, int> resignAt = {};
 
   /// Time left before the profile can be sent again.
   Duration get profileCooldownLeft =>
       _windowLeft(vault.profileSentAt, profileCooldown);
-
-  /// Time left before the favorite instance can be signed in again.
-  Duration resignCooldownLeft(String raw) =>
-      _windowLeft(resignAt[canonicalInstanceUrl(raw)], resignCooldown);
 
   /// Time left before another account can be registered.
   Duration get registrationCooldownLeft =>
@@ -2051,21 +2044,6 @@ class AppModel extends ChangeNotifier {
     }
   }
 
-  /// Asks the instance for a fresh JWT with the same key login.
-  ///
-  /// A successful call waits a minute. The instance cell stays inactive.
-  Future<void> resign(String raw) async {
-    if (!vault.hasKey) throw StateError('key');
-    final url = canonicalInstanceUrl(raw);
-    if (resignCooldownLeft(url) != Duration.zero) return;
-    final record = _ensureRecord(url);
-    final identity = Identity.fromParts(vault.publicKey!, vault.secretKey!);
-    await _open(record, _clientFor(url), identity);
-    resignAt[url] = DateTime.now().millisecondsSinceEpoch;
-    _syncNoticeStream();
-    await _commit();
-  }
-
   /// Remembers an instance on this client after reading its public portrait.
   ///
   /// Does not create a peer, whatever the role is.
@@ -2250,6 +2228,9 @@ class AppModel extends ChangeNotifier {
 
   Future<PublicInstanceDashboard> publicInstanceDashboard(String url) =>
       _clientFor(url).publicInstanceDashboard();
+
+  Future<InstanceOverviewResources> publicInstanceResources(String url) =>
+      _clientFor(url).publicInstanceResources();
 
   Future<List<NetworkVersionDay>?> publicInstanceVersions(String url) =>
       _clientFor(url).publicInstanceVersions();

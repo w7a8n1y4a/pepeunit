@@ -165,6 +165,7 @@ class _NumericChart extends StatefulWidget {
     required this.end,
     required this.showTime,
     required this.showSource,
+    required this.showLegend,
     required this.colors,
     required this.statisticsTable,
     super.key,
@@ -179,6 +180,7 @@ class _NumericChart extends StatefulWidget {
   final DateTime? end;
   final bool showTime;
   final bool showSource;
+  final bool showLegend;
   final _PlotColors? colors;
   final bool statisticsTable;
 
@@ -249,7 +251,7 @@ class _NumericChartState extends State<_NumericChart> {
     final colors = widget.colors;
     final legendColor = colors?.at(.5);
     final labels = [
-      if (data.showsLegend)
+      if (widget.showLegend && data.showsLegend)
         for (final source in data.series)
           if (source.label(showSource: widget.showSource) case final label?)
             (name: label, color: legendColor ?? source.color, series: source),

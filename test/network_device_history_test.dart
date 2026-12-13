@@ -21,7 +21,7 @@ void main() {
               timestamp: latest.subtract(Duration(hours: offset)),
               count: offset,
             ),
-      ]),
+      ], now: latest),
     );
 
     const latestMessage = '12/13/2026 23:00 UTC\nDevices · 0';
@@ -54,6 +54,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('sparse data keeps a day of space and new hours enter at right', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(380, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final hour = DateTime.utc(2026, 12, 13, 12);
+    final early = NetworkDeviceHour(
+      timestamp: hour.subtract(const Duration(hours: 2)),
+      count: 9,
+    );
+    await tester.pumpWidget(_chart([early], now: hour));
+
+    final bars = find.byType(ListView);
+    final list = tester.widget<ListView>(bars);
+    final slot = list.itemExtent!;
+    final previous = find.byTooltip('12/13/2026 10:00 UTC\nDevices · 9');
+    final prior = tester.getCenter(previous).dx;
+    expect(list.childrenDelegate.estimatedChildCount, 24);
+    expect(list.controller!.position.maxScrollExtent, closeTo(0, .01));
+    expect(find.text('12/13\n12:00'), findsOneWidget);
+    expect(find.byType(Tooltip), findsOneWidget);
+
+    final last = NetworkDeviceHour(timestamp: hour, count: 8);
+    await tester.pumpWidget(_chart([early, last], now: hour));
+    final current = find.byTooltip('12/13/2026 12:00 UTC\nDevices · 8');
+    final rightmost = tester.getCenter(current).dx;
+    expect(rightmost - prior, closeTo(2 * slot, .01));
+    expect(tester.getCenter(previous).dx, closeTo(prior, .01));
+
+    final nextHour = hour.add(const Duration(hours: 1));
+    await tester.pumpWidget(
+      _chart([
+        early,
+        last,
+        NetworkDeviceHour(timestamp: nextHour, count: 7),
+      ], now: nextHour),
+    );
+    final next = find.byTooltip('12/13/2026 13:00 UTC\nDevices · 7');
+    expect(tester.getCenter(next).dx, closeTo(rightmost, .01));
+    expect(tester.getCenter(current).dx, closeTo(rightmost - slot, .01));
+    expect(find.byType(Tooltip), findsNWidgets(3));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('unavailable and empty histories have distinct states', (
     tester,
   ) async {
@@ -66,13 +113,13 @@ void main() {
   });
 }
 
-Widget _chart(List<NetworkDeviceHour>? history) => MaterialApp(
+Widget _chart(List<NetworkDeviceHour>? history, {DateTime? now}) => MaterialApp(
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context)
         .copyWith(textScaler: const TextScaler.linear(1.25)),
     child: child!,
   ),
   home: Scaffold(
-    body: NetworkDeviceHistory(language: 'en', history: history),
+    body: NetworkDeviceHistory(language: 'en', history: history, now: now),
   ),
 );

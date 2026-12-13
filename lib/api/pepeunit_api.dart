@@ -8,6 +8,7 @@ import '../dashboards/dashboard.dart';
 import '../instances/dashboard.dart';
 import '../instances/directory_user.dart';
 import '../instances/instance.dart';
+import '../instances/overview_resources.dart';
 import '../instances/portrait.dart';
 import '../instances/resources.dart';
 import '../locale/failure.dart';
@@ -370,6 +371,15 @@ class PepeunitApi {
       json: false,
     );
     return PublicInstanceDashboard.fromJson(_object(response));
+  }
+
+  Future<InstanceOverviewResources> publicInstanceResources() async {
+    final response = await _send(
+      'GET',
+      '/instance/resources/public',
+      json: false,
+    );
+    return InstanceOverviewResources.fromJson(_object(response));
   }
 
   Future<List<NetworkVersionDay>?> publicInstanceVersions() async {

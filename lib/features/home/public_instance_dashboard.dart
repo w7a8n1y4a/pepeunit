@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import '../../instances/dashboard.dart';
 import '../workspace/catalog_page.dart';
+import '../workspace/instance_statistics_strip.dart';
 import '../workspace/workspace_page.dart';
 import 'network_device_history.dart';
 import 'network_instances_table.dart';
-import 'network_statistics.dart';
 import 'network_version_history.dart';
 
 class PublicInstanceDashboardContent extends StatefulWidget {
@@ -54,9 +54,15 @@ class _PublicInstanceDashboardContentState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 16,
               children: [
-                NetworkStatistics(
+                InstanceStatisticsStrip(
+                  id: 'home-network',
                   language: language,
-                  statistics: dashboard.statistics,
+                  activeInstances: dashboard.statistics.activeInstances,
+                  repositories: dashboard.statistics.repositories,
+                  devices: dashboard.statistics.devices,
+                  connectionsPercent: dashboard.statistics.connectionsPercent,
+                  users: dashboard.statistics.users,
+                  favoriteRepositories: true,
                 ),
                 NetworkInstancesTable(
                   language: language,

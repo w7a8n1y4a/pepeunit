@@ -71,6 +71,13 @@ class InstancePortrait {
   final String? testsStatus;
   final double? testsPercent;
 
+  double? get connectionsPercent {
+    final connections = links;
+    final devices = units;
+    if (connections == null || devices == null || devices <= 0) return null;
+    return connections / devices * 100;
+  }
+
   InstancePortrait copyWith({
     String? iconUuid,
     bool? datapipe,

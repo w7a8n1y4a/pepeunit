@@ -899,8 +899,8 @@ const screenTree = <ScreenNode>[
   ScreenNode(
     '/peers/instance#identity',
     ScreenKind.cell,
-    'Инстанс',
-    'Instance',
+    'Войти в аккаунт',
+    'Sign in',
   ),
   ScreenNode(
     '/peers/instance#metrics',

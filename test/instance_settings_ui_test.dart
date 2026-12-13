@@ -151,21 +151,61 @@ void main() {
     await tester.pumpAndSettle();
     final avatar = find.byKey(const ValueKey('instance-avatar'));
     expect(tester.getSize(avatar), const Size(192, 192));
-    final overview = find.text('Обзор инстанса');
+    expect(find.text('Обзор инстанса'), findsNothing);
     final copy = find.byKey(const ValueKey('instance-copy-address'));
-    expect(
-      tester.getCenter(copy).dy,
-      closeTo(tester.getCenter(overview).dy, 1),
+    final address = find.byKey(const ValueKey('instance-overview-address'));
+    final details = find.byKey(const ValueKey('instance-overview-details'));
+    final flags = find.byKey(const ValueKey('instance-overview-flags-card'));
+    final addressCard = find.byKey(
+      const ValueKey('instance-overview-address-card'),
     );
-    for (final section in ['statistics', 'tests', 'flags']) {
+    expect(
+      tester.getCenter(address).dy,
+      closeTo(tester.getCenter(flags).dy, 1),
+    );
+    expect(
+      tester.getRect(addressCard).left,
+      greaterThan(tester.getRect(flags).right),
+    );
+    expect(tester.getSize(flags), tester.getSize(addressCard));
+    expect(
+      tester.getRect(address).left,
+      closeTo(tester.getRect(addressCard).left + 16, 1),
+    );
+    expect(
+      tester.getRect(copy).right,
+      closeTo(tester.getRect(addressCard).right - 16, 1),
+    );
+    for (final section in ['statistics', 'flags']) {
       expect(
         find.byKey(ValueKey('instance-overview-$section')),
         findsOneWidget,
       );
     }
+    final healthCards = [
+      for (final id in ['tests', 'ping', 'poll-successes', 'poll-status'])
+        find.byKey(ValueKey('instance-overview-$id')),
+    ];
+    for (final card in healthCards.skip(1)) {
+      expect(
+        find.descendant(of: card, matching: find.text('—')),
+        findsOneWidget,
+      );
+    }
+    final desktop = healthCards.map(tester.getRect).toList();
+    for (final (index, card) in desktop.indexed) {
+      expect(card.top, closeTo(desktop.first.top, 1));
+      if (index > 0) expect(card.left, greaterThan(desktop[index - 1].right));
+    }
+    final flagsBounds = tester.getRect(flags);
+    final addressBounds = tester.getRect(addressCard);
+    expect(desktop.first.top, greaterThan(flagsBounds.bottom));
+    expect(desktop[0].left, closeTo(flagsBounds.left, 1));
+    expect(desktop[1].right, closeTo(flagsBounds.right, 1));
+    expect(desktop[2].left, closeTo(addressBounds.left, 1));
+    expect(desktop[3].right, closeTo(addressBounds.right, 1));
     final tab = find.byKey(const ValueKey('instance-sections'));
     final back = find.byKey(const ValueKey('workspace-back'));
-    final flags = find.byKey(const ValueKey('instance-overview-flags'));
     final passed = find.widgetWithText(WorkspaceStatus, 'Пройдены');
     expect(
       tester.widget<WorkspaceStatus>(passed).tone,
@@ -173,23 +213,40 @@ void main() {
     );
     expect(
       tester.getRect(back).right,
-      closeTo(tester.getRect(flags).right, 0.1),
+      closeTo(tester.getRect(details).right, 0.1),
     );
 
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
     expect(
       tester.getRect(back).right,
-      closeTo(tester.getRect(flags).right, 0.1),
+      closeTo(tester.getRect(details).right, 0.1),
     );
     expect(
       tester.getRect(tab).right,
-      closeTo(tester.getRect(flags).right, 0.1),
+      closeTo(tester.getRect(details).right, 0.1),
     );
     expect(
-      tester.getTopLeft(copy).dy,
-      greaterThan(tester.getBottomLeft(overview).dy),
+      tester.getTopLeft(addressCard).dy,
+      greaterThan(tester.getBottomLeft(flags).dy),
     );
+    expect(
+      tester.getRect(copy).right,
+      closeTo(tester.getRect(addressCard).right - 16, 1),
+    );
+    final mobile = healthCards.map(tester.getRect).toList();
+    final fullWidth = tester.getRect(details);
+    expect(mobile.first.top, greaterThan(tester.getRect(addressCard).bottom));
+    expect(mobile[2].top, greaterThan(mobile.first.bottom));
+    for (final index in [0, 2]) {
+      final left = mobile[index];
+      final right = mobile[index + 1];
+      expect(left.top, closeTo(right.top, 1));
+      expect(left.left, closeTo(fullWidth.left, 1));
+      expect(right.left, greaterThan(left.right));
+      expect(right.right, closeTo(fullWidth.right, 1));
+      expect(left.width, closeTo(right.width, 1));
+    }
 
     await tester.tap(avatar);
     await tester.pumpAndSettle();
@@ -200,7 +257,7 @@ void main() {
     model.notifyListeners();
     await tester.pumpAndSettle();
     expect(avatar, findsNothing);
-    expect(overview, findsOneWidget);
+    expect(details, findsOneWidget);
   });
 
   testWidgets('a phone opens settings groups and validates a field inline', (

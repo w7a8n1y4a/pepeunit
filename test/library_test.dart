@@ -1028,7 +1028,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Library: about has the version, platforms and social links', (
+    testWidgets('Library: about has the version, license and project links', (
       tester,
     ) async {
       final launches = <MethodCall>[];
@@ -1050,9 +1050,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(LibraryModal), findsNothing);
       final portrait = find.byType(DetailPortrait);
+      final version = find.descendant(
+        of: portrait,
+        matching: find.text(clientVersion),
+      );
+      final license = find.descendant(
+        of: portrait,
+        matching: find.text('Лицензия AGPL-3.0'),
+      );
+      expect(version, findsOneWidget);
+      expect(license, findsOneWidget);
       expect(
-        find.descendant(of: portrait, matching: find.text(clientVersion)),
-        findsOneWidget,
+        tester.getTopLeft(license).dy,
+        greaterThan(tester.getBottomLeft(version).dy),
       );
       final image = find.descendant(of: portrait, matching: find.byType(Image));
       expect(tester.getSize(image), const Size(192, 192));
@@ -1070,6 +1080,14 @@ void main() {
       );
       expect(find.text('Сообщества'), findsOneWidget);
       expect(find.text('Поддержать проект'), findsOneWidget);
+
+      await tester.tap(license);
+      await tester.pump();
+      expect(
+        launches.single.arguments['url'],
+        'https://github.com/w7a8n1y4a/pepeunit/blob/master/LICENSE',
+      );
+      launches.clear();
 
       const apps = {
         'Android': 'pepeunit-$clientVersion-android-arm64-v8a.apk',

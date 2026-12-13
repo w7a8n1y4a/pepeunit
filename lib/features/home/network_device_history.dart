@@ -13,11 +13,13 @@ class NetworkDeviceHistory extends StatefulWidget {
   const NetworkDeviceHistory({
     required this.language,
     required this.history,
+    this.now,
     super.key,
   });
 
   final String language;
   final List<NetworkDeviceHour>? history;
+  final DateTime? now;
 
   @override
   State<NetworkDeviceHistory> createState() => _NetworkDeviceHistoryState();
@@ -74,10 +76,12 @@ class _NetworkDeviceHistoryState extends State<NetworkDeviceHistory> {
   }
 
   Widget _plot(BuildContext context, Map<int, int> counts) {
-    final earliest = counts.keys.reduce(math.min);
-    final latest = counts.keys.reduce(math.max);
+    final currentHour =
+        (widget.now ?? DateTime.now()).millisecondsSinceEpoch ~/
+        Duration.millisecondsPerHour;
+    final latest = counts.keys.fold(currentHour, math.max);
+    final earliest = counts.keys.fold(latest - _visibleHours + 1, math.min);
     final span = latest - earliest + 1;
-    final visible = math.min(span, _visibleHours);
     final peak = counts.values.fold(1, math.max);
     final step = _countStep(peak);
     final tickCount = (peak / step).ceil();
@@ -93,7 +97,7 @@ class _NetworkDeviceHistoryState extends State<NetworkDeviceHistory> {
       builder: (context, bounds) {
         final width = math.max(0.0, bounds.maxWidth - gutter);
         final inset = math.min(labelWidth / 2, width / 5);
-        final hourWidth = (width - 2 * inset) / visible;
+        final hourWidth = (width - 2 * inset) / _visibleHours;
         final plotTop = labelHeight / 2;
         final plotHeight = (bounds.maxWidth * .22).clamp(145.0, 250.0);
         final plotBottom = plotTop + plotHeight;
@@ -140,7 +144,7 @@ class _NetworkDeviceHistoryState extends State<NetworkDeviceHistory> {
                   ),
                   child: Scrollbar(
                     controller: _scroll,
-                    thumbVisibility: span > visible,
+                    thumbVisibility: span > _visibleHours,
                     scrollbarOrientation: ScrollbarOrientation.bottom,
                     child: ListView.builder(
                       controller: _scroll,

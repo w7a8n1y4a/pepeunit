@@ -2,27 +2,40 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../dashboards/dashboard_values.dart';
-import '../../instances/dashboard.dart';
-import '../../locale/languages.dart';
-import '../../registry/repo.dart';
-import '../workspace/workspace_page.dart';
+import 'workspace_page.dart';
 
-class NetworkStatistics extends StatefulWidget {
-  const NetworkStatistics({
-    required this.language,
-    required this.statistics,
+class StatisticsTile {
+  const StatisticsTile({
+    required this.id,
+    required this.label,
+    required this.value,
+    required this.color,
+    this.hint,
+  });
+
+  final String id;
+  final String label;
+  final String value;
+  final Color color;
+  final String? hint;
+}
+
+class WorkspaceStatisticsStrip extends StatefulWidget {
+  const WorkspaceStatisticsStrip({
+    required this.id,
+    required this.tiles,
     super.key,
   });
 
-  final String language;
-  final FederationStatistics statistics;
+  final String id;
+  final List<StatisticsTile> tiles;
 
   @override
-  State<NetworkStatistics> createState() => _NetworkStatisticsState();
+  State<WorkspaceStatisticsStrip> createState() =>
+      _WorkspaceStatisticsStripState();
 }
 
-class _NetworkStatisticsState extends State<NetworkStatistics> {
+class _WorkspaceStatisticsStripState extends State<WorkspaceStatisticsStrip> {
   static const _spacing = 8.0;
   static const _labelSize = 14.0;
   static const _valueSize = 30.0;
@@ -36,49 +49,7 @@ class _NetworkStatisticsState extends State<NetworkStatistics> {
 
   @override
   Widget build(BuildContext context) {
-    final language = widget.language;
-    final statistics = widget.statistics;
-    final connections = statistics.connectionsPercent;
-    String t(String ru, String en) => localized(language, ru, en);
-    final tiles = [
-      (
-        'active-instances',
-        t('Активные инстансы', 'Active instances'),
-        pieceCount(language, statistics.activeInstances),
-        const Color(0xFF9ED493),
-        null,
-      ),
-      (
-        'repositories',
-        t('Репозитории', 'Repositories'),
-        pieceCount(language, statistics.repositories),
-        const Color(0xFFC5B3FF),
-        t('На избранном инстансе', 'On the favorite instance'),
-      ),
-      (
-        'devices',
-        t('Аппараты', 'Units'),
-        pieceCount(language, statistics.devices),
-        const Color(0xFF89C9FF),
-        null,
-      ),
-      (
-        'connections',
-        t('Соединения', 'Connections'),
-        connections == null
-            ? '—'
-            : dashboardNumberLabel(connections, language: language, unit: '%'),
-        const Color(0xFF68DBC8),
-        null,
-      ),
-      (
-        'users',
-        t('Пользователи', 'Users'),
-        pieceCount(language, statistics.users),
-        const Color(0xFFF4A5C3),
-        null,
-      ),
-    ];
+    final tiles = widget.tiles;
     final scaler = MediaQuery.textScalerOf(context);
     final labelSize = scaler.scale(_labelSize);
     final tileWidth = 120 * math.max(1.0, labelSize / _labelSize);
@@ -86,7 +57,7 @@ class _NetworkStatisticsState extends State<NetworkStatistics> {
     final height = 26 + 2 * labelSize * 1.2 + scaler.scale(_valueSize) * 1.1;
 
     return LayoutBuilder(
-      key: const ValueKey('home-network-statistics'),
+      key: ValueKey('${widget.id}-statistics'),
       builder: (context, constraints) {
         final width = constraints.hasBoundedWidth
             ? constraints.maxWidth
@@ -98,11 +69,11 @@ class _NetworkStatisticsState extends State<NetworkStatistics> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: _spacing,
             children: [
-              for (final (id, title, value, accent, hint) in tiles)
+              for (final tile in tiles)
                 Expanded(
                   child: WorkspaceSurface(
-                    key: ValueKey('home-network-stat-$id'),
-                    color: accent.withValues(alpha: .48),
+                    key: ValueKey('${widget.id}-stat-${tile.id}'),
+                    color: tile.color.withValues(alpha: .48),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 10,
@@ -111,15 +82,15 @@ class _NetworkStatisticsState extends State<NetworkStatistics> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        _label(title, hint),
+                        _label(tile.label, tile.hint),
                         FittedBox(
                           alignment: AlignmentDirectional.centerStart,
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            value,
+                            tile.value,
                             maxLines: 1,
                             style: TextStyle(
-                              color: accent,
+                              color: tile.color,
                               fontSize: _valueSize,
                               height: 1.1,
                               fontWeight: FontWeight.w600,
@@ -135,7 +106,7 @@ class _NetworkStatisticsState extends State<NetworkStatistics> {
         );
         if (width >= minWidth) return row;
         return Scrollbar(
-          key: const ValueKey('home-network-statistics-scrollbar'),
+          key: ValueKey('${widget.id}-statistics-scrollbar'),
           controller: _scroll,
           thumbVisibility: true,
           child: SingleChildScrollView(
