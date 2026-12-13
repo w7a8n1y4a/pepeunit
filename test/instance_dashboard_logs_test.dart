@@ -13,11 +13,11 @@ import 'package:pepeunit_client/features/workspace/workspace_select.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 
 void main() {
-  for (final legacy in [false, true]) {
+  for (final hasContainer in [false, true]) {
     testWidgets(
-      legacy
-          ? 'legacy log responses discover containers once'
-          : 'an empty modern inventory does not request extra logs',
+      hasContainer
+          ? 'the log picker uses the inventory from the main request'
+          : 'an empty inventory does not request extra logs',
       (tester) async {
         final requests = <Map<String, String>>[];
         final api = PepeunitApi(
@@ -28,7 +28,7 @@ void main() {
             requests.add(query);
             return http.Response(
               jsonEncode({
-                if (!legacy) 'containers': [],
+                'containers': [if (hasContainer) 'redis'],
                 'groups': [],
                 'entries': [
                   if (query['source'] == 'docker')
@@ -80,12 +80,9 @@ void main() {
         );
         expect(find.text('No matching logs'), findsOneWidget);
         expect(requests.first['source'], 'backend');
-        expect(requests, hasLength(legacy ? 2 : 1));
-        if (!legacy) return;
+        expect(requests, hasLength(1));
+        if (!hasContainer) return;
 
-        expect(requests[1]['source'], 'docker');
-        expect(requests[1]['window'], '6h');
-        expect(requests[1].containsKey('container'), isFalse);
         final picker = find.byWidgetPredicate(
           (widget) =>
               widget is WorkspaceSelect<String> && widget.label == 'Container',
@@ -95,7 +92,7 @@ void main() {
         expect(find.text('All containers'), findsNothing);
         await tester.tap(find.text('redis'));
         await tester.pumpAndSettle();
-        expect(requests, hasLength(3));
+        expect(requests, hasLength(2));
         expect(requests.last['source'], 'docker');
         expect(requests.last['container'], 'redis');
         expect(requests.last['window'], '5m');

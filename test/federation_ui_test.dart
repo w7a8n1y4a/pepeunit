@@ -221,6 +221,7 @@ void main() {
     expect(pending, findsOneWidget);
     expect(model.vault.deny, [_pending]);
 
+    model.toggleTrust('Blocking');
     model.target!.role = 'User';
     model.notifyListeners();
     await tester.pumpAndSettle();
@@ -233,9 +234,9 @@ void main() {
     expect(blocked, findsNothing);
     await tester.tap(find.text('Фильтры'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CatalogButton, 'Заблокирован'));
-    await tester.pumpAndSettle();
-    expect(blocked, findsOneWidget);
+    expect(find.widgetWithText(CatalogButton, 'Заблокирован'), findsNothing);
+    expect(blocked, findsNothing);
     expect(pending, findsNothing);
+    expect(model.catalog(), isNot(contains(_blocked)));
   });
 }

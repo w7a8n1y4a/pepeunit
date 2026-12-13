@@ -555,12 +555,6 @@ class _PepeunitAppState extends State<PepeunitApp> {
                     _unitViewLocation(state, UnitView.settings),
               ),
               GoRoute(
-                path: 'info',
-                redirect: (_, state) => state.uri
-                    .replace(path: '/units/${state.pathParameters['uuid']}')
-                    .toString(),
-              ),
-              GoRoute(
                 path: 'work',
                 redirect: (_, state) => state.uri.path == state.matchedLocation
                     ? _unitViewLocation(state, UnitView.logs)

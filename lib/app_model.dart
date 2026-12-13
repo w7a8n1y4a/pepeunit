@@ -263,6 +263,8 @@ class AppModel extends ChangeNotifier {
     return _icons.peek(IconStore.keyOf(originOf(url), uuid));
   }
 
+  bool get canSeeBlockedPeers => signedIn && target!.managesPeers;
+
   /// Urls the client knows, after the allow and deny lists and the search.
   List<String> visibleInstances({bool searched = true}) {
     final known = <String>{
@@ -271,7 +273,9 @@ class AppModel extends ChangeNotifier {
       ...vault.pinned,
       if (target != null) target!.url,
     };
-    final admitted = known.where(vault.admits).toList()..sort();
+    final admitted =
+        known.where((url) => vault.admits(url) && _peerVisible(url)).toList()
+          ..sort();
     if (!searched) return admitted;
     return [
       for (final url in admitted)
@@ -288,9 +292,12 @@ class AppModel extends ChangeNotifier {
       ...vault.deny,
       if (target != null) target!.url,
     };
-    final urls = known.toList()..sort();
+    final urls = known.where(_peerVisible).toList()..sort();
     return urls;
   }
+
+  bool _peerVisible(String url) =>
+      peers[url]?.trust != 'Blocking' || canSeeBlockedPeers;
 
   /// With [waitForNetwork] false the first screen opens at once and the
   /// instance refresh runs behind it, so a slow or unreachable instance
@@ -450,6 +457,7 @@ class AppModel extends ChangeNotifier {
   }
 
   void toggleTrust(String status) {
+    if (status == 'Blocking' && !canSeeBlockedPeers) return;
     query.toggleTrust(status);
     notifyListeners();
   }
@@ -2460,16 +2468,7 @@ class AppModel extends ChangeNotifier {
     final value = raw?.trim();
     if (value == null || value.isEmpty) return null;
     try {
-      final uri = Uri.parse(value.contains('://') ? value : 'https://$value');
-      final path = uri.path.endsWith('/')
-          ? uri.path.substring(0, uri.path.length - 1)
-          : uri.path;
-      final source = switch (path) {
-        '/pepeunit/api/v1/instances/current' || '/api/v1/instances/current' =>
-          uri.replace(path: instancePath).toString(),
-        _ => value,
-      };
-      return canonicalInstanceUrl(source);
+      return canonicalInstanceUrl(value);
     } catch (_) {
       return null;
     }

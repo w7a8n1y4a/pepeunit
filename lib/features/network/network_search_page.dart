@@ -82,14 +82,15 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
           label: localized(language, 'Статус доверия', 'Trust status'),
           choices: [
             for (final status in trustStatuses)
-              (
-                label: trustLabel(language, status),
-                selected: model.query.trust.contains(status),
-                onTap: () {
-                  setState(() => _offset = 0);
-                  model.toggleTrust(status);
-                },
-              ),
+              if (status != 'Blocking' || model.canSeeBlockedPeers)
+                (
+                  label: trustLabel(language, status),
+                  selected: model.query.trust.contains(status),
+                  onTap: () {
+                    setState(() => _offset = 0);
+                    model.toggleTrust(status);
+                  },
+                ),
           ],
         ),
       ],

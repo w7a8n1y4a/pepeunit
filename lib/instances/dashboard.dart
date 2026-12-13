@@ -175,8 +175,7 @@ class InstanceDashboardMetric {
 
 class InstanceDashboardLogs {
   InstanceDashboardLogs.fromJson(Map<String, Object?> json)
-    : hasContainerInventory = json['containers'] is List,
-      containers =
+    : containers =
           (json['containers'] as List?)?.whereType<String>().toList() ??
           const [],
       entries = _rows(json['entries']).map(InstanceLogEntry.fromJson).toList()
@@ -185,7 +184,6 @@ class InstanceDashboardLogs {
       aggregationAvailable = json['aggregation_available'] != false,
       truncated = json['truncated'] == true;
 
-  final bool hasContainerInventory;
   final List<String> containers;
   final List<InstanceLogEntry> entries;
   final List<InstanceLogGroup> groups;

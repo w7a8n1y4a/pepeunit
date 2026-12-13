@@ -53,12 +53,7 @@ void main() {
   testWidgets('viewing another unit does not call the restricted endpoint', (
     tester,
   ) async {
-    final requests = await openInfo(
-      tester,
-      owned: false,
-      auto: false,
-      legacyRoute: true,
-    );
+    final requests = await openInfo(tester, owned: false, auto: false);
 
     expect(requests, ['/api/v1/units/u1']);
     expect(find.text('Состояние аппарата'), findsOneWidget);
@@ -139,7 +134,6 @@ Future<List<String>> openInfo(
   bool auto = true,
   bool owned = true,
   bool unresolvedTag = false,
-  bool legacyRoute = false,
 }) async {
   final requests = <String>[];
   var firmwareRequested = false;
@@ -215,9 +209,7 @@ Future<List<String>> openInfo(
     ),
   );
   final platform = tester.binding.platformDispatcher;
-  platform.defaultRouteNameTestValue = legacyRoute
-      ? '/units/u1/info'
-      : '/units/u1';
+  platform.defaultRouteNameTestValue = '/units/u1';
   addTearDown(platform.clearDefaultRouteNameTestValue);
   await tester.pumpWidget(
     AppScope(model: model, child: const PepeunitApp(background: false)),

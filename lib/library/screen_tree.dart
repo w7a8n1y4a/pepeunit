@@ -535,12 +535,6 @@ const screenTree = <ScreenNode>[
     tone: 'add',
   ),
   ScreenNode(
-    '/units/:uuid/info',
-    ScreenKind.card,
-    'Обзор аппарата',
-    'Unit overview',
-  ),
-  ScreenNode(
     '/units/:uuid/work',
     ScreenKind.menu,
     'Управление',

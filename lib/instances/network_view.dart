@@ -261,8 +261,7 @@ NetworkBoard usersBoard({
   wide: wide,
 );
 
-/// Inside a user card. Grant and revoke are owner-only. Block is Admin and
-/// Owner. A plain user only sees the card again.
+/// Staff can moderate user cards and recover an already blocked Owner.
 List<String> memberActions({
   required bool owner,
   required bool staff,
@@ -273,7 +272,11 @@ List<String> memberActions({
   if (owner && role != 'Owner') {
     actions.add(role == 'Admin' ? 'revoke' : 'grant');
   }
-  if (staff) actions.add(status == 'Blocked' ? 'unblock' : 'block');
+  if (staff && status == 'Blocked') {
+    actions.add('unblock');
+  } else if (staff && role != 'Owner') {
+    actions.add('block');
+  }
   return actions;
 }
 

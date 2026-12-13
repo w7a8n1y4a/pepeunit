@@ -40,10 +40,8 @@ class _InstanceDashboardLogContentState
   var _pickedLevels = <String>{};
   var _grouped = false;
   final _containers = <String>{};
-  var _legacySourcesRequested = false;
   Future<InstanceDashboardLogs>? _logs;
   Completer<void>? _pending;
-  Completer<void>? _legacyAbort;
 
   @override
   void didUpdateWidget(InstanceDashboardLogContent oldWidget) {
@@ -58,7 +56,6 @@ class _InstanceDashboardLogContentState
   @override
   void dispose() {
     _pending?.complete();
-    _legacyAbort?.complete();
     super.dispose();
   }
 
@@ -84,10 +81,6 @@ class _InstanceDashboardLogContentState
       );
       if (mounted && _pending == pending && window == widget.window) {
         _rememberContainers(logs);
-        if (!logs.hasContainerInventory && !_legacySourcesRequested) {
-          _legacySourcesRequested = true;
-          unawaited(_loadLegacyContainers());
-        }
       }
       return logs;
     } finally {
@@ -101,26 +94,6 @@ class _InstanceDashboardLogContentState
       for (final entry in logs.entries) entry.container,
     ].where((name) => name.isNotEmpty && name != _backend),
   );
-
-  Future<void> _loadLegacyContainers() async {
-    final abort = Completer<void>();
-    _legacyAbort = abort;
-    final InstanceDashboardLogs logs;
-    try {
-      logs = await AppScope.of(context).instanceDashboardLogs(
-        window: '6h',
-        source: 'docker',
-        search: '',
-        view: 'full',
-        abortTrigger: abort.future,
-      );
-    } catch (_) {
-      return;
-    } finally {
-      _legacyAbort = null;
-    }
-    if (mounted) setState(() => _rememberContainers(logs));
-  }
 
   Future<void> _search(String language) async {
     String t(String ru, String en) => localized(language, ru, en);

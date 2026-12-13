@@ -310,7 +310,25 @@ void main() {
           role: 'Owner',
           status: 'Active',
         ),
-        ['card', 'block'],
+        ['card'],
+      );
+      expect(
+        memberActions(
+          owner: false,
+          staff: true,
+          role: 'Owner',
+          status: 'Active',
+        ),
+        ['card'],
+      );
+      expect(
+        memberActions(
+          owner: false,
+          staff: true,
+          role: 'Owner',
+          status: 'Blocked',
+        ),
+        ['card', 'unblock'],
       );
       final people = UserQuery();
       expect(people.roles, {'User', 'Admin', 'Owner'});
@@ -740,7 +758,7 @@ void main() {
     expect(empty.target, isNull);
   });
 
-  test('a legacy INSTANCE_URL selects the current profile endpoint', () async {
+  test('removed profile endpoints are ignored as hosted addresses', () async {
     for (final path in [
       '/pepeunit/api/v1/instances/current',
       '/api/v1/instances/current/',
@@ -755,8 +773,8 @@ void main() {
 
       await model.load();
 
-      expect(model.target?.url, _unit);
-      expect((await store.read()).target?.url, _unit);
+      expect(model.target, isNull);
+      expect((await store.read()).target, isNull);
     }
   });
 

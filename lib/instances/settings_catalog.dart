@@ -234,7 +234,7 @@ final settingCategories = <SettingCategory>[
       _whole(
         'pu_instance_user_auth_token_expiration',
         600,
-        11059200,
+        604800,
         ru: 'Срок токена (с)',
         en: 'Token TTL (s)',
       ),
