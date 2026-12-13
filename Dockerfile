@@ -36,11 +36,11 @@ COPY --chown=flutter:flutter assets/ assets/
 COPY --chown=flutter:flutter docs/ docs/
 COPY --chown=flutter:flutter tooltip/ tooltip/
 COPY --chown=flutter:flutter web/ web/
-COPY --chown=flutter:flutter docker/stamp-main-js.sh docker/stamp-main-js.sh
+COPY --chown=flutter:flutter docker/stamp-web.sh docker/stamp-web.sh
 
 ARG CLIENT_VERSION=1.6.0
 RUN flutter build web --release --dart-define="CLIENT_VERSION=${CLIENT_VERSION}" --base-href / \
-    && ./docker/stamp-main-js.sh
+    && bash docker/stamp-web.sh build/web
 
 FROM nginx:1.30-alpine
 
