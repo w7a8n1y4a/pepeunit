@@ -34,3 +34,5 @@ Action | What it does
 `Delete` | Only the creator, and only if the `Repo` has no `Unit`
 
 If a new branch or tag is not in the list, tap `Synchronize repo`: the sync status is visible on the repository page. The `Repo` itself is updated every hour at `:30`, see the [Update system](/development-pepeunit/mechanics/update-system#repo-synchronization).
+
+Each sync has a 64 MiB budget for version data and `unit.yml` files. The repository card shows an error if the sync exceeds that limit.

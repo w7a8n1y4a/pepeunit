@@ -214,7 +214,6 @@ class _DocsPageState extends State<DocsPage> {
         unfold(tree.sidebar);
         _reveal();
       });
-      DocSearchIndex.prepare(tree).ignore();
       // The first article of the tree stands at an address with no `doc`.
       // The web page learns which one it is, without a new history entry.
       if (_replaceLocalizedAddress) {

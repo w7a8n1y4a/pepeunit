@@ -1864,11 +1864,15 @@ class AppModel extends ChangeNotifier {
         }
         discovered.addAll(peers.keys);
       }
-      for (final url in {...discovered, current.url}) {
-        _ensureRecord(url);
-      }
       if (directoryFailure case final failure?) networkFailure = '$failure';
-      await _commit();
+      final registered = vault.instances.map((record) => record.url).toSet();
+      final newUrls = discovered.where(registered.add).toList();
+      if (newUrls.isEmpty) {
+        _notifySoon();
+      } else {
+        vault.instances.addAll(newUrls.map((url) => InstanceRecord(url: url)));
+        await _commit();
+      }
       await _loadPortraits(
         discovered.where(
           (url) =>

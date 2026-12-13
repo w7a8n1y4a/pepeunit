@@ -9,6 +9,8 @@
 | `Download key` | Saves the key to a file |
 | `Sign out` | Clears the local key and ends the session in the app |
 
+The client saves your key in the platform’s secure storage. If secure storage is unavailable, you can use a new key in the current session. After restarting the app, load it from your key file.
+
 :::danger
 Keep a private key backup apart from the device. You need the key to sign in. Access to the key file gives access to the account.
 :::

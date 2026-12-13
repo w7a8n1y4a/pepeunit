@@ -21,6 +21,7 @@
 
 | | |
 | -- | -- |
+| [О проекте](https://pepeunit.com/library/docs) | Устройство платформы, основные возможности и ссылки |
 | [Начало работы](https://pepeunit.com/library/docs?doc=user/start) | Выбор инстанса, аккаунт, первый `Unit` |
 | [Скачать клиенты](https://pepeunit.com/library/docs?doc=user/library) | Приложения для `Linux`, `macOS`, `Windows`, `Android`, `iOS`, обновление |
 | [Развёртывание инстанса](https://pepeunit.com/library/docs?doc=deployment/docker/deploy) | Запуск через `docker compose` |

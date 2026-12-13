@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 import '../alerts/notice.dart';
@@ -91,23 +92,15 @@ class PepeunitApi {
     bool json = true,
   }) async {
     final uri = pairs == null ? _uri(path, query) : _pairs(path, pairs);
-    final headers = json ? _jsonHeaders(token) : null;
-    final encoded = body == null ? null : _encodeBody(body);
-    final Future<http.Response> pending = switch (method) {
-      'GET' when abortTrigger != null =>
-        _client
-            .send(
-              http.AbortableRequest('GET', uri, abortTrigger: abortTrigger)
-                ..headers.addAll(headers ?? const {}),
-            )
-            .then(http.Response.fromStream),
-      'POST' => _client.post(uri, headers: headers, body: encoded),
-      'PATCH' => _client.patch(uri, headers: headers, body: encoded),
-      'PUT' => _client.put(uri, headers: headers, body: encoded),
-      'DELETE' => _client.delete(uri, headers: headers, body: encoded),
-      _ => _client.get(uri, headers: headers),
-    };
-    final response = await pending.timeout(timeout ?? _timeout);
+    final request = abortTrigger == null
+        ? http.Request(method, uri)
+        : http.AbortableRequest(method, uri, abortTrigger: abortTrigger);
+    if (json) request.headers.addAll(_jsonHeaders(token));
+    if (body != null) request.body = _encodeBody(body);
+    // Redirect clients can forward custom headers and request bodies.
+    request.followRedirects =
+        !request.headers.containsKey('x-auth-token') && body == null;
+    final response = await _request(request).timeout(timeout ?? _timeout);
     if (bytes) {
       _ensureBytes(response);
     } else {
@@ -115,6 +108,9 @@ class PepeunitApi {
     }
     return response;
   }
+
+  Future<http.Response> _request(http.BaseRequest request) =>
+      _client.send(request).then(http.Response.fromStream);
 
   Map<String, Object?> _object(http.Response response) =>
       (jsonDecode(response.body) as Map).cast<String, Object?>();
@@ -539,7 +535,8 @@ class PepeunitApi {
   /// Live events for one signed-in user. [client] is closed by the caller
   /// to drop the connection. Comment frames (`: ping`) are skipped.
   Stream<Notice> watchNotices(String token, http.Client client) async* {
-    final request = http.Request('GET', _uri('/notifications/stream'));
+    final request = http.Request('GET', _uri('/notifications/stream'))
+      ..followRedirects = false;
     request.headers.addAll(_jsonHeaders(token));
     request.headers['accept'] = 'text/event-stream';
     final response = await client.send(request);
@@ -898,12 +895,10 @@ class PepeunitApi {
   }
 
   Future<Uint8List> unitEnvFile(String token, String uuid) async {
-    final response = await _client
-        .get(
-          _uri('/units/$uuid/env'),
-          headers: {'x-auth-token': token, 'accept': 'text/plain'},
-        )
-        .timeout(_timeout);
+    final request = http.Request('GET', _uri('/units/$uuid/env'))
+      ..followRedirects = false
+      ..headers.addAll({'x-auth-token': token, 'accept': 'text/plain'});
+    final response = await _request(request).timeout(_timeout);
     _ensureBytes(response);
     return response.bodyBytes;
   }
@@ -918,17 +913,42 @@ class PepeunitApi {
       'repository_tag_uuid': tagUuid,
       'asset_name': asset,
     });
-    final response = await _client
-        .get(
-          uri,
-          headers: {
-            'authorization': 'Bearer $token',
-            'accept': 'application/octet-stream',
-          },
-        )
-        .timeout(const Duration(seconds: 60));
+    final response = await _downloadFirmware(
+      uri,
+      token,
+    ).timeout(const Duration(seconds: 60));
     _ensureBytes(response);
     return response.bodyBytes;
+  }
+
+  Future<http.Response> _downloadFirmware(Uri uri, String token) async {
+    const headers = {'accept': 'application/octet-stream'};
+    final request = http.Request('GET', uri)
+      // Fetch strips Authorization on cross-origin redirects. On native
+      // targets follow the asset Location with a fresh, unauthenticated GET.
+      ..followRedirects = kIsWeb
+      ..headers.addAll({...headers, 'authorization': 'Bearer $token'});
+    var response = await _request(request);
+    if (kIsWeb) return response;
+    var source = uri;
+    for (var jump = 0; jump < request.maxRedirects; jump++) {
+      final location = response.headers['location'];
+      if (!response.isRedirect || location == null) return response;
+      final destination = source.resolve(location);
+      if ((destination.scheme != 'http' && destination.scheme != 'https') ||
+          (source.scheme == 'https' && destination.scheme != 'https') ||
+          destination.host.isEmpty ||
+          destination.userInfo.isNotEmpty) {
+        return response;
+      }
+      response = await _request(
+        http.Request('GET', destination)
+          ..followRedirects = false
+          ..headers.addAll(headers),
+      );
+      source = destination;
+    }
+    return response;
   }
 
   Future<List<ManifestIssue>> validateManifest(
@@ -1472,15 +1492,15 @@ class PepeunitApi {
     String entityType,
     Uint8List png,
   ) async {
-    final request = http.MultipartRequest('POST', _uri('/icons'));
+    final request = http.MultipartRequest('POST', _uri('/icons'))
+      ..followRedirects = false;
     request.headers['x-auth-token'] = token;
     request.fields['entity_uuid'] = entityUuid;
     request.fields['entity_type'] = entityType;
     request.files.add(
       http.MultipartFile.fromBytes('file', png, filename: 'icon.png'),
     );
-    final streamed = await _client.send(request).timeout(_timeout);
-    final response = await http.Response.fromStream(streamed);
+    final response = await _request(request).timeout(_timeout);
     _ensureOk(response);
     if (response.body.trim().isEmpty) return null;
     try {
@@ -1512,17 +1532,15 @@ class PepeunitApi {
     String field = 'data',
     String method = 'POST',
   }) async {
-    final request = http.MultipartRequest(method, _uri(path, query));
+    final request = http.MultipartRequest(method, _uri(path, query))
+      ..followRedirects = false;
     if (token != null && token.isNotEmpty) {
       request.headers['x-auth-token'] = token;
     }
     request.files.add(
       http.MultipartFile.fromBytes(field, bytes, filename: filename),
     );
-    return _client
-        .send(request)
-        .then(http.Response.fromStream)
-        .timeout(const Duration(seconds: 60));
+    return _request(request).timeout(const Duration(seconds: 60));
   }
 
   void _ensureBytes(http.Response response) {

@@ -208,9 +208,12 @@ void main() {
         'the $lang sidebar lists every bundled article once, and only them',
         () async {
           final tree = await library.docs(lang);
+          final intro = lang == 'ru' ? 'О проекте' : 'About Pepeunit';
+          expect(tree.sidebar.first.text, intro);
+          expect(tree.first?.path, 'introduction');
           expect([
             for (final n in tree.sidebar) n.text,
-          ], unorderedEquals([...sidebarTitles[lang]!, 'Roadmap']));
+          ], unorderedEquals([intro, ...sidebarTitles[lang]!, 'Roadmap']));
           expect(tree.article('definitions'), isNull);
           expect(tree.article('conception/overview'), isNull);
           expect(tree.article('development-pepeunit/maps'), isNotNull);
@@ -448,6 +451,7 @@ void main() {
         );
         expect(find.text('Поиск по приложению'), findsNothing);
         expect(find.byType(MdView), findsOneWidget);
+        expect(find.text('О проекте Pepeunit'), findsOneWidget);
         expect(find.text('Конфигурации Nginx'), findsOneWidget);
         expect(find.text('Развёртывание'), findsWidgets);
         // The article is always rendered: there is no switch to its source.
@@ -804,7 +808,7 @@ void main() {
       // Back keeps the screen and moves the address with it.
       await tester.tap(find.bySemanticsLabel('Назад'));
       await settle(tester);
-      expect(doc(), isNot('deployment/docker/install-docker'));
+      expect(find.text('О проекте Pepeunit'), findsOneWidget);
       expect(find.byType(DocsPage), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

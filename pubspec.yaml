@@ -82,6 +82,7 @@ flutter:
     - tooltip/ru/
     - tooltip/en/
     - docs/ru/sidebar.json
+    - docs/ru/introduction.md
     - docs/ru/user/
     - docs/ru/user/datapipe/
     - docs/ru/user/unit/
@@ -98,6 +99,7 @@ flutter:
     - docs/ru/development-pepeunit/tests/
     - docs/ru/roadmap/
     - docs/en/sidebar.json
+    - docs/en/introduction.md
     - docs/en/user/
     - docs/en/user/datapipe/
     - docs/en/user/unit/

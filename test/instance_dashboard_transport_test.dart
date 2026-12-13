@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -20,6 +21,7 @@ void main() {
         'https://instance.example',
         client: MockClient((request) async {
           expect(request.url.path, '/api/v1/instance/dashboard');
+          expect(request.followRedirects, isFalse);
           if (proxyPage) {
             return http.Response('  <html>Proxy page</html>', 200);
           }
@@ -61,6 +63,52 @@ void main() {
     },
   );
 
+  test(
+    'follows native firmware asset redirects with unauthenticated requests',
+    () async {
+      final destinations = <Uri>[];
+      final api = PepeunitApi(
+        'https://instance.example',
+        client: MockClient((request) async {
+          destinations.add(request.url);
+          expect(request.followRedirects, isFalse);
+          expect(request.headers['accept'], 'application/octet-stream');
+          if (request.url.host == 'instance.example') {
+            expect(request.headers['authorization'], 'Bearer firmware-session');
+            return http.Response(
+              '',
+              307,
+              isRedirect: true,
+              headers: {'location': 'https://cdn.example/download'},
+            );
+          }
+          expect(request.headers['authorization'], isNull);
+          if (request.url.path == '/download') {
+            return http.Response(
+              '',
+              302,
+              isRedirect: true,
+              headers: {'location': '/asset'},
+            );
+          }
+          return http.Response.bytes([1, 2, 3], 200);
+        }),
+      );
+      addTearDown(api.close);
+
+      expect(
+        await api.unitFirmware('firmware-session', 'unit', 'tag', 'asset'),
+        [1, 2, 3],
+      );
+      expect(destinations.map((uri) => uri.path), [
+        '/api/v1/units/unit/firmware/asset',
+        '/download',
+        '/asset',
+      ]);
+    },
+    skip: kIsWeb,
+  );
+
   for (final logs in [false, true]) {
     final path = '/api/v1/instance/dashboard${logs ? '/logs' : ''}';
     test('cancels the response body from $path', () async {
@@ -73,6 +121,7 @@ void main() {
           expect(request.method, 'GET');
           expect(request.url.path, path);
           expect(request.headers['x-auth-token'], 'token');
+          expect(request.followRedirects, isFalse);
           expect(request.url.queryParameters['window'], '1h');
           expect(request, isA<http.AbortableRequest>());
           final abortTrigger = (request as http.AbortableRequest).abortTrigger!;

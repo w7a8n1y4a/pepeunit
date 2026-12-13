@@ -70,6 +70,8 @@ const _flagNames = [
   ('pu_ff_telegram_bot_enable', 'Телеграм бот', 'Telegram Bot'),
 ];
 
+typedef _PeerRow = ({PublicDashboardPeer peer, Uri? site});
+
 class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   static const _visibleRows = 20;
   static const _fontSize = 16.0;
@@ -79,6 +81,27 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   final _vertical = ScrollController();
   var _sort = _Column.users;
   var _ascending = false;
+  late List<_PeerRow> _rows = _readRows();
+
+  List<_PeerRow> _readRows() {
+    Uri? siteOf(String url) {
+      try {
+        return Uri.parse(originOf(canonicalInstanceUrl(url)));
+      } on Exception {
+        return null;
+      }
+    }
+
+    return [
+      for (final peer in widget.peers) (peer: peer, site: siteOf(peer.url)),
+    ]..sort(_comparePeers);
+  }
+
+  @override
+  void didUpdateWidget(NetworkInstancesTable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.peers, widget.peers)) _rows = _readRows();
+  }
 
   @override
   void dispose() {
@@ -92,18 +115,17 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     final language = widget.language;
     String t(String ru, String en) => localized(language, ru, en);
     final current = originOf(widget.currentUrl);
-    final peers = widget.peers.toList()..sort(_comparePeers);
     return DetailSection(
       key: const ValueKey('home-network-table'),
       title: t('Сеть инстансов', 'Instance network'),
-      child: peers.isEmpty
+      child: _rows.isEmpty
           ? Text(t('Нет данных об инстансах', 'No instance data'))
-          : _table(peers, current, language),
+          : _table(_rows, current, language),
     );
   }
 
   Widget _table(
-    List<PublicDashboardPeer> peers,
+    List<_PeerRow> peers,
     String current,
     String language,
   ) => LayoutBuilder(
@@ -273,6 +295,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
           setState(() {
             _ascending = !sorted || !_ascending;
             _sort = column;
+            _rows.sort(_comparePeers);
           });
         },
         child: content,
@@ -300,15 +323,15 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   );
 
   Widget _row(
-    PublicDashboardPeer peer,
+    _PeerRow row,
     String current,
     List<double> widths,
     double height,
   ) {
     final language = widget.language;
-    final site = Uri.parse(originOf(peer.url));
-    final domain = site.authority;
-    final selected = site.toString() == current;
+    final (:peer, :site) = row;
+    final domain = site?.authority ?? peer.url;
+    final selected = site?.toString() == current;
     Text value(Object? value, {Color? color, int lines = 1}) => Text(
       value?.toString() ?? '—',
       textAlign: TextAlign.start,
@@ -326,7 +349,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
           link: true,
           child: TextButton(
             key: ValueKey('home-instance-site:${peer.url}'),
-            onPressed: () => widget.open(site),
+            onPressed: site == null ? null : () => widget.open(site),
             style: TextButton.styleFrom(
               padding: EdgeInsets.zero,
               minimumSize: Size.zero,
@@ -427,11 +450,14 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     );
   }
 
-  int _comparePeers(PublicDashboardPeer left, PublicDashboardPeer right) {
-    final domain = Uri.parse(left.url).authority
-        .compareTo(Uri.parse(right.url).authority);
+  int _comparePeers(_PeerRow leftRow, _PeerRow rightRow) {
+    final left = leftRow.peer;
+    final right = rightRow.peer;
+    int compareDomains() => (leftRow.site?.authority ?? left.url).compareTo(
+      rightRow.site?.authority ?? right.url,
+    );
     final order = switch (_sort) {
-      _Column.domain => _ascending ? domain : -domain,
+      _Column.domain => _ascending ? compareDomains() : -compareDomains(),
       _Column.up => _compare(_upRank(left.isUp), _upRank(right.isUp)),
       _Column.users => _compare(left.users, right.users),
       _Column.version => _compare(
@@ -446,6 +472,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
       _Column.flags => 0,
     };
     if (order != 0) return order;
+    final domain = compareDomains();
     return domain == 0 ? left.url.compareTo(right.url) : domain;
   }
 

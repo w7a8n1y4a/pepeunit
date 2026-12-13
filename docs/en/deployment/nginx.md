@@ -8,6 +8,8 @@ The web client and API share the instance address. HTTP and MQTT are served on s
 
 The bundled Nginx allows 30 requests per second per IP address and 2000 requests per second total on the main API routes. The request body limit is 50 MiB. Nginx sends `X-Real-IP` from `172.29.65.2` on a dedicated Compose network. When [starting the Backend from the console](/deployment/dependencies/backend#starting-from-the-console), pass the address your proxy connects from in `--trusted-proxy`.
 
+The web client can reach other instances through CORS. The proxy allows those requests without cookies. The client sends its token in an API header.
+
 ## Nginx Reverse Proxy
 
 If the external Nginx runs on the same host, save `compose.public.yml` next to the [main Compose file](/deployment/docker/deploy). The example leaves plain MQTT on port 1883. Restrict its access to the device network or configure a separate TLS listener and set its port in `PU_MQTT_PORT`.
