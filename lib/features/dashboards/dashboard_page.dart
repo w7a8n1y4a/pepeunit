@@ -470,14 +470,19 @@ class _DashboardPageState extends State<DashboardPage>
     }
   }
 
+  bool _supportsControls(Dashboard board) =>
+      isNativeDesktop ||
+      AppScope.of(context).showTestDashboardControls(board.uuid);
+
   Future<void> _tileEditor([
     DashboardPanel? existing,
     String kind = 'chart',
   ]) async {
     final board = _visible;
+    final type = existing?.type ?? kind;
     if (board == null ||
         _busy ||
-        (!isNativeDesktop && (existing?.type ?? kind) == 'controls') ||
+        (type == 'controls' && !_supportsControls(board)) ||
         (existing == null && board.tiles.length >= 32)) {
       return;
     }
@@ -492,7 +497,7 @@ class _DashboardPageState extends State<DashboardPage>
     Map<DashboardShortcutTarget, String>? hotkeys;
     final result = await showDialog<DashboardTileEdit>(
       context: context,
-      builder: (context) => switch (existing?.type ?? kind) {
+      builder: (context) => switch (type) {
         'controls' => DashboardControlEditor(
           model: model,
           language: model.vault.language,
@@ -856,7 +861,7 @@ class _DashboardPageState extends State<DashboardPage>
             onPressed: canAdd ? _tileEditor : null,
           ),
         ),
-        if (isNativeDesktop)
+        if (_supportsControls(board))
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 200),
             child: CatalogButton(
@@ -958,10 +963,7 @@ class _DashboardPageState extends State<DashboardPage>
 
   Widget _dashboardCanvas(Dashboard board, String language, bool fullscreen) {
     final actions = _canvasActions(board, language, fullscreen);
-    final showControls =
-        isNativeDesktop ||
-        AppScope.of(context).showTestDashboardControls(board.uuid);
-    final tiles = showControls
+    final tiles = _supportsControls(board)
         ? board.tiles
         : board.tiles.where((tile) => tile.type != 'controls').toList();
     const actionSize = 44.0;

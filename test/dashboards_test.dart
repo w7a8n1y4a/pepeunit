@@ -12,6 +12,7 @@ import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_control_editor.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_image.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_link.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
@@ -19,6 +20,7 @@ import 'package:pepeunit_client/features/dashboards/dashboards_chrome.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_menu_page.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_page.dart';
 import 'package:pepeunit_client/features/dashboards/panel_visualization.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/hive/hex_order.dart';
 import 'package:pepeunit_client/hive/hex_scene.dart';
 import 'package:pepeunit_client/instances/instance.dart';
@@ -509,8 +511,10 @@ void main() {
   });
 
   testWidgets(
-    'the permitted test dashboard can send a command outside desktop',
+    'the permitted test dashboard can add and edit controls outside desktop',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1440, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final api = _DashboardControlApi();
       final model = _TestDashboardModel(api);
       addTearDown(model.dispose);
@@ -529,6 +533,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final addControls = find.byWidgetPredicate(
+        (widget) => widget is CatalogButton && widget.hint == 'add-controls',
+      );
+      final editor = find.byType(DashboardControlEditor);
+      expect(addControls, findsNothing);
       expect(find.text('Run command'), findsNothing);
 
       model.allowControls = true;
@@ -537,6 +546,32 @@ void main() {
       await tester.tap(find.text('Run command'));
       await tester.pumpAndSettle();
       expect(api.sent, [('t', 'input', '0')]);
+
+      await tester.tap(addControls);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<DashboardControlEditor>(editor).dashboardUuid,
+        isNull,
+      );
+      expect(tester.widget<DashboardControlEditor>(editor).panel, isNull);
+      Navigator.of(tester.element(editor)).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) => widget is CatalogButton && widget.hint == 'edit-layout',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Настройки плитки'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<DashboardControlEditor>(editor).panel?.uuid,
+        'control',
+      );
+      await tester.tap(find.text('Добавить кнопку'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Удалить кнопку'), findsNWidgets(2));
       await tester.pumpWidget(const SizedBox.shrink());
     },
     variant: const TargetPlatformVariant({TargetPlatform.android}),
@@ -839,6 +874,34 @@ class _DashboardControlApi extends _DashboardRefreshApi {
           ),
         ],
       );
+
+  @override
+  Future<UnitIo> readUnitIo(String token, String uuid) async => const UnitIo(
+    uuid: 'input',
+    type: 'Input',
+    visibility: 'Private',
+    rewritable: true,
+    topic: 'control',
+    updated: '',
+    pipeActive: false,
+    created: '',
+    unitUuid: 'unit',
+    creatorUuid: 'me',
+  );
+
+  @override
+  Future<Unit> readUnit(String token, String uuid) async => const Unit(
+    uuid: 'unit',
+    iconUuid: '',
+    visibility: 'Private',
+    name: 'Demo device',
+    created: '',
+    auto: false,
+    branch: '',
+    updated: '',
+    creatorUuid: 'me',
+    repoUuid: 'repo',
+  );
 
   @override
   Future<void> publishInputMessage(
