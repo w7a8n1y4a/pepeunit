@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app_scope.dart';
+import '../../hive/hex_scene.dart' show addColor, sceneBackground;
 import '../../hive/hint.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../registry/registry_view.dart';
 import '../../registry/repo.dart';
 import '../line_input.dart';
-import '../slanted_choices.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import 'registry_chrome.dart';
@@ -21,6 +21,10 @@ class RegistryCreatePage extends StatefulWidget {
 }
 
 class _RegistryCreatePageState extends State<RegistryCreatePage> {
+  static const _buttonShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(8)),
+  );
+
   final _url = TextEditingController();
   final _username = TextEditingController();
   final _token = TextEditingController();
@@ -57,6 +61,7 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
       'Ссылка на репозиторий',
       'Repository URL',
     );
+    final submit = localized(language, 'Добавить', 'Add');
     return WorkspacePage(
       title: localized(language, 'Добавить репозиторий', 'Add repository'),
       maxWidth: 680,
@@ -163,15 +168,25 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
                     ),
                   ),
                 ],
-                if (_busy) const LinearProgressIndicator(minHeight: 2),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: CatalogButton(
-                    label: localized(language, 'Добавить', 'Add'),
-                    icon: Icons.add,
-                    hint: 'create',
-                    primary: true,
+                if (_busy)
+                  const LinearProgressIndicator(minHeight: 2, color: addColor),
+                HintTarget(
+                  id: 'create',
+                  title: submit,
+                  color: addColor,
+                  preferHintOnText: true,
+                  child: FilledButton.icon(
                     onPressed: !_busy && _ready ? _create : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: addColor,
+                      foregroundColor: sceneBackground,
+                      disabledBackgroundColor: addColor.withValues(alpha: .22),
+                      disabledForegroundColor: workspaceSecondary,
+                      minimumSize: const Size(0, 48),
+                      shape: _buttonShape,
+                    ),
+                    icon: const Icon(Icons.add),
+                    label: Text(submit),
                   ),
                 ),
               ],
@@ -229,21 +244,36 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
       spacing: 10,
       children: [
         Text(title, style: const TextStyle(color: workspaceSecondary)),
-        IgnorePointer(
-          ignoring: _busy,
-          child: SlantedChoices(
-            fontSize: 24,
-            maxWidth: double.infinity,
-            alignment: Alignment.centerLeft,
-            choices: [
-              for (final option in options)
-                SlantedChoice(
-                  label: option.label,
-                  selected: option.selected,
-                  onTap: option.change,
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final option in options)
+              Semantics(
+                selected: option.selected,
+                child: OutlinedButton(
+                  onPressed: _busy ? null : option.change,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: option.selected
+                        ? Colors.white.withValues(alpha: .12)
+                        : Colors.transparent,
+                    foregroundColor: option.selected
+                        ? Colors.white
+                        : workspaceSecondary,
+                    disabledForegroundColor: workspaceSecondary,
+                    side: BorderSide(
+                      color: option.selected
+                          ? workspaceSecondary
+                          : workspaceBorder,
+                    ),
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    shape: _buttonShape,
+                  ),
+                  child: Text(option.label),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ],
     ),

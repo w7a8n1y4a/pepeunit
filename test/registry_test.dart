@@ -16,11 +16,12 @@ import 'package:pepeunit_client/features/registry/registry_creds_page.dart';
 import 'package:pepeunit_client/features/registry/registry_menu_page.dart';
 import 'package:pepeunit_client/features/registry/registry_page.dart';
 import 'package:pepeunit_client/features/registry/repo_page.dart';
+import 'package:pepeunit_client/features/slanted_choices.dart';
 import 'package:pepeunit_client/features/units/unit_create_page.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/detail_layout.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
-import 'package:pepeunit_client/hive/hex_scene.dart' show slotLabel;
+import 'package:pepeunit_client/hive/hex_scene.dart' show addColor, slotLabel;
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
 import 'package:pepeunit_client/locale/failure.dart';
@@ -339,32 +340,43 @@ void main() {
       final url = find.byKey(const ValueKey('repo-url'));
       final username = find.byKey(const ValueKey('repo-create-name'));
       final token = find.byKey(const ValueKey('repo-create-token'));
-      final submit = find.widgetWithText(TextButton, 'Добавить');
-      expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Semantics &&
-              widget.properties.label == 'Публичный' &&
-              widget.properties.selected == true,
-        ),
-        findsOneWidget,
+      final submit = find.widgetWithText(FilledButton, 'Добавить');
+      final public = find.widgetWithText(OutlinedButton, 'Публичный');
+      final private = find.widgetWithText(OutlinedButton, 'Приватный');
+      final selected = find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.selected == true,
       );
-      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.ancestor(of: public, matching: selected), findsOneWidget);
+      expect(find.byType(OutlinedButton), findsNWidgets(4));
+      expect(find.byType(SlantedChoices), findsNothing);
+      expect(
+        tester.getTopLeft(submit).dy,
+        greaterThan(tester.getBottomLeft(private).dy),
+      );
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
       expect(username, findsNothing);
       expect(token, findsNothing);
       await tester.enterText(url, 'nope');
       await tester.pump();
       expect(find.text('Нужна ссылка http(s):// … .git'), findsOneWidget);
       await tester.enterText(url, ' https://github.com/pepe/unit.git ');
-      await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Гитхаб')));
-      await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Приватный')));
+      final github = find.widgetWithText(OutlinedButton, 'Гитхаб');
+      await tester.tap(github);
+      await tester.tap(private);
       await tester.pumpAndSettle();
+      expect(find.ancestor(of: private, matching: selected), findsOneWidget);
+      expect(find.ancestor(of: github, matching: selected), findsOneWidget);
       expect(router.state.uri.path, '/registry/new');
       expect(tester.widget<TextField>(token).obscureText, isTrue);
-      expect(tester.widget<TextButton>(submit).onPressed, isNull);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
       await tester.enterText(username, ' bob ');
       await tester.enterText(token, ' example-token ');
       await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      expect(
+        tester.widget<FilledButton>(submit).style!.backgroundColor!.resolve({}),
+        addColor,
+      );
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
