@@ -1,6 +1,6 @@
 # Unit environment
 
-The creator edits a JSON template with every `env` key from the selected tag's [`unit.yml`](/developer/files/struct-unit-yml). The device reads validated values from `.env`, available in the Unit files menu and through the API.
+The creator edits a JSON template with every `env` key from the selected tag's [`unit.yml`](/developer/files/struct-unit-yml). The device reads validated values from `.env`, available in the **Installation** tab and through the API.
 
 ## Standard Pepeunit variables
 

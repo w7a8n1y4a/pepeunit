@@ -18,6 +18,7 @@ import 'package:pepeunit_client/features/units/units_page.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/main.dart';
+import 'package:pepeunit_client/registry/repo.dart';
 import 'package:pepeunit_client/units/unit.dart';
 import 'package:pepeunit_client/units/unit_read.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
@@ -485,10 +486,14 @@ void main() {
     expect(find.text('Имя'), findsOneWidget);
     expect(find.text('Видимость'), findsOneWidget);
     expect(find.text('Обновления'), findsOneWidget);
+    expect(find.text('Прошивка'), findsOneWidget);
     expect(button('Выбрать репозиторий').onPressed, isNotNull);
     expect(button('Создать').onPressed, isNull);
     expect(button('Выбрать ветку').onPressed, isNull);
-    expect(button('Выбрать версию').onPressed, isNull);
+    final autoUpdate = find.widgetWithText(SwitchListTile, 'Автообновление');
+    expect(tester.widget<SwitchListTile>(autoUpdate).value, isTrue);
+    expect(button('Выбрать файл релиза').onPressed, isNull);
+    expect(find.text('Выбрать версию'), findsNothing);
     for (final visibility in ['Публичный', 'Внутренний', 'Приватный']) {
       final control = find.widgetWithText(CatalogButton, visibility);
       expect(
@@ -496,6 +501,50 @@ void main() {
         visibility == 'Внутренний',
       );
     }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a new unit selects a release file for auto-update by default', (
+    tester,
+  ) async {
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => _UnitsApi());
+    await model.load();
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(
+          home: UnitCreatePage(
+            repoUuid: 'r1',
+            repo: RegistryRepo(
+              uuid: 'r1',
+              iconUuid: '',
+              platform: 'gitlab',
+              repositoryUrl: 'https://example.com/relay',
+              public: true,
+              branches: ['main'],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final autoUpdate = find.widgetWithText(SwitchListTile, 'Автообновление');
+    final asset = find.widgetWithText(TextButton, 'Выбрать файл релиза');
+    expect(tester.widget<SwitchListTile>(autoUpdate).value, isTrue);
+    expect(tester.widget<TextButton>(asset).onPressed, isNotNull);
+    expect(find.text('Выбрать версию'), findsNothing);
+    expect(
+      tester.getTopLeft(asset).dy,
+      greaterThan(tester.getTopLeft(autoUpdate).dy),
+    );
+
+    await tester.ensureVisible(autoUpdate);
+    await tester.tap(autoUpdate);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(autoUpdate).value, isFalse);
+    expect(find.text('Выбрать версию'), findsOneWidget);
+    expect(tester.widget<TextButton>(asset).onPressed, isNull);
     expect(tester.takeException(), isNull);
   });
 

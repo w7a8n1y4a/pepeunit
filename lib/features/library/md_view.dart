@@ -162,6 +162,7 @@ class MdView extends StatefulWidget {
     required this.accent,
     required this.canOpen,
     required this.onOpen,
+    this.resolveImage,
     this.controller,
     this.anchor,
     this.linkOf,
@@ -171,6 +172,7 @@ class MdView extends StatefulWidget {
     this.lead = 0,
     this.trail = 0,
     this.inline = false,
+    this.remoteDiagrams = true,
     super.key,
   });
 
@@ -179,6 +181,7 @@ class MdView extends StatefulWidget {
   final Color accent;
   final bool Function(String url) canOpen;
   final void Function(String url) onOpen;
+  final String? Function(String url)? resolveImage;
   final MdController? controller;
 
   /// Heading the view scrolls to once it is drawn.
@@ -212,6 +215,7 @@ class MdView extends StatefulWidget {
 
   /// Draw every block so the enclosing page can scroll the whole text.
   final bool inline;
+  final bool remoteDiagrams;
 
   @override
   State<MdView> createState() => _MdViewState();
@@ -416,6 +420,8 @@ class _MdViewState extends State<MdView> {
       accent: widget.accent,
       canOpen: widget.canOpen,
       onOpen: widget.onOpen,
+      resolveImage: widget.resolveImage,
+      remoteDiagrams: widget.remoteDiagrams,
       keys: _keys,
       linkOf: widget.linkOf == null ? null : _linkOf,
       ranges: first == null ? null : matches?.ranges,
@@ -655,6 +661,8 @@ class _MdRow extends StatefulWidget {
     required this.accent,
     required this.canOpen,
     required this.onOpen,
+    required this.resolveImage,
+    required this.remoteDiagrams,
     required this.keys,
     required this.linkOf,
     required this.ranges,
@@ -668,6 +676,8 @@ class _MdRow extends StatefulWidget {
   final Color accent;
   final bool Function(String url) canOpen;
   final void Function(String url) onOpen;
+  final String? Function(String url)? resolveImage;
+  final bool remoteDiagrams;
   final Map<String, GlobalKey> keys;
   final String Function(String slug)? linkOf;
   final Map<String, List<_Range>>? ranges;
@@ -696,6 +706,8 @@ class _MdRowState extends State<_MdRow> {
         oldWidget.font != widget.font ||
         oldWidget.accent != widget.accent ||
         oldWidget.canOpen != widget.canOpen ||
+        oldWidget.resolveImage != widget.resolveImage ||
+        oldWidget.remoteDiagrams != widget.remoteDiagrams ||
         oldWidget.keys != widget.keys ||
         oldWidget.linkOf != widget.linkOf ||
         oldWidget.ranges != widget.ranges ||
@@ -726,6 +738,8 @@ class _MdRowState extends State<_MdRow> {
       accent: widget.accent,
       canOpen: widget.canOpen,
       onOpen: (url) => widget.onOpen(url),
+      resolveImage: widget.resolveImage,
+      remoteDiagrams: widget.remoteDiagrams,
       keys: widget.keys,
       recognizers: _recognizers,
       linkOf: widget.linkOf,
@@ -752,6 +766,8 @@ class _Blocks {
     required this.accent,
     required this.canOpen,
     required this.onOpen,
+    required this.resolveImage,
+    required this.remoteDiagrams,
     required this.keys,
     required this.recognizers,
     this.linkOf,
@@ -765,6 +781,8 @@ class _Blocks {
   final Color accent;
   final bool Function(String url) canOpen;
   final void Function(String url) onOpen;
+  final String? Function(String url)? resolveImage;
+  final bool remoteDiagrams;
   final Map<String, GlobalKey> keys;
   final List<GestureRecognizer> recognizers;
   final String Function(String slug)? linkOf;
@@ -878,7 +896,7 @@ class _Blocks {
       case MdListBlock():
         return _list(block, base);
       case MdCodeBlock():
-        if (block.language == 'mermaid') {
+        if (remoteDiagrams && block.language == 'mermaid') {
           return _Diagram(block, code, accent);
         }
         return _CodeBlock(block: block, font: code, accent: accent);
@@ -907,7 +925,11 @@ class _Blocks {
       case MdTable():
         return _table(block);
       case MdImage():
-        return _Picture(url: block.url, alt: block.alt, font: font);
+        final resolve = resolveImage;
+        final url = resolve == null ? block.url : resolve(block.url);
+        return url == null
+            ? const SizedBox.shrink()
+            : _Picture(url: url, alt: block.alt, font: font);
       case MdVideo():
         return _Video(video: block, font: font, accent: accent);
       case MdRule():

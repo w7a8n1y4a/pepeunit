@@ -61,10 +61,9 @@ const _localSplit = '\u0002';
 ///
 /// [raw] is what the screen kept of the failure: `ApiException.toString()`
 /// (`HTTP <status> <body>`) or the text of any other exception. A backend
-/// code gets its own line from [errorTexts]. A failure without a known code
-/// gets a general line for its status, or for a lost connection, a timeout,
-/// or a broken answer. A [LocalFailure] gets the line of the language. Anything
-/// else is already a sentence written for the user and stays as it is.
+/// code gets its own line from [errorTexts]. A [LocalFailure] gets the line of
+/// the language. A failure without a known code gets a line for its status or
+/// cause. A user-facing sentence in the selected language passes through.
 String describeFailure(String raw, String language, {Map<int, String>? names}) {
   final text = raw.trim();
   final local = LocalFailure.read(text);
@@ -73,27 +72,77 @@ String describeFailure(String raw, String language, {Map<int, String>? names}) {
   if (reply != null) {
     final status = int.parse(reply.group(1)!);
     final code = backendErrorCode(reply.group(2) ?? '');
-    final name = code == null ? null : (names ?? ErrorCatalog._names)[code];
-    final line = name == null ? null : _codeLine(name, language);
+    final line = _catalogLine(code, language, names);
     if (line != null) return line;
     return _byStatus(status, language, code);
   }
+  final reported = _reportedCode.firstMatch(text);
+  if (reported != null) {
+    final code = int.parse(reported.group(1)!);
+    return _catalogLine(code, language, names) ??
+        localized(
+          language,
+          'Сервер сообщил об ошибке (код $code).',
+          'The server reported an error (code $code).',
+        );
+  }
+  if (_fileExtension.hasMatch(text)) {
+    return localized(
+      language,
+      'Имя файла должно содержать допустимое расширение.',
+      'The file name must include a valid extension.',
+    );
+  }
+  if (_fileAccess.hasMatch(text)) {
+    return localized(
+      language,
+      'Не удалось получить доступ к файлу.',
+      'The file could not be accessed.',
+    );
+  }
   if (_timeout.hasMatch(text)) {
-    return localized(language, 'Сервер не ответил вовремя. Он перегружен или недоступен, '
-          'повторите позже.', 'The server did not answer in time. It is overloaded or '
-          'unavailable, try again later.');
+    return localized(
+      language,
+      'Сервер не ответил вовремя. Он перегружен или недоступен, '
+          'повторите позже.',
+      'The server did not answer in time. It is overloaded or '
+          'unavailable, try again later.',
+    );
   }
   if (_offline.hasMatch(text)) {
-    return localized(language, 'Нет связи с сервером. Проверьте интернет и адрес инстанса, '
-          'возможно, сервер сейчас выключен.', 'No connection to the server. Check the internet and the instance '
-          'address, the server may be down.');
+    return localized(
+      language,
+      'Нет связи с сервером. Проверьте интернет и адрес инстанса, '
+          'возможно, сервер сейчас выключен.',
+      'No connection to the server. Check the internet and the instance '
+          'address, the server may be down.',
+    );
   }
-  if (_technical.hasMatch(text)) {
-    return localized(language, 'Не удалось разобрать ответ сервера. Возможно, версия инстанса не '
-          'подходит этому клиенту: обновите клиент или инстанс.', 'The server answer could not be read. The instance version may not '
-          'fit this client: update the client or the instance.');
+  if (_invalidResponse.hasMatch(text)) {
+    return localized(
+      language,
+      'Не удалось разобрать ответ сервера. Возможно, версия инстанса не '
+          'подходит этому клиенту: обновите клиент или инстанс.',
+      'The server answer could not be read. The instance version may not '
+          'fit this client: update the client or the instance.',
+    );
+  }
+  if (_technical.hasMatch(text) ||
+      (language == 'en'
+          ? _russian.hasMatch(text)
+          : _english.hasMatch(text) && !_russian.hasMatch(text))) {
+    return localized(
+      language,
+      'Не удалось выполнить действие.',
+      'Could not complete the action.',
+    );
   }
   return raw;
+}
+
+String? _catalogLine(int? code, String language, Map<int, String>? names) {
+  final name = code == null ? null : (names ?? ErrorCatalog._names)[code];
+  return name == null ? null : _codeLine(name, language);
 }
 
 String? _codeLine(String name, String language) {
@@ -106,19 +155,43 @@ String? _codeLine(String name, String language) {
 
 final _httpReply = RegExp(r'^HTTP (\d{3})(?:\s+([\s\S]*))?$');
 
-final _timeout = RegExp(r'TimeoutException');
+final _reportedCode = RegExp(r'^PUER(\d{6}):');
+
+final _fileExtension = RegExp(
+  r'file name should include a valid file extension',
+  caseSensitive: false,
+);
+
+final _fileAccess = RegExp(
+  r'^(?:FileSystemException|PathAccessException|PathNotFoundException|'
+  r'PathExistsException|NotReadableError)\b',
+);
+
+final _timeout = RegExp(
+  r'TimeoutException|Connection timed out',
+  caseSensitive: false,
+);
 
 final _offline = RegExp(
   r'SocketException|ClientException|HandshakeException|TlsException|'
   r'WebSocketException|Failed host lookup|Connection (?:refused|reset|closed)|'
-  r'Failed to fetch|XMLHttpRequest error|Network is unreachable',
+  r'Failed to fetch|XMLHttpRequest error|Network is unreachable|NetworkError|'
+  r'^Load failed$',
+  caseSensitive: false,
 );
 
-/// An exception printed as is, so the text is for a developer.
-final _technical = RegExp(
-  r'^(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*(?:Exception|Error)\b|'
+final _invalidResponse = RegExp(
+  r'^FormatException\b|'
   r'is not a subtype of type|Null check operator',
 );
+
+final _technical = RegExp(
+  r'^(?:(?:[A-Za-z_]\w*\.)*(?:[A-Za-z_]\w*)?(?:Exception|Error)\b|'
+  r'Bad state:|Invalid argument(?:\(s\)|s)?[: (]|Unsupported operation:)',
+);
+
+final _russian = RegExp(r'[А-Яа-яЁё]');
+final _english = RegExp(r'[A-Za-z]');
 
 final _validationType = RegExp(r'^error\.(\d{6})$');
 

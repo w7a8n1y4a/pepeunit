@@ -96,6 +96,31 @@ class Unit {
   }
 }
 
+class UnitDocumentation {
+  const UnitDocumentation({
+    this.tagUuid,
+    this.revision,
+    this.installation,
+    this.algorithm,
+    this.schemaUrl,
+  });
+
+  final String? tagUuid;
+  final String? revision;
+  final String? installation;
+  final String? algorithm;
+  final String? schemaUrl;
+
+  factory UnitDocumentation.fromJson(Map<String, Object?> json) =>
+      UnitDocumentation(
+        tagUuid: _text(json['repository_tag_uuid']),
+        revision: _text(json['revision']),
+        installation: _text(json['installation']),
+        algorithm: _text(json['algorithm']),
+        schemaUrl: _text(json['schema_url']),
+      );
+}
+
 class UnitUpdatePreview {
   const UnitUpdatePreview({
     required this.selectedTag,

@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
+
+import 'file_save.dart' if (dart.library.js_interop) 'file_save_web.dart';
 
 abstract class KeyFilePort {
   Future<Uint8List?> pick({String? dialogTitle});
@@ -8,6 +11,14 @@ abstract class KeyFilePort {
   Future<bool> save({
     required String fileName,
     required Uint8List bytes,
+    String? dialogTitle,
+  });
+
+  /// Returns the saved name, or null when the person canceled.
+  ///
+  /// The browser may download `pepeunit.env` when it cannot save `.env`.
+  Future<String?> saveEnvironment({
+    required Future<Uint8List> Function() loadBytes,
     String? dialogTitle,
   });
 }
@@ -35,6 +46,20 @@ class MemoryKeyFilePort implements KeyFilePort {
     saved = Uint8List.fromList(bytes);
     return true;
   }
+
+  @override
+  Future<String?> saveEnvironment({
+    required Future<Uint8List> Function() loadBytes,
+    String? dialogTitle,
+  }) async {
+    const name = '.env';
+    final saved = await save(
+      fileName: name,
+      bytes: await loadBytes(),
+      dialogTitle: dialogTitle,
+    );
+    return saved ? name : null;
+  }
 }
 
 class PlatformKeyFilePort implements KeyFilePort {
@@ -53,15 +78,15 @@ class PlatformKeyFilePort implements KeyFilePort {
     required String fileName,
     required Uint8List bytes,
     String? dialogTitle,
-  }) async {
-    final uri = await FilePicker.saveFile(
-      fileName: fileName,
-      bytes: bytes,
-      dialogTitle: dialogTitle,
-      mimeType: 'application/octet-stream',
-    );
-    // The browser download starts and then reports no path.
-    if (kIsWeb) return true;
-    return uri != null;
-  }
+  }) => saveDownloadedFile(
+    fileName: fileName,
+    bytes: bytes,
+    dialogTitle: dialogTitle,
+  );
+
+  @override
+  Future<String?> saveEnvironment({
+    required Future<Uint8List> Function() loadBytes,
+    String? dialogTitle,
+  }) => saveEnvironmentFile(loadBytes: loadBytes, dialogTitle: dialogTitle);
 }

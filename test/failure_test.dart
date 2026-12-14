@@ -130,6 +130,22 @@ void main() {
     }
   });
 
+  test('stored backend diagnostics use the same error catalog', () {
+    const diagnostic = 'PUER920100: Validation Error: unit was not found';
+    expect(
+      describeFailure(diagnostic, 'ru', names: _names),
+      errorTexts['ru']!['UNIT_NOT_FOUND'],
+    );
+    expect(
+      describeFailure(diagnostic, 'en', names: _names),
+      errorTexts['en']!['UNIT_NOT_FOUND'],
+    );
+    expect(
+      describeFailure('PUER999999: Validation Error: private details', 'ru'),
+      'Сервер сообщил об ошибке (код 999999).',
+    );
+  });
+
   test('a lost connection and a timeout are explained', () {
     expect(
       describeFailure(
@@ -139,6 +155,10 @@ void main() {
       contains('Нет связи'),
     );
     expect(describeFailure('Failed to fetch', 'ru'), contains('Нет связи'));
+    expect(
+      describeFailure('TypeError: NetworkError when attempting to fetch', 'ru'),
+      contains('Нет связи'),
+    );
     expect(
       describeFailure(
         'TimeoutException after 0:00:20.000000: Future not completed',
@@ -159,6 +179,47 @@ void main() {
         'ru',
       ),
       contains('Не удалось разобрать'),
+    );
+  });
+
+  test('platform and file picker failures are localized', () {
+    const extension =
+        'Invalid argument(s): The file name should include a '
+        'valid file extension.';
+    expect(
+      describeFailure(extension, 'ru'),
+      'Имя файла должно содержать допустимое расширение.',
+    );
+    expect(
+      describeFailure(extension, 'en'),
+      'The file name must include a valid extension.',
+    );
+    expect(
+      describeFailure('PathAccessException: Permission denied', 'ru'),
+      'Не удалось получить доступ к файлу.',
+    );
+    expect(
+      describeFailure('PlatformException(unavailable, unknown, null)', 'ru'),
+      'Не удалось выполнить действие.',
+    );
+    expect(
+      describeFailure('Bad state: plugin unavailable', 'en'),
+      'Could not complete the action.',
+    );
+  });
+
+  test('an unknown diagnostic still displays in the selected language', () {
+    expect(
+      describeFailure('Git fetch failed', 'ru'),
+      'Не удалось выполнить действие.',
+    );
+    expect(
+      describeFailure('Не удалось получить ответ', 'en'),
+      'Could not complete the action.',
+    );
+    expect(
+      describeFailure('The response is missing.', 'en'),
+      'The response is missing.',
     );
   });
 

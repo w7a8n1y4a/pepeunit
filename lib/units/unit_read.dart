@@ -112,14 +112,12 @@ List<String> updateLines(Unit unit, String language) {
   final device = _deviceTag(unit);
   final target = unit.tag?.trim() ?? '';
   final branch = unit.branch.trim();
-  final asset = unit.asset?.trim() ?? '';
   return [
     if (device.isNotEmpty)
       '${localized(language, 'Устройство', 'Device')} $device',
     if (target.isNotEmpty)
       '${localized(language, 'Выбрано', 'Selected')} $target',
     if (branch.isNotEmpty) '${localized(language, 'Ветка', 'Branch')} $branch',
-    if (asset.isNotEmpty) asset,
   ];
 }
 
@@ -164,12 +162,12 @@ List<String> _memoryLines(num? size, num? free, String language) {
       ? ' (${(used / size * 100).round()}%)'
       : '';
   return [
-    if (size != null)
-      '${localized(language, 'Всего', 'Total')} ${byteText(size, language)}',
     if (free != null)
       '${localized(language, 'Свободно', 'Free')} ${byteText(free, language)}',
     if (used != null)
       '${localized(language, 'Занято', 'Used')} ${byteText(used, language)}$percent',
+    if (size != null)
+      '${localized(language, 'Всего', 'Total')} ${byteText(size, language)}',
   ];
 }
 

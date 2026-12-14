@@ -11,7 +11,7 @@
 | REST-методы, параметры и ответы | [Схема OpenAPI сервера](https://git.pepemoss.com/pepe/pepeunit/pepeunit_server/-/raw/master/src/interface_adapters/inbound/http/openapi-v1.json) |
 | Форматы файлов аппарата | [`.env`](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/ru/developer/files/struct-env-json.md) · [`io_topics.yml`](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/ru/developer/files/struct-io-topics-yml.md) |
 | Кодеки MQTT, команды, состояние и логи | [Формат сообщений](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/ru/developer/mqtt/struct-topic-messages.md) · [Служебные команды](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/ru/developer/mqtt/default-mqtt-command.md) · [`state` и `log`](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/ru/developer/mqtt/state-mqtt-send.md) |
-| Выдача файла релиза по команде `Update` | [Файлы аппарата и программы](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/ru/developer/files/struct-archive-update.md) |
+| Выдача файла релиза по команде `Update` | [Файлы установки](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/ru/developer/files/struct-archive-update.md) |
 | Команды сборки проверочного проекта для ESP32 и ESP8266 | [`AGENTS.md` репозитория `esp_idf_builder`](https://git.pepemoss.com/pepe/pepeunit/env/esp_idf_builder/-/blob/master/AGENTS.md) |
 
 Сверяйте REST с `/docs` или `/api/v1/openapi.json` на инстансе Pepeunit 1.6.0. На микроконтроллере можно реализовать правила `dictionary.yml` в коде и читать только рабочие форматы `.env` и `io_topics.yml`. Документируйте более строгие пределы целевой платформы.

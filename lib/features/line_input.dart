@@ -31,6 +31,10 @@ class LineInput extends StatefulWidget implements WorkspaceFieldContent {
     required this.controller,
     this.focusNode,
     this.fieldKey,
+    this.enabled = true,
+    this.obscureText = false,
+    this.keyboardType,
+    this.inputAction,
     this.hint,
     this.issue,
     this.caption,
@@ -49,6 +53,10 @@ class LineInput extends StatefulWidget implements WorkspaceFieldContent {
   final TextEditingController controller;
   final FocusNode? focusNode;
   final Key? fieldKey;
+  final bool enabled;
+  final bool obscureText;
+  final TextInputType? keyboardType;
+  final TextInputAction? inputAction;
   final String? hint;
 
   /// Validation text under the stroke. An empty string keeps the line in place.
@@ -318,6 +326,10 @@ class _LineInputState extends State<LineInput>
           key: widget.fieldKey,
           controller: widget.controller,
           focusNode: _focus,
+          enabled: widget.enabled,
+          obscureText: widget.obscureText,
+          keyboardType: widget.keyboardType,
+          textInputAction: widget.inputAction,
           autocorrect: false,
           enableSuggestions: false,
           smartDashesType: SmartDashesType.disabled,
@@ -388,6 +400,10 @@ class _LineInputState extends State<LineInput>
         key: widget.fieldKey,
         controller: widget.controller,
         focusNode: _focus,
+        enabled: widget.enabled,
+        obscureText: widget.obscureText,
+        keyboardType: widget.keyboardType,
+        textInputAction: widget.inputAction,
         textAlign: TextAlign.center,
         textAlignVertical: TextAlignVertical.center,
         maxLines: 1,

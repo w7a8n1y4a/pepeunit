@@ -287,16 +287,7 @@ class _UnitPipePageState extends State<UnitPipePage> {
           ),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         if (pipeError != null && pipeError.isNotEmpty)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: SelectionArea(
-              child: WorkspaceStatus(
-                label: pipeError,
-                tone: WorkspaceStatusTone.error,
-                live: true,
-              ),
-            ),
-          ),
+          CatalogError(language: language, error: pipeError),
         if (io != null)
           if (_embedded) ...[
             WorkspaceSurface(

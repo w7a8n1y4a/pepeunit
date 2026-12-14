@@ -16,6 +16,7 @@ import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
+import 'firmware_markdown.dart';
 import 'unit_facts.dart';
 import 'unit_forms.dart';
 import 'unit_io_pages.dart';
@@ -24,6 +25,13 @@ import 'unit_work_pages.dart';
 
 enum UnitView {
   overview('Обзор', 'Overview', Icons.dashboard_outlined, 'overview'),
+  installation(
+    'Установка',
+    'Installation',
+    Icons.install_desktop_outlined,
+    'installation',
+    ownerOnly: true,
+  ),
   io('Входы и выходы', 'Inputs and outputs', Icons.swap_horiz, 'nodes'),
   environment(
     'Переменные окружения',
@@ -34,13 +42,6 @@ enum UnitView {
   ),
   logs('Логи', 'Logs', Icons.terminal, 'logs', ownerOnly: true),
   storage('Хранилище', 'Storage', Icons.storage, 'state', ownerOnly: true),
-  files(
-    'Файлы аппарата',
-    'Unit files',
-    Icons.folder_open,
-    'files',
-    ownerOnly: true,
-  ),
   settings(
     'Настройки',
     'Settings',
@@ -65,8 +66,9 @@ enum UnitView {
 
   String label(String language) => localized(language, ru, en);
 
-  static UnitView fromQuery(String? view) =>
-      values.where((section) => section.name == view).firstOrNull ?? overview;
+  static UnitView fromQuery(String? view) => view == 'files'
+      ? installation
+      : values.where((section) => section.name == view).firstOrNull ?? overview;
 }
 
 class UnitPage extends StatefulWidget {
@@ -88,6 +90,9 @@ class _UnitPageState extends State<UnitPage> {
   final _scroll = ScrollController();
   Unit? _unit;
   RegistryRepo? _repo;
+  UnitDocumentation? _documentation;
+  Object? _documentationRequest;
+  String? _documentationFailure;
   int? _access;
   String? _failure;
   var _loading = true;
@@ -123,6 +128,9 @@ class _UnitPageState extends State<UnitPage> {
     _stop();
     _unit = null;
     _repo = null;
+    _documentation = null;
+    _documentationRequest = null;
+    _documentationFailure = null;
     _firmwareRequest = null;
     _view = widget.initialView;
     _access = null;
@@ -226,7 +234,9 @@ class _UnitPageState extends State<UnitPage> {
                 children: [
                   HintTarget(
                     id: active.hint,
-                    color: hexMuted,
+                    color: active == UnitView.installation
+                        ? addColor
+                        : hexMuted,
                     title: active.label(language),
                     child: WorkspaceSelect<UnitView>(
                       label: localized(
@@ -283,6 +293,9 @@ class _UnitPageState extends State<UnitPage> {
                               icon: view.icon,
                               hint: view.hint,
                               selected: active == view,
+                              accent: view == UnitView.installation
+                                  ? addColor
+                                  : null,
                               onPressed: () => _select(view),
                             ),
                           ?access,
@@ -349,17 +362,19 @@ class _UnitPageState extends State<UnitPage> {
     required bool owned,
   }) {
     final paneHeight = height.clamp(300.0, 740.0).toDouble();
+    final documentation = _documentation?.tagUuid == unit.selectedTagUuid
+        ? _documentation
+        : null;
+    final docsBaseUrl = _docsBaseUrl(documentation);
     return switch (view) {
-      UnitView.overview => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          _heading(localized(language, 'Состояние аппарата', 'Unit status')),
-          UnitFacts(unit: unit, language: language),
-          if (owned)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: CatalogButton(
+      UnitView.overview => UnitFacts(
+        unit: unit,
+        language: language,
+        algorithm: documentation?.algorithm,
+        schema: firmwareLink(documentation?.schemaUrl, baseUrl: docsBaseUrl),
+        docsBaseUrl: docsBaseUrl,
+        updateAction: owned
+            ? CatalogButton(
                 label: localized(
                   language,
                   'Обновить до последнего тега',
@@ -374,9 +389,8 @@ class _UnitPageState extends State<UnitPage> {
                         unit.firmwareStatus == 'RequestSent'
                     ? null
                     : () => _updateFirmware(unit.uuid),
-              ),
-            ),
-        ],
+              )
+            : null,
       ),
       UnitView.io => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -407,13 +421,14 @@ class _UnitPageState extends State<UnitPage> {
           embedded: true,
         ),
       ),
-      UnitView.files => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          _heading(view.label(language)),
-          UnitFilesContent(key: ValueKey(unit.uuid), unit: unit),
-        ],
+      UnitView.installation => UnitInstallationContent(
+        key: ValueKey(unit.uuid),
+        unit: unit,
+        guide: documentation?.installation,
+        guideBaseUrl: docsBaseUrl,
+        guideLoading: _documentationRequest != null,
+        guideFailure: _documentationFailure,
+        retryGuide: () => _loadDocumentation(unit),
       ),
       UnitView.settings => UnitSettingsPage(
         key: ValueKey(unit.uuid),
@@ -423,6 +438,7 @@ class _UnitPageState extends State<UnitPage> {
         branches: _repo?.branches ?? const [],
         onSaved: (updated) {
           setState(() => _unit = updated);
+          unawaited(_loadDocumentation(updated));
           if (updated.visibility != unit.visibility) {
             unawaited(_loadAccess(updated));
           }
@@ -468,6 +484,65 @@ class _UnitPageState extends State<UnitPage> {
     final path = Uri.tryParse(url)?.pathSegments;
     final name = path?.where((part) => part.isNotEmpty).lastOrNull;
     return repoCaption(name ?? url, maxLength: null);
+  }
+
+  Uri? _docsBaseUrl(UnitDocumentation? documentation) {
+    final repo = _repo;
+    final project = repo?.gitPage;
+    final revision = documentation?.revision;
+    if (repo == null || project == null || revision == null) return null;
+    return switch (repo.platform.toLowerCase()) {
+      'gitlab' => project.replace(
+        pathSegments: [...project.pathSegments, '-', 'raw', revision, ''],
+      ),
+      'github' when project.host == 'github.com' => project.replace(
+        host: 'raw.githubusercontent.com',
+        pathSegments: [...project.pathSegments, revision, ''],
+      ),
+      'github' => project.replace(
+        pathSegments: [...project.pathSegments, 'raw', revision, ''],
+      ),
+      _ => null,
+    };
+  }
+
+  Future<void> _loadDocumentation(Unit unit) async {
+    final tag = unit.selectedTagUuid;
+    if (tag == null) {
+      setState(() {
+        _documentation = null;
+        _documentationRequest = null;
+        _documentationFailure = null;
+      });
+      return;
+    }
+    final model = AppScope.of(context);
+    final target = model.target;
+    final request = Object();
+    setState(() {
+      _documentationRequest = request;
+      _documentationFailure = null;
+    });
+    bool current() =>
+        mounted &&
+        _documentationRequest == request &&
+        model.target == target &&
+        widget.uuid == unit.uuid &&
+        _unit?.selectedTagUuid == tag;
+
+    try {
+      final documentation = await model.unitDocumentation(unit.uuid);
+      if (!current()) return;
+      setState(() {
+        _documentation = documentation.tagUuid == tag ? documentation : null;
+      });
+    } catch (error) {
+      if (current()) setState(() => _documentationFailure = '$error');
+    } finally {
+      if (mounted && _documentationRequest == request) {
+        setState(() => _documentationRequest = null);
+      }
+    }
   }
 
   /// Users and units together. Only the creator of a private unit sees the cell.
@@ -531,6 +606,7 @@ class _UnitPageState extends State<UnitPage> {
         _seen = true;
       });
       _watch(unit);
+      unawaited(_loadDocumentation(unit));
       unawaited(_loadRepo(unit));
       unawaited(_loadAccess(unit));
     } catch (error) {
@@ -591,7 +667,9 @@ class _UnitPageState extends State<UnitPage> {
     try {
       final unit = await AppScope.of(context).readUnit(widget.uuid);
       if (!mounted) return;
+      final changedTag = _unit?.selectedTagUuid != unit.selectedTagUuid;
       setState(() => _unit = unit);
+      if (changedTag) unawaited(_loadDocumentation(unit));
       if (unit.firmwareStatus != 'RequestSent') _stop();
     } catch (_) {}
   }

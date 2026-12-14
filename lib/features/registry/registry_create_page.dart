@@ -7,6 +7,8 @@ import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../registry/registry_view.dart';
 import '../../registry/repo.dart';
+import '../line_input.dart';
+import '../slanted_choices.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import 'registry_chrome.dart';
@@ -57,7 +59,7 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
     );
     return WorkspacePage(
       title: localized(language, 'Добавить репозиторий', 'Add repository'),
-      maxWidth: 760,
+      maxWidth: 680,
       onBack: () => popOrHome(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,10 +68,10 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
           if (_failure case final failure?)
             CatalogError(language: language, error: failure),
           WorkspaceSurface(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 16,
+              spacing: 20,
               children: [
                 HintTarget(
                   id: 'url',
@@ -128,7 +130,7 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
                     color: registryColor,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 12,
+                      spacing: 8,
                       children: [
                         Text(
                           credentials,
@@ -190,28 +192,28 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
     TextInputType? keyboardType,
     TextInputAction inputAction = TextInputAction.done,
     ValueChanged<String>? onSubmitted,
-  }) => TextField(
-    key: key,
-    controller: controller,
-    enabled: !_busy,
-    autocorrect: false,
-    enableSuggestions: false,
-    obscureText: secret,
-    keyboardType: keyboardType,
-    textInputAction: inputAction,
-    decoration: InputDecoration(
-      isCollapsed: false,
-      labelText: label,
-      hintText: hint,
-      errorText: error,
-      contentPadding: const EdgeInsets.all(12),
-      border: const OutlineInputBorder(),
-      enabledBorder: const OutlineInputBorder(
-        borderSide: BorderSide(color: workspaceBorder),
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 2,
+    children: [
+      Text(label, style: const TextStyle(color: workspaceSecondary)),
+      Semantics(
+        label: label,
+        child: LineInput(
+          color: registryColor,
+          controller: controller,
+          fieldKey: key,
+          enabled: !_busy,
+          obscureText: secret,
+          keyboardType: keyboardType,
+          inputAction: inputAction,
+          hint: hint,
+          issue: error,
+          onChanged: (_) => setState(() => _failure = null),
+          onSubmitted: onSubmitted,
+        ),
       ),
-    ),
-    onChanged: (_) => setState(() => _failure = null),
-    onSubmitted: onSubmitted,
+    ],
   );
 
   Widget _choose({
@@ -224,24 +226,24 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
     color: registryColor,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 4,
+      spacing: 10,
       children: [
-        Text(title, style: Theme.of(context).textTheme.titleSmall),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final option in options)
-              ChoiceChip(
-                label: Text(option.label),
-                selected: option.selected,
-                shape: const BeveledRectangleBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(5)),
+        Text(title, style: const TextStyle(color: workspaceSecondary)),
+        IgnorePointer(
+          ignoring: _busy,
+          child: SlantedChoices(
+            fontSize: 24,
+            maxWidth: double.infinity,
+            alignment: Alignment.centerLeft,
+            choices: [
+              for (final option in options)
+                SlantedChoice(
+                  label: option.label,
+                  selected: option.selected,
+                  onTap: option.change,
                 ),
-                selectedColor: registryColor.withValues(alpha: 0.30),
-                onSelected: _busy ? null : (_) => option.change(),
-              ),
-          ],
+            ],
+          ),
         ),
       ],
     ),

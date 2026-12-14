@@ -30,7 +30,7 @@ class UnitCreatePage extends StatefulWidget {
 
 class _UnitCreatePageState extends State<UnitCreatePage> {
   final _name = TextEditingController();
-  final _form = UnitFormFields();
+  final _form = UnitFormFields(auto: true);
   RegistryRepo? _repo;
   String? _failure;
   String? _issue;
@@ -107,16 +107,13 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
                   onVisibility: (value) =>
                       setState(() => _form.visibility = value),
                 ),
-                DetailSection(
-                  title: localized(language, 'Обновления', 'Updates'),
-                  child: UnitReleaseFields(
-                    repoUuid: repo?.uuid ?? '',
-                    branches: repo?.branches ?? const [],
-                    fields: _form,
-                    language: language,
-                    enabled: _ready && !_busy,
-                    onChange: () => setState(() {}),
-                  ),
+                UnitReleaseFields(
+                  repoUuid: repo?.uuid ?? '',
+                  branches: repo?.branches ?? const [],
+                  fields: _form,
+                  language: language,
+                  enabled: _ready && !_busy,
+                  onChange: () => setState(() {}),
                 ),
                 Align(
                   alignment: AlignmentDirectional.centerStart,

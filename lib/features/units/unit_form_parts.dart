@@ -18,8 +18,10 @@ class UnitUpdateDraft {
 typedef UnitFormProblem = ({String? issue, String? failure});
 
 class UnitFormFields {
+  UnitFormFields({this.auto = false});
+
   String visibility = 'Internal';
-  bool auto = false;
+  bool auto;
   String branch = '';
   String? tag;
   String? tagUuid;
@@ -86,8 +88,8 @@ class UnitFormFields {
     if (auto && (asset == null || asset!.isEmpty)) {
       return localized(
         language,
-        'Выберите файл релиза',
-        'Choose a release asset',
+        'Для автообновления выберите файл для платформы аппарата.',
+        'Select a release file for the unit’s platform to enable auto-update.',
       );
     }
     return null;

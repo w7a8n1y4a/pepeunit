@@ -97,7 +97,7 @@
           { "text": ".env", "link": "/developer/files/struct-env-json" },
           { "text": "README.md", "link": "/developer/files/struct-readme" },
           { "text": ".gitignore", "link": "/developer/files/struct-gitignore" },
-          { "text": "Файлы аппарата", "link": "/developer/files/struct-archive-update" },
+          { "text": "Файлы установки", "link": "/developer/files/struct-archive-update" },
           { "text": "Файлы релиза", "link": "/developer/release-assets" }
         ]
       },

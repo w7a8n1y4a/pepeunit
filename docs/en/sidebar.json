@@ -97,7 +97,7 @@
           { "text": ".env", "link": "/developer/files/struct-env-json" },
           { "text": "README.md", "link": "/developer/files/struct-readme" },
           { "text": ".gitignore", "link": "/developer/files/struct-gitignore" },
-          { "text": "Unit files and downloads", "link": "/developer/files/struct-archive-update" },
+          { "text": "Installation files", "link": "/developer/files/struct-archive-update" },
           { "text": "Release assets", "link": "/developer/release-assets" }
         ]
       },

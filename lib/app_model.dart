@@ -1089,7 +1089,14 @@ class AppModel extends ChangeNotifier {
     String? tagUuid,
   }) => _api.firmwareAssets(_token, uuid, branch: branch, tagUuid: tagUuid);
 
-  Future<Uint8List> unitEnvFile(String uuid) => _api.unitEnvFile(_token, uuid);
+  Future<String?> saveUnitEnvFile(String uuid) {
+    final api = _api;
+    final token = _token;
+    return files.saveEnvironment(
+      loadBytes: () => api.unitEnvFile(token, uuid),
+      dialogTitle: localized(vault.language, 'Сохранить .env', 'Save .env'),
+    );
+  }
 
   Future<Uint8List> unitIoTopics(String uuid) =>
       _api.unitIoTopics(_token, uuid);
@@ -1135,6 +1142,9 @@ class AppModel extends ChangeNotifier {
 
   Future<Uint8List> unitFirmware(String uuid, String tagUuid, String asset) =>
       _api.unitFirmware(_token, uuid, tagUuid, asset);
+
+  Future<UnitDocumentation> unitDocumentation(String uuid) =>
+      _api.unitDocumentation(_token, uuid);
 
   Future<String> manifestReadme(Uint8List yaml) =>
       _api.manifestReadme(_token, yaml);

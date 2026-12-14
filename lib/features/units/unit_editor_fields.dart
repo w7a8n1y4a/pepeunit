@@ -162,6 +162,7 @@ class UnitReleaseFields extends StatelessWidget {
     required this.language,
     required this.enabled,
     required this.onChange,
+    this.footer,
     super.key,
   });
 
@@ -171,6 +172,7 @@ class UnitReleaseFields extends StatelessWidget {
   final String language;
   final bool enabled;
   final VoidCallback onChange;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -179,6 +181,7 @@ class UnitReleaseFields extends StatelessWidget {
     final names = {...branches, if (fields.branch.isNotEmpty) fields.branch};
     final branch = fields.branch;
     final available = enabled && branch.isNotEmpty && repoUuid.isNotEmpty;
+    final hasAsset = fields.asset?.isNotEmpty == true;
     final branchField = _field(
       context,
       label: branchLabel,
@@ -228,7 +231,7 @@ class UnitReleaseFields extends StatelessWidget {
               ),
       ),
       value: fields.auto,
-      onChanged: !available
+      onChanged: !enabled || repoUuid.isEmpty
           ? null
           : (auto) {
               fields.auto = auto;
@@ -251,8 +254,27 @@ class UnitReleaseFields extends StatelessWidget {
     final asset = _field(
       context,
       label: localized(language, 'Файл релиза', 'Release asset'),
+      description: !available || hasAsset
+          ? null
+          : fields.auto
+          ? localized(
+              language,
+              'Выберите файл для платформы аппарата. Он нужен для автообновления.',
+              'Choose a file for the unit’s platform to enable auto-update.',
+            )
+          : fields.tagUuid == null
+          ? localized(
+              language,
+              'Чтобы выбрать файл, сначала укажите версию.',
+              'Choose a version to see its release files.',
+            )
+          : localized(
+              language,
+              'Для ручного запуска можно оставить поле пустым.',
+              'For a manual installation, you can leave this field empty.',
+            ),
       control: _choice(
-        label: fields.asset?.isNotEmpty == true
+        label: hasAsset
             ? fields.asset!
             : localized(
                 language,
@@ -269,72 +291,66 @@ class UnitReleaseFields extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 560;
-        const gap = 16.0;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 18,
+          spacing: 16,
           children: [
-            if (wide)
-              Row(
-                spacing: gap,
-                children: [
-                  Expanded(child: branchField),
-                  Expanded(
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(
-                        border: BorderDirectional(
-                          start: BorderSide(color: workspaceBorder),
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.only(start: gap),
-                        child: mode,
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            else
-              Column(
+            DetailSection(
+              title: localized(language, 'Обновления', 'Updates'),
+              child: _pair(branchField, mode, wide: wide),
+            ),
+            DetailSection(
+              title: localized(language, 'Прошивка', 'Firmware'),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
+                spacing: 12,
                 children: [
-                  branchField,
-                  const Divider(height: 1, color: workspaceBorder),
-                  mode,
+                  if (fields.auto) asset else _pair(version, asset, wide: wide),
+                  if (footer != null) ...[
+                    const Divider(height: 1, color: workspaceBorder),
+                    footer!,
+                  ],
                 ],
               ),
-            if (fields.auto)
-              asset
-            else if (wide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: gap,
-                children: [
-                  Expanded(child: version),
-                  Expanded(child: asset),
-                ],
-              )
-            else ...[
-              version,
-              asset,
-            ],
+            ),
           ],
         );
       },
     );
   }
 
+  Widget _pair(Widget first, Widget second, {required bool wide}) => wide
+      ? Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 16,
+          children: [
+            Expanded(child: first),
+            Expanded(child: second),
+          ],
+        )
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [first, second],
+        );
+
   Widget _field(
     BuildContext context, {
     required String label,
     required Widget control,
+    String? description,
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 6,
     children: [
       Text(label, style: Theme.of(context).textTheme.titleSmall),
       control,
+      if (description != null)
+        Text(
+          description,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: workspaceSecondary),
+        ),
     ],
   );
 

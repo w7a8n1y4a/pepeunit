@@ -486,7 +486,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                   return UnitUpdatesPage(
                     repoUuid: query['repo'] ?? '',
                     branch: query['branch'] ?? '',
-                    auto: query['auto'] == '1',
+                    auto: query['auto'] == null || query['auto'] == '1',
                     tag: kept('tag'),
                     tagUuid: kept('tag_uuid'),
                     asset: kept('asset'),
@@ -503,7 +503,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                   return NamePickPage(
                     title: localized(
                       language,
-                      'Выбрать asset релиза',
+                      'Выбрать файл релиза',
                       'Choose release asset',
                     ),
                     icon: 'assets/icons/objects/file.svg',
@@ -555,6 +555,11 @@ class _PepeunitAppState extends State<PepeunitApp> {
                     _unitViewLocation(state, UnitView.settings),
               ),
               GoRoute(
+                path: 'installation',
+                redirect: (_, state) =>
+                    _unitViewLocation(state, UnitView.installation),
+              ),
+              GoRoute(
                 path: 'work',
                 redirect: (_, state) => state.uri.path == state.matchedLocation
                     ? _unitViewLocation(state, UnitView.logs)
@@ -563,7 +568,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                   GoRoute(
                     path: 'files',
                     redirect: (_, state) =>
-                        _unitViewLocation(state, UnitView.files),
+                        _unitViewLocation(state, UnitView.installation),
                   ),
                   GoRoute(
                     path: 'delete',

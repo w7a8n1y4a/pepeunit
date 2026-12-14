@@ -1,15 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../account/alerts.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_order.dart';
+import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../registry/repo.dart';
-import '../../units/manifest.dart';
 import '../units/repository_tags_page.dart';
 import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
@@ -142,7 +143,20 @@ class _RepoPageState extends State<RepoPage> {
             const LinearProgressIndicator(minHeight: 2),
           if (_failure case final failure?)
             CatalogError(language: language, error: failure),
-          if (repo != null)
+          if (repo != null) ...[
+            _syncTile(
+              language,
+              status,
+              syncError,
+              lastSync: repo.syncLast,
+              tone: syncFailed
+                  ? WorkspaceStatusTone.error
+                  : _syncUntil != null || repo.syncStatus == 'Updating'
+                  ? WorkspaceStatusTone.pending
+                  : repo.syncStatus == 'Updated'
+                  ? WorkspaceStatusTone.success
+                  : WorkspaceStatusTone.neutral,
+            ),
             DetailLayout(
               side: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -180,35 +194,20 @@ class _RepoPageState extends State<RepoPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 16,
                 children: [
-                  if (syncFailed)
-                    _syncTile(
-                      language,
-                      status,
-                      syncError,
-                      tone: WorkspaceStatusTone.error,
-                    ),
-                  _manifestDetails(repo, language),
-                  if (!syncFailed && status != null && status != '—')
-                    _syncTile(
-                      language,
-                      status,
-                      syncError,
-                      tone: _syncUntil == null && repo.syncStatus == 'Updated'
-                          ? WorkspaceStatusTone.success
-                          : WorkspaceStatusTone.neutral,
-                    ),
                   if (credentials)
                     DetailSection(
                       title: credentialsTitle,
                       child: CredentialsPage(uuid: widget.uuid, embedded: true),
                     )
-                  else
+                  else ...[
+                    _manifestDetails(repo, language),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: 12,
                       children: [
                         _heading(context, versionsTitle),
                         RepositoryTagsPage(
+                          key: ValueKey(widget.uuid),
                           repoUuid: widget.uuid,
                           repository: repo,
                           branch: widget.initialBranch,
@@ -220,10 +219,12 @@ class _RepoPageState extends State<RepoPage> {
                         ),
                       ],
                     ),
+                  ],
                   if (owned && repo.childUnitCount == 0) _deletion(language),
                 ],
               ),
             ),
+          ],
         ],
       ),
     );
@@ -284,112 +285,118 @@ class _RepoPageState extends State<RepoPage> {
 
   Widget _manifestDetails(RegistryRepo repo, String language) {
     final manifest = repo.manifest;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        _heading(context, unitManifestFilename),
-        if (manifest == null)
-          Text(
-            repo.hasManifest
-                ? localized(
-                    language,
-                    'Нет сведений для поиска',
-                    'Search information unavailable',
-                  )
-                : localized(
-                    language,
-                    'Манифест не найден',
-                    'Manifest not found',
+    return DetailSection(
+      title: localized(language, 'Прошивка', 'Firmware'),
+      child: manifest == null
+          ? Text(
+              repo.hasManifest
+                  ? localized(
+                      language,
+                      'Нет сведений для поиска',
+                      'Search information unavailable',
+                    )
+                  : localized(
+                      language,
+                      'Манифест не найден',
+                      'Manifest not found',
+                    ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                Wrap(
+                  spacing: 24,
+                  runSpacing: 8,
+                  children: [
+                    _manifestFact(
+                      localized(language, 'Название', 'Name'),
+                      manifest.name,
+                    ),
+                    _manifestFact(
+                      localized(language, 'Тип', 'Type'),
+                      manifest.type,
+                    ),
+                  ],
+                ),
+                if (manifest.description.trim().isNotEmpty)
+                  SelectableText(manifest.description),
+                if (manifest.platforms.isNotEmpty) ...[
+                  Text(
+                    localized(language, 'Платформы', 'Platforms'),
+                    style: const TextStyle(color: workspaceSecondary),
                   ),
-          )
-        else ...[
-          LayoutBuilder(
-            builder: (context, constraints) {
-              const gap = 10.0;
-              final width = constraints.maxWidth;
-              final columns = width >= 580
-                  ? 3
-                  : width >= 380
-                  ? 2
-                  : 1;
-              final tileWidth = (width - gap * (columns - 1)) / columns;
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: [
-                  for (final (label, values) in [
-                    (localized(language, 'Название', 'Name'), [manifest.name]),
-                    (localized(language, 'Тип', 'Type'), [manifest.type]),
-                    (
-                      localized(language, 'Платформы', 'Platforms'),
-                      manifest.platforms,
-                    ),
-                  ])
-                    SizedBox(
-                      width: tileWidth,
-                      child: _manifestTile(label, values),
-                    ),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final platform in manifest.platforms)
+                        WorkspaceStatus(label: platform, compact: true),
+                    ],
+                  ),
                 ],
-              );
-            },
-          ),
-          if (manifest.description.trim().isNotEmpty)
-            _manifestTile(localized(language, 'Описание', 'Description'), [
-              manifest.description,
-            ]),
-        ],
-      ],
+              ],
+            ),
     );
   }
+
+  Widget _manifestFact(String label, String value) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 4,
+    children: [
+      Text(label, style: const TextStyle(color: workspaceSecondary)),
+      SelectableText(
+        value.isEmpty ? '—' : value,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+    ],
+  );
 
   Widget _syncTile(
     String language,
     String? status,
     String error, {
+    required String? lastSync,
     required WorkspaceStatusTone tone,
   }) => WorkspaceSurface(
     key: const ValueKey('repo-sync-tile'),
     isError: tone == WorkspaceStatusTone.error,
-    padding: const EdgeInsets.all(12),
+    padding: const EdgeInsets.all(16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 4,
+      spacing: 8,
       children: [
-        Text(
-          localized(language, 'Синхронизация', 'Synchronization'),
-          style: const TextStyle(color: workspaceSecondary),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _heading(
+              context,
+              localized(language, 'Синхронизация', 'Synchronization'),
+            ),
+            WorkspaceStatus(
+              key: const ValueKey('repo-sync-status'),
+              label: status == null || status.isEmpty ? '—' : status,
+              tone: tone,
+              live: true,
+            ),
+            if (shortStamp(lastSync) != '—')
+              Text(
+                shortStamp(lastSync),
+                style: const TextStyle(color: workspaceSecondary),
+              ),
+          ],
         ),
-        if (status != null && status != '—')
-          WorkspaceStatus(
-            key: const ValueKey('repo-sync-status'),
-            label: status,
-            tone: tone,
+        if (error.isNotEmpty) ...[
+          SelectableText(describeFailure(error, language)),
+          CatalogButton(
+            label: localized(language, 'Скопировать', 'Copy'),
+            icon: Icons.copy,
+            hint: 'button-copy',
+            onPressed: () => Clipboard.setData(ClipboardData(text: error)),
           ),
-        if (error.isNotEmpty) SelectableText(error),
-      ],
-    ),
-  );
-
-  Widget _manifestTile(String label, List<String> values) => WorkspaceSurface(
-    opacity: .48,
-    padding: const EdgeInsets.all(12),
-    child: Column(
-      spacing: 4,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(color: workspaceSecondary)),
-        if (values.isEmpty)
-          const Text('—')
-        else
-          Wrap(
-            spacing: 14,
-            runSpacing: 4,
-            children: [
-              for (final value in values)
-                SelectableText(value.isEmpty ? '—' : value),
-            ],
-          ),
+        ],
       ],
     ),
   );

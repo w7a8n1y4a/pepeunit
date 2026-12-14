@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -22,6 +23,7 @@ import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/hive/hex_scene.dart' show slotLabel;
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
+import 'package:pepeunit_client/locale/failure.dart';
 import 'package:pepeunit_client/registry/registry_view.dart';
 import 'package:pepeunit_client/registry/repo.dart';
 import 'package:pepeunit_client/units/unit.dart';
@@ -339,19 +341,23 @@ void main() {
       final token = find.byKey(const ValueKey('repo-create-token'));
       final submit = find.widgetWithText(TextButton, 'Добавить');
       expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Публичный'))
-            .selected,
-        isTrue,
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == 'Публичный' &&
+              widget.properties.selected == true,
+        ),
+        findsOneWidget,
       );
+      expect(find.byType(ChoiceChip), findsNothing);
       expect(username, findsNothing);
       expect(token, findsNothing);
       await tester.enterText(url, 'nope');
       await tester.pump();
       expect(find.text('Нужна ссылка http(s):// … .git'), findsOneWidget);
       await tester.enterText(url, ' https://github.com/pepe/unit.git ');
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Гитхаб'));
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Приватный'));
+      await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Гитхаб')));
+      await tester.tapAt(tester.getCenter(find.bySemanticsLabel('Приватный')));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/registry/new');
       expect(tester.widget<TextField>(token).obscureText, isTrue);
@@ -392,7 +398,7 @@ void main() {
   });
 
   testWidgets(
-    'the repo workspace opens versions and filters by branch inline',
+    'the repo workspace groups sync and firmware and hides version filters',
     (tester) async {
       final api = _RepoApi();
       final opened = <Uri>[];
@@ -484,11 +490,12 @@ void main() {
       expect(find.text('Создать аппарат'), findsOneWidget);
       expect(find.text('gitlab.com/pepe/unit'), findsOneWidget);
       expect(find.text('v1.2'), findsOneWidget);
-      expect(find.text('unit.yml'), findsOneWidget);
+      expect(find.text('Прошивка'), findsOneWidget);
       expect(find.text('Weather station'), findsOneWidget);
       expect(find.text('sensor'), findsOneWidget);
       expect(find.text('linux-amd64'), findsOneWidget);
       expect(find.text('linux-arm64'), findsOneWidget);
+      expect(find.text('esp32c61'), findsOneWidget);
       expect(find.text('Room temperature sampling.'), findsOneWidget);
       expect(
         find.descendant(
@@ -523,7 +530,22 @@ void main() {
         expect(opened.last.toString(), destination);
       }
 
+      final versionSearch = find.byKey(const ValueKey('tag-search'));
+      final versionFilters = find.bySemanticsLabel('Фильтры');
       final branch = find.byType(WorkspaceSelect<String>);
+      expect(branch, findsNothing);
+      expect(find.text('Только релизы'), findsNothing);
+      expect(
+        tester.getCenter(versionSearch).dy,
+        tester.getCenter(versionFilters).dy,
+      );
+      expect(
+        tester.getCenter(versionSearch).dy,
+        tester.getCenter(pagination).dy,
+      );
+      await tester.ensureVisible(versionFilters);
+      await tester.tap(versionFilters);
+      await tester.pumpAndSettle();
       await tester.ensureVisible(branch);
       await tester.tap(branch);
       await tester.pumpAndSettle();
@@ -532,18 +554,47 @@ void main() {
       expect(api.tagBranches, [null, 'main']);
       expect(find.text('v1.2'), findsOneWidget);
 
-      api.syncFailure = 'Git fetch failed';
+      ErrorCatalog.learn({'GIT_PLATFORM_REQUEST_FAILED': 377101});
+      addTearDown(ErrorCatalog.forget);
+      api.syncFailure = 'PUER377101: Git Platform Client Error: fetch failed';
       final refresh = find.widgetWithText(CatalogButton, 'Обновить');
       await tester.ensureVisible(refresh);
       await tester.tap(refresh);
       await tester.pumpAndSettle();
       final syncTile = find.byKey(const ValueKey('repo-sync-tile'));
       expect(tester.widget<WorkspaceSurface>(syncTile).isError, isTrue);
-      expect(find.text(api.syncFailure!), findsOneWidget);
+      expect(find.text(api.syncFailure!), findsNothing);
+      expect(
+        find.text(
+          'Запрос к Git-платформе не удался. Проверьте адрес '
+          'репозитория и повторите позже.',
+        ),
+        findsOneWidget,
+      );
       expect(
         tester.getTopLeft(syncTile).dy,
-        lessThan(tester.getTopLeft(find.text('unit.yml')).dy),
+        lessThan(tester.getTopLeft(find.text('Прошивка')).dy),
       );
+
+      String? copied;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final copy = find.descendant(
+        of: syncTile,
+        matching: find.widgetWithText(CatalogButton, 'Скопировать'),
+      );
+      await tester.ensureVisible(copy);
+      await tester.tap(copy);
+      await tester.pump();
+      expect(copied, api.syncFailure);
     },
   );
 
@@ -719,7 +770,19 @@ class _RepoApi extends PepeunitApi {
       name: 'Weather station',
       description: 'Room temperature sampling.',
       type: 'sensor',
-      platforms: ['linux-amd64', 'linux-arm64'],
+      platforms: [
+        'linux-amd64',
+        'linux-arm64',
+        'esp8266',
+        'esp32',
+        'esp32s2',
+        'esp32s3',
+        'esp32c2',
+        'esp32c3',
+        'esp32c5',
+        'esp32c6',
+        'esp32c61',
+      ],
     ),
     created: '2026-01-02T03:04:05Z',
     updated: '2026-02-03T04:05:06Z',

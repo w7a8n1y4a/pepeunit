@@ -46,6 +46,7 @@ class _RepositoryTagsPageState extends State<RepositoryTagsPage>
   var _count = 0;
   var _search = '';
   var _releasesOnly = false;
+  var _showFilters = false;
   late String? _branch = widget.branch;
   List<RepoTag> _rows = const [];
 
@@ -70,82 +71,54 @@ class _RepositoryTagsPageState extends State<RepositoryTagsPage>
     final model = AppScope.of(context);
     final language = model.vault.language;
     final limit = model.cappedLimit(catalogPageSize);
-    final branches = {...widget.branches, ?_branch}.toList();
-    final branchLabel = localized(language, 'Ветка', 'Branch');
     final title = localized(language, 'Версии', 'Versions');
+    final search = CatalogSearchField(
+      label: localized(language, 'Поиск по тегу', 'Search by tag'),
+      fieldKey: const ValueKey('tag-search'),
+      value: _search,
+      onChanged: (text) {
+        _search = text;
+        searchLater();
+      },
+    );
+    final pagination = _count > 0
+        ? CatalogPagination(
+            language: language,
+            offset: offset,
+            limit: limit,
+            count: _count,
+            busy: loading,
+            onStep: (direction) =>
+                step(direction, limit: limit, count: _count, capacity: limit),
+          )
+        : null;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        CatalogToolbar(
-          search: CatalogSearchField(
-            label: localized(language, 'Поиск по тегу', 'Search by tag'),
-            fieldKey: const ValueKey('tag-search'),
-            value: _search,
-            onChanged: (text) {
-              _search = text;
-              searchLater();
-            },
-          ),
-          controls: [
-            if (widget.branches.isNotEmpty)
-              SizedBox(
-                width: 168,
-                child: HintTarget(
-                  id: 'choice',
-                  title: branchLabel,
-                  color: workspaceSecondary,
-                  child: WorkspaceSelect<String>(
-                    label: branchLabel,
-                    value: _branch ?? '',
-                    options: [
-                      WorkspaceSelectOption(
-                        '',
-                        localized(language, 'Все ветки', 'All branches'),
-                      ),
-                      for (final branch in branches)
-                        WorkspaceSelectOption(branch, branch),
-                    ],
-                    onChanged: (value) {
-                      _branch = value.isEmpty ? null : value;
-                      retune();
-                    },
-                  ),
-                ),
-              )
-            else if (_branch case final branch?)
-              Text('$branchLabel · $branch'),
-            CatalogButton(
-              hint: 'releases',
-              label: localized(language, 'Только релизы', 'Releases only'),
-              icon: Icons.flag_outlined,
-              selected: _releasesOnly,
-              onPressed: () {
-                _releasesOnly = !_releasesOnly;
-                retune();
-              },
+        if (widget.pick)
+          CatalogToolbar(
+            search: search,
+            controls: _filters(language),
+            pagination: pagination,
+          )
+        else ...[
+          _browseToolbar(language, search, pagination),
+          if (_showFilters)
+            WorkspaceSurface(
+              padding: const EdgeInsets.all(12),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: _filters(language),
+              ),
             ),
-          ],
-          pagination: _count > 0
-              ? CatalogPagination(
-                  language: language,
-                  offset: offset,
-                  limit: limit,
-                  count: _count,
-                  busy: loading,
-                  onStep: (direction) => step(
-                    direction,
-                    limit: limit,
-                    count: _count,
-                    capacity: limit,
-                  ),
-                )
-              : null,
-        ),
+        ],
         if (loading) const LinearProgressIndicator(minHeight: 2),
         if (failure case final error?)
           CatalogError(language: language, error: error, retry: load),
-        if (_rows.isNotEmpty)
+        if (_rows.isNotEmpty && widget.pick)
           WorkspaceSurface(
             child: Column(
               children: [
@@ -157,6 +130,8 @@ class _RepositoryTagsPageState extends State<RepositoryTagsPage>
               ],
             ),
           )
+        else if (_rows.isNotEmpty)
+          for (final row in _rows) WorkspaceSurface(child: _tag(row, language))
         else if (!loading && failure == null)
           Text(localized(language, 'Версии не найдены', 'No versions found')),
       ],
@@ -169,6 +144,84 @@ class _RepositoryTagsPageState extends State<RepositoryTagsPage>
           : () => popOrHome(context),
       child: content,
     );
+  }
+
+  Widget _browseToolbar(
+    String language,
+    Widget search,
+    CatalogPagination? pagination,
+  ) => LayoutBuilder(
+    builder: (context, constraints) {
+      final compact = constraints.maxWidth < 440;
+      final filter = CatalogButton(
+        label: localized(language, 'Фильтры', 'Filters'),
+        hint: 'catalog-filters',
+        icon: Icons.tune,
+        iconOnly: compact,
+        selected: _showFilters || _releasesOnly || _branch != widget.branch,
+        onPressed: () => setState(() => _showFilters = !_showFilters),
+      );
+      final narrow =
+          constraints.maxWidth < 296 ||
+          (compact && MediaQuery.textScalerOf(context).scale(16) > 22);
+      return narrow
+          ? CatalogToolbar(
+              search: search,
+              controls: [filter],
+              pagination: pagination,
+            )
+          : Row(
+              spacing: 8,
+              children: [
+                Expanded(child: search),
+                filter,
+                ?pagination,
+              ],
+            );
+    },
+  );
+
+  List<Widget> _filters(String language) {
+    final branchLabel = localized(language, 'Ветка', 'Branch');
+    return [
+      if (widget.branches.isNotEmpty)
+        SizedBox(
+          width: 168,
+          child: HintTarget(
+            id: 'choice',
+            title: branchLabel,
+            color: workspaceSecondary,
+            child: WorkspaceSelect<String>(
+              label: branchLabel,
+              value: _branch ?? '',
+              options: [
+                WorkspaceSelectOption(
+                  '',
+                  localized(language, 'Все ветки', 'All branches'),
+                ),
+                for (final branch in {...widget.branches, ?_branch})
+                  WorkspaceSelectOption(branch, branch),
+              ],
+              onChanged: (value) {
+                _branch = value.isEmpty ? null : value;
+                retune();
+              },
+            ),
+          ),
+        )
+      else if (_branch case final branch?)
+        Text('$branchLabel · $branch'),
+      CatalogButton(
+        hint: 'releases',
+        label: localized(language, 'Только релизы', 'Releases only'),
+        icon: Icons.flag_outlined,
+        selected: _releasesOnly,
+        onPressed: () {
+          _releasesOnly = !_releasesOnly;
+          retune();
+        },
+      ),
+    ];
   }
 
   Widget _tag(RepoTag row, String language) {
@@ -193,7 +246,7 @@ class _RepositoryTagsPageState extends State<RepositoryTagsPage>
       color: hexMuted,
       child: Semantics(
         label: row.tag,
-        value: widget.pick ? metadata : status,
+        value: metadata,
         button: widget.pick,
         link: !widget.pick && git != null,
         excludeSemantics: true,
@@ -204,7 +257,7 @@ class _RepositoryTagsPageState extends State<RepositoryTagsPage>
             color: row.hasRelease ? addColor : hexMuted,
           ),
           title: Text(row.tag),
-          subtitle: widget.pick ? Text(metadata) : null,
+          subtitle: Text(metadata),
           trailing: widget.pick
               ? const Icon(Icons.chevron_right)
               : git == null

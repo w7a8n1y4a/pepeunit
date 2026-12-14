@@ -806,6 +806,15 @@ class PepeunitApi {
     return Unit.fromJson(_object(response));
   }
 
+  Future<UnitDocumentation> unitDocumentation(String token, String uuid) async {
+    final response = await _send(
+      'GET',
+      '/units/$uuid/firmware/documentation',
+      token: token,
+    );
+    return UnitDocumentation.fromJson(_object(response));
+  }
+
   Future<({int count, List<Unit> units})> dashboardSharedUnits({
     required String token,
     required int offset,
