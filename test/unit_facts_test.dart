@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pepeunit_client/features/units/unit_facts.dart';
+import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/units/unit.dart';
 
 void main() {
@@ -68,9 +69,69 @@ void main() {
       findsOneWidget,
     );
     expect(find.text(error), findsNothing);
-    await tester.tap(find.text('Скопировать ошибку'));
-    await tester.pump();
+    await tester.tap(find.byTooltip('Скопировать ошибку'));
+    await tester.pumpAndSettle();
     expect(copied, error);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('firmware cards keep the same height at each breakpoint', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    const asset =
+        'wifi-relay-release-candidate-for-a-device-with-a-long-platform-name.bin';
+    final longValues = Unit.fromJson({
+      'uuid': 'relay',
+      'target_branch': 'release/firmware/experimental/with-a-long-branch-name',
+      'current_tag_name': 'v1',
+      'selected_tag_name': 'v2',
+      'target_firmware_asset': asset,
+      'last_firmware_update_datetime': '2026-01-15T12:00:00Z',
+      'firmware_update_status': 'Error',
+      'firmware_update_error': 'Firmware update was not confirmed within 2m0s',
+    });
+    final cards = [
+      for (final title in [
+        'Versions',
+        'Branch',
+        'Release asset',
+        'Latest update',
+      ])
+        find
+            .ancestor(
+              of: find.text(title),
+              matching: find.byType(WorkspaceSurface),
+            )
+            .first,
+    ];
+
+    for (final (width, columns) in [(880.0, 4), (560.0, 2), (360.0, 1)]) {
+      tester.view.physicalSize = Size(width, 960);
+      await openOverview(tester, subject: longValues);
+      expect(
+        cards.map((card) => tester.getSize(card).height).toSet(),
+        hasLength(1),
+      );
+      expect(
+        cards.map((card) => tester.getTopLeft(card).dx).toSet(),
+        hasLength(columns),
+      );
+      expect(find.byTooltip(asset), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    final errorHeight = tester.getSize(cards.first).height;
+    await openOverview(tester);
+    expect(
+      cards.map((card) => tester.getSize(card).height).toSet(),
+      hasLength(1),
+    );
+    expect(tester.getSize(cards.first).height, lessThan(errorHeight));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

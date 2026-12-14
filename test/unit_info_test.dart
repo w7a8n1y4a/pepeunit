@@ -14,6 +14,8 @@ import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/units/unit_forms.dart';
 import 'package:pepeunit_client/features/units/unit_page.dart';
 import 'package:pepeunit_client/features/units/unit_panels.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/main.dart';
 
@@ -46,7 +48,8 @@ void main() {
     expect(find.text('Занято 16 КБ (40%)'), findsOneWidget);
     expect(find.text('Шлюз 192.0.2.1'), findsOneWidget);
     expect(find.text('Выбрано —'), findsNothing);
-    expect(find.text('Ветка main'), findsOneWidget);
+    expect(find.text('Ветка'), findsOneWidget);
+    expect(find.text('main'), findsOneWidget);
     expect(find.text('—'), findsNothing);
     expect(find.text('Ошибка'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -61,18 +64,28 @@ void main() {
     expect(find.text('Состояние аппарата'), findsOneWidget);
     expect(find.text('Управление аппаратом'), findsNothing);
     expect(find.text('Логи'), findsNothing);
-    expect(find.text('Обновить до последнего тега'), findsNothing);
+    expect(_action('update-firmware'), findsNothing);
     expect(find.text('Выбрано v1'), findsOneWidget);
     expect(find.text('Устройство v0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the creator can request a firmware update from the overview', (
+  testWidgets('the creator can request a firmware update from the header', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     final requests = await openInfo(tester);
-    final update = find.text('Обновить до последнего тега');
-    await tester.ensureVisible(update);
+    final update = _action('update-firmware');
+    final refresh = _action('card');
+    expect(tester.widget<CatalogButton>(update).primary, isTrue);
+    expect(tester.getCenter(update).dy, tester.getCenter(refresh).dy);
+    expect(
+      tester.getCenter(update).dx,
+      greaterThan(tester.getCenter(refresh).dx),
+    );
     await tester.tap(update);
     await tester.pumpAndSettle();
 
@@ -99,6 +112,19 @@ void main() {
     );
     final avatar = find.byType(UnitAvatar);
     final portrait = tester.element(avatar);
+    Finder sectionButton(String label) =>
+        find.widgetWithText(TextButton, label);
+    final installationLink = sectionButton('Установка');
+    final environmentLink = sectionButton('Переменные окружения');
+    final ioLink = sectionButton('Входы и выходы');
+    expect(
+      tester.getCenter(installationLink).dy,
+      lessThan(tester.getCenter(environmentLink).dy),
+    );
+    expect(
+      tester.getCenter(environmentLink).dy,
+      lessThan(tester.getCenter(ioLink).dy),
+    );
     expect(find.text('Алгоритм работы'), findsOneWidget);
     expect(
       find.textContaining(
@@ -108,7 +134,7 @@ void main() {
       findsOneWidget,
     );
     Future<void> section(String label) async {
-      await tester.tap(find.widgetWithText(TextButton, label));
+      await tester.tap(sectionButton(label));
       await tester.pumpAndSettle();
       expect(tester.element(avatar), same(portrait));
       expect(find.text('Состояние аппарата'), findsNothing);
@@ -137,9 +163,8 @@ void main() {
       find.textContaining('Serial port', findRichText: true),
       findsOneWidget,
     );
-    final asset = tester.getTopLeft(
-      find.byKey(const ValueKey('installation-file-asset')),
-    );
+    final assetCard = find.byKey(const ValueKey('installation-file-asset'));
+    final asset = tester.getTopLeft(assetCard);
     final envCard = find.byKey(const ValueKey('installation-file-env'));
     final env = tester.getTopLeft(envCard);
     final topics = tester.getTopLeft(
@@ -155,6 +180,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(files.savedName, '.env');
     expect(utf8.decode(files.saved!), 'MODE=test\n');
+    expect(tester.widget<WorkspaceSurface>(assetCard).color, isNull);
+    final downloadAsset = _action('files-asset');
+    await tester.tap(downloadAsset);
+    await tester.pumpAndSettle();
+    expect(files.savedName, 'wifi-relay-esp32s3.bin');
+    expect(files.saved, [0xe9, 0x01, 0x02]);
+    expect(tester.widget<WorkspaceSurface>(assetCard).color, isNull);
+    expect(tester.widget<CatalogButton>(downloadAsset).busy, isFalse);
     await section('Входы и выходы');
     expect(requests, [
       '/api/v1/units/u1',
@@ -164,6 +197,7 @@ void main() {
       '/api/v1/units/u1/env',
       '/api/v1/units/u1/env/max-size',
       '/api/v1/units/u1/env',
+      '/api/v1/units/u1/firmware/asset',
       '/api/v1/unit-io',
     ]);
 
@@ -190,6 +224,9 @@ void main() {
     expect(find.text('wifi-relay-esp32s3.bin'), findsOneWidget);
     expect(find.text('io_topics.yml'), findsOneWidget);
     expect(find.text('Инструкция по установке'), findsOneWidget);
+    final update = _action('update-firmware');
+    expect(tester.widget<CatalogButton>(update).iconOnly, isTrue);
+    expect(tester.getCenter(update).dy, tester.getCenter(_action('card')).dy);
     expect(tester.takeException(), isNull);
   });
 
@@ -214,10 +251,10 @@ void main() {
     expect(find.textContaining('save failed'), findsNothing);
   });
 
-  testWidgets('the browser fallback tells the user how to name .env', (
+  testWidgets('the browser download tells the user how to name .env', (
     tester,
   ) async {
-    final files = _FallbackFiles();
+    final files = _BrowserFiles();
     await openInfo(
       tester,
       withDocumentation: true,
@@ -240,7 +277,11 @@ void main() {
   });
 }
 
-class _FallbackFiles extends MemoryKeyFilePort {
+Finder _action(String hint) => find.byWidgetPredicate(
+  (widget) => widget is CatalogButton && widget.hint == hint,
+);
+
+class _BrowserFiles extends MemoryKeyFilePort {
   @override
   Future<String?> saveEnvironment({
     required Future<Uint8List> Function() loadBytes,
@@ -268,6 +309,15 @@ Future<List<String>> openInfo(
       return http.Response('{}', 200);
     }
     requests.add(request.url.path);
+    if (request.url.path == '/api/v1/units/u1/firmware/asset') {
+      expect(request.method, 'GET');
+      expect(request.headers['authorization'], 'Bearer t');
+      expect(request.url.queryParameters, {
+        'repository_tag_uuid': 'selected-tag',
+        'asset_name': 'wifi-relay-esp32s3.bin',
+      });
+      return http.Response.bytes([0xe9, 0x01, 0x02], 200);
+    }
     expect(request.headers['x-auth-token'], 't');
     if (request.url.path == '/api/v1/units/u1/firmware/update') {
       expect(request.method, 'POST');

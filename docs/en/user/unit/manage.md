@@ -7,18 +7,18 @@ Section or action | What it does | Who can use it
 `Overview` | Device state, selected firmware, and the latest update. Shows the operation guide and diagram from `unit.yml` when provided | Anyone who can see the Unit
 `Repository` | The link below the avatar opens the parent repository | Subject to repository access
 `Avatar` | Click the image to upload a 192 × 192 PNG | Creator
-`Inputs and outputs` | Shows [UnitIO](/user/unit/io) on the overview. Topic search, direction filters, and page controls are above the list | Anyone who can see the Unit
-`Settings` | Name, visibility, branch, update mode, version, and release asset | Creator
-`Control unit` | Logs, storage, and deletion | Creator
 `Installation` | The guide for the selected version and downloads for the [release asset, environment, and topic map](/developer/files/struct-archive-update) | Creator
 `Environment variables` | [JSON editor for the device environment](/user/unit/create-physic-unit#environment-variables) | Creator
+`Inputs and outputs` | Lists [UnitIO](/user/unit/io). Topic search, direction filters, and page controls are above the list | Anyone who can see the Unit
+`Settings` | Name, visibility, branch, update mode, version, and release asset | Creator
+`Control unit` | Logs, storage, and deletion | Creator
 `Access` | [Grants access](/development-pepeunit/mechanics/permission) to a private Unit | Creator
 
 ## Unit status
 
-At the top of **Overview**, see the network, memory, clock, and CPU data from the latest [state message](/developer/mqtt/state-mqtt-send). Separate blocks show the installed and selected tags, the release asset, and the latest update status. The operation guide and diagram appear at the bottom when provided by `unit.yml` for the selected tag.
+At the top of **Overview**, see the network, memory, clock, and CPU data from the latest [state message](/developer/mqtt/state-mqtt-send). The **Firmware** section has four cards for versions, branch, release asset, and the latest update. The operation guide and diagram appear at the bottom when provided by `unit.yml` for the selected tag.
 
-In `Overview`, the creator can select `Update to latest tag` to request a firmware update for the configured branch and release asset.
+In the Unit header, the creator can select `Update to latest tag` next to `Refresh` to request a firmware update for the configured branch and release asset.
 
 ## Settings
 

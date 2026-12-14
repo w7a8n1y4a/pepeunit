@@ -409,6 +409,22 @@ const screenTree = <ScreenNode>[
     'Обновить до последнего тега',
     'Update to latest tag',
     need: ScreenNeed.creator,
+    tone: 'add',
+  ),
+  ScreenNode(
+    '/units/:uuid#installation',
+    ScreenKind.cell,
+    'Установка',
+    'Installation',
+    need: ScreenNeed.creator,
+    tone: 'add',
+  ),
+  ScreenNode(
+    '/units/:uuid#env',
+    ScreenKind.cell,
+    'Переменные окружения',
+    'Environment variables',
+    need: ScreenNeed.creator,
   ),
   ScreenNode(
     '/units/:uuid#nodes',
@@ -445,14 +461,6 @@ const screenTree = <ScreenNode>[
     need: ScreenNeed.creator,
   ),
   ScreenNode(
-    '/units/:uuid#installation',
-    ScreenKind.cell,
-    'Установка',
-    'Installation',
-    need: ScreenNeed.creator,
-    tone: 'add',
-  ),
-  ScreenNode(
     '/units/:uuid#delete',
     ScreenKind.cell,
     'Удалить аппарат',
@@ -486,13 +494,6 @@ const screenTree = <ScreenNode>[
     ScreenKind.cell,
     'Карточка аппарата',
     'Unit card',
-  ),
-  ScreenNode(
-    '/units/:uuid#env',
-    ScreenKind.cell,
-    'Переменные окружения',
-    'Environment variables',
-    need: ScreenNeed.creator,
   ),
   ScreenNode(
     '/units/:uuid#repo',

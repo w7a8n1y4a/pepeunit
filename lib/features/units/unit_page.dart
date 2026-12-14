@@ -32,7 +32,6 @@ enum UnitView {
     'installation',
     ownerOnly: true,
   ),
-  io('Входы и выходы', 'Inputs and outputs', Icons.swap_horiz, 'nodes'),
   environment(
     'Переменные окружения',
     'Environment variables',
@@ -40,6 +39,7 @@ enum UnitView {
     'env',
     ownerOnly: true,
   ),
+  io('Входы и выходы', 'Inputs and outputs', Icons.swap_horiz, 'nodes'),
   logs('Логи', 'Logs', Icons.terminal, 'logs', ownerOnly: true),
   storage('Хранилище', 'Storage', Icons.storage, 'state', ownerOnly: true),
   settings(
@@ -199,8 +199,7 @@ class _UnitPageState extends State<UnitPage> {
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         if (_failure case final failure?)
           CatalogError(language: language, error: failure, retry: _load),
-        if (unit != null)
-          _content(active, unit, language, height, owned: owned),
+        if (unit != null) _content(active, unit, language, height),
       ],
     );
     CatalogButton refresh({bool iconOnly = false}) => CatalogButton(
@@ -210,14 +209,48 @@ class _UnitPageState extends State<UnitPage> {
       hint: 'card',
       onPressed: _loading ? null : _load,
     );
+    CatalogButton firmwareUpdate(Unit unit, {bool iconOnly = false}) =>
+        CatalogButton(
+          label: localized(
+            language,
+            'Обновить до последнего тега',
+            'Update to latest tag',
+          ),
+          icon: Icons.system_update_alt,
+          iconOnly: iconOnly,
+          hint: 'update-firmware',
+          primary: true,
+          busy: _firmwareRequest != null,
+          onPressed:
+              _loading ||
+                  _firmwareRequest != null ||
+                  unit.firmwareStatus == 'RequestSent'
+              ? null
+              : () => _updateFirmware(unit.uuid),
+        );
     return LayoutBuilder(
       builder: (context, viewport) => WorkspacePage(
         title: unit == null || unit.name.isEmpty
             ? localized(language, 'Аппарат', 'Unit')
             : unit.name,
         onBack: viewport.maxHeight < 300 ? null : () => popOrHome(context),
-        actions: [refresh()],
-        compactActions: [refresh(iconOnly: true)],
+        actions: [
+          if (owned)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                Flexible(child: refresh()),
+                Flexible(flex: 3, child: firmwareUpdate(unit)),
+              ],
+            )
+          else
+            refresh(),
+        ],
+        compactActions: [
+          refresh(iconOnly: true),
+          if (owned) firmwareUpdate(unit, iconOnly: true),
+        ],
         scrollable: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -354,13 +387,7 @@ class _UnitPageState extends State<UnitPage> {
     ),
   );
 
-  Widget _content(
-    UnitView view,
-    Unit unit,
-    String language,
-    double height, {
-    required bool owned,
-  }) {
+  Widget _content(UnitView view, Unit unit, String language, double height) {
     final paneHeight = height.clamp(300.0, 740.0).toDouble();
     final documentation = _documentation?.tagUuid == unit.selectedTagUuid
         ? _documentation
@@ -373,24 +400,6 @@ class _UnitPageState extends State<UnitPage> {
         algorithm: documentation?.algorithm,
         schema: firmwareLink(documentation?.schemaUrl, baseUrl: docsBaseUrl),
         docsBaseUrl: docsBaseUrl,
-        updateAction: owned
-            ? CatalogButton(
-                label: localized(
-                  language,
-                  'Обновить до последнего тега',
-                  'Update to latest tag',
-                ),
-                icon: Icons.system_update_alt,
-                hint: 'update-firmware',
-                busy: _firmwareRequest != null,
-                onPressed:
-                    _loading ||
-                        _firmwareRequest != null ||
-                        unit.firmwareStatus == 'RequestSent'
-                    ? null
-                    : () => _updateFirmware(unit.uuid),
-              )
-            : null,
       ),
       UnitView.io => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

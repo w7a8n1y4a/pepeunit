@@ -137,7 +137,6 @@ class _UnitInstallationContentState extends State<UnitInstallationContent> {
     };
     return WorkspaceSurface(
       key: ValueKey('installation-file-${file.name}'),
-      color: file == _UnitFile.asset ? addColor.withValues(alpha: .55) : null,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

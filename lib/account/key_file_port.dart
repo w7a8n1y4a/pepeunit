@@ -14,9 +14,9 @@ abstract class KeyFilePort {
     String? dialogTitle,
   });
 
-  /// Returns the saved name, or null when the person canceled.
+  /// Returns the suggested file name, or null when native saving was canceled.
   ///
-  /// The browser may download `pepeunit.env` when it cannot save `.env`.
+  /// Browser downloads use `pepeunit.env`.
   Future<String?> saveEnvironment({
     required Future<Uint8List> Function() loadBytes,
     String? dialogTitle,

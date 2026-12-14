@@ -102,34 +102,10 @@ List<String> unitGlance(Unit unit, String language) {
   ];
 }
 
-String _deviceTag(Unit unit) {
+String deviceTag(Unit unit) {
   final tag = unit.currentTag?.trim() ?? '';
   if (tag.isNotEmpty) return tag;
   return unit.state?.tagName?.trim() ?? '';
-}
-
-List<String> updateLines(Unit unit, String language) {
-  final device = _deviceTag(unit);
-  final target = unit.tag?.trim() ?? '';
-  final branch = unit.branch.trim();
-  return [
-    if (device.isNotEmpty)
-      '${localized(language, 'Устройство', 'Device')} $device',
-    if (target.isNotEmpty)
-      '${localized(language, 'Выбрано', 'Selected')} $target',
-    if (branch.isNotEmpty) '${localized(language, 'Ветка', 'Branch')} $branch',
-  ];
-}
-
-String updateCopy(Unit unit) {
-  final device = _deviceTag(unit);
-  final target = unit.tag?.trim() ?? '';
-  return [
-    if (device.isNotEmpty) device,
-    if (target.isNotEmpty) target,
-    if ((unit.firmwareError ?? '').trim().isNotEmpty)
-      unit.firmwareError!.trim(),
-  ].join('\n');
 }
 
 List<String> networkLines(Unit unit, String language) {

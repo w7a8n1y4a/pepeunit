@@ -22,7 +22,6 @@ class UnitFacts extends StatelessWidget {
     this.algorithm,
     this.schema,
     this.docsBaseUrl,
-    this.updateAction,
     super.key,
   });
 
@@ -31,7 +30,6 @@ class UnitFacts extends StatelessWidget {
   final String? algorithm;
   final Uri? schema;
   final Uri? docsBaseUrl;
-  final Widget? updateAction;
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +57,7 @@ class UnitFacts extends StatelessWidget {
       (
         text('Время', 'Time'),
         Icons.schedule_outlined,
-        const Color(0xFFF4A5C3),
+        workspaceSecondary,
         deviceTimeLines(unit.state, language),
       ),
       (
@@ -81,52 +79,73 @@ class UnitFacts extends StatelessWidget {
           ),
     ];
 
-    final versions = updateLines(unit, language);
+    final installed = deviceTag(unit);
+    final selected = unit.tag?.trim() ?? '';
+    final branch = unit.branch.trim();
     final asset = unit.asset?.trim() ?? '';
     final status = firmwareStatusLabel(language, unit.firmwareStatus);
     final statusError = unit.firmwareError?.trim() ?? '';
     final lastUpdate = shortStamp(unit.firmwareAt);
-    final statusLines = [
-      if (lastUpdate != '—') lastUpdate,
-      if (statusError.isNotEmpty) _describeUpdateError(statusError, language),
-    ];
     final firmwareCards = [
-      if (versions.isNotEmpty)
-        _FactCard(
-          title: text('Версии', 'Versions'),
-          icon: Icons.developer_board_outlined,
-          lines: versions,
-        ),
       _FactCard(
+        compact: true,
+        title: text('Версии', 'Versions'),
+        icon: Icons.developer_board_outlined,
+        lines: [
+          if (installed.isNotEmpty)
+            '${text('Устройство', 'Device')} $installed',
+          if (selected.isNotEmpty) '${text('Выбрано', 'Selected')} $selected',
+          if (installed.isEmpty && selected.isEmpty)
+            text('Нет данных о версиях', 'No version data'),
+        ],
+      ),
+      _FactCard(
+        compact: true,
+        title: text('Ветка', 'Branch'),
+        icon: Icons.account_tree_outlined,
+        lines: [
+          branch.isEmpty
+              ? text('Ветка не выбрана', 'No branch selected')
+              : branch,
+        ],
+      ),
+      _FactCard(
+        compact: true,
         title: text('Файл релиза', 'Release asset'),
         icon: Icons.insert_drive_file_outlined,
         lines: [
           asset.isEmpty ? text('Файл не выбран', 'No asset selected') : asset,
         ],
       ),
-      if (status != '—' || statusLines.isNotEmpty)
-        _FactCard(
-          title: text('Последнее обновление', 'Latest update'),
-          icon: Icons.system_update_alt,
-          lines: statusLines,
-          action: statusError.isEmpty
-              ? null
-              : CatalogButton(
-                  label: text('Скопировать ошибку', 'Copy error'),
-                  icon: Icons.copy,
-                  hint: 'button-copy',
-                  onPressed: () =>
-                      Clipboard.setData(ClipboardData(text: statusError)),
-                ),
-          status: status == '—'
-              ? null
-              : WorkspaceStatus(
-                  label: status,
-                  tone: unit.firmwareStatus == 'RequestSent'
-                      ? WorkspaceStatusTone.pending
-                      : WorkspaceStatusTone.fromResult(unit.firmwareStatus),
-                ),
-        ),
+      _FactCard(
+        compact: true,
+        title: text('Обновление', 'Latest update'),
+        icon: Icons.system_update_alt,
+        lines: [
+          if (lastUpdate != '—') lastUpdate,
+          if (statusError.isNotEmpty)
+            _describeUpdateError(statusError, language),
+          if (status == '—' && lastUpdate == '—' && statusError.isEmpty)
+            text('Обновлений пока нет', 'No updates yet'),
+        ],
+        action: statusError.isEmpty
+            ? null
+            : CatalogButton(
+                label: text('Скопировать ошибку', 'Copy error'),
+                icon: Icons.copy,
+                iconOnly: true,
+                hint: 'button-copy',
+                onPressed: () =>
+                    Clipboard.setData(ClipboardData(text: statusError)),
+              ),
+        status: status == '—'
+            ? null
+            : WorkspaceStatus(
+                label: status,
+                compact: true,
+                tone: WorkspaceStatusTone.fromResult(unit.firmwareStatus),
+              ),
+      ),
     ];
     final description = algorithm?.trim() ?? '';
     final image = schema;
@@ -150,8 +169,14 @@ class UnitFacts extends StatelessWidget {
         else
           _FactGrid(cards: statusCards, minimumWidth: 158),
         _heading(context, text('Прошивка', 'Firmware')),
-        _FactGrid(cards: firmwareCards),
-        ?updateAction,
+        _FactGrid(
+          cards: firmwareCards,
+          minimumWidth: 184,
+          cardHeight: _FactCard.compactHeight(
+            MediaQuery.textScalerOf(context),
+            hasError: statusError.isNotEmpty,
+          ),
+        ),
         if (description.isNotEmpty)
           DetailSection(
             title: text('Алгоритм работы', 'Operating instructions'),
@@ -204,29 +229,35 @@ String _describeUpdateError(String error, String language) {
 }
 
 class _FactGrid extends StatelessWidget {
-  const _FactGrid({required this.cards, this.minimumWidth = 212});
+  const _FactGrid({
+    required this.cards,
+    required this.minimumWidth,
+    this.cardHeight,
+  });
 
   final List<Widget> cards;
   final double minimumWidth;
+  final double? cardHeight;
 
   @override
   Widget build(BuildContext context) => SelectionArea(
     child: LayoutBuilder(
       builder: (context, constraints) {
         const gap = 12.0;
-        final textScale = math.max(
-          1.0,
-          MediaQuery.textScalerOf(context).scale(14) / 14,
-        );
-        final columns =
-            ((constraints.maxWidth + gap) ~/ (minimumWidth * textScale + gap))
-                .clamp(1, math.min(cards.length, 3));
+        final scaler = MediaQuery.textScalerOf(context);
+        final textScale = math.max(1.0, scaler.scale(14) / 14);
+        final fit =
+            (constraints.maxWidth + gap) ~/ (minimumWidth * textScale + gap);
+        final columns = cardHeight != null
+            ? (fit >= 4 ? 4 : (fit >= 2 ? 2 : 1))
+            : fit.clamp(1, math.min(cards.length, 3));
         final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
         return Wrap(
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final card in cards) SizedBox(width: width, child: card),
+            for (final card in cards)
+              SizedBox(width: width, height: cardHeight, child: card),
           ],
         );
       },
@@ -243,6 +274,7 @@ class _FactCard extends StatelessWidget {
     this.highlightValue = false,
     this.status,
     this.action,
+    this.compact = false,
   });
 
   final String title;
@@ -252,41 +284,75 @@ class _FactCard extends StatelessWidget {
   final bool highlightValue;
   final WorkspaceStatus? status;
   final Widget? action;
+  final bool compact;
+
+  static const _inset = 14.0;
+  static const _spacing = 6.0;
+  static const _lineHeight = 1.25;
+
+  static double compactHeight(TextScaler scaler, {required bool hasError}) {
+    final title = math.max(20, (scaler.scale(16) * _lineHeight).ceilToDouble());
+    final line = (scaler.scale(14) * _lineHeight).ceilToDouble();
+    final status = WorkspaceStatus.compactHeight(scaler).ceilToDouble();
+    final body = hasError
+        ? _spacing * 3 + math.max(44, status) + 3 * line
+        : _spacing * 2 + math.max(status + 2 * line, 3 * line);
+    return _inset * 2 + title + body;
+  }
 
   @override
   Widget build(BuildContext context) => WorkspaceSurface(
     color: accent?.withValues(alpha: .48),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(_inset),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 6,
+      spacing: _spacing,
       children: [
         Row(
           spacing: 7,
           children: [
-            Icon(
-              icon,
-              size: 20,
-              color: accent ?? status?.tone.color ?? workspaceSecondary,
-            ),
+            Icon(icon, size: 20, color: accent ?? workspaceSecondary),
             Expanded(
               child: Text(
                 title,
-                style: Theme.of(context).textTheme.titleMedium,
+                maxLines: compact ? 1 : null,
+                overflow: compact ? TextOverflow.ellipsis : null,
+                style: compact
+                    ? Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontSize: 16, height: _lineHeight)
+                    : Theme.of(context).textTheme.titleMedium,
               ),
             ),
           ],
         ),
-        ?status,
-        for (final (index, line) in lines.indexed)
-          Text(
-            line,
-            style: highlightValue && index == 0
-                ? Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(color: accent)
-                : null,
+        if (status != null || action != null)
+          Row(
+            spacing: _spacing,
+            children: [
+              if (status case final pill?) Flexible(child: pill),
+              ?action,
+            ],
           ),
-        ?action,
+        for (final (index, line) in lines.indexed)
+          if (compact)
+            Tooltip(
+              message: line,
+              excludeFromSemantics: true,
+              child: Text(
+                line,
+                maxLines: lines.length > 1 && index == 0 ? 1 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14, height: _lineHeight),
+              ),
+            )
+          else
+            Text(
+              line,
+              style: highlightValue && index == 0
+                  ? Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: accent)
+                  : null,
+            ),
       ],
     ),
   );
