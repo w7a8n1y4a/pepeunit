@@ -173,6 +173,7 @@ class MdView extends StatefulWidget {
     this.trail = 0,
     this.inline = false,
     this.remoteDiagrams = true,
+    this.bevelImages = false,
     super.key,
   });
 
@@ -216,6 +217,9 @@ class MdView extends StatefulWidget {
   /// Draw every block so the enclosing page can scroll the whole text.
   final bool inline;
   final bool remoteDiagrams;
+
+  /// Cut small corners from displayed Markdown images.
+  final bool bevelImages;
 
   @override
   State<MdView> createState() => _MdViewState();
@@ -422,6 +426,7 @@ class _MdViewState extends State<MdView> {
       onOpen: widget.onOpen,
       resolveImage: widget.resolveImage,
       remoteDiagrams: widget.remoteDiagrams,
+      bevelImages: widget.bevelImages,
       keys: _keys,
       linkOf: widget.linkOf == null ? null : _linkOf,
       ranges: first == null ? null : matches?.ranges,
@@ -663,6 +668,7 @@ class _MdRow extends StatefulWidget {
     required this.onOpen,
     required this.resolveImage,
     required this.remoteDiagrams,
+    required this.bevelImages,
     required this.keys,
     required this.linkOf,
     required this.ranges,
@@ -678,6 +684,7 @@ class _MdRow extends StatefulWidget {
   final void Function(String url) onOpen;
   final String? Function(String url)? resolveImage;
   final bool remoteDiagrams;
+  final bool bevelImages;
   final Map<String, GlobalKey> keys;
   final String Function(String slug)? linkOf;
   final Map<String, List<_Range>>? ranges;
@@ -708,6 +715,7 @@ class _MdRowState extends State<_MdRow> {
         oldWidget.canOpen != widget.canOpen ||
         oldWidget.resolveImage != widget.resolveImage ||
         oldWidget.remoteDiagrams != widget.remoteDiagrams ||
+        oldWidget.bevelImages != widget.bevelImages ||
         oldWidget.keys != widget.keys ||
         oldWidget.linkOf != widget.linkOf ||
         oldWidget.ranges != widget.ranges ||
@@ -740,6 +748,7 @@ class _MdRowState extends State<_MdRow> {
       onOpen: (url) => widget.onOpen(url),
       resolveImage: widget.resolveImage,
       remoteDiagrams: widget.remoteDiagrams,
+      bevelImages: widget.bevelImages,
       keys: widget.keys,
       recognizers: _recognizers,
       linkOf: widget.linkOf,
@@ -768,6 +777,7 @@ class _Blocks {
     required this.onOpen,
     required this.resolveImage,
     required this.remoteDiagrams,
+    required this.bevelImages,
     required this.keys,
     required this.recognizers,
     this.linkOf,
@@ -783,6 +793,7 @@ class _Blocks {
   final void Function(String url) onOpen;
   final String? Function(String url)? resolveImage;
   final bool remoteDiagrams;
+  final bool bevelImages;
   final Map<String, GlobalKey> keys;
   final List<GestureRecognizer> recognizers;
   final String Function(String slug)? linkOf;
@@ -929,7 +940,12 @@ class _Blocks {
         final url = resolve == null ? block.url : resolve(block.url);
         return url == null
             ? const SizedBox.shrink()
-            : _Picture(url: url, alt: block.alt, font: font);
+            : _Picture(
+                url: url,
+                alt: block.alt,
+                font: font,
+                bevel: bevelImages,
+              );
       case MdVideo():
         return _Video(video: block, font: font, accent: accent);
       case MdRule():
@@ -1770,11 +1786,17 @@ class _CodeBlockState extends State<_CodeBlock> {
 /// A picture by link. It opens full screen on a tap. A link that is not on
 /// the network draws nothing.
 class _Picture extends StatelessWidget {
-  const _Picture({required this.url, required this.alt, required this.font});
+  const _Picture({
+    required this.url,
+    required this.alt,
+    required this.font,
+    required this.bevel,
+  });
 
   final String url;
   final String alt;
   final double font;
+  final bool bevel;
 
   @override
   Widget build(BuildContext context) {
@@ -1789,6 +1811,19 @@ class _Picture extends StatelessWidget {
         url,
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
+        frameBuilder: bevel
+            ? (context, child, frame, loaded) => frame == null
+                  ? child
+                  : Align(
+                      alignment: Alignment.centerLeft,
+                      child: ClipPath.shape(
+                        shape: const BeveledRectangleBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(8)),
+                        ),
+                        child: child,
+                      ),
+                    )
+            : null,
         errorBuilder: (context, error, stack) =>
             _Missing(label: alt, font: font),
         loadingBuilder: (context, child, progress) => progress == null

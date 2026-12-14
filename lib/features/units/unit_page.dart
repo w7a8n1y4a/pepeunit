@@ -40,6 +40,13 @@ enum UnitView {
     ownerOnly: true,
   ),
   io('Входы и выходы', 'Inputs and outputs', Icons.swap_horiz, 'nodes'),
+  commands(
+    'Команды',
+    'Commands',
+    Icons.bolt_outlined,
+    'commands',
+    ownerOnly: true,
+  ),
   logs('Логи', 'Logs', Icons.terminal, 'logs', ownerOnly: true),
   storage('Хранилище', 'Storage', Icons.storage, 'state', ownerOnly: true),
   settings(
@@ -102,6 +109,9 @@ class _UnitPageState extends State<UnitPage> {
   Timer? _poll;
   var _polls = 0;
   Object? _firmwareRequest;
+  ({String topic, Object ticket})? _unitCommand;
+  String? _sentCommand;
+  String? _commandFailure;
 
   @override
   void initState() {
@@ -132,6 +142,9 @@ class _UnitPageState extends State<UnitPage> {
     _documentationRequest = null;
     _documentationFailure = null;
     _firmwareRequest = null;
+    _unitCommand = null;
+    _sentCommand = null;
+    _commandFailure = null;
     _view = widget.initialView;
     _access = null;
     _resetScroll();
@@ -220,10 +233,11 @@ class _UnitPageState extends State<UnitPage> {
           iconOnly: iconOnly,
           hint: 'update-firmware',
           primary: true,
-          busy: _firmwareRequest != null,
+          busy: _firmwareRequest != null && _unitCommand?.topic != 'update',
           onPressed:
               _loading ||
                   _firmwareRequest != null ||
+                  _unitCommand != null ||
                   unit.firmwareStatus == 'RequestSent'
               ? null
               : () => _updateFirmware(unit.uuid),
@@ -416,6 +430,15 @@ class _UnitPageState extends State<UnitPage> {
           uuid: unit.uuid,
           embedded: true,
         ),
+      ),
+      UnitView.commands => UnitCommandsContent(
+        language: language,
+        assetAvailable: unit.selectedAssetAvailable,
+        enabled: !_loading && _firmwareRequest == null,
+        pending: _unitCommand?.topic,
+        sent: _sentCommand,
+        failure: _commandFailure,
+        onSend: (topic) => _sendCommand(unit, topic),
       ),
       UnitView.logs => UnitLogPanel(
         key: ValueKey(unit.uuid),
@@ -628,8 +651,41 @@ class _UnitPageState extends State<UnitPage> {
     }
   }
 
-  Future<void> _updateFirmware(String uuid) async {
-    if (_firmwareRequest != null) return;
+  Future<void> _sendCommand(Unit unit, String topic) async {
+    if (_loading || _unitCommand != null || _firmwareRequest != null) return;
+    if (topic == 'update' && !unit.selectedAssetAvailable) return;
+    final model = AppScope.of(context);
+    final target = model.target;
+    final token = target?.token;
+    final request = (topic: topic, ticket: Object());
+    setState(() {
+      _unitCommand = request;
+      _sentCommand = null;
+      _commandFailure = null;
+    });
+    bool current() =>
+        mounted &&
+        _unitCommand == request &&
+        model.target == target &&
+        model.target?.token == token;
+    try {
+      if (topic == 'update') {
+        if (!await _updateFirmware(unit.uuid, latest: false)) return;
+      } else {
+        await model.sendUnitCommand(unit.uuid, topic);
+      }
+      if (current()) setState(() => _sentCommand = topic);
+    } catch (error) {
+      if (current()) setState(() => _commandFailure = '$error');
+    } finally {
+      if (mounted && _unitCommand == request) {
+        setState(() => _unitCommand = null);
+      }
+    }
+  }
+
+  Future<bool> _updateFirmware(String uuid, {bool latest = true}) async {
+    if (_firmwareRequest != null) return false;
     final model = AppScope.of(context);
     final target = model.target;
     final userUuid = target?.userUuid;
@@ -645,10 +701,13 @@ class _UnitPageState extends State<UnitPage> {
         model.target?.userUuid == userUuid;
 
     try {
-      await model.requestUnitFirmwareUpdate(uuid);
-      if (current()) await _load();
+      await model.requestUnitFirmwareUpdate(uuid, latest: latest);
+      if (!current()) return false;
+      await _load();
+      return current();
     } catch (error) {
       if (current()) setState(() => _failure = '$error');
+      return false;
     } finally {
       if (mounted && _firmwareRequest == request) {
         setState(() => _firmwareRequest = null);

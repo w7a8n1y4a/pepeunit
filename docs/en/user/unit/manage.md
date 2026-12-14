@@ -10,6 +10,7 @@ Section or action | What it does | Who can use it
 `Installation` | The guide for the selected version and downloads for the [release asset, environment, and topic map](/developer/files/struct-archive-update) | Creator
 `Environment variables` | [JSON editor for the device environment](/user/unit/create-physic-unit#environment-variables) | Creator
 `Inputs and outputs` | Lists [UnitIO](/user/unit/io). Topic search, direction filters, and page controls are above the list | Anyone who can see the Unit
+`Commands` | Request an update to the selected tag, restart, sync logs, or refresh the environment and topics | Creator
 `Settings` | Name, visibility, branch, update mode, version, and release asset | Creator
 `Control unit` | Logs, storage, and deletion | Creator
 `Access` | [Grants access](/development-pepeunit/mechanics/permission) to a private Unit | Creator
@@ -28,12 +29,14 @@ Making a Unit more private can also change the visibility of its UnitIO. [Visibi
 
 ## Control unit
 
+Use **Commands** to send the five [standard commands](/developer/mqtt/default-mqtt-command). **Update to selected tag** uses the tag and release asset from the unit settings. **Command sent** means the server has published the command. The update result appears in the overview after the device reports back.
+
 Action | What it does
 -- | --
 `Logs` | Filters messages by level. Scroll up to load older messages. The log can be downloaded
 `Storage` | Reads and downloads [stored state](/developer/state-storage-unit)
 `Delete unit` | Removes the Unit, its UnitIO, links, and access grants after confirmation
 
-Send commands from a control tile. [Dashboard controls](/user/dashboards).
+You can also send commands from a control tile. [Dashboard controls](/user/dashboards).
 
 Logs are collected by DataPipe on the `log` output. The default retention is one day from receipt. The creator can change the [collection settings](/user/datapipe/datapipe#unit-logs).

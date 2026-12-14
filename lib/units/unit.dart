@@ -473,6 +473,13 @@ String unitIoTypeLabel(String language, String type) {
   }
 }
 
+const unitInputCommands = {
+  'reset': 'Reset',
+  'log_sync': 'LogSync',
+  'env_update': 'EnvUpdate',
+  'io_topics_update': 'IOTopicsUpdate',
+};
+
 String unitCommandLabel(String language, String command) {
   switch (command) {
     case 'Update':

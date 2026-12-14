@@ -86,15 +86,18 @@ class UnitFacts extends StatelessWidget {
     final status = firmwareStatusLabel(language, unit.firmwareStatus);
     final statusError = unit.firmwareError?.trim() ?? '';
     final lastUpdate = shortStamp(unit.firmwareAt);
+    final statusTone = WorkspaceStatusTone.fromResult(unit.firmwareStatus);
     final firmwareCards = [
       _FactCard(
         compact: true,
         title: text('Версии', 'Versions'),
         icon: Icons.developer_board_outlined,
+        primary: selected.isEmpty
+            ? null
+            : '${text('Выбрано', 'Selected')} $selected',
         lines: [
           if (installed.isNotEmpty)
             '${text('Устройство', 'Device')} $installed',
-          if (selected.isNotEmpty) '${text('Выбрано', 'Selected')} $selected',
           if (installed.isEmpty && selected.isEmpty)
             text('Нет данных о версиях', 'No version data'),
         ],
@@ -103,24 +106,26 @@ class UnitFacts extends StatelessWidget {
         compact: true,
         title: text('Ветка', 'Branch'),
         icon: Icons.account_tree_outlined,
+        primary: branch.isEmpty ? null : branch,
         lines: [
-          branch.isEmpty
-              ? text('Ветка не выбрана', 'No branch selected')
-              : branch,
+          if (branch.isEmpty) text('Ветка не выбрана', 'No branch selected'),
         ],
       ),
       _FactCard(
         compact: true,
         title: text('Файл релиза', 'Release asset'),
         icon: Icons.insert_drive_file_outlined,
-        lines: [
-          asset.isEmpty ? text('Файл не выбран', 'No asset selected') : asset,
-        ],
+        primary: asset.isEmpty ? null : asset,
+        lines: [if (asset.isEmpty) text('Файл не выбран', 'No asset selected')],
       ),
       _FactCard(
         compact: true,
         title: text('Обновление', 'Latest update'),
         icon: Icons.system_update_alt,
+        primary: status == '—' ? null : status,
+        primaryColor: statusTone == WorkspaceStatusTone.neutral
+            ? null
+            : statusTone.color,
         lines: [
           if (lastUpdate != '—') lastUpdate,
           if (statusError.isNotEmpty)
@@ -137,13 +142,6 @@ class UnitFacts extends StatelessWidget {
                 hint: 'button-copy',
                 onPressed: () =>
                     Clipboard.setData(ClipboardData(text: statusError)),
-              ),
-        status: status == '—'
-            ? null
-            : WorkspaceStatus(
-                label: status,
-                compact: true,
-                tone: WorkspaceStatusTone.fromResult(unit.firmwareStatus),
               ),
       ),
     ];
@@ -198,6 +196,7 @@ class UnitFacts extends StatelessWidget {
               canOpen: (_) => false,
               onOpen: (_) {},
               inline: true,
+              bevelImages: true,
             ),
           ),
       ],
@@ -272,7 +271,8 @@ class _FactCard extends StatelessWidget {
     required this.lines,
     this.accent,
     this.highlightValue = false,
-    this.status,
+    this.primary,
+    this.primaryColor,
     this.action,
     this.compact = false,
   });
@@ -282,21 +282,25 @@ class _FactCard extends StatelessWidget {
   final List<String> lines;
   final Color? accent;
   final bool highlightValue;
-  final WorkspaceStatus? status;
+  final String? primary;
+  final Color? primaryColor;
   final Widget? action;
   final bool compact;
 
   static const _inset = 14.0;
   static const _spacing = 6.0;
+  static const _primarySize = 22.0;
+  static const _primaryLineHeight = 1.18;
   static const _lineHeight = 1.25;
 
   static double compactHeight(TextScaler scaler, {required bool hasError}) {
     final title = math.max(20, (scaler.scale(16) * _lineHeight).ceilToDouble());
-    final line = (scaler.scale(14) * _lineHeight).ceilToDouble();
-    final status = WorkspaceStatus.compactHeight(scaler).ceilToDouble();
+    final primary = (scaler.scale(_primarySize) * _primaryLineHeight)
+        .ceilToDouble();
+    final detail = (scaler.scale(14) * _lineHeight).ceilToDouble();
     final body = hasError
-        ? _spacing * 3 + math.max(44, status) + 3 * line
-        : _spacing * 2 + math.max(status + 2 * line, 3 * line);
+        ? _spacing * 3 + math.max(44, 2 * primary) + 3 * detail
+        : _spacing * 2 + 2 * primary + detail;
     return _inset * 2 + title + body;
   }
 
@@ -325,24 +329,35 @@ class _FactCard extends StatelessWidget {
             ),
           ],
         ),
-        if (status != null || action != null)
+        if (primary != null || action != null)
           Row(
             spacing: _spacing,
             children: [
-              if (status case final pill?) Flexible(child: pill),
+              if (primary case final value?)
+                Expanded(
+                  child: _boundedText(
+                    value,
+                    maxLines: 2,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: primaryColor,
+                      fontSize: _primarySize,
+                      height: _primaryLineHeight,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
               ?action,
             ],
           ),
         for (final (index, line) in lines.indexed)
           if (compact)
-            Tooltip(
-              message: line,
-              excludeFromSemantics: true,
-              child: Text(
-                line,
-                maxLines: lines.length > 1 && index == 0 ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 14, height: _lineHeight),
+            _boundedText(
+              line,
+              maxLines: action != null && index == lines.length - 1 ? 2 : 1,
+              style: const TextStyle(
+                color: workspaceSecondary,
+                fontSize: 14,
+                height: _lineHeight,
               ),
             )
           else
@@ -354,6 +369,21 @@ class _FactCard extends StatelessWidget {
                   : null,
             ),
       ],
+    ),
+  );
+
+  Widget _boundedText(
+    String value, {
+    required int maxLines,
+    TextStyle? style,
+  }) => Tooltip(
+    message: value,
+    excludeFromSemantics: true,
+    child: Text(
+      value,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: style,
     ),
   );
 }

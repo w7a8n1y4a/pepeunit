@@ -1471,10 +1471,50 @@ class AppModel extends ChangeNotifier {
     await _commit();
   }
 
-  Future<void> requestUnitFirmwareUpdate(String uuid) {
+  Future<void> requestUnitFirmwareUpdate(String uuid, {bool latest = true}) {
     final current = _signedTarget();
     return _clientFor(current.url)
-        .requestFirmwareUpdate(current.token!, uuid, latest: true);
+        .requestFirmwareUpdate(current.token!, uuid, latest: latest);
+  }
+
+  Future<void> sendUnitCommand(String unitUuid, String topic) async {
+    final command = unitInputCommands[topic];
+    if (command == null) throw ArgumentError.value(topic, 'topic');
+    final current = _signedTarget();
+    final api = _clientFor(current.url);
+    final token = current.token!;
+    final limit = cappedLimit(16);
+    for (var offset = 0; ; offset += limit) {
+      final page = await api.unitIos(
+        token: token,
+        offset: offset,
+        limit: limit,
+        unitUuid: unitUuid,
+        types: const ['Input'],
+        search: topic,
+      );
+      if (target?.url != current.url || target?.token != token) {
+        throw const LocalFailure(
+          'Активный инстанс или сеанс изменился.',
+          'The active instance or session changed.',
+        );
+      }
+      final input = page.ios.where((io) {
+        return io.unitUuid == unitUuid && io.input && io.topic == topic;
+      }).firstOrNull;
+      if (input != null) {
+        return api.publishInputMessage(
+          token,
+          input.uuid,
+          jsonEncode({'command': command}),
+        );
+      }
+      if (page.ios.isEmpty || offset + limit >= page.count) break;
+    }
+    throw LocalFailure(
+      'В выбранной версии аппарата нет входа $topic.',
+      'The selected unit version has no $topic input.',
+    );
   }
 
   Future<void> fireBoundDashboardShortcut(

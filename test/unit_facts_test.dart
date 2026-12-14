@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pepeunit_client/features/library/md_view.dart';
 import 'package:pepeunit_client/features/units/unit_facts.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/units/unit.dart';
@@ -24,8 +25,14 @@ void main() {
     bool documents = false,
     Unit? subject,
     String language = 'en',
+    double textScale = 1,
   }) => tester.pumpWidget(
     MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
       home: Scaffold(
         body: SingleChildScrollView(
           child: UnitFacts(
@@ -134,6 +141,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('primary firmware values stand out on narrow screens', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 960);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    const asset = 'wifi-relay-esp32s3-1.6.0.bin';
+    await openOverview(
+      tester,
+      language: 'ru',
+      textScale: 1.5,
+      subject: Unit.fromJson({
+        'uuid': 'relay',
+        'target_branch': 'main',
+        'current_tag_name': 'v1.5.9',
+        'selected_tag_name': 'v1.6.0',
+        'target_firmware_asset': asset,
+        'last_firmware_update_datetime': '2026-01-15T12:00:00Z',
+        'firmware_update_status': 'RequestSent',
+      }),
+    );
+
+    for (final value in ['Выбрано v1.6.0', 'main', asset, 'Запрошено']) {
+      final text = tester.widget<Text>(find.text(value));
+      expect(text.style?.fontSize, greaterThanOrEqualTo(20));
+      expect(text.maxLines, 2);
+      expect(find.byTooltip(value), findsOneWidget);
+    }
+    final pending = find.text('Запрошено');
+    expect(
+      tester.widget<Text>(pending).style?.color,
+      Theme.of(tester.element(pending)).textTheme.titleLarge?.color,
+    );
+    expect(
+      tester.widget<Text>(find.text('Устройство v1.5.9')).style?.fontSize,
+      lessThan(20),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'overview places telemetry first and the selected asset in its own card',
     (tester) async {
@@ -165,6 +213,12 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(Image), findsOneWidget);
+      final views = tester.widgetList<MdView>(find.byType(MdView));
+      expect(views, hasLength(2));
+      for (final view in views) {
+        expect(view.accent, const Color(0xFF89C9FF));
+        expect(view.bevelImages, isTrue);
+      }
       expect(
         tester.getTopLeft(find.text('Release asset')).dy,
         lessThan(tester.getTopLeft(find.text('Operating instructions')).dy),

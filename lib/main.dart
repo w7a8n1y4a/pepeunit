@@ -560,6 +560,11 @@ class _PepeunitAppState extends State<PepeunitApp> {
                     _unitViewLocation(state, UnitView.installation),
               ),
               GoRoute(
+                path: 'commands',
+                redirect: (_, state) =>
+                    _unitViewLocation(state, UnitView.commands),
+              ),
+              GoRoute(
                 path: 'work',
                 redirect: (_, state) => state.uri.path == state.matchedLocation
                     ? _unitViewLocation(state, UnitView.logs)

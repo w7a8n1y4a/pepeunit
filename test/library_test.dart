@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +23,7 @@ import 'package:pepeunit_client/features/library/doc_search_panel.dart';
 import 'package:pepeunit_client/features/library/docs_page.dart';
 import 'package:pepeunit_client/features/library/library_modal.dart';
 import 'package:pepeunit_client/features/library/tip_modal.dart';
+import 'package:pepeunit_client/features/units/firmware_markdown.dart';
 import 'package:pepeunit_client/features/workspace/detail_layout.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/hive/bevel.dart';
@@ -1601,6 +1604,72 @@ void main() {
       await open(tester, source: 'Просто абзац.\n');
       expect(find.text('Статья'), findsOneWidget);
     });
+
+    testWidgets(
+      'firmware Markdown images have beveled corners and still zoom',
+      (tester) async {
+        const url = 'https://example.test/diagram.png';
+        const source = '![Diagram]($url)';
+        const provider = NetworkImage(url);
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawColor(Colors.white, BlendMode.src);
+        final picture = recorder.endRecording();
+        final image = picture.toImageSync(80, 50);
+        picture.dispose();
+        final cache = PaintingBinding.instance.imageCache;
+        cache.putIfAbsent(
+          provider,
+          () => OneFrameImageStreamCompleter(
+            SynchronousFuture(ImageInfo(image: image)),
+          ),
+        );
+        addTearDown(() => cache.evict(provider));
+
+        final model = AppModel(store: MemoryVaultStore());
+        addTearDown(model.dispose);
+        Widget view(Widget body) => AppScope(
+          model: model,
+          child: MaterialApp(home: Scaffold(body: body)),
+        );
+        final imageClip = find.byWidgetPredicate(
+          (widget) =>
+              widget is ClipPath &&
+              widget.clipper is ShapeBorderClipper &&
+              (widget.clipper as ShapeBorderClipper).shape
+                  is BeveledRectangleBorder,
+        );
+        await tester.pumpWidget(view(const FirmwareMarkdown(source: source)));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<MdView>(find.byType(MdView)).accent,
+          const Color(0xFF89C9FF),
+        );
+        expect(imageClip, findsOneWidget);
+        expect(tester.getSize(imageClip), const Size(80, 50));
+        await tester.tap(imageClip);
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+        expect(find.byType(RawImage), findsNWidgets(2));
+        await tester.tap(find.byType(InteractiveViewer));
+        await tester.pumpAndSettle();
+
+        await tester.pumpWidget(
+          view(
+            MdView(
+              doc: parseMarkdown(source),
+              font: 16,
+              accent: Colors.blue,
+              canOpen: (_) => false,
+              onOpen: (_) {},
+              inline: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(RawImage), findsOneWidget);
+        expect(imageClip, findsNothing);
+      },
+    );
 
     testWidgets('a link scrolls to the heading of another article', (
       tester,

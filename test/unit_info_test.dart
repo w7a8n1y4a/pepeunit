@@ -58,12 +58,18 @@ void main() {
   testWidgets('viewing another unit does not call the restricted endpoint', (
     tester,
   ) async {
-    final requests = await openInfo(tester, owned: false, auto: false);
+    final requests = await openInfo(
+      tester,
+      owned: false,
+      auto: false,
+      route: '/units/u1/commands',
+    );
 
     expect(requests, ['/api/v1/units/u1']);
     expect(find.text('Состояние аппарата'), findsOneWidget);
     expect(find.text('Управление аппаратом'), findsNothing);
     expect(find.text('Логи'), findsNothing);
+    expect(find.text('Команды аппарата'), findsNothing);
     expect(_action('update-firmware'), findsNothing);
     expect(find.text('Выбрано v1'), findsOneWidget);
     expect(find.text('Устройство v0'), findsOneWidget);
@@ -96,6 +102,72 @@ void main() {
     ]);
     expect(find.text('Готово'), findsOneWidget);
   });
+
+  testWidgets('the creator can send all five standard commands', (
+    tester,
+  ) async {
+    final sent = <String, String>{};
+    final requests = await openInfo(
+      tester,
+      withDocumentation: true,
+      route: '/units/u1/commands',
+      commandMessages: sent,
+      latestUpdate: false,
+      pendingUpdate: true,
+    );
+
+    expect(find.text('Команды аппарата'), findsOneWidget);
+    expect(
+      tester.widget<CatalogButton>(_action('update-firmware')).onPressed,
+      isNull,
+    );
+    for (final action in [
+      'command-update',
+      'command-reset',
+      'command-log-sync',
+      'command-env-update',
+      'command-io-topics-update',
+    ]) {
+      final button = _action(action);
+      expect(tester.widget<CatalogButton>(button).onPressed, isNotNull);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('Команда отправлена'), findsOneWidget);
+    }
+    expect(requests, contains('/api/v1/units/u1/firmware/update'));
+    expect(sent, {
+      'reset': '{"command":"Reset"}',
+      'log_sync': '{"command":"LogSync"}',
+      'env_update': '{"command":"EnvUpdate"}',
+      'io_topics_update': '{"command":"IOTopicsUpdate"}',
+    });
+  });
+
+  testWidgets(
+    'a missing command input never sends to a similarly named topic',
+    (tester) async {
+      final sent = <String, String>{};
+      await openInfo(
+        tester,
+        route: '/units/u1/commands',
+        commandMessages: sent,
+        missingCommand: 'reset',
+      );
+
+      expect(
+        tester.widget<CatalogButton>(_action('command-update')).onPressed,
+        isNull,
+      );
+      await tester.tap(_action('command-reset'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('В выбранной версии аппарата нет входа reset.'),
+        findsOneWidget,
+      );
+      expect(sent, isEmpty);
+    },
+  );
 
   testWidgets('work sections preserve the unit portrait and open on demand', (
     tester,
@@ -301,6 +373,10 @@ Future<List<String>> openInfo(
   bool withDocumentation = false,
   String route = '/units/u1',
   KeyFilePort? files,
+  Map<String, String>? commandMessages,
+  String? missingCommand,
+  bool latestUpdate = true,
+  bool pendingUpdate = false,
 }) async {
   final requests = <String>[];
   var firmwareRequested = false;
@@ -321,8 +397,17 @@ Future<List<String>> openInfo(
     expect(request.headers['x-auth-token'], 't');
     if (request.url.path == '/api/v1/units/u1/firmware/update') {
       expect(request.method, 'POST');
-      expect(request.url.queryParameters, {'latest': 'true'});
+      expect(request.url.queryParameters, {if (latestUpdate) 'latest': 'true'});
       firmwareRequested = true;
+      return http.Response('', 204);
+    }
+    if (request.url.pathSegments.last == 'messages') {
+      expect(request.method, 'POST');
+      final input = request.url.pathSegments[3];
+      expect(input, startsWith('input-'));
+      final data = jsonDecode(request.body) as Map<String, Object?>;
+      commandMessages![input.substring('input-'.length)] =
+          data['state']! as String;
       return http.Response('', 204);
     }
     expect(request.method, 'GET');
@@ -346,7 +431,10 @@ Future<List<String>> openInfo(
               'target_firmware_asset': 'wifi-relay-esp32s3.bin',
             },
             'current_tag_name': 'v0',
-            if (firmwareRequested) 'firmware_update_status': 'Success',
+            if (firmwareRequested)
+              'firmware_update_status': 'Success'
+            else if (pendingUpdate)
+              'firmware_update_status': 'RequestSent',
             'unit_state': {
               'pu_tag_version': 'v0',
               'time': {'uptime': 15000, 'current_datetime': 1768478400000},
@@ -372,6 +460,29 @@ Future<List<String>> openInfo(
           200,
         );
       case '/api/v1/unit-io':
+        if (request.url.queryParameters['search_string'] case final topic?) {
+          expect(request.url.queryParameters['unit_uuid'], 'u1');
+          expect(request.url.queryParameters['type'], 'Input');
+          final rows = [
+            {
+              'uuid': 'custom-input',
+              'unit_uuid': 'u1',
+              'topic_name': 'custom_$topic',
+              'type': 'Input',
+            },
+            if (topic != missingCommand)
+              {
+                'uuid': 'input-$topic',
+                'unit_uuid': 'u1',
+                'topic_name': topic,
+                'type': 'Input',
+              },
+          ];
+          return http.Response(
+            jsonEncode({'count': rows.length, 'unit_ios': rows}),
+            200,
+          );
+        }
         return http.Response('{"count":0,"unit_ios":[]}', 200);
       case '/api/v1/unit-logs':
         return http.Response(

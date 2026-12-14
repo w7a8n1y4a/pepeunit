@@ -14,6 +14,101 @@ import 'firmware_markdown.dart';
 
 enum _UnitFile { asset, env, topics }
 
+class UnitCommandsContent extends StatelessWidget {
+  const UnitCommandsContent({
+    required this.language,
+    required this.assetAvailable,
+    required this.enabled,
+    required this.pending,
+    required this.sent,
+    required this.failure,
+    required this.onSend,
+    super.key,
+  });
+
+  final String language;
+  final bool assetAvailable;
+  final bool enabled;
+  final String? pending;
+  final String? sent;
+  final String? failure;
+  final ValueChanged<String> onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final commands = [
+      (
+        'update',
+        localized(
+          language,
+          'Обновить до выбранного тега',
+          'Update to selected tag',
+        ),
+        Icons.system_update_alt,
+      ),
+      for (final entry in unitInputCommands.entries)
+        (
+          entry.key,
+          unitCommandLabel(language, entry.value),
+          switch (entry.value) {
+            'Reset' => Icons.restart_alt,
+            'LogSync' => Icons.terminal,
+            'EnvUpdate' => Icons.tune,
+            _ => Icons.swap_horiz,
+          },
+        ),
+    ];
+    return DetailSection(
+      title: localized(language, 'Команды аппарата', 'Unit commands'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          if (failure case final error?)
+            CatalogError(language: language, error: error),
+          for (final (topic, label, icon) in commands) ...[
+            CatalogButton(
+              label: label,
+              icon: icon,
+              hint: 'command-${topic.replaceAll('_', '-')}',
+              fullWidth: true,
+              busy: pending == topic,
+              onPressed:
+                  enabled &&
+                      pending == null &&
+                      (topic != 'update' || assetAvailable)
+                  ? () => onSend(topic)
+                  : null,
+            ),
+            if (topic == 'update' && !assetAvailable)
+              Text(
+                localized(
+                  language,
+                  'У выбранного тега нет файла релиза.',
+                  'The selected tag has no release asset.',
+                ),
+                style: const TextStyle(color: workspaceSecondary),
+              ),
+            if (sent == topic)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: WorkspaceStatus(
+                  label: localized(
+                    language,
+                    'Команда отправлена',
+                    'Command sent',
+                  ),
+                  tone: WorkspaceStatusTone.success,
+                  live: true,
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class UnitInstallationContent extends StatefulWidget {
   const UnitInstallationContent({
     required this.unit,

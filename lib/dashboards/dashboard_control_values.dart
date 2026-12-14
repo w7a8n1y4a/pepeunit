@@ -9,15 +9,8 @@ import 'dashboard.dart';
 const dashboardControlMaxButtons = 16;
 const dashboardControlMaxPayloadBytes = 4096;
 
-const _dashboardPresetCommands = {
-  'env_update': 'EnvUpdate',
-  'io_topics_update': 'IOTopicsUpdate',
-  'log_sync': 'LogSync',
-  'reset': 'Reset',
-};
-
 bool hasDashboardControlPreset(String topic) =>
-    _dashboardPresetCommands.containsKey(topic);
+    unitInputCommands.containsKey(topic);
 
 bool canDashboardControlInput(UnitIo io, String? user) =>
     user != null &&
@@ -44,7 +37,7 @@ String dashboardControlCodec(UnitIoSchema? schema, String topic) {
 
 ({List<DashboardControlButton> buttons, bool toggle, String mode})
 dashboardControlDefaults(UnitIoSchema? schema, String topic, String language) {
-  if (_dashboardPresetCommands[topic] case final command?) {
+  if (unitInputCommands[topic] case final command?) {
     return (
       buttons: [
         DashboardControlButton(

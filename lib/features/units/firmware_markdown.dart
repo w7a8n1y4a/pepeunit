@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import '../../library/markdown.dart';
 import '../library/md_view.dart';
-import 'units_chrome.dart';
 
 Uri? firmwareLink(String? source, {Uri? baseUrl}) {
   final text = source?.trim();
@@ -49,9 +48,10 @@ class _FirmwareMarkdownState extends State<FirmwareMarkdown> {
   Widget build(BuildContext context) => MdView(
     doc: _doc,
     font: Theme.of(context).textTheme.bodyMedium?.fontSize ?? 14,
-    accent: widget.accent ?? unitsColor,
+    accent: widget.accent ?? const Color(0xFF89C9FF),
     inline: true,
     remoteDiagrams: false,
+    bevelImages: true,
     canOpen: (url) => _link(url) != null,
     onOpen: (url) {
       if (_link(url) case final link?) AppScope.of(context).openExternal(link);
