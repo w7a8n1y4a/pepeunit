@@ -470,10 +470,6 @@ class _DashboardPageState extends State<DashboardPage>
     }
   }
 
-  bool _supportsControls(Dashboard board) =>
-      isNativeDesktop ||
-      AppScope.of(context).showTestDashboardControls(board.uuid);
-
   Future<void> _tileEditor([
     DashboardPanel? existing,
     String kind = 'chart',
@@ -482,7 +478,6 @@ class _DashboardPageState extends State<DashboardPage>
     final type = existing?.type ?? kind;
     if (board == null ||
         _busy ||
-        (type == 'controls' && !_supportsControls(board)) ||
         (existing == null && board.tiles.length >= 32)) {
       return;
     }
@@ -849,31 +844,28 @@ class _DashboardPageState extends State<DashboardPage>
             onPressed: _busy ? null : () => setState(() => _draft = board),
           ),
         ),
-      if (draft == null) ...[
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 165),
-          child: CatalogButton(
-            label: localized(language, 'Добавить график', 'Add a chart'),
-            icon: Icons.add,
-            hint: 'panels',
-            iconOnly: compact,
-            primary: true,
-            onPressed: canAdd ? _tileEditor : null,
-          ),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 165),
+        child: CatalogButton(
+          label: localized(language, 'Добавить график', 'Add a chart'),
+          icon: Icons.add,
+          hint: 'panels',
+          iconOnly: compact,
+          primary: draft == null,
+          onPressed: canAdd ? _tileEditor : null,
         ),
-        if (_supportsControls(board))
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 200),
-            child: CatalogButton(
-              label: localized(language, 'Добавить управление', 'Add controls'),
-              icon: Icons.gamepad_outlined,
-              hint: 'add-controls',
-              iconOnly: width < 1260,
-              onPressed: canAdd ? () => _tileEditor(null, 'controls') : null,
-            ),
-          ),
-        _dashboardSettings(language, canAdd),
-      ],
+      ),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 220),
+        child: CatalogButton(
+          label: localized(language, 'Добавить управление', 'Add controls'),
+          icon: Icons.gamepad_outlined,
+          hint: 'add-controls',
+          iconOnly: width < 1260,
+          onPressed: canAdd ? () => _tileEditor(null, 'controls') : null,
+        ),
+      ),
+      if (draft == null) _dashboardSettings(language, canAdd),
     ];
   }
 
@@ -963,9 +955,6 @@ class _DashboardPageState extends State<DashboardPage>
 
   Widget _dashboardCanvas(Dashboard board, String language, bool fullscreen) {
     final actions = _canvasActions(board, language, fullscreen);
-    final tiles = _supportsControls(board)
-        ? board.tiles
-        : board.tiles.where((tile) => tile.type != 'controls').toList();
     const actionSize = 44.0;
     const spacing = 4.0;
     return LayoutBuilder(
@@ -980,7 +969,7 @@ class _DashboardPageState extends State<DashboardPage>
           children: [
             DashboardCanvas(
               key: _canvas,
-              tiles: tiles,
+              tiles: board.tiles,
               language: language,
               editing: _draft != null && !_saving,
               tileBuilder: (tile) => _chart(tile, language),

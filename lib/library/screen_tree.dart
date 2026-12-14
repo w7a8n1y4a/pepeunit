@@ -1412,6 +1412,12 @@ const screenTree = <ScreenNode>[
     tone: 'add',
   ),
   ScreenNode(
+    '/dashboards/:uuid#add-controls',
+    ScreenKind.cell,
+    'Добавить управление',
+    'Add controls',
+  ),
+  ScreenNode(
     '/dashboards/:uuid#edit-layout',
     ScreenKind.cell,
     'Редактировать',

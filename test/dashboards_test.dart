@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -511,12 +512,12 @@ void main() {
   });
 
   testWidgets(
-    'the permitted test dashboard can add and edit controls outside desktop',
+    'a signed-in user can add and save dashboard buttons',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1440, 850));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final api = _DashboardControlApi();
-      final model = _TestDashboardModel(api);
+      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
       addTearDown(model.dispose);
       model.vault.instances.add(
         InstanceRecord(
@@ -533,48 +534,73 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final addControls = find.byWidgetPredicate(
-        (widget) => widget is CatalogButton && widget.hint == 'add-controls',
+      Finder toolbarButton(String hint) => find.byWidgetPredicate(
+        (widget) => widget is CatalogButton && widget.hint == hint,
       );
+      final addControls = toolbarButton('add-controls');
+      final addChart = toolbarButton('panels');
       final editor = find.byType(DashboardControlEditor);
-      expect(addControls, findsNothing);
-      expect(find.text('Run command'), findsNothing);
-
-      model.allowControls = true;
-      model.notifyListeners();
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Run command'));
-      await tester.pumpAndSettle();
-      expect(api.sent, [('t', 'input', '0')]);
-
+      final supportsShortcuts =
+          !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
+      expect(find.text('Добавить график'), findsOneWidget);
+      expect(find.text('Добавить управление'), findsOneWidget);
       await tester.tap(addControls);
       await tester.pumpAndSettle();
       expect(
         tester.widget<DashboardControlEditor>(editor).dashboardUuid,
-        isNull,
+        supportsShortcuts ? _dashboard.uuid : null,
       );
       expect(tester.widget<DashboardControlEditor>(editor).panel, isNull);
-      Navigator.of(tester.element(editor)).pop();
-      await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.byWidgetPredicate(
-          (widget) => widget is CatalogButton && widget.hint == 'edit-layout',
-        ),
-      );
+      await tester.tap(find.text('Demo device'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Настройки плитки'));
+      await tester.tap(find.text('control'));
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<DashboardControlEditor>(editor).panel?.uuid,
-        'control',
-      );
       await tester.tap(find.text('Добавить кнопку'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Удалить кнопку'), findsNWidgets(2));
+      expect(
+        find.text('Горячая клавиша'),
+        supportsShortcuts ? findsNWidgets(2) : findsNothing,
+      );
+
+      Finder field(String label) => find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.label is Text &&
+            (widget.decoration!.label! as Text).data == label,
+      );
+      await tester.enterText(field('JSON').first, '0');
+      await tester.enterText(field('Подпись кнопки').last, 'Run command');
+      await tester.enterText(field('JSON').last, '1');
+      await tester.tap(find.text('Применить'));
+      await tester.pumpAndSettle();
+      final tile = api.saved!.tiles.single;
+      expect(tile.type, 'controls');
+      expect(tile.control?.buttons.map((button) => button.payload), ['0', '1']);
+      expect(editor, findsNothing);
+      await tester.tap(find.text('Run command'));
+      await tester.pumpAndSettle();
+      expect(api.sent, [('t', 'input', '1')]);
+
+      await tester.binding.setSurfaceSize(const Size(320, 680));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CatalogButton>(addChart).iconOnly, isTrue);
+      expect(tester.widget<CatalogButton>(addControls).iconOnly, isTrue);
+      await tester.tap(toolbarButton('edit-layout'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CatalogButton>(addChart).onPressed, isNotNull);
+      expect(tester.widget<CatalogButton>(addControls).onPressed, isNotNull);
+      await tester.tap(addControls);
+      await tester.pumpAndSettle();
+      expect(editor, findsOneWidget);
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
-    variant: const TargetPlatformVariant({TargetPlatform.android}),
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.linux,
+    }),
   );
 
   testWidgets('a hidden dashboard stops polling until it becomes visible', (
@@ -837,46 +863,11 @@ class _DashboardRefreshApi extends _DashApi {
   }
 }
 
-class _TestDashboardModel extends AppModel {
-  _TestDashboardModel(_DashboardControlApi api)
-    : super(store: MemoryVaultStore(), api: (_) => api);
-
-  bool allowControls = false;
-
-  @override
-  bool showTestDashboardControls(String dashboardUuid) =>
-      allowControls && dashboardUuid == _dashboard.uuid;
-}
-
 class _DashboardControlApi extends _DashboardRefreshApi {
   final sent = <(String, String, String)>[];
+  Dashboard? saved;
 
-  @override
-  Future<Dashboard> readDashboard(String token, String uuid) async =>
-      _dashboard.copyWith(
-        refreshSeconds: 0,
-        tiles: const [
-          DashboardPanel(
-            uuid: 'control',
-            title: 'Device controls',
-            type: 'controls',
-            x: -4,
-            y: -3,
-            w: 8,
-            h: 6,
-            control: DashboardControl(
-              unitIoUuid: 'input',
-              mode: 'buttons',
-              buttons: [
-                DashboardControlButton(label: 'Run command', payload: '0'),
-              ],
-            ),
-          ),
-        ],
-      );
-
-  @override
-  Future<UnitIo> readUnitIo(String token, String uuid) async => const UnitIo(
+  static const _input = UnitIo(
     uuid: 'input',
     type: 'Input',
     visibility: 'Private',
@@ -889,8 +880,7 @@ class _DashboardControlApi extends _DashboardRefreshApi {
     creatorUuid: 'me',
   );
 
-  @override
-  Future<Unit> readUnit(String token, String uuid) async => const Unit(
+  static const _unit = Unit(
     uuid: 'unit',
     iconUuid: '',
     visibility: 'Private',
@@ -902,6 +892,45 @@ class _DashboardControlApi extends _DashboardRefreshApi {
     creatorUuid: 'me',
     repoUuid: 'repo',
   );
+
+  @override
+  Future<Dashboard> readDashboard(String token, String uuid) async =>
+      saved ?? _dashboard.copyWith(refreshSeconds: 0);
+
+  @override
+  Future<Dashboard> saveDashboard(String token, Dashboard board) async =>
+      saved = board;
+
+  @override
+  Future<({int count, List<Unit> units})> units({
+    required String token,
+    required int offset,
+    required int limit,
+    String search = '',
+    String order = 'asc',
+    String? creatorUuid,
+    List<String>? visibility,
+    bool? auto,
+    String? repoUuid,
+    String? inputUuid,
+    bool includeIos = false,
+    List<String>? ioTypes,
+  }) async => (count: 1, units: const [_unit]);
+
+  @override
+  Future<({int count, List<UnitIo> ios})> unitIos({
+    required String token,
+    required int offset,
+    required int limit,
+    String? unitUuid,
+    String search = '',
+    List<String>? types,
+    String? outputUuid,
+    String order = 'asc',
+  }) async => (count: 1, ios: const [_input]);
+
+  @override
+  Future<void> checkInputState(String token, String uuid, String state) async {}
 
   @override
   Future<void> publishInputMessage(

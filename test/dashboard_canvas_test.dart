@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -605,7 +603,8 @@ void main() {
 
     await tester.tap(find.widgetWithText(CatalogButton, 'Edit'));
     await tester.pumpAndSettle();
-    expect(addButton, findsNothing);
+    expect(addButton, findsOneWidget);
+    expect(find.byTooltip('Add controls'), findsOneWidget);
     expect(
       tester
           .widget<CatalogButton>(
@@ -687,7 +686,7 @@ void main() {
   });
 
   testWidgets(
-    'dashboard commands are available only on native desktop',
+    'existing dashboard commands are visible on every client',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1440, 900);
@@ -719,11 +718,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final available =
-          !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
-      final count = available ? findsOneWidget : findsNothing;
-      expect(find.text('Device control'), count);
-      expect(find.widgetWithText(CatalogButton, 'Add controls'), count);
+      expect(find.text('Device control'), findsOneWidget);
+      expect(
+        find.widgetWithText(CatalogButton, 'Add controls'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(CatalogButton, 'Add a chart'), findsOneWidget);
     },
     variant: const TargetPlatformVariant({
       TargetPlatform.android,
