@@ -1,6 +1,6 @@
 # unit.yml
 
-Place `unit.yml` at the root of the Git repository. It defines the Unit environment and MQTT topic contract. Pepeunit 1.6 supports `contract_version: v1` and validates the selected tag's manifest when a Unit is created or its version changes. The maximum file size is 1 MiB.
+Place `unit.yml` at the root of the Git repository. It defines the Unit environment and MQTT topic contract. Pepeunit 1.6.0 supports version V1 of the contract and validates the selected tag's manifest when a Unit is created or its version changes. The maximum file size is 1 MiB.
 
 ## Minimal example
 
@@ -38,7 +38,7 @@ output:
 
 Section | What it defines
 -- | --
-`contract_version` | The manifest format and dictionary version. Use `v1` for 1.6
+`contract_version` | The manifest format and dictionary version. Use `v1` for Pepeunit 1.6.0
 `search` | Required fields `type`, `name`, `platforms`, and `description`. Used for repository search and README generation
 `docs` | Optional `installation`, `algorithm`, `video`, `schema`, `images`, and `models`. See [README generation](/developer/files/struct-readme)
 `env` | Custom environment variable declarations

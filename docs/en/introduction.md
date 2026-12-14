@@ -18,5 +18,5 @@ Pepeunit is an open-source platform for managing devices and programs from Git r
 ## Where to start
 
 - [Open the demo](https://pepeunit.com) and follow [Getting started](/user/start) to choose an instance and launch your first Unit.
-- Follow the [Unit developer guide](/developer/alg-create-unit) to connect your own program or device.
+- Follow [Developing with an agent](/developer/alg-create-unit) to create a Unit or a client library for your platform.
 - The [repository map](/development-pepeunit/maps) links to the client, server, and deployment source code.

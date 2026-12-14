@@ -84,7 +84,9 @@
     "text": "Unit developers",
     "collapsed": false,
     "items": [
-      { "text": "Unit creation algorithm", "link": "/developer/alg-create-unit" },
+      { "text": "Developing with an agent", "link": "/developer/alg-create-unit" },
+      { "text": "AGENTS.md — Create a Unit", "link": "/developer/unit/AGENTS" },
+      { "text": "AGENTS.md — Create an SDK", "link": "/developer/libraries/AGENTS" },
       {
         "text": "Files",
         "collapsed": true,
@@ -95,7 +97,8 @@
           { "text": ".env", "link": "/developer/files/struct-env-json" },
           { "text": "README.md", "link": "/developer/files/struct-readme" },
           { "text": ".gitignore", "link": "/developer/files/struct-gitignore" },
-          { "text": "Unit files and downloads", "link": "/developer/files/struct-archive-update" }
+          { "text": "Unit files and downloads", "link": "/developer/files/struct-archive-update" },
+          { "text": "Release assets", "link": "/developer/release-assets" }
         ]
       },
       {
@@ -108,16 +111,15 @@
         ]
       },
       {
-        "text": "MQTT interaction",
+        "text": "Protocol reference",
         "collapsed": true,
         "items": [
           { "text": "Standard Pepeunit MQTT commands", "link": "/developer/mqtt/default-mqtt-command" },
           { "text": "Standard MQTT state topics", "link": "/developer/mqtt/state-mqtt-send" },
-          { "text": "Structure of messages in MQTT topics", "link": "/developer/mqtt/struct-topic-messages" }
+          { "text": "Structure of messages in MQTT topics", "link": "/developer/mqtt/struct-topic-messages" },
+          { "text": "Unit state storage", "link": "/developer/state-storage-unit" }
         ]
-      },
-      { "text": "Unit state storage", "link": "/developer/state-storage-unit" },
-      { "text": "Compiling for different platforms", "link": "/developer/release-assets" }
+      }
     ]
   },
   {

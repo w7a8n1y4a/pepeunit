@@ -9,7 +9,7 @@ Server | `Rust` | [GitLab](https://git.pepemoss.com/pepe/pepeunit/pepeunit_serve
 
 ## Libraries
 
-The [SDK guide](/developer/libraries/framework) lists the revisions checked against the 1.6 protocol.
+[AGENTS.md for Units](/developer/unit/AGENTS#choose-an-sdk) lists the SDK repositories and explains how to test a revision against version V1 of the contract.
 
 Purpose | Lang | Installation | Work | Issue | Stack
 -- | -- | -- | -- | -- | --

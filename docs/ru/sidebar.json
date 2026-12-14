@@ -84,7 +84,9 @@
     "text": "Разработчику Unit",
     "collapsed": false,
     "items": [
-      { "text": "Алгоритм создания Unit", "link": "/developer/alg-create-unit" },
+      { "text": "Разработка с агентом", "link": "/developer/alg-create-unit" },
+      { "text": "AGENTS.md — Создание Unit", "link": "/developer/unit/AGENTS" },
+      { "text": "AGENTS.md — Создание SDK", "link": "/developer/libraries/AGENTS" },
       {
         "text": "Файлы",
         "collapsed": true,
@@ -95,7 +97,8 @@
           { "text": ".env", "link": "/developer/files/struct-env-json" },
           { "text": "README.md", "link": "/developer/files/struct-readme" },
           { "text": ".gitignore", "link": "/developer/files/struct-gitignore" },
-          { "text": "Файлы аппарата", "link": "/developer/files/struct-archive-update" }
+          { "text": "Файлы аппарата", "link": "/developer/files/struct-archive-update" },
+          { "text": "Файлы релиза", "link": "/developer/release-assets" }
         ]
       },
       {
@@ -108,16 +111,15 @@
         ]
       },
       {
-        "text": "MQTT Взаимодействие",
+        "text": "Справочник протокола",
         "collapsed": true,
         "items": [
           { "text": "Стандартные MQTT команды Pepeunit", "link": "/developer/mqtt/default-mqtt-command" },
           { "text": "Стандартные MQTT топики состояния", "link": "/developer/mqtt/state-mqtt-send" },
-          { "text": "Структура сообщений в MQTT топиках", "link": "/developer/mqtt/struct-topic-messages" }
+          { "text": "Структура сообщений в MQTT топиках", "link": "/developer/mqtt/struct-topic-messages" },
+          { "text": "Хранилище состояний Unit", "link": "/developer/state-storage-unit" }
         ]
-      },
-      { "text": "Хранилище состояний Unit", "link": "/developer/state-storage-unit" },
-      { "text": "Компиляция для разных платформ", "link": "/developer/release-assets" }
+      }
     ]
   },
   {

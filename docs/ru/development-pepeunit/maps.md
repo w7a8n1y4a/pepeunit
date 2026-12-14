@@ -9,7 +9,7 @@ Server | `Rust` | [GitLab](https://git.pepemoss.com/pepe/pepeunit/pepeunit_serve
 
 ## Библиотеки
 
-Проверенные ревизии для протокола 1.6 указаны в [справочнике SDK](/developer/libraries/framework).
+Репозитории SDK и порядок проверки выбранной ревизии с контрактом версии V1 перечислены в [AGENTS.md для Unit](/developer/unit/AGENTS#выбор-sdk).
 
 Purpose | Lang | Installation | Work | Issue | Stack
 -- | -- | -- | -- | -- | --

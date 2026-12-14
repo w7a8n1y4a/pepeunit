@@ -94,6 +94,7 @@ flutter:
     - docs/ru/developer/files/
     - docs/ru/developer/libraries/
     - docs/ru/developer/mqtt/
+    - docs/ru/developer/unit/
     - docs/ru/development-pepeunit/
     - docs/ru/development-pepeunit/mechanics/
     - docs/ru/development-pepeunit/tests/
@@ -111,6 +112,7 @@ flutter:
     - docs/en/developer/files/
     - docs/en/developer/libraries/
     - docs/en/developer/mqtt/
+    - docs/en/developer/unit/
     - docs/en/development-pepeunit/
     - docs/en/development-pepeunit/mechanics/
     - docs/en/development-pepeunit/tests/
