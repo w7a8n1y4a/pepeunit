@@ -8,23 +8,25 @@ The server determines the [selected tag](/development-pepeunit/mechanics/update-
 2. Overlay saved values from the encrypted object and then the user's edits.
 3. Generate missing `PU_SECRET_KEY` and `PU_ENCRYPT_KEY` values.
 4. Insert current addresses, the token, instance settings, and `PU_TAG_VERSION`.
-5. Return the declared fields.
+5. Keep the fields declared by the manifest or supplied by the contract dictionary.
 
-The creator receives this object in JSON. The device and the Unit files menu provide [`.env` text](/developer/files/struct-env-json).
+## Editor template
+
+The creator receives JSON with every `env` key for the selected tag. When neither a value nor a `default` is available, the editor shows `null` for a `nullable: true` field, an empty string for other string fields, and `null` as a placeholder for other types. Names beginning with `PUC_` follow the same rules as other user-defined keys.
 
 ## Validation
 
-Saving, device reads, and dotenv downloads check required fields, types, and manifest constraints. The creator can open a partial object and fill missing values. `GET /units/{uuid}/env/max-size` estimates the maximum `.env` size in Unicode code points from declared constraints.
+Saving and downloading [`.env`](/developer/files/struct-env-json) check required fields, types, and manifest constraints. Fill in unset required fields before saving. An unset nullable field is exported to `.env` as `null`. An unset optional string is exported as an empty string if the schema allows it. An optional field without a valid value can be absent from `.env` even though its key appears in the editor. `GET /units/{uuid}/env/max-size` estimates the maximum `.env` length in Unicode code points from the declared constraints.
 
 ## Algorithm examples
 
 ### First environment
 
-Open the editor, fill required variables without defaults, and save. The saved object includes the generated keys. The server inserts the selected tag on read.
+Open the editor, fill in required variables without defaults, and save. The saved object includes the generated keys. The server inserts `PU_TAG_VERSION` from the selected version on read.
 
 ### Version change
 
-The server rebuilds saved environment values against the target manifest. New keys get their defaults when declared, and removed keys are dropped. Use the [manual update preview](/development-pepeunit/mechanics/update-system#preview-a-manual-update) for manual changes.
+The server rebuilds the environment against the target manifest. New keys appear in the editor with defaults or placeholders. Keys removed from the manifest are dropped. Use the [manual update preview](/development-pepeunit/mechanics/update-system#preview-a-manual-update) for manual changes.
 
 ### Editing and reset
 

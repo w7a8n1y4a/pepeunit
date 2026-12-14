@@ -318,6 +318,7 @@ class UnitEnvPanel extends StatefulWidget {
 class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
   final _text = CodeController(language: CodeLanguage.json);
   String _baseline = '';
+  bool _hasEmptySettings = false;
   num? _maxChars;
 
   @override
@@ -339,13 +340,20 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
     final clean = _text.text == _baseline;
     final problem = syntax?.text ?? failure;
     final maxChars = _maxChars;
-    final sizeHint = maxChars == null
-        ? null
-        : localized(
-            language,
-            'Максимум $maxChars симв. в окружении',
-            'Maximum of $maxChars characters in the environment',
-          );
+    final hints = [
+      if (_hasEmptySettings)
+        localized(
+          language,
+          'Заполните обязательные поля по манифесту.',
+          'Fill in the required settings from the manifest.',
+        ),
+      if (maxChars != null)
+        localized(
+          language,
+          'Максимум $maxChars симв. в окружении',
+          'Maximum of $maxChars characters in the environment',
+        ),
+    ];
     return CodeModal(
       fullPage: true,
       embedded: widget.embedded,
@@ -358,7 +366,7 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
       color: unitsColor,
       onClose: widget.onClose,
       barrierCloses: clean && pending == null,
-      note: problem ?? sizeHint,
+      note: problem ?? (hints.isEmpty ? null : hints.join('\n')),
       noteColor: problem == null ? hexMuted : errorColor,
       text: _text.text,
       copy: () => _text.text,
@@ -402,6 +410,9 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
     );
     setState(() {
       _baseline = pretty;
+      _hasEmptySettings = env.values.any(
+        (value) => value == null || value == '',
+      );
       failure = null;
     });
     final maxChars = await ask((model) => model.unitEnvMaxChars(widget.uuid));

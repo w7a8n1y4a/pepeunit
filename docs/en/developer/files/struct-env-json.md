@@ -1,6 +1,6 @@
 # Unit environment
 
-The creator edits the environment as a JSON object in the client. The device reads the same values from `.env`, available in the Unit files menu and through the API. [`unit.yml`](/developer/files/struct-unit-yml) declares the fields and their allowed values.
+The creator edits a JSON template with every `env` key from the selected tag's [`unit.yml`](/developer/files/struct-unit-yml). The device reads validated values from `.env`, available in the Unit files menu and through the API.
 
 ## Standard Pepeunit variables
 
@@ -18,7 +18,7 @@ Variables | Purpose
 
 The paths below are relative to `/api/v1`.
 
-- `GET /units/{uuid}/env` returns JSON to the creator and `.env` text to the Unit.
+- `GET /units/{uuid}/env` returns the JSON template to the creator. Unit requests and requests with `Accept: text/plain` receive validated `.env` text.
 - `PATCH /units/{uuid}/env` accepts an `env_json_string` field containing a JSON object as a string. The server validates and stores the environment.
 - `DELETE /units/{uuid}/env` resets the saved values.
 - `GET /units/{uuid}/env/max-size` returns `max_chars`, the calculated maximum length of the serialized `.env` in Unicode code points.

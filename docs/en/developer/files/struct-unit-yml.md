@@ -69,6 +69,8 @@ Type | Parameters
 
 `optional: true` allows an absent field. `nullable: true` allows `null`. Environment bounds apply recursively inside elements, fields, and variants. `example` illustrates a valid value. `default` provides an initial value. Use `secret: true` for secret fields and keep actual keys and passwords in the Unit environment.
 
+The editor template includes every `env` key, including fields without `default`. If a setting can stay `null` on some platforms, declare it as `nullable: true` and explain when it needs a value. [Environment generation](/development-pepeunit/mechanics/alg-env)
+
 ## Transport and routing
 
 A top-level IO declaration can set `codec` and `qos`. The dictionary defaults to `json`, with `utf8` for plain strings and `raw` for bytes. Supported QoS values are `0` and `1`. With QoS 1, handlers must account for repeated delivery.

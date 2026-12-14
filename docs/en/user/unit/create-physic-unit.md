@@ -4,9 +4,9 @@ After [creating a Unit](/user/unit/create-unit), install its program and environ
 
 ## Environment variables
 
-Open `Units` → the Unit card → `Environment variables`. The Unit creator can edit the environment as JSON. Custom fields are declared in the `env` section of [`unit.yml`](/developer/files/struct-unit-yml). The repository README explains each field and how to start the Unit.
+Open `Units` → the Unit card → `Environment variables`. The JSON editor shows all settings declared in the `env` section of [`unit.yml`](/developer/files/struct-unit-yml) for the selected version. The repository README explains each field and how to start the Unit.
 
-- Fill in required fields that have no default in the manifest. Keep numbers, booleans, and objects in their JSON types.
+- Fill in unset required fields. Optional settings can stay unset. Leave `null` where the field allows it. Keep numbers, booleans, and objects in their JSON types.
 - Tap `Save` before the first firmware download. The server validates the values, adds runtime fields, and stores the encrypted environment. The editor displays the calculated maximum length of the device file.
 - `Reset` removes the saved values. Read the environment again, fill in the required fields, and save it before the next installation. [How the server builds the environment](/development-pepeunit/mechanics/alg-env).
 

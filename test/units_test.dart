@@ -380,8 +380,16 @@ void main() {
     );
   });
 
-  testWidgets('environment opens as json', (tester) async {
-    final api = _UnitsApi();
+  testWidgets('environment template keeps empty, null and saved values', (
+    tester,
+  ) async {
+    final template = <String, Object?>{
+      'DELAY_PUB_MSG': 1,
+      'PUC_WIFI_SSID': '',
+      'PUC_WIFI_PASS': 'saved password',
+      'PUC_TLS_CA': null,
+    };
+    final api = _UnitsApi()..env = template;
     final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
     await model.load();
     model.vault.instances.add(
@@ -402,9 +410,27 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsOneWidget);
-    expect(find.textContaining('DELAY_PUB_MSG'), findsOneWidget);
-    expect(find.text('Максимум 2048 симв. в окружении'), findsOneWidget);
+    final editor = find.byType(TextField);
+    expect(editor, findsOneWidget);
+    expect(
+      envObject(tester.widget<TextField>(editor).controller!.text),
+      template,
+    );
+    expect(find.textContaining('Заполните обязательные поля'), findsOneWidget);
+    expect(
+      find.textContaining('Максимум 2048 симв. в окружении'),
+      findsOneWidget,
+    );
+
+    final settings = {...template, 'PUC_WIFI_SSID': 'Office Wi-Fi'};
+    await tester.enterText(editor, envText(settings));
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(api.savedEnv, settings);
+    expect(
+      envObject(tester.widget<TextField>(editor).controller!.text),
+      settings,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -592,13 +618,23 @@ class _UnitsApi extends PepeunitApi {
   final requests = <({int offset, int limit})>[];
   String? creator;
   Map<String, Object?>? env;
+  Map<String, Object?>? savedEnv;
 
   @override
   Future<num> unitEnvMaxChars(String token, String uuid) async => 2048;
 
   @override
   Future<Map<String, Object?>> unitEnv(String token, String uuid) async {
-    return env ?? {'DELAY_PUB_MSG': 1};
+    return savedEnv ?? env ?? {'DELAY_PUB_MSG': 1};
+  }
+
+  @override
+  Future<void> setUnitEnv(
+    String token,
+    String uuid,
+    Map<String, Object?> env,
+  ) async {
+    savedEnv = env;
   }
 
   @override

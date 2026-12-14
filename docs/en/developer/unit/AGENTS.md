@@ -30,13 +30,16 @@ Verify the chosen SDK revision on the target platform using the [instance test s
 
 Start with `unit.yml` from `universal_test_unit` in the [reference table](#reference-files). Put your manifest at the root of the Unit repository. Set `contract_version: v1` and supply the required `search.type`, `search.name`, `search.platforms`, and `search.description` fields. Use specific build target identifiers such as `esp8266`, `esp32c6`, and `linux-arm64`. The manifest limit is 1 MiB.
 
-- In `env`, describe user settings, types, defaults, and constraints. Mark secrets with `secret: true` and keep the actual values in the Unit's environment.
+- In `env`, describe all user settings, types, defaults, and constraints. If a setting can stay `null`, declare `nullable: true` and explain when it needs a value. Mark secrets with `secret: true`, use placeholders such as `<PASSWORD>` in examples, and keep actual values in the Unit's environment.
 - In `input` and `output`, declare unique names, types, size limits, codecs, and the required QoS (`0` or `1`). Use UCUM units for physical quantities. The server adds standard fields and topics from `dictionary.yml` for contract version V1. Omit those declarations or refer to them with `{}`.
-- Document installation, startup, and updates in `README.md`. Exclude `.env` and the local topic cache from Git.
+- In `docs.installation`, describe first-time installation through Pepeunit in a few steps. Explain how to select the tag and the asset for the platform, enter first-run settings, download the asset and `.env` through **Unit files**, install the program, and verify startup. If initial flashing requires a separate image, attach it to the same release and name the files for first installation and updates. Keep build steps, CI, and firmware internals in the developer documentation.
+- In `docs.algorithm`, describe how the Unit works. Exclude `.env` and the local topic cache from Git.
 
 To get the published manifest URL, open the Unit repository in GitLab, select the Git tag for the version you are testing, and open the root `unit.yml`. The file view URL has the form `https://git.pepemoss.com/<repository-path>/-/blob/<tag>/unit.yml`. To download the YAML, choose **Open raw** or replace `/blob/` with `/raw/` in the URL. Use your local `unit.yml` before publishing the tag.
 
 Upload the file in **Manifest validation** on the **Tools** page (`/library/tools`) of a Pepeunit 1.6.0 instance. To validate through the API, send the file in the `file` field of a `multipart/form-data` request to `POST /api/v1/manifests/validate`. A valid manifest returns `200` with an empty array `[]`.
+
+Always generate `README.md` from the validated `unit.yml`. Sign in to the instance, open **Tools → README generator**, and save the generated file at the repository root. Through the API, send the validated file in the multipart `file` field of `POST /api/v1/manifests/readme` with a user token. Repeat validation and generation after every change to `unit.yml`. [README generation reference](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/en/developer/files/struct-readme.md).
 
 ## Startup and reconnection
 
