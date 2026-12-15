@@ -2,10 +2,11 @@
 
 ## Client
 
-1. Add `AGENTS.md` guides to the documentation for creating Units and developing the client library.
+1. Review the design of the entire app.
+2. Export dashboards as templates.
+3. Explore ways to simplify link creation.
+4. Explore ways to make it easier to open the DataPipe for a specific UnitIO.
 
 ## Units
 
-1. Create repositories for ESP8266 and ESP32 development containers, including scripts and Dockerfiles.
-2. Migrate Python Units to Rust.
-3. Move all non-compiled Units to compiled builds.
+1. Move all non-compiled Units to compiled builds.
