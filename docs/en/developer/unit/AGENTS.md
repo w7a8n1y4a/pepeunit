@@ -49,6 +49,10 @@ Enable network recovery and handle SDK errors. On `EnvUpdate`, apply the applica
 
 You can use Ethernet, another IP interface, or an external gateway in place of Wi-Fi. An external gateway handles REST and MQTT on the Unit's behalf. For memory-constrained controllers, test TLS on the target hardware. A single trusted root certificate can cover HTTPS when it validates the required hosts. Verify hostnames, time, and the chain of trust, including for downloads that follow redirects. If the device cannot use HTTPS, provide a TLS gateway or explicitly deploy it in an isolated network configured for HTTP. Configure MQTT TLS separately.
 
+## Memory use
+
+Size buffers and set queue limits to fit the supported device with the least available RAM. Account for peak memory use when the application and SDK run together. Verify supported operations under load on that device.
+
 ## Logging
 
 Write plain console lines in the form `1234 ms INFO wifi: message`. Use monotonic time since startup in milliseconds, the full uppercase level, a short component name, and a message. Apply `PU_MIN_LOG_LEVEL` to both console and MQTT logs. The V1 dictionary defaults to `Info`.

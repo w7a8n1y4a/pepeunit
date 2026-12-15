@@ -60,6 +60,10 @@ Read their addresses from the topic map. All five inputs accept JSON with a `com
 
 Publish JSON to `state` on startup and at intervals set by `PU_STATE_SEND_INTERVAL`. Send a nonempty `pu_tag_version` for the version actually installed. The server uses it to confirm the update. Include available `time`, `memory`, `network`, and `cpu` fields using the dictionary's units. The dictionary defaults to QoS 0 for `state` and `log`.
 
+## Memory use
+
+Size buffers and set queue limits to fit the supported device with the least available RAM. Account for peak memory use when the application and SDK run together. Verify supported operations under load on that device.
+
 ## Logging
 
 Write plain console lines in the form `1234 ms INFO wifi: message`. Use monotonic time since startup in milliseconds, the full uppercase level, a short component name, and a message. Apply `PU_MIN_LOG_LEVEL` to both console and MQTT logs. The V1 dictionary defaults to `Info`.
