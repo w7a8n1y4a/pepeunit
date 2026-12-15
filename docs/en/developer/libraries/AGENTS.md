@@ -58,7 +58,25 @@ Read their addresses from the topic map. All five inputs accept JSON with a `com
 | `log_sync` / `LogSync` | Send buffered log entries through `log` |
 | `reset` / `Reset` | Restart the device or process. If the application manages the restart, signal it to restart |
 
-Publish JSON to `state` on startup and at intervals set by `PU_STATE_SEND_INTERVAL`. Send a nonempty `pu_tag_version` for the version actually installed. The server uses it to confirm the update. Include available `time`, `memory`, `network`, and `cpu` fields using the dictionary's units. Send a nonempty JSON array to `log` with a `level`, `text`, and optional RFC 3339 `create_datetime` in each object. Use the levels `Debug`, `Info`, `Warning`, `Error`, and `Critical`. Honor `PU_MIN_LOG_LEVEL`, `PU_MAX_LOG_LENGTH`, and the 4096-byte text limit per entry. The dictionary defaults to QoS 0 for both outputs.
+Publish JSON to `state` on startup and at intervals set by `PU_STATE_SEND_INTERVAL`. Send a nonempty `pu_tag_version` for the version actually installed. The server uses it to confirm the update. Include available `time`, `memory`, `network`, and `cpu` fields using the dictionary's units. The dictionary defaults to QoS 0 for `state` and `log`.
+
+## Logging
+
+Write plain console lines in the form `1234 ms INFO wifi: message`. Use monotonic time since startup in milliseconds, the full uppercase level, a short component name, and a message. Apply `PU_MIN_LOG_LEVEL` to both console and MQTT logs. The V1 dictionary defaults to `Info`.
+
+| Level | Record |
+| --- | --- |
+| `Debug` | Each received input with its manifest name and payload size. Keep individual packet, publish, and subscription traces here |
+| `Info` | Startup, network readiness, and outcomes of standard commands from the V1 dictionary. Keep these records sparse |
+| `Warning` | Recovered failures or degraded operation |
+| `Error` | Failed operations, loss of broker connection or Wi-Fi |
+| `Critical` | A fault or operation that stops or restarts the Unit |
+
+Record safe metadata only. Keep secrets, credentials, and message payloads out of both logs. Honor `PU_MAX_LOG_LENGTH` with a bounded buffer and cap pending command work. Send buffered records after MQTT subscriptions are restored and on `LogSync` (`log_sync`).
+
+On MQTT `log`, send a nonempty JSON array with `level` in title case, `text` prefixed with the component, and optional RFC 3339 `create_datetime` when the clock is synchronized. Limit each `text` to 4096 bytes. Use the QoS from the topic map.
+
+Use the same logging conventions in [the Unit](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/en/developer/unit/AGENTS.md#logging).
 
 ## Verification
 

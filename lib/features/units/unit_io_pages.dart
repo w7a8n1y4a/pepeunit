@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
 import '../../app_scope.dart';
+import '../../dashboards/dashboard_control_values.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../instances/network_view.dart';
@@ -27,6 +28,7 @@ import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 import 'unit_access_page.dart';
+import 'unit_io_send_panel.dart';
 import 'unit_panels.dart';
 import 'unit_pipe_pages.dart';
 import 'units_chrome.dart';
@@ -275,7 +277,16 @@ class UnitIoPage extends StatefulWidget {
   State<UnitIoPage> createState() => _UnitIoPageState();
 }
 
-enum _UnitIoView { overview, value, typing, pipe, links, access, settings }
+enum _UnitIoView {
+  overview,
+  value,
+  typing,
+  send,
+  pipe,
+  links,
+  access,
+  settings,
+}
 
 class _UnitIoPageState extends State<UnitIoPage> {
   final _scroll = ScrollController();
@@ -397,7 +408,11 @@ class _UnitIoPageState extends State<UnitIoPage> {
     final datapipe =
         owned && model.portraitOf(model.target?.url ?? '')?.datapipe != false;
     final access = owned && io.visibility == 'Private';
+    final send =
+        model.signedIn && canDashboardControlInput(io, model.target?.userUuid);
+    final schema = _schema;
     final view = switch (_view) {
+      _UnitIoView.send when !send => _UnitIoView.overview,
       _UnitIoView.settings when !owned => _UnitIoView.overview,
       _UnitIoView.pipe when !datapipe => _UnitIoView.overview,
       _UnitIoView.links when !io.input => _UnitIoView.overview,
@@ -423,6 +438,13 @@ class _UnitIoPageState extends State<UnitIoPage> {
         icon: Icons.data_object_outlined,
         hint: 'typing',
       ),
+      if (send)
+        (
+          view: _UnitIoView.send,
+          title: localized(language, 'Отправка', 'Send'),
+          icon: Icons.send_outlined,
+          hint: 'send',
+        ),
       if (datapipe)
         (
           view: _UnitIoView.pipe,
@@ -474,6 +496,21 @@ class _UnitIoPageState extends State<UnitIoPage> {
       _UnitIoView.overview => _overview(language, io, showPipe: datapipe),
       _UnitIoView.value => UnitIoValuePanel(io: io),
       _UnitIoView.typing => _typing(language, io),
+      _UnitIoView.send =>
+        schema == null
+            ? DetailSection(
+                title: localized(
+                  language,
+                  'Сообщение на вход',
+                  'Input message',
+                ),
+                child: _schemaStatus(language),
+              )
+            : UnitIoSendPanel(
+                key: ValueKey((_session, io.uuid, schema.yaml)),
+                io: io,
+                schema: schema,
+              ),
       _UnitIoView.pipe => UnitPipePage(
         key: ValueKey((_session, io.uuid)),
         uuid: io.uuid,

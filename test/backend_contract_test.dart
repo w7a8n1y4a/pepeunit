@@ -747,6 +747,118 @@ void main() {
     },
   );
 
+  for (final format in [
+    (
+      field: 'type: string\n  nullable: true',
+      label: 'JSON',
+      text: ' null ',
+      wire: 'null',
+    ),
+    (field: 'type: string', label: 'Текст', text: ' Test\n ', wire: ' Test\n '),
+    (field: 'type: bytes', label: 'HEX', text: 'BE EF', wire: 'vu8='),
+    (field: 'type: bytes', label: 'Base64', text: ' v u 8 = ', wire: 'vu8='),
+  ]) {
+    testWidgets('input topic sends ${format.label} using the topic contract', (
+      tester,
+    ) async {
+      final narrow = format.label == 'JSON';
+      tester.view.physicalSize = narrow
+          ? const Size(375, 812)
+          : const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final sent = <Object?>[];
+      final api = _api((request) async {
+        switch (request.url.path) {
+          case '$_root/unit-io/io-a':
+            return _json({
+              'uuid': 'io-a',
+              'creator_uuid': 'me',
+              'unit_uuid': 'unit-a',
+              'type': 'Input',
+              'visibility_level': 'Public',
+              'topic_name': 'receiver',
+            });
+          case '$_root/unit-io/io-a/schema':
+            return _json({
+              'yaml': 'receiver:\n  ${format.field}',
+              'value_type_yaml': format.field,
+            });
+          case '$_root/unit-io/io-a/messages':
+            expect(request.method, 'POST');
+            sent.add(jsonDecode(request.body));
+            return http.Response('', 204);
+          case '$_root/units':
+            return _json({'count': 0, 'units': []});
+          default:
+            throw StateError('Unexpected URL ${request.url.path}');
+        }
+      });
+      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+      addTearDown(model.dispose);
+      model.vault.instances.add(
+        InstanceRecord(
+          url: devInstanceUrl,
+          token: 't',
+          userUuid: 'me',
+          active: true,
+        ),
+      );
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(
+            home: UnitIoPage(unitUuid: 'unit-a', uuid: 'io-a'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (narrow) {
+        await tester.tap(find.bySemanticsLabel('Раздел топика'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Отправка'));
+      await tester.pumpAndSettle();
+      if (format.label == 'HEX') {
+        await tester.tap(find.bySemanticsLabel('Формат байтов'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('HEX'));
+        await tester.pumpAndSettle();
+      }
+      final editor = find.byType(TextField);
+      final decoration = tester.widget<TextField>(editor).decoration;
+      expect(decoration?.labelText, format.label);
+      expect(decoration?.floatingLabelBehavior, FloatingLabelBehavior.always);
+      final caption = find.descendant(
+        of: editor,
+        matching: find.text(format.label),
+      );
+      final contents = find.descendant(
+        of: editor,
+        matching: find.byType(EditableText),
+      );
+      expect(
+        tester.getBottomLeft(caption).dy,
+        lessThan(tester.getTopLeft(contents).dy),
+      );
+      if (format.label != 'Текст') {
+        await tester.enterText(editor, '!');
+        await tester.tap(find.text('Отправить'));
+        await tester.pumpAndSettle();
+        expect(find.text('Проверьте формат сообщения.'), findsOneWidget);
+        expect(sent, isEmpty);
+      }
+      await tester.enterText(editor, format.text);
+      await tester.tap(find.text('Отправить'));
+      await tester.pumpAndSettle();
+      expect(sent, [
+        {'state': format.wire},
+      ]);
+      expect(find.text('Сообщение отправлено.'), findsOneWidget);
+    });
+  }
+
   for (final input in [true, false]) {
     testWidgets(
       'settings autosave only the changed field for ${input ? 'an input' : 'an output'}',

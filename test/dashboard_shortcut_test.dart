@@ -1,16 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pepeunit_client/account/vault.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
+import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
 import 'package:pepeunit_client/dashboards/dashboard_shortcut.dart';
 import 'package:pepeunit_client/desktop/desktop_channel.dart';
 import 'package:pepeunit_client/desktop/desktop_controls.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
+import 'package:pepeunit_client/hive/hex_scene.dart' show addColor;
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/locale/failure.dart';
 
@@ -80,6 +84,7 @@ class _ShortcutApi extends PepeunitApi {
 }
 
 AppModel _model(MemoryVaultStore store, _ShortcutApi api) {
+  debugDefaultTargetPlatformOverride ??= TargetPlatform.linux;
   final model = AppModel(store: store, api: (_) => api);
   model.vault.instances.add(
     InstanceRecord(
@@ -96,9 +101,6 @@ AppModel _model(MemoryVaultStore store, _ShortcutApi api) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
-    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-  });
   tearDown(() {
     debugDefaultTargetPlatformOverride = null;
   });
@@ -248,9 +250,11 @@ void main() {
     expect(model.dashboardShortcuts, hasLength(1));
   });
 
-  test(
-    'the native plugin registers and dispatches a dashboard binding',
-    () async {
+  testWidgets(
+    'the native plugin dispatches and highlights the matching dashboard button',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1100, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final api = _ShortcutApi();
       final model = _model(MemoryVaultStore(), api);
       final scope = model.controlScope!;
@@ -283,7 +287,21 @@ void main() {
       addTearDown(controls.dispose);
       await controls.start();
       await registered.future;
-      await Future<void>.delayed(Duration.zero);
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(home: DashboardPage(uuid: 'board')),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Color? buttonBorder(String label) => tester
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, label))
+          .style!
+          .side!
+          .resolve({})
+          ?.color;
+      expect(buttonBorder('Off'), isNot(addColor));
 
       final sent = Completer<void>();
       await messenger.handlePlatformMessage(
@@ -292,8 +310,14 @@ void main() {
         (_) => sent.complete(),
       );
       await sent.future;
+      await tester.pumpAndSettle();
       expect(api.published, [('primary', _off.payload)]);
+      expect(buttonBorder('On'), isNot(addColor));
+      expect(buttonBorder('Off'), addColor);
+      await tester.pump(const Duration(seconds: 1));
+      expect(buttonBorder('Off'), isNot(addColor));
     },
+    variant: const TargetPlatformVariant({TargetPlatform.linux}),
   );
 
   test('dashboard shortcuts are dormant outside native desktop', () async {

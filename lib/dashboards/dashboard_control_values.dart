@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:yaml/yaml.dart';
 
 import '../locale/languages.dart';
+import '../units/code_format.dart';
 import '../units/unit.dart';
 import 'dashboard.dart';
 
@@ -20,17 +21,19 @@ bool canDashboardControlInput(UnitIo io, String? user) =>
 
 String dashboardControlCodec(UnitIoSchema? schema, String topic) {
   if (schema == null) return 'json';
+  var field = _map(schema.valueType);
   try {
     final yaml = loadYaml(schema.yaml);
-    final declaration = yaml is Map ? yaml[topic] : null;
-    final codec = declaration is Map ? declaration['codec'] : null;
+    final declaration = _map(yaml is Map ? yaml[topic] : null);
+    final codec = declaration['codec'];
     if (codec is String) return codec;
+    if (field.isEmpty) field = declaration;
   } on YamlException {
     // The value definition remains usable when raw YAML cannot be parsed.
   }
-  return switch (_map(schema.valueType)['type']) {
+  return switch (field['type']) {
     'bytes' => 'raw',
-    'string' => 'utf8',
+    'string' when field['nullable'] != true => 'utf8',
     _ => 'json',
   };
 }
@@ -186,31 +189,7 @@ String dashboardControlMessagePayload(
   String codec, {
   bool hex = false,
 }) {
-  final String payload;
-  switch (codec) {
-    case 'raw':
-      var source = text.replaceAll(RegExp(r'\s+'), '');
-      if (hex) {
-        if (source.toLowerCase().startsWith('0x')) source = source.substring(2);
-        if (source.length.isOdd ||
-            !RegExp(r'^[0-9a-fA-F]*$').hasMatch(source)) {
-          throw const FormatException('Expected pairs of hexadecimal digits');
-        }
-        payload = base64Encode([
-          for (var i = 0; i < source.length; i += 2)
-            int.parse(source.substring(i, i + 2), radix: 16),
-        ]);
-      } else {
-        payload = base64Encode(base64Decode(source));
-      }
-    case 'utf8':
-      payload = text;
-    case 'json':
-      payload = text.trim();
-      jsonDecode(payload);
-    default:
-      throw const FormatException('Unknown message codec');
-  }
+  final payload = unitInputMessagePayload(text, codec, hex: hex);
   if (utf8.encode(payload).length > dashboardControlMaxPayloadBytes) {
     throw const FormatException('Message is too long');
   }

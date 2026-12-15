@@ -35,3 +35,27 @@ String? decodeBase64Text(String raw) {
     return null;
   }
 }
+
+String unitInputMessagePayload(String text, String codec, {bool hex = false}) {
+  switch (codec) {
+    case 'json':
+      final payload = text.trim();
+      jsonDecode(payload);
+      return payload;
+    case 'utf8':
+      return text;
+    case 'raw':
+      var source = text.replaceAll(RegExp(r'\s+'), '');
+      if (!hex) return base64Encode(base64Decode(source));
+      if (source.toLowerCase().startsWith('0x')) source = source.substring(2);
+      if (source.length.isOdd || !RegExp(r'^[0-9a-fA-F]*$').hasMatch(source)) {
+        throw const FormatException('Expected pairs of hexadecimal digits');
+      }
+      return base64Encode([
+        for (var i = 0; i < source.length; i += 2)
+          int.parse(source.substring(i, i + 2), radix: 16),
+      ]);
+    default:
+      throw const FormatException('Unknown message codec');
+  }
+}

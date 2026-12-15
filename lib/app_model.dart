@@ -112,6 +112,7 @@ class AppModel extends ChangeNotifier {
     _apiCache.clear();
     _apiClient.close();
     _noticeClient?.close();
+    unawaited(_dashboardShortcutActivations.close());
     super.dispose();
   }
 
@@ -1327,6 +1328,12 @@ class AppModel extends ChangeNotifier {
     return api.setInputState(current.token!, uuid, state);
   }
 
+  Future<void> publishUnitIoMessage(String uuid, String payload) {
+    final current = _signedTarget();
+    return _clientFor(current.url)
+        .publishInputMessage(current.token!, uuid, payload);
+  }
+
   Future<void> validateDashboardControlPayload(
     String unitIoUuid,
     String payload,
@@ -1424,6 +1431,13 @@ class AppModel extends ChangeNotifier {
   Set<String> failedDesktopShortcuts = const {};
   ({String scope, String error})? _backgroundControlFailure;
   final _runningDashboardControls = <(String, String, String), Future<void>>{};
+  final _dashboardShortcutActivations =
+      StreamController<
+        ({String scope, DashboardShortcutTarget target})
+      >.broadcast();
+
+  Stream<({String scope, DashboardShortcutTarget target})>
+  get dashboardShortcutActivations => _dashboardShortcutActivations.stream;
 
   String? get controlShortcutId => switch (vault.controlShortcut) {
     final shortcut? => 'open:$shortcut',
@@ -1528,6 +1542,9 @@ class AppModel extends ChangeNotifier {
       action.unitIoUuid,
       action.payload,
     );
+    if (!_disposed && dataPipeEnabled && controlScope == scope) {
+      _dashboardShortcutActivations.add((scope: scope, target: target));
+    }
   }
 
   Future<void> fireDashboardControl(

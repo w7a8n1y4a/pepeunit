@@ -648,6 +648,13 @@ const screenTree = <ScreenNode>[
     'Type',
   ),
   ScreenNode(
+    '/units/:uuid/io/:io#send',
+    ScreenKind.cell,
+    'Отправка сообщения',
+    'Send message',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
     '/units/:uuid/io/:io#editor',
     ScreenKind.cell,
     'Редактировать YAML',

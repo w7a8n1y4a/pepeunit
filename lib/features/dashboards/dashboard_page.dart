@@ -670,6 +670,7 @@ class _DashboardPageState extends State<DashboardPage>
           language: language,
           control: control,
           tileUuid: tile.uuid,
+          dashboardUuid: widget.uuid,
           enabled: enabled,
         ),
       );
@@ -862,6 +863,7 @@ class _DashboardPageState extends State<DashboardPage>
           icon: Icons.gamepad_outlined,
           hint: 'add-controls',
           iconOnly: width < 1260,
+          primary: draft == null,
           onPressed: canAdd ? () => _tileEditor(null, 'controls') : null,
         ),
       ),

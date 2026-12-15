@@ -719,11 +719,17 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Device control'), findsOneWidget);
-      expect(
-        find.widgetWithText(CatalogButton, 'Add controls'),
-        findsOneWidget,
-      );
-      expect(find.widgetWithText(CatalogButton, 'Add a chart'), findsOneWidget);
+      final controls = find.widgetWithText(CatalogButton, 'Add controls');
+      final chart = find.widgetWithText(CatalogButton, 'Add a chart');
+      expect(tester.widget<CatalogButton>(controls).primary, isTrue);
+      expect(tester.widget<CatalogButton>(chart).primary, isTrue);
+
+      await tester.tap(find.widgetWithText(CatalogButton, 'Edit'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CatalogButton>(controls).primary, isFalse);
+      expect(tester.widget<CatalogButton>(chart).primary, isFalse);
+      final done = find.widgetWithText(CatalogButton, 'Done');
+      expect(tester.widget<CatalogButton>(done).primary, isTrue);
     },
     variant: const TargetPlatformVariant({
       TargetPlatform.android,

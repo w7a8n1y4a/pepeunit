@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
@@ -74,6 +75,56 @@ void main() {
     );
     expect(toggle.toggle, isTrue);
     expect(toggle.buttons.map((button) => button.payload), ['false', 'true']);
+  });
+
+  testWidgets('the linked input in Commands opens its DataPipe details', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final model = _ControlsModel();
+    addTearDown(model.dispose);
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, _) => Scaffold(
+            body: TextButton(
+              child: const Text('Open editor'),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => DashboardControlEditor(
+                  model: model,
+                  language: 'en',
+                  position: (x: 0, y: 0, w: 8, h: 5),
+                ),
+              ),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/units/:unit/io/:io/pipe',
+          builder: (_, state) => Scaffold(body: Text(state.uri.path)),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.tap(find.text('Open editor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Demo device'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('control'));
+    await tester.pumpAndSettle();
+
+    final topicLink = find.widgetWithText(ListTile, 'control');
+    await tester.tap(topicLink);
+    await tester.pumpAndSettle();
+    expect(find.text('/units/unit/io/input/pipe'), findsOneWidget);
+    expect(model.sent, isEmpty);
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(topicLink, findsOneWidget);
   });
 
   testWidgets(

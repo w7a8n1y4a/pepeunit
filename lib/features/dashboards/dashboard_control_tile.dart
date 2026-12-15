@@ -23,6 +23,7 @@ class DashboardControlTile extends StatefulWidget {
     required this.language,
     required this.control,
     required this.tileUuid,
+    this.dashboardUuid,
     this.enabled = true,
     this.preview = false,
     this.onSent,
@@ -33,6 +34,7 @@ class DashboardControlTile extends StatefulWidget {
   final String language;
   final DashboardControl control;
   final String tileUuid;
+  final String? dashboardUuid;
   final bool enabled;
   final bool preview;
   final VoidCallback? onSent;
@@ -47,6 +49,8 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
     borderRadius: BorderRadius.all(Radius.circular(6)),
   );
   Timer? _confirmation;
+  StreamSubscription<({String scope, DashboardShortcutTarget target})>?
+  _shortcutActivations;
   bool _pending = false;
   int? _sent;
   String? _error;
@@ -63,9 +67,22 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
       widget.enabled && !_pending && (widget.preview || widget.model.signedIn);
 
   @override
+  void initState() {
+    super.initState();
+    _listenForShortcuts();
+  }
+
+  @override
   void didUpdateWidget(DashboardControlTile oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.model != widget.model ||
+        oldWidget.dashboardUuid != widget.dashboardUuid ||
+        oldWidget.preview != widget.preview) {
+      unawaited(_shortcutActivations?.cancel());
+      _listenForShortcuts();
+    }
     if (oldWidget.model == widget.model &&
+        oldWidget.dashboardUuid == widget.dashboardUuid &&
         oldWidget.tileUuid == widget.tileUuid &&
         oldWidget.preview == widget.preview &&
         (oldWidget.control == widget.control ||
@@ -87,9 +104,38 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
 
   @override
   void dispose() {
+    unawaited(_shortcutActivations?.cancel());
     _confirmation?.cancel();
     _message?.dispose();
     super.dispose();
+  }
+
+  void _listenForShortcuts() {
+    _shortcutActivations = widget.preview || widget.dashboardUuid == null
+        ? null
+        : widget.model.dashboardShortcutActivations.listen(_highlightShortcut);
+  }
+
+  void _highlightShortcut(
+    ({String scope, DashboardShortcutTarget target}) activation,
+  ) {
+    final target = activation.target;
+    if (!mounted ||
+        widget.dashboardUuid != target.dashboardUuid ||
+        widget.tileUuid != target.tileUuid ||
+        widget.model.controlScope != activation.scope ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    final control = widget.control;
+    final matching = control.buttons.indexed
+        .where((entry) {
+          return dashboardControlButtonFingerprint(control, entry.$2) ==
+              target.fingerprint;
+        })
+        .take(2)
+        .toList();
+    if (matching.length == 1) _confirm(matching.single.$1);
   }
 
   void _confirm(int? index) {
@@ -165,6 +211,7 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
     VoidCallback? onPressed, {
     double? minimumHeight,
     Color? color,
+    bool confirmed = false,
     bool compact = false,
     int maxLines = 2,
   }) {
@@ -181,7 +228,9 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
           shape: _surfaceShape,
-          side: BorderSide(color: color ?? workspaceBorder),
+          side: confirmed
+              ? const BorderSide(color: addColor, width: 2)
+              : BorderSide(color: color ?? workspaceBorder),
           padding: EdgeInsets.symmetric(
             horizontal: compact ? 6 : 10,
             vertical: compact ? 3 : 6,
@@ -215,6 +264,7 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
         _enabled ? () => _send(index: 0) : null,
         minimumHeight: (constraints.maxHeight - 14).clamp(38, 84).toDouble(),
         color: dashboardCommandColor(buttons.single.color),
+        confirmed: _confirmed && _sent == 0,
         compact: compact,
       );
     }
@@ -237,6 +287,7 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
               button.label,
               _enabled ? () => _send(index: index) : null,
               color: dashboardCommandColor(button.color),
+              confirmed: _confirmed && _sent == index,
               compact: compact,
             ),
           ),

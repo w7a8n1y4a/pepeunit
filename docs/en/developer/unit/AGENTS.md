@@ -30,8 +30,8 @@ Verify the chosen SDK revision on the target platform using the [instance test s
 
 Start with `unit.yml` from `universal_test_unit` in the [reference table](#reference-files). Put your manifest at the root of the Unit repository. Set `contract_version: v1` and supply the required `search.type`, `search.name`, `search.platforms`, and `search.description` fields. Use specific build target identifiers such as `esp8266`, `esp32c6`, and `linux-arm64`. The manifest limit is 1 MiB.
 
-- In `env`, describe all user settings, types, defaults, and constraints. If a setting can stay `null`, declare `nullable: true` and explain when it needs a value. Mark secrets with `secret: true`, use placeholders such as `<PASSWORD>` in examples, and keep actual values in the Unit's environment.
-- In `input` and `output`, declare unique names, types, size limits, codecs, and the required QoS (`0` or `1`). Use UCUM units for physical quantities. The server adds standard fields and topics from `dictionary.yml` for contract version V1. Omit those declarations or refer to them with `{}`.
+- In `env`, describe the Unit's user settings, types, defaults, and constraints. The server adds the standard variables and their defaults from `dictionary.yml`, so omit them from `env`. If a setting can stay `null`, declare `nullable: true` and explain when it needs a value. Mark secrets with `secret: true`, use placeholders such as `<PASSWORD>` in examples, and keep actual values in the Unit's environment.
+- In `input` and `output`, declare unique names, types, size limits, codecs, and the required QoS (`0` or `1`). Use UCUM units for physical quantities. Omit standard topics from `dictionary.yml` or refer to them with `{}`.
 - In `docs.installation`, describe first-time installation through Pepeunit in a few steps. Explain how to select the tag and the asset for the platform, enter first-run settings, download the asset and `.env` from **Installation**, install the program, and verify startup. If initial flashing requires a separate image, attach it to the same release and name the files for first installation and updates. Keep build steps, CI, and firmware internals in the developer documentation.
 - In `docs.algorithm`, describe how the Unit works. Exclude `.env` and the local topic cache from Git.
 
@@ -48,6 +48,24 @@ On first startup, load the Unit's `.env` into its working directory or persisten
 Enable network recovery and handle SDK errors. On `EnvUpdate`, apply the application settings provided by the SDK at runtime, such as a new measurement interval. On `IOTopicsUpdate`, keep using the manifest names for inputs and outputs so the SDK can change their addresses at runtime. Support a controlled restart on `Reset` and report `state` and `log`.
 
 You can use Ethernet, another IP interface, or an external gateway in place of Wi-Fi. An external gateway handles REST and MQTT on the Unit's behalf. For memory-constrained controllers, test TLS on the target hardware. A single trusted root certificate can cover HTTPS when it validates the required hosts. Verify hostnames, time, and the chain of trust, including for downloads that follow redirects. If the device cannot use HTTPS, provide a TLS gateway or explicitly deploy it in an isolated network configured for HTTP. Configure MQTT TLS separately.
+
+## Logging
+
+Write plain console lines in the form `1234 ms INFO wifi: message`. Use monotonic time since startup in milliseconds, the full uppercase level, a short component name, and a message. Apply `PU_MIN_LOG_LEVEL` to both console and MQTT logs. The V1 dictionary defaults to `Info`.
+
+| Level | Record |
+| --- | --- |
+| `Debug` | Each received input with its manifest name and payload size. Keep individual packet, publish, and subscription traces here |
+| `Info` | Startup, network readiness, and outcomes of standard commands from the V1 dictionary. Keep these records sparse |
+| `Warning` | Recovered failures or degraded operation |
+| `Error` | Failed operations, loss of broker connection or Wi-Fi |
+| `Critical` | A fault or operation that stops or restarts the Unit |
+
+Record safe metadata only. Keep secrets, credentials, and message payloads out of both logs. Honor `PU_MAX_LOG_LENGTH` with a bounded buffer and cap pending command work. Send buffered records after MQTT subscriptions are restored and on `LogSync` (`log_sync`).
+
+On MQTT `log`, send a nonempty JSON array with `level` in title case, `text` prefixed with the component, and optional RFC 3339 `create_datetime` when the clock is synchronized. Limit each `text` to 4096 bytes. Use the QoS from the topic map.
+
+See the [SDK agent guide](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/en/developer/libraries/AGENTS.md#logging) for transport implementation.
 
 ## Build and update
 

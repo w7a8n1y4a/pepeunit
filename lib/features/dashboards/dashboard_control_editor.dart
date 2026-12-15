@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
 import '../../dashboards/dashboard.dart';
@@ -24,7 +25,13 @@ part 'dashboard_control_payload_editor.dart';
 
 enum _ControlTab { devices, commands, settings, preview }
 
-typedef _ControlInput = ({String uuid, String unitName, String topic});
+typedef _ControlInput = ({
+  String uuid,
+  String unitUuid,
+  String creatorUuid,
+  String unitName,
+  String topic,
+});
 
 class DashboardControlEditor extends StatefulWidget {
   const DashboardControlEditor({
@@ -139,7 +146,13 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
         // The input can be shared separately from its device.
       }
       if (!mounted || request != _request) return;
-      await _loadTarget((uuid: io.uuid, unitName: name, topic: io.topic));
+      await _loadTarget((
+        uuid: io.uuid,
+        unitUuid: io.unitUuid,
+        creatorUuid: io.creatorUuid,
+        unitName: name,
+        topic: io.topic,
+      ));
     } catch (error) {
       if (mounted && request == _request) {
         setState(() {
@@ -578,6 +591,8 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
                     } else {
                       _loadTarget((
                         uuid: io.uuid,
+                        unitUuid: unit.uuid,
+                        creatorUuid: io.creatorUuid,
                         unitName: unit.name,
                         topic: io.topic,
                       ), replace: true);
@@ -643,6 +658,7 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
 
   Widget _commands() {
     final input = _input;
+    final router = GoRouter.maybeOf(context);
     return Column(
       spacing: 12,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -652,6 +668,26 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
             padding: const EdgeInsets.only(left: 14, top: 4, bottom: 4),
             child: ListTile(
               contentPadding: const EdgeInsets.only(right: 6),
+              leading: router == null ? null : const Icon(Icons.open_in_new),
+              onTap: router == null || _validating || input.unitUuid.isEmpty
+                  ? null
+                  : () {
+                      final model = widget.model;
+                      if (_scope == null || model.controlScope != _scope) {
+                        return;
+                      }
+                      final pipe =
+                          model.dataPipeEnabled &&
+                          unitOwnedBy(
+                            input.creatorUuid,
+                            model.target?.userUuid,
+                          );
+                      final unit = Uri.encodeComponent(input.unitUuid);
+                      final io = Uri.encodeComponent(input.uuid);
+                      router.push<void>(
+                        '/units/$unit/io/$io${pipe ? '/pipe' : ''}',
+                      );
+                    },
               title: Text(
                 input.topic,
                 maxLines: 1,
