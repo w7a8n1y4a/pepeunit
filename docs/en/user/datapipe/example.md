@@ -13,7 +13,8 @@ filters:
   type_input_value: Text
   max_rate: 5
   last_unique_check: false
-  max_size: 100
+  max_size: 0
+  max_chars: 500
 processing_policy:
   policy_type: LastValue
 ```

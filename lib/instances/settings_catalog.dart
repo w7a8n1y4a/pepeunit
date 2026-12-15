@@ -474,7 +474,7 @@ final settingCategories = <SettingCategory>[
       ),
       _flag(
         'pu_datapipe_default_last_value_enable',
-        'Посл. значение',
+        'Последнее значение по умолчанию',
         'Default last value',
       ),
       _whole(

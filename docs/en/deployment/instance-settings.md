@@ -142,7 +142,7 @@ Setting | Default | Range | Purpose
 pu_datapipe_buffer_flush_interval | 5 | 1..3600 | How often the buffer is written to [ClickHouse](/deployment/dependencies/clickhouse), in seconds
 pu_datapipe_buffer_max_size | 1000 | 1..1000000 | Buffer size at which the write happens ahead of schedule
 pu_datapipe_config_sync_interval | 60 | 1..86400 | How often pipelines are reread from the database, in seconds
-pu_datapipe_default_last_value_enable | True | - | Enable `LastValue` by default for new custom IOs
+pu_datapipe_default_last_value_enable | True | - | Enable `LastValue` for new custom IOs. Turning this on also fills missing DataPipe configurations on existing IOs
 pu_datapipe_limit_unit_io_per_one_panel | 10 | 1..32 | Maximum `UnitIO` assignments per dashboard tile
 pu_datapipe_nrecords_cleanup_interval | 3600 | 1..604800 | How often extra records of the `NRecords` policy are deleted, in seconds
 pu_datapipe_mqtt_keepalive | 60 | 1..600 | Period of the connection check with [EMQX](/deployment/dependencies/emqx), in seconds

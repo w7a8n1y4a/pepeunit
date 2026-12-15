@@ -142,7 +142,7 @@ pu_mqtt_max_client_connection_rate | 100/s | - | Лимит новых подк�
 pu_datapipe_buffer_flush_interval | 5 | 1..3600 | Как часто буфер записывается в [ClickHouse](/deployment/dependencies/clickhouse), в секундах
 pu_datapipe_buffer_max_size | 1000 | 1..1000000 | Размер буфера, при котором запись происходит раньше срока
 pu_datapipe_config_sync_interval | 60 | 1..86400 | Как часто конвейеры перечитываются из базы, в секундах
-pu_datapipe_default_last_value_enable | True | - | Включать `LastValue` по умолчанию для новых пользовательских IO
+pu_datapipe_default_last_value_enable | True | - | Включать `LastValue` для новых пользовательских IO. При включении также заполняются пустые конфигурации DataPipe существующих IO
 pu_datapipe_limit_unit_io_per_one_panel | 10 | 1..32 | Сколько `UnitIO` можно привязать к одной плитке панели
 pu_datapipe_nrecords_cleanup_interval | 3600 | 1..604800 | Как часто удаляются лишние записи политики `NRecords`, в секундах
 pu_datapipe_mqtt_keepalive | 60 | 1..600 | Период проверки связи с [EMQX](/deployment/dependencies/emqx), в секундах

@@ -1,16 +1,23 @@
 # DataPipe
 
-DataPipe processes input and output `UnitIO` messages within the 1.6 server. It filters messages, transforms and stores samples, and generates alerts. [IO payload types and constraints](/developer/mqtt/struct-topic-messages) are checked before the pipeline. DataPipe stores a processed copy. Links deliver messages according to the [MQTT and type rules](/user/unit/io).
+DataPipe processes input and output `UnitIO` messages on the 1.6.0 server. It filters messages, transforms and stores samples, and generates alerts. [IO payload types and constraints](/developer/mqtt/struct-topic-messages) are checked before the pipeline. DataPipe stores a processed copy. Links deliver messages according to the [MQTT and type rules](/user/unit/io).
 
 ## Enabling
 
 1. Check that the instance has `pu_ff_datapipe_enable` enabled. Open a Unit you created, then `Inputs and outputs` → the relevant `UnitIO` → `DataPipe`.
-2. Turn on `DataPipe`. Open the `Editor` and configure the YAML. If `pu_datapipe_default_last_value_enable` is on, the server configures `LastValue` for newly created custom IOs.
+2. Turn on `DataPipe`. Open the `Editor` and configure the YAML.
 3. Save the configuration. Open `Data` and check for samples after publishing a message. [Dashboards](/user/dashboards) use stored samples.
+
+## Defaults
+
+- The standard `state` and `log` outputs start with `Permanent` and a `TimeWindow` of 86,400 seconds.
+- The standard `update`, `env_update`, `io_topics_update`, `log_sync`, and `reset` inputs start with `Permanent` and `LastValue`.
+- **Default last value** enables `Permanent` and `LastValue` for new custom IOs. Turning it on also fills empty configurations on existing IOs. Users retain control of saved configurations and their toggles.
+- The default `LastValue` accepts one message every five seconds. It uses `Number` for `int` and `float`, and `Text` with a 500-character limit for other types.
 
 ## Unit logs
 
-The standard `log` output starts with a `TimeWindow` of 86,400 seconds. It keeps all received batches while DataPipe collection is enabled, with rate and size filters and duplicate checking turned off. Edit the configuration in `Inputs and outputs` → `log` → `DataPipe`.
+The `log` output keeps all received batches while DataPipe collection is enabled, with rate and size filters and duplicate checking turned off by default. Edit the configuration in `Inputs and outputs` → `log` → `DataPipe`.
 
 Filters and retention policies apply to whole MQTT batches. `NRecords` counts batches, and `LastValue` keeps the latest batch. If you add transformations, keep the resulting JSON array valid so that [`Logs`](/user/unit/manage#control-unit) can display its entries.
 
@@ -44,6 +51,7 @@ MQTT processing excludes the endpoints. Use dates with a time zone.
 | `max_rate` | Minimum seconds between accepted messages. `0` or an omitted field removes this limit |
 | `last_unique_check` | When `true`, compares the incoming value with the last value after transformation. Defaults to `false` |
 | `max_size` | Length limit in bytes before transformations. `0` or an omitted field removes the pipeline limit. Binary messages are measured in Base64 |
+| `max_chars` | Length limit in Unicode characters before transformations. Binary messages are measured in Base64 |
 
 Numeric list entries and bounds must fit the manifest range for the `UnitIO`. The `max_size` cannot exceed the MQTT payload limit in [instance settings](/deployment/instance-settings#mqtt).
 
