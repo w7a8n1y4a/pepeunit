@@ -41,6 +41,7 @@ class _RepoPageState extends State<RepoPage> {
   var _confirmDelete = false;
   String? _pending;
   var _loading = true;
+  var _versionsRevision = 0;
   Timer? _clock;
   Timer? _poll;
   DateTime? _syncUntil;
@@ -59,6 +60,7 @@ class _RepoPageState extends State<RepoPage> {
     if (oldWidget.uuid == widget.uuid) return;
     _stopWatch();
     _repo = null;
+    _pending = null;
     _credentials = widget.showCredentials;
     _confirmDelete = false;
     _load();
@@ -216,6 +218,7 @@ class _RepoPageState extends State<RepoPage> {
                           scope: scaleTickMax,
                           path: '/registry/repo/${widget.uuid}/versions',
                           embedded: true,
+                          refreshRevision: _versionsRevision,
                         ),
                       ],
                     ),
@@ -453,6 +456,7 @@ class _RepoPageState extends State<RepoPage> {
 
   Future<void> _load() async {
     final model = AppScope.of(context);
+    final uuid = widget.uuid;
     if (!model.signedIn) {
       setState(() {
         _loading = false;
@@ -465,14 +469,14 @@ class _RepoPageState extends State<RepoPage> {
       _failure = null;
     });
     try {
-      final repo = await model.readRepo(widget.uuid);
-      if (!mounted) return;
+      final repo = await model.readRepo(uuid);
+      if (!mounted || widget.uuid != uuid) return;
       setState(() {
         _repo = repo;
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || widget.uuid != uuid) return;
       setState(() {
         _loading = false;
         _failure = '$error';
@@ -483,19 +487,21 @@ class _RepoPageState extends State<RepoPage> {
   Future<void> _refresh() async {
     if (_pending != null || _loading) return;
     final model = AppScope.of(context);
+    final uuid = widget.uuid;
     setState(() {
       _pending = 'card';
       _failure = null;
     });
     try {
-      final repo = await model.readRepo(widget.uuid);
-      if (!mounted) return;
+      final repo = await model.readRepo(uuid);
+      if (!mounted || widget.uuid != uuid) return;
       setState(() {
         _repo = repo;
+        _versionsRevision++;
         _pending = null;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || widget.uuid != uuid) return;
       setState(() {
         _pending = null;
         _failure = '$error';
@@ -570,9 +576,15 @@ class _RepoPageState extends State<RepoPage> {
       final repo = await model.readRepo(widget.uuid);
       if (!mounted || _syncUntil != until) return;
       final updating = repo.syncStatus == 'Processing';
-      final done = _sawUpdating && !updating;
+      final synced =
+          repo.syncStatus == 'Updated' &&
+          (_sawUpdating || repo.syncLast != _repo?.syncLast);
+      final done = (_sawUpdating && !updating) || synced;
       if (updating) _sawUpdating = true;
-      setState(() => _repo = repo);
+      setState(() {
+        _repo = repo;
+        if (synced) _versionsRevision++;
+      });
       if (done || !DateTime.now().isBefore(until)) _finishWatch();
     } catch (_) {
       // One missed read should not end the minute.
@@ -584,13 +596,14 @@ class _RepoPageState extends State<RepoPage> {
   Future<void> _sync() async {
     if (_pending != null || _syncUntil != null) return;
     final model = AppScope.of(context);
+    final uuid = widget.uuid;
     setState(() {
       _pending = 'sync';
       _failure = null;
     });
     try {
-      await model.updateLocalRepo(widget.uuid);
-      if (!mounted) return;
+      await model.updateLocalRepo(uuid);
+      if (!mounted || widget.uuid != uuid) return;
       _stopWatch();
       _syncUntil = DateTime.now().add(const Duration(minutes: 1));
       setState(() {
@@ -602,7 +615,7 @@ class _RepoPageState extends State<RepoPage> {
       });
       await _pollRepo();
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || widget.uuid != uuid) return;
       setState(() {
         _pending = null;
         _failure = '$error';

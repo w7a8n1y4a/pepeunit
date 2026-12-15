@@ -70,6 +70,11 @@ Build a Unit for Pepeunit 1.6.0 using contract V1.
   - One trusted root can cover HTTPS if it validates the required hosts. Check hostname, time, and trust chain through redirects.
   - For devices without HTTPS support, use a TLS gateway or explicitly configure HTTP on an isolated network.
 
+## Code structure
+
+- Use `main` or `app_main` to show how the Unit initializes, starts, and shuts down.
+- Give hardware access, data processing, and state management clear module boundaries. Use the SDK for transport.
+
 ## Memory use
 
 - Size buffers and queues for the supported device with the least available RAM.

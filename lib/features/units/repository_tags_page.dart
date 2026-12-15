@@ -25,6 +25,7 @@ class RepositoryTagsPage extends StatefulWidget {
     this.branches = const [],
     this.embedded = false,
     this.repository,
+    this.refreshRevision = 0,
     super.key,
   });
 
@@ -36,6 +37,7 @@ class RepositoryTagsPage extends StatefulWidget {
   final int scope;
   final bool embedded;
   final RegistryRepo? repository;
+  final int refreshRevision;
 
   @override
   State<RepositoryTagsPage> createState() => _RepositoryTagsPageState();
@@ -59,10 +61,18 @@ class _RepositoryTagsPageState extends State<RepositoryTagsPage>
   @override
   void didUpdateWidget(RepositoryTagsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.branch == oldWidget.branch) return;
-    _branch = widget.branch;
+    final branchChanged = widget.branch != oldWidget.branch;
+    if (!branchChanged && widget.refreshRevision == oldWidget.refreshRevision) {
+      return;
+    }
+    if (branchChanged) _branch = widget.branch;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) retune();
+      if (!mounted) return;
+      if (branchChanged) {
+        retune();
+      } else {
+        load();
+      }
     });
   }
 

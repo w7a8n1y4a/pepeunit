@@ -631,11 +631,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('v1.2'), findsOneWidget);
+    final initialReads = api.tagBranches.length;
     final sync = find.bySemanticsLabel('Синхронизировать репо');
     await tester.ensureVisible(sync);
     await tester.tap(sync);
     await tester.pump();
     expect(api.watches, 1);
+    expect(api.tagBranches, hasLength(initialReads));
     expect(find.byKey(const ValueKey('repo-sync-status')), findsOneWidget);
     expect(
       tester
@@ -658,7 +661,10 @@ void main() {
     );
 
     await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
     expect(api.watches, 2);
+    expect(api.tagBranches, hasLength(initialReads + 1));
+    expect(find.text('v1.3'), findsOneWidget);
     expect(
       tester
           .widget<WorkspaceStatus>(
@@ -678,6 +684,51 @@ void main() {
           .onPressed,
       isNotNull,
     );
+  });
+
+  testWidgets('refresh reloads repository versions and retains the search', (
+    tester,
+  ) async {
+    final api = _RepoApi();
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    addTearDown(model.dispose);
+    await model.load();
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 't',
+        role: 'User',
+        active: true,
+      ),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(
+          home: RepoPage(uuid: 'r1', initialBranch: 'main'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('tag-search'));
+    await tester.ensureVisible(search);
+    await tester.enterText(search, 'v1');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('v1.2'), findsOneWidget);
+    final reads = api.tagBranches.length;
+
+    api.listedTag = 'v1.3';
+    final refresh = find.text('Обновить');
+    await tester.ensureVisible(refresh);
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(api.tagBranches, hasLength(reads + 1));
+    expect(api.tagBranches.last, 'main');
+    expect(api.tagSearches.last, 'v1');
+    expect(tester.widget<TextField>(search).controller!.text, 'v1');
+    expect(find.text('v1.3'), findsOneWidget);
+    expect(find.text('v1.2'), findsNothing);
   });
 
   testWidgets('unit creation reuses the repository chosen in the registry', (
@@ -736,7 +787,9 @@ class _RepoApi extends PepeunitApi {
   String? syncFailure;
   var repoLists = 0;
   var repoReads = 0;
+  var listedTag = 'v1.2';
   final tagBranches = <String?>[];
+  final tagSearches = <String>[];
 
   @override
   Future<({int count, List<RepoTag> tags})> repositoryTags(
@@ -749,17 +802,18 @@ class _RepoApi extends PepeunitApi {
     int limit = 100,
   }) async {
     tagBranches.add(branch);
+    tagSearches.add(search);
     return (
       count: 2,
-      tags: const <RepoTag>[
+      tags: <RepoTag>[
         RepoTag(
           uuid: 't1',
-          tag: 'v1.2',
-          branches: ['main'],
+          tag: listedTag,
+          branches: const ['main'],
           hasRelease: true,
           assetCount: 2,
         ),
-        RepoTag(
+        const RepoTag(
           uuid: 't2',
           tag: 'test/v2',
           branches: ['main'],
@@ -847,6 +901,7 @@ class _WatchApi extends _RepoApi {
   Future<RegistryRepo> readRepo(String token, String uuid) async {
     if (!_armed) return _copy('Updated');
     watches++;
+    if (watches >= 2) listedTag = 'v1.3';
     return _copy(watches < 2 ? 'Processing' : 'Updated');
   }
 }

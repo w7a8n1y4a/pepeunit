@@ -93,6 +93,11 @@
 - Report the nonempty installed `pu_tag_version`. The server uses it to confirm the update.
 - Include available `time`, `memory`, `network`, and `cpu` in dictionary units. Default QoS for `state` and `log` is 0.
 
+## Code structure
+
+- Give transport, configuration storage, and command processing clear boundaries. Make ownership of tasks, connections, and buffers explicit.
+- Keep the SDK example's initialization, startup, and shutdown in its entry point.
+
 ## Memory use
 
 - Size buffers and queues for the supported device with the least available RAM.
