@@ -7,6 +7,7 @@ import '../../dashboards/dashboard_control_values.dart';
 import '../../locale/languages.dart';
 import '../../units/code_format.dart';
 import '../../units/unit.dart';
+import '../code/editor_text_field.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
@@ -133,7 +134,7 @@ class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
               ],
               onChanged: _busy ? null : _setHex,
             ),
-          TextField(
+          EditorTextField(
             controller: _text,
             enabled: !_busy,
             minLines: 4,

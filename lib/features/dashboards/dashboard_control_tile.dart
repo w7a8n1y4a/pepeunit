@@ -9,6 +9,7 @@ import '../../dashboards/dashboard_control_values.dart';
 import '../../dashboards/dashboard_shortcut.dart';
 import '../../hive/hex_scene.dart' show addColor, errorColor;
 import '../../locale/languages.dart';
+import '../code/editor_text_field.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 
@@ -510,7 +511,7 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
       children: [
         if (!inlineFormat && format != null)
           Align(alignment: AlignmentDirectional.centerStart, child: format),
-        TextField(
+        EditorTextField(
           controller: controller,
           enabled: _enabled,
           minLines: 1,

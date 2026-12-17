@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
@@ -290,14 +291,22 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await tester.enterText(hex, '00 ff');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.enterText(hex, '00 fe');
     await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(tester.widget<TextField>(hex).controller!.text, '00 ff');
+
     await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
     expect(result?.tile?.control?.buttons.single.payload, 'AP8=');
     expect(model.validated, ['AP8=']);
     expect(model.sent, isEmpty);
     expect(tester.takeException(), isNull);
-  });
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 
   testWidgets(
     'toggle sends only the selected command and reports accepted choice',
@@ -433,7 +442,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('a raw message sends typed bytes as canonical Base64', (
+  testWidgets('a raw message can be undone and redone before sending', (
     tester,
   ) async {
     final model = _ControlsModel();
@@ -448,12 +457,27 @@ void main() {
         buttons: [],
       ),
     );
-    await tester.enterText(find.byType(TextField), '0x 00 ff');
+    final editor = find.byType(TextField);
+    final controller = tester.widget<TextField>(editor).controller!;
+    await tester.tap(editor);
+    await tester.pump();
+    await tester.enterText(editor, '0x 00 ff');
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.pump();
+    expect(controller.text, isEmpty);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyY);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(controller.text, '0x 00 ff');
+
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
     expect(model.sent.single.payload, 'AP8=');
     await tester.pump(const Duration(seconds: 1));
-  });
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 
   testWidgets('a compact number tile publishes only when Send is pressed', (
     tester,

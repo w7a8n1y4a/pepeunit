@@ -1,17 +1,12 @@
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderEditable, ViewportOffset;
-import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart' show ViewportOffset;
 
-import '../../desktop/desktop_channel.dart';
 import '../../hive/hex_scene.dart';
 import '../line_selection.dart';
 import 'code_highlight.dart';
-import 'primary_selection.dart'
-    if (dart.library.js_interop) 'primary_selection_web.dart';
+import 'editor_text_field.dart';
 
 /// Monospace for code and logs. OpenGost has no mono face.
 const codeMonoFamily = 'JetBrains Mono';
@@ -326,159 +321,11 @@ class CodeEditor extends StatefulWidget {
 
 class _CodeEditorState extends State<CodeEditor> {
   final _scroll = ScrollController();
-  final _field = GlobalKey();
-  final _viewport = GlobalKey();
-  final _focus = FocusNode();
-  VoidCallback? _stopBrowserPrimaryPaste;
-  String? _selection;
-
-  bool get _primarySelection =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.addListener(_publishSelection);
-    if (kIsWeb && defaultTargetPlatform == TargetPlatform.linux) {
-      _stopBrowserPrimaryPaste = allowBrowserPrimaryPaste(
-        isEditing: (position) => _focus.hasFocus && _containsEditor(position),
-        pasteAt: _browserPasteAt,
-      );
-    }
-  }
-
-  @override
-  void didUpdateWidget(CodeEditor oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller == widget.controller) return;
-    oldWidget.controller.removeListener(_publishSelection);
-    widget.controller.addListener(_publishSelection);
-    _selection = null;
-  }
 
   @override
   void dispose() {
-    widget.controller.removeListener(_publishSelection);
-    _stopBrowserPrimaryPaste?.call();
-    _focus.dispose();
     _scroll.dispose();
     super.dispose();
-  }
-
-  Future<void> _publishSelection() async {
-    if (!_primarySelection) return;
-    final value = widget.controller.value;
-    final selection = value.selection;
-    final text = selection.isValid && !selection.isCollapsed
-        ? selection.textInside(value.text)
-        : null;
-    if (text == _selection) return;
-    _selection = text;
-    if (text != null) {
-      try {
-        await desktopChannel.invokeMethod<void>('setPrimarySelection', text);
-      } on MissingPluginException {
-        return;
-      }
-    }
-  }
-
-  RenderEditable? get _editable {
-    RenderEditable? editable;
-    void findEditable(RenderObject child) {
-      if (child is RenderEditable) {
-        editable = child;
-      } else if (editable == null) {
-        child.visitChildren(findEditable);
-      }
-    }
-
-    _field.currentContext?.findRenderObject()?.visitChildren(findEditable);
-    return editable;
-  }
-
-  bool _containsEditor(Offset position) {
-    if (widget.readOnly || ModalRoute.isCurrentOf(context) == false) {
-      return false;
-    }
-    final field = _field.currentContext?.findRenderObject();
-    final viewport = _viewport.currentContext?.findRenderObject();
-    return field is RenderBox &&
-        field.hasSize &&
-        viewport is RenderBox &&
-        viewport.hasSize &&
-        (Offset.zero & field.size).contains(field.globalToLocal(position)) &&
-        (Offset.zero & viewport.size).contains(
-          viewport.globalToLocal(position),
-        );
-  }
-
-  void Function(String)? _browserPasteAt(Offset position) {
-    if (!_containsEditor(position)) return null;
-    final target = _editable;
-    if (target == null) return null;
-    final controller = widget.controller;
-    final before = controller.text;
-    final offset = target.getPositionForPoint(position).offset;
-    return (text) {
-      if (!mounted ||
-          !target.attached ||
-          widget.readOnly ||
-          widget.controller != controller ||
-          controller.text != before ||
-          text.isEmpty) {
-        return;
-      }
-      _focus.requestFocus();
-      _insertAt(target, controller.value, offset, text);
-    };
-  }
-
-  Future<void> _pastePrimary(PointerDownEvent event) async {
-    if (widget.readOnly ||
-        !_primarySelection ||
-        event.kind != PointerDeviceKind.mouse ||
-        event.buttons != kMiddleMouseButton) {
-      return;
-    }
-    final target = _editable;
-    if (target == null) return;
-    final controller = widget.controller;
-    final before = controller.value;
-    final offset = target.getPositionForPoint(event.position).offset;
-    final String? text;
-    try {
-      text = await desktopChannel.invokeMethod<String>('getPrimarySelection');
-    } on MissingPluginException {
-      return;
-    }
-    if (!mounted ||
-        !target.attached ||
-        widget.readOnly ||
-        widget.controller != controller ||
-        controller.value != before ||
-        text == null ||
-        text.isEmpty) {
-      return;
-    }
-    _insertAt(target, before, offset, text);
-  }
-
-  void _insertAt(
-    RenderEditable target,
-    TextEditingValue value,
-    int offset,
-    String text,
-  ) {
-    target.textSelectionDelegate.userUpdateTextEditingValue(
-      value
-          .replaced(TextRange.collapsed(offset), text)
-          .copyWith(
-            selection: TextSelection.collapsed(offset: offset + text.length),
-            composing: TextRange.empty,
-          ),
-      SelectionChangedCause.tap,
-    );
   }
 
   @override
@@ -489,7 +336,6 @@ class _CodeEditorState extends State<CodeEditor> {
     return Material(
       type: MaterialType.transparency,
       child: LayoutBuilder(
-        key: _viewport,
         builder: (context, constraints) => CodeScrollbar(
           controller: _scroll,
           child: SingleChildScrollView(
@@ -516,36 +362,26 @@ class _CodeEditorState extends State<CodeEditor> {
                   ),
                 ),
                 Expanded(
-                  child: SelectionContainer.disabled(
-                    child: Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerDown: _pastePrimary,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
-                        ),
-                        child: TextField(
-                          key: _field,
-                          controller: widget.controller,
-                          focusNode: _focus,
-                          maxLines: null,
-                          readOnly: widget.readOnly,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          smartDashesType: SmartDashesType.disabled,
-                          smartQuotesType: SmartQuotesType.disabled,
-                          style: style,
-                          strutStyle: strut,
-                          textAlignVertical: TextAlignVertical.top,
-                          cursorColor: const Color(0xFFFFFFFF),
-                          decoration: const InputDecoration(
-                            border: InputBorder.none,
-                            isCollapsed: true,
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                          onChanged: (_) => widget.onChanged(),
-                        ),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: EditorTextField(
+                      controller: widget.controller,
+                      maxLines: null,
+                      readOnly: widget.readOnly,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      style: style,
+                      strutStyle: strut,
+                      textAlignVertical: TextAlignVertical.top,
+                      cursorColor: const Color(0xFFFFFFFF),
+                      decoration: const InputDecoration(
+                        border: InputBorder.none,
+                        isCollapsed: true,
+                        contentPadding: EdgeInsets.zero,
                       ),
+                      onChanged: (_) => widget.onChanged(),
                     ),
                   ),
                 ),

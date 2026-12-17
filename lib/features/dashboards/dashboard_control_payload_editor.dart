@@ -112,7 +112,7 @@ class _PayloadFieldState extends State<_PayloadField> {
             ],
             onChanged: widget.enabled ? _setHex : null,
           ),
-        TextField(
+        EditorTextField(
           controller: _text,
           enabled: widget.enabled,
           minLines: 1,

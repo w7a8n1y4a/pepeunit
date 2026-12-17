@@ -12,6 +12,7 @@ import '../../hive/hex_scene.dart' show errorColor, modalFillOpacity;
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../units/unit.dart';
+import '../code/editor_text_field.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
