@@ -413,7 +413,15 @@ void main() {
   testWidgets(
     'the repo workspace groups sync and firmware and hides version filters',
     (tester) async {
-      final api = _RepoApi();
+      final api = _RepoApi()
+        ..additional = const RegistryRepo(
+          uuid: 'r2',
+          iconUuid: '',
+          platform: 'Github',
+          repositoryUrl: 'https://github.com/pepe/plain.git',
+          public: true,
+          branches: [],
+        );
       final opened = <Uri>[];
       final model = AppModel(
         store: MemoryVaultStore(),
@@ -439,7 +447,10 @@ void main() {
       expect(find.text('Фильтры'), findsOneWidget);
       expect(find.text('Публичные'), findsNothing);
       expect(find.text('Добавить репозиторий'), findsOneWidget);
-      expect(find.bySemanticsLabel('Weather station'), findsOneWidget);
+      expect(find.bySemanticsLabel('unit'), findsOneWidget);
+      expect(find.bySemanticsLabel('plain'), findsOneWidget);
+      expect(find.text('gitlab.com/pepe/unit'), findsOneWidget);
+      expect(find.text('github.com/pepe/plain'), findsOneWidget);
       expect(find.byType(CatalogCard), findsNothing);
       expect(find.text('Платформа'), findsOneWidget);
       expect(find.text('Аппараты'), findsOneWidget);
@@ -447,7 +458,7 @@ void main() {
         kind: PointerDeviceKind.mouse,
         buttons: kMiddleMouseButton,
       );
-      await middle.down(tester.getCenter(find.text('Weather station')));
+      await middle.down(tester.getCenter(find.text('unit')));
       await middle.up();
       await tester.pumpAndSettle();
       expect(opened.removeLast().path, '/registry/repo/r1');
@@ -484,7 +495,7 @@ void main() {
       await tester.tap(find.text('Публичные'));
       await tester.pumpAndSettle();
       expect(api.repoLists, beforeEmpty + 1);
-      expect(find.bySemanticsLabel('Weather station'), findsOneWidget);
+      expect(find.bySemanticsLabel('unit'), findsOneWidget);
 
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -782,7 +793,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Выбрать репозиторий'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Weather station'));
+    await tester.tap(find.bySemanticsLabel('unit'));
     await tester.pumpAndSettle();
     expect(
       tester
@@ -797,6 +808,7 @@ void main() {
 class _RepoApi extends PepeunitApi {
   _RepoApi() : super('https://devunit.pepeunit.com');
   String? syncFailure;
+  RegistryRepo? additional;
   var repoLists = 0;
   var repoReads = 0;
   var listedTag = 'v1.2';
@@ -880,7 +892,8 @@ class _RepoApi extends PepeunitApi {
     bool? hasManifest,
   }) async {
     repoLists++;
-    return (count: 1, repos: [_sample]);
+    final repos = [_sample, ?additional];
+    return (count: repos.length, repos: repos);
   }
 
   @override

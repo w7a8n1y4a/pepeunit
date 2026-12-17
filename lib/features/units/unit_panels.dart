@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../../api/pepeunit_api.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
-import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../registry/repo.dart';
 import '../../units/code_format.dart';
@@ -17,7 +16,6 @@ import '../code/code_modal.dart';
 import '../code/code_panel.dart';
 import '../code/code_view.dart';
 import '../workspace/catalog_page.dart';
-import '../workspace/workspace_page.dart';
 import 'units_chrome.dart';
 
 Color logLevelColor(String level) {
@@ -324,8 +322,6 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
   bool _loaded = false;
   bool _hasEmptySettings = false;
   num? _maxChars;
-  String? _schema;
-  String? _schemaFailure;
   EnvNote? _issue;
 
   @override
@@ -334,7 +330,6 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _load();
-      _loadSchema();
     });
   }
 
@@ -402,65 +397,15 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
           hint: 'button-env-reset',
         ),
       ],
-      body: (font, layout) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
-        children: [
-          Expanded(
-            flex: 3,
-            child: CodeEditor(
-              controller: _text,
-              layout: layout!,
-              errorLine: _issue?.line,
-              readOnly: !_loaded || loading || pending == 'reset',
-              onChanged: () => setState(() {
-                _issue = null;
-                failure = null;
-              }),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: WorkspaceSurface(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 4,
-                children: [
-                  Text('unit.yml · env', maxLines: 1, style: codeMono(font)),
-                  if (_schema case final yaml?)
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) => CodeView(
-                          language: CodeLanguage.yaml,
-                          layout: CodeLayout.of(
-                            context,
-                            text: yaml,
-                            fontSize: font,
-                            width: constraints.maxWidth - codeBarRoom,
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Text(
-                          _schemaFailure ??
-                              localized(
-                                language,
-                                'Загружаем раздел env…',
-                                'Loading the env section…',
-                              ),
-                          style: codeMono(font, color: hexMuted),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
+      body: (_, layout) => CodeEditor(
+        controller: _text,
+        layout: layout!,
+        errorLine: _issue?.line,
+        readOnly: !_loaded || loading || pending == 'reset',
+        onChanged: () => setState(() {
+          _issue = null;
+          failure = null;
+        }),
       ),
     );
   }
@@ -490,31 +435,6 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
       _maxChars = maxChars;
       loading = false;
     });
-  }
-
-  Future<void> _loadSchema() async {
-    final model = AppScope.of(context);
-    try {
-      final schema = model.signedIn
-          ? await model.unitEnvSchema(widget.uuid)
-          : null;
-      if (!mounted) return;
-      setState(() {
-        _schema = schema;
-        if (schema == null) {
-          _schemaFailure = localized(
-            model.vault.language,
-            'Раздел env из unit.yml недоступен.',
-            'The env section of unit.yml is unavailable.',
-          );
-        }
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _schemaFailure = describeFailure('$error', model.vault.language);
-      });
-    }
   }
 
   Future<void> _save() async {

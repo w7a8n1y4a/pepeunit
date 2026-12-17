@@ -239,8 +239,7 @@ class _RepositoryTable extends StatelessWidget {
   ) {
     final language = model.vault.language;
     final address = repoCaption(repo.repositoryUrl, maxLength: null);
-    final name = repo.manifest?.name.trim();
-    final title = name == null || name.isEmpty ? address : name;
+    final title = repo.gitPage?.pathSegments.lastOrNull ?? address;
     final platform = repoPlatformLabel(language, repo.platform);
     final visibility = repoAccessLabel(language, repo.public);
     final count = repo.childUnitCount.toString();

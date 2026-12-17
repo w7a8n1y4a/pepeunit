@@ -1,0 +1,113 @@
+import 'dart:async';
+import 'dart:js_interop';
+import 'dart:ui';
+
+import 'package:web/web.dart' as web;
+
+void Function() allowBrowserPrimaryPaste({
+  required bool Function(Offset) isEditing,
+  required void Function(String)? Function(Offset) pasteAt,
+}) {
+  web.HTMLTextAreaElement? proxy;
+  void Function(String)? receivePrimary;
+  var awaitingPaste = false;
+  Timer? cleanup;
+
+  bool isProxy(web.EventTarget? target) {
+    final active = proxy;
+    return active != null &&
+        target != null &&
+        target.isA<web.Node>() &&
+        active.isSameNode(target as web.Node);
+  }
+
+  void clear() {
+    receivePrimary = null;
+    awaitingPaste = false;
+    cleanup?.cancel();
+    proxy?.remove();
+    proxy = null;
+  }
+
+  final pointerDown = (web.PointerEvent event) {
+    clear();
+    if (event.button != 1 || event.cancelBubble) return;
+    final target = event.composedPath().toDart.firstOrNull;
+    if (target == null || target.isA<web.HTMLTextAreaElement>()) return;
+
+    final position = Offset(event.clientX.toDouble(), event.clientY.toDouble());
+    final receive = pasteAt(position);
+    if (receive == null) return;
+
+    // Flutter removes its textarea on blur. Put an editable target under
+    // the pointer until the mouse is released so the browser can read PRIMARY.
+    final field = web.HTMLTextAreaElement()
+      ..tabIndex = -1
+      ..setAttribute('aria-hidden', 'true');
+    field.style.cssText =
+        'position:fixed; width:24px; height:24px;'
+        'left:${position.dx - 12}px; top:${position.dy - 12}px;'
+        'opacity:0; z-index:2147483647;';
+    proxy = field;
+    web.document.body?.append(field);
+    field.focus(web.FocusOptions(preventScroll: true));
+    event.stopPropagation();
+    cleanup = Timer(const Duration(seconds: 3), clear);
+
+    receivePrimary = receive;
+  }.toJS;
+
+  final allowMouse = (web.MouseEvent event) {
+    if (event.button != 1) return;
+    final target = event.composedPath().toDart.firstOrNull;
+    if (proxy != null) {
+      if (event.type == 'mousedown') {
+        // This event still targets the canvas. Keep focus on the textarea.
+        event.preventDefault();
+      } else {
+        awaitingPaste = isProxy(target);
+      }
+      return;
+    }
+    if (!isEditing(
+      Offset(event.clientX.toDouble(), event.clientY.toDouble()),
+    )) {
+      return;
+    }
+    if (target == null || !target.isA<web.HTMLTextAreaElement>()) return;
+
+    // Let the browser paste into Flutter's existing textarea. Flutter's
+    // mousedown and mouseup listeners otherwise cancel this default action.
+    event.stopPropagation();
+  }.toJS;
+
+  final onPaste = (web.ClipboardEvent event) {
+    final receive = receivePrimary;
+    if (!awaitingPaste ||
+        receive == null ||
+        !isProxy(event.composedPath().toDart.firstOrNull)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    final text = event.clipboardData?.getData('text/plain');
+    clear();
+    if (text != null) receive(text);
+  }.toJS;
+  void onKey(web.KeyboardEvent event) => clear();
+
+  web.window.addEventListener('pointerdown', pointerDown, true.toJS);
+  web.window.addEventListener('mousedown', allowMouse, true.toJS);
+  web.window.addEventListener('mouseup', allowMouse, true.toJS);
+  web.window.addEventListener('paste', onPaste, true.toJS);
+  final cancelOnKey = onKey.toJS;
+  web.window.addEventListener('keydown', cancelOnKey, true.toJS);
+  return () {
+    clear();
+    web.window.removeEventListener('pointerdown', pointerDown, true.toJS);
+    web.window.removeEventListener('mousedown', allowMouse, true.toJS);
+    web.window.removeEventListener('mouseup', allowMouse, true.toJS);
+    web.window.removeEventListener('paste', onPaste, true.toJS);
+    web.window.removeEventListener('keydown', cancelOnKey, true.toJS);
+  };
+}

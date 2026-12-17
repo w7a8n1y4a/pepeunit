@@ -10,6 +10,8 @@ import '../../desktop/desktop_channel.dart';
 import '../../hive/hex_scene.dart';
 import '../line_selection.dart';
 import 'code_highlight.dart';
+import 'primary_selection.dart'
+    if (dart.library.js_interop) 'primary_selection_web.dart';
 
 /// Monospace for code and logs. OpenGost has no mono face.
 const codeMonoFamily = 'JetBrains Mono';
@@ -325,6 +327,9 @@ class CodeEditor extends StatefulWidget {
 class _CodeEditorState extends State<CodeEditor> {
   final _scroll = ScrollController();
   final _field = GlobalKey();
+  final _viewport = GlobalKey();
+  final _focus = FocusNode();
+  VoidCallback? _stopBrowserPrimaryPaste;
   String? _selection;
 
   bool get _primarySelection =>
@@ -334,6 +339,12 @@ class _CodeEditorState extends State<CodeEditor> {
   void initState() {
     super.initState();
     widget.controller.addListener(_publishSelection);
+    if (kIsWeb && defaultTargetPlatform == TargetPlatform.linux) {
+      _stopBrowserPrimaryPaste = allowBrowserPrimaryPaste(
+        isEditing: (position) => _focus.hasFocus && _containsEditor(position),
+        pasteAt: _browserPasteAt,
+      );
+    }
   }
 
   @override
@@ -348,6 +359,8 @@ class _CodeEditorState extends State<CodeEditor> {
   @override
   void dispose() {
     widget.controller.removeListener(_publishSelection);
+    _stopBrowserPrimaryPaste?.call();
+    _focus.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -370,13 +383,7 @@ class _CodeEditorState extends State<CodeEditor> {
     }
   }
 
-  Future<void> _pastePrimary(PointerDownEvent event) async {
-    if (widget.readOnly ||
-        !_primarySelection ||
-        event.kind != PointerDeviceKind.mouse ||
-        event.buttons != kMiddleMouseButton) {
-      return;
-    }
+  RenderEditable? get _editable {
     RenderEditable? editable;
     void findEditable(RenderObject child) {
       if (child is RenderEditable) {
@@ -387,7 +394,54 @@ class _CodeEditorState extends State<CodeEditor> {
     }
 
     _field.currentContext?.findRenderObject()?.visitChildren(findEditable);
-    final target = editable;
+    return editable;
+  }
+
+  bool _containsEditor(Offset position) {
+    if (widget.readOnly || ModalRoute.isCurrentOf(context) == false) {
+      return false;
+    }
+    final field = _field.currentContext?.findRenderObject();
+    final viewport = _viewport.currentContext?.findRenderObject();
+    return field is RenderBox &&
+        field.hasSize &&
+        viewport is RenderBox &&
+        viewport.hasSize &&
+        (Offset.zero & field.size).contains(field.globalToLocal(position)) &&
+        (Offset.zero & viewport.size).contains(
+          viewport.globalToLocal(position),
+        );
+  }
+
+  void Function(String)? _browserPasteAt(Offset position) {
+    if (!_containsEditor(position)) return null;
+    final target = _editable;
+    if (target == null) return null;
+    final controller = widget.controller;
+    final before = controller.text;
+    final offset = target.getPositionForPoint(position).offset;
+    return (text) {
+      if (!mounted ||
+          !target.attached ||
+          widget.readOnly ||
+          widget.controller != controller ||
+          controller.text != before ||
+          text.isEmpty) {
+        return;
+      }
+      _focus.requestFocus();
+      _insertAt(target, controller.value, offset, text);
+    };
+  }
+
+  Future<void> _pastePrimary(PointerDownEvent event) async {
+    if (widget.readOnly ||
+        !_primarySelection ||
+        event.kind != PointerDeviceKind.mouse ||
+        event.buttons != kMiddleMouseButton) {
+      return;
+    }
+    final target = _editable;
     if (target == null) return;
     final controller = widget.controller;
     final before = controller.value;
@@ -407,8 +461,17 @@ class _CodeEditorState extends State<CodeEditor> {
         text.isEmpty) {
       return;
     }
+    _insertAt(target, before, offset, text);
+  }
+
+  void _insertAt(
+    RenderEditable target,
+    TextEditingValue value,
+    int offset,
+    String text,
+  ) {
     target.textSelectionDelegate.userUpdateTextEditingValue(
-      before
+      value
           .replaced(TextRange.collapsed(offset), text)
           .copyWith(
             selection: TextSelection.collapsed(offset: offset + text.length),
@@ -426,6 +489,7 @@ class _CodeEditorState extends State<CodeEditor> {
     return Material(
       type: MaterialType.transparency,
       child: LayoutBuilder(
+        key: _viewport,
         builder: (context, constraints) => CodeScrollbar(
           controller: _scroll,
           child: SingleChildScrollView(
@@ -463,6 +527,7 @@ class _CodeEditorState extends State<CodeEditor> {
                         child: TextField(
                           key: _field,
                           controller: widget.controller,
+                          focusNode: _focus,
                           maxLines: null,
                           readOnly: widget.readOnly,
                           autocorrect: false,

@@ -21,6 +21,7 @@ import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/registry/repo.dart';
+import 'package:pepeunit_client/units/json_syntax.dart';
 import 'package:pepeunit_client/units/unit.dart';
 import 'package:pepeunit_client/units/unit_read.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
@@ -273,7 +274,7 @@ void main() {
     expect(broken!.line, 2);
     expect(broken.text, contains('DELAY'));
     final later = envIssue('ru', '{\n    "a": 1,\n    "b": 2\n    "c": 3\n}');
-    expect(later!.line, 4);
+    expect(later!.line, 3);
     expect(envIssue('ru', '{\n    "name": "ab')!.line, 2);
     expect(envIssue('ru', '{\n    "DELAY": 1\n}'), isNull);
 
@@ -309,6 +310,27 @@ void main() {
       ),
     );
     expect(unitGlance(unit, 'ru'), ['RAM 12 КБ', 'Flash 2.8 МБ', '80 МГц']);
+  });
+
+  test('env syntax points to the line with a missing separator or value', () {
+    const missingComma = '{\n  "LABEL": "🌡",\n  "PORT": 42\n  "PERIOD": 15\n}';
+    expect(
+      jsonSyntaxIssue(missingComma)?.offset,
+      missingComma.indexOf('42') + 1,
+    );
+    expect(envIssue('ru', missingComma)?.line, 3);
+    expect(
+      envIssue('ru', missingComma)?.text,
+      contains('ключ PORT: ожидалась запятая'),
+    );
+
+    const missingValue = '{\n  "PORT": 42,\n  "PERIOD":\n}';
+    expect(jsonSyntaxIssue(missingValue)?.offset, missingValue.indexOf('}'));
+    expect(envIssue('ru', missingValue)?.line, 3);
+    expect(envIssue('ru', missingValue)?.text, contains('PERIOD'));
+
+    const nested = '{"items": [1,\n  {"name": "x",\n   "value": -2.1e-4}\n]}';
+    expect(jsonSyntaxIssue(nested), isNull);
   });
 
   testWidgets('environment line numbers cover the closing brace', (
@@ -424,7 +446,7 @@ void main() {
       find.textContaining('Максимум 2048 симв. в окружении'),
       findsOneWidget,
     );
-    expect(find.text('unit.yml · env'), findsOneWidget);
+    expect(find.text('unit.yml · env'), findsNothing);
 
     const broken = '{\n  "DELAY_PUB_MSG":\n}';
     await tester.enterText(editor, broken);
@@ -754,10 +776,6 @@ class _UnitsApi extends PepeunitApi {
 
   @override
   Future<num> unitEnvMaxChars(String token, String uuid) async => 2048;
-
-  @override
-  Future<String?> unitEnvSchema(String token, String uuid) async =>
-      'env:\n  DELAY_PUB_MSG:\n    type: int\n    min: 1\n    max: 60';
 
   @override
   Future<Map<String, Object?>> unitEnv(String token, String uuid) async {

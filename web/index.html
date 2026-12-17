@@ -409,6 +409,21 @@
       const docs = new URL('library/docs', document.baseURI);
       const format = url.searchParams.get('raw') || url.searchParams.get('download');
       if (url.pathname !== docs.pathname || format !== 'md') {
+        // Flutter handles view and text-input blur before the window lifecycle.
+        // Preserve its selection and input connection when the document loses focus.
+        const keepSelectionOnWindowBlur = (event) => {
+          if (event.relatedTarget === null && !document.hasFocus() &&
+              event.composedPath().some((node) => node.tagName === 'FLUTTER-VIEW')) {
+            event.stopPropagation();
+          }
+        };
+        document.addEventListener('focusout', keepSelectionOnWindowBlur, true);
+        document.addEventListener('blur', (event) => {
+          const target = event.composedPath()[0];
+          if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) {
+            keepSelectionOnWindowBlur(event);
+          }
+        }, true);
         const bootstrap = document.createElement('script');
         bootstrap.src = 'flutter_bootstrap.js';
         document.body.append(bootstrap);

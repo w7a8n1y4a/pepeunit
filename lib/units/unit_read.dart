@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../locale/languages.dart';
 import 'code_format.dart';
+import 'json_syntax.dart';
 import 'unit.dart';
 
 String byteText(num? value, String language) {
@@ -208,9 +209,16 @@ EnvNote? envIssue(String language, String raw) {
     }
     return null;
   } on FormatException catch (error) {
-    final line = _causeLine(raw, error.offset);
+    final syntax = jsonSyntaxIssue(raw);
+    final hint = _jsonHint(language, syntax?.problem);
+    final offset = syntax?.offset ?? error.offset;
+    if (offset == null) {
+      return EnvNote(
+        text: localized(language, 'Ошибка JSON: $hint.', 'JSON error: $hint.'),
+      );
+    }
+    final line = _causeLine(raw, offset);
     final key = _keyAt(raw, line);
-    final hint = _jsonHint(language, error.message);
     final where = key == null
         ? localized(language, 'Строка $line', 'Line $line')
         : localized(
@@ -347,8 +355,7 @@ Map<String, Object?>? envObject(String raw) {
 
 String envText(Map<String, Object?> env) => encodeIndented(env);
 
-int _lineAt(String text, int? offset) {
-  if (offset == null || offset < 0) return 1;
+int _lineAt(String text, int offset) {
   var line = 1;
   final end = offset < text.length ? offset : text.length;
   for (var i = 0; i < end; i++) {
@@ -357,17 +364,21 @@ int _lineAt(String text, int? offset) {
   return line;
 }
 
-/// The parser stops on the next brace. The broken line is the one before it.
-int _causeLine(String text, int? offset) {
+int _causeLine(String text, int offset) {
   final line = _lineAt(text, offset);
   final lines = text.split('\n');
   if (line < 1 || line > lines.length) return line;
   final trimmed = lines[line - 1].trim();
-  if (trimmed != '}' && trimmed != ']' && trimmed != '{' && trimmed != '[') {
+  if (trimmed != '}' && trimmed != ']' && trimmed.isNotEmpty) {
     return line;
   }
   for (var i = line - 1; i >= 1; i--) {
-    if (lines[i - 1].trim().isNotEmpty) return i;
+    final previous = lines[i - 1].trimRight();
+    if (previous.isEmpty) continue;
+    if (trimmed.isEmpty || previous.endsWith(':') || previous.endsWith(',')) {
+      return i;
+    }
+    break;
   }
   return line;
 }
@@ -375,26 +386,41 @@ int _causeLine(String text, int? offset) {
 String? _keyAt(String text, int line) {
   final lines = text.split('\n');
   final pattern = RegExp(r'^\s*"((?:\\.|[^"\\])*)"\s*:');
-  for (var i = line; i >= 1 && i > line - 3; i--) {
-    if (i > lines.length) continue;
-    final key = pattern.firstMatch(lines[i - 1])?.group(1);
-    if (key != null && key.isNotEmpty) return key;
-  }
-  return null;
+  if (line < 1 || line > lines.length) return null;
+  final key = pattern.firstMatch(lines[line - 1])?.group(1);
+  return key == null || key.isEmpty ? null : key;
 }
 
-String _jsonHint(String language, String message) {
-  final lower = message.toLowerCase();
-  if (lower.contains('unterminated')) {
-    return localized(language, 'строка не закрыта', 'unterminated string');
-  }
-  if (lower.contains('unexpected') || lower.contains('character')) {
-    return localized(language, 'неожиданный символ', 'unexpected character');
-  }
-  if (lower.contains('expected')) {
-    return localized(language, 'ожидалось значение', 'a value was expected');
-  }
-  return localized(language, 'ошибка синтаксиса', 'syntax error');
+String _jsonHint(String language, JsonSyntaxProblem? problem) {
+  final (ru, en) = switch (problem) {
+    JsonSyntaxProblem.value => ('ожидалось значение', 'expected a value'),
+    JsonSyntaxProblem.string => (
+      'строка не закрыта или содержит недопустимый символ',
+      'the string is unclosed or contains an invalid character',
+    ),
+    JsonSyntaxProblem.key => (
+      'ожидался ключ в кавычках',
+      'expected a quoted key',
+    ),
+    JsonSyntaxProblem.colon => (
+      'ожидалось двоеточие после ключа',
+      'expected a colon after the key',
+    ),
+    JsonSyntaxProblem.objectSeparator => (
+      'ожидалась запятая или }',
+      'expected a comma or }',
+    ),
+    JsonSyntaxProblem.arraySeparator => (
+      'ожидалась запятая или ]',
+      'expected a comma or ]',
+    ),
+    JsonSyntaxProblem.trailingText => (
+      'лишние символы после JSON',
+      'unexpected text after JSON',
+    ),
+    null => ('ошибка синтаксиса', 'syntax error'),
+  };
+  return localized(language, ru, en);
 }
 
 /// The value of a node as the modal shows it. Text stays exactly as the
