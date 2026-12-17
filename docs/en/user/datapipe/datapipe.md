@@ -13,7 +13,7 @@ DataPipe processes input and output `UnitIO` messages on the 1.6.0 server. It fi
 - The standard `state` and `log` outputs start with `Permanent` and a `TimeWindow` of 86,400 seconds.
 - The standard `update`, `env_update`, `io_topics_update`, `log_sync`, and `reset` inputs start with `Permanent` and `LastValue`.
 - **Default last value** enables `Permanent` and `LastValue` for new custom IOs. Turning it on also fills empty configurations on existing IOs. Users retain control of saved configurations and their toggles.
-- The default `LastValue` accepts one message every five seconds. It uses `Number` for `int` and `float`, and `Text` with a 500-character limit for other types.
+- The default `LastValue` accepts a message at most once every five seconds. It uses `Number` for `int` and `float` and `Text` for other types. For custom UTF-8 and raw binary IO, it derives `max_chars` from a declared `max_bytes`, accounting for Base64 encoding of binary values. Custom JSON IO follows the manifest and instance MQTT limits.
 
 ## Unit logs
 
