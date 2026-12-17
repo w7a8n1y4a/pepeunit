@@ -286,16 +286,19 @@ class UnitIoSchema {
     required this.yaml,
     required this.valueTypeYaml,
     this.valueType,
+    this.examplePayloads,
   });
 
   final String yaml;
   final String valueTypeYaml;
   final Object? valueType;
+  final Map<String, String>? examplePayloads;
 
   factory UnitIoSchema.fromJson(Map<String, Object?> json) => UnitIoSchema(
     yaml: json['yaml'] as String,
     valueTypeYaml: json['value_type_yaml'] as String,
     valueType: json['value_type'],
+    examplePayloads: (json['example_payloads'] as Map?)?.cast<String, String>(),
   );
 }
 

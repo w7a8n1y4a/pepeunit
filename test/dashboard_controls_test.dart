@@ -7,11 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
+import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
 import 'package:pepeunit_client/dashboards/dashboard_control_values.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_control_editor.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_control_tile.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_tile_editor.dart';
+import 'package:pepeunit_client/features/units/unit_io_send_panel.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/units/unit.dart';
@@ -28,6 +30,18 @@ const _variantSchema = UnitIoSchema(
         'value': {'type': 'int', 'min': 3, 'max': 10},
         'description': {'type': 'string', 'optional': true},
       },
+    },
+  },
+);
+
+const _exampleSchema = UnitIoSchema(
+  yaml: 'zigbee_command:\n  codec: json',
+  valueTypeYaml: 'type: object',
+  valueType: {
+    'type': 'object',
+    'examples': {
+      'Get network state': {'type': 'get_state'},
+      'Close pairing': {'type': 'permit_join', 'seconds': 0},
     },
   },
 );
@@ -77,6 +91,99 @@ void main() {
     expect(toggle.toggle, isTrue);
     expect(toggle.buttons.map((button) => button.payload), ['false', 'true']);
   });
+
+  test('named examples supply complete dashboard button payloads', () {
+    final commands = dashboardControlDefaults(
+      _exampleSchema,
+      'zigbee_command',
+      'en',
+    );
+    expect(commands.mode, 'buttons');
+    expect(commands.buttons.map((button) => button.label), [
+      'Get network state',
+      'Close pairing',
+    ]);
+    expect(commands.buttons.map((button) => jsonDecode(button.payload)), [
+      {'type': 'get_state'},
+      {'type': 'permit_join', 'seconds': 0},
+    ]);
+
+    final encoder = dashboardControlDefaults(
+      const UnitIoSchema(
+        yaml: 'encoder_action:\n  codec: utf8',
+        valueTypeYaml: 'type: string',
+        valueType: {
+          'type': 'string',
+          'enum': ['Left', 'Right', 'One'],
+          'examples': {'Turn left': 'Left', 'Click': 'One'},
+        },
+      ),
+      'encoder_action',
+      'en',
+    );
+    expect(encoder.mode, 'buttons');
+    expect(encoder.buttons.map((button) => (button.label, button.payload)), [
+      ('Turn left', 'Left'),
+      ('Click', 'One'),
+    ]);
+  });
+
+  testWidgets(
+    'server-encoded examples keep full-width integers through sending',
+    (tester) async {
+      const maximum = '{"value":9223372036854775807}';
+      const minimum = '{"value":-9223372036854775808}';
+      final schema = UnitIoSchema.fromJson({
+        'yaml': 'counter:\n  codec: json',
+        'value_type_yaml': 'type: object',
+        'value_type': {
+          'type': 'object',
+          'examples': {
+            'Set maximum': {'value': 9.223372036854776e18},
+            'Set minimum': {'value': -9.223372036854776e18},
+          },
+        },
+      'example_payloads': {'Set minimum': minimum, 'Set maximum': maximum},
+      });
+      final buttons = dashboardControlDefaults(schema, 'counter', 'en').buttons;
+    expect(buttons.map((button) => button.payload), [minimum, maximum]);
+      expect(
+        dashboardControlMessagePayload(buttons.last.payload, 'json'),
+      maximum,
+      );
+
+      final model = _ControlsModel();
+      model.vault.language = 'en';
+      addTearDown(model.dispose);
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: MaterialApp(
+            home: Scaffold(
+              body: UnitIoSendPanel(
+                io: _ControlsModel.input('counter', uuid: 'input'),
+                schema: schema,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final editor = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editor.controller.text, minimum);
+      await tester.tap(find.text('Load an example'));
+      await tester.pumpAndSettle();
+    await tester.tap(find.text('Set maximum'));
+      await tester.pumpAndSettle();
+    expect(editor.controller.text, maximum);
+      expect(model.sent, isEmpty);
+
+      await tester.tap(find.text('Send'));
+      await tester.pumpAndSettle();
+      expect(model.sent.single.input, 'input');
+    expect(model.sent.single.payload, maximum);
+    },
+  );
 
   testWidgets('the linked input in Commands opens its DataPipe details', (
     tester,
@@ -726,6 +833,11 @@ class _ControlsModel extends AppModel {
   Future<UnitIoSchema?> readUnitIoSchema(String uuid) async {
     schemaReads.add(uuid);
     return schema;
+  }
+
+  @override
+  Future<void> publishUnitIoMessage(String uuid, String payload) async {
+    sent.add((input: uuid, payload: payload));
   }
 
   @override

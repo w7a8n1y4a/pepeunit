@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
+import '../../dashboards/dashboard.dart';
 import '../../dashboards/dashboard_control_values.dart';
 import '../../locale/languages.dart';
 import '../../units/code_format.dart';
@@ -26,6 +27,10 @@ class UnitIoSendPanel extends StatefulWidget {
 
 class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
   late final _codec = dashboardControlCodec(widget.schema, widget.io.topic);
+  late final _examples = dashboardControlExamples(
+    widget.schema,
+    widget.io.topic,
+  ).toList();
   late final _text = TextEditingController(text: _initialPayload());
   bool _hex = false;
   bool _busy = false;
@@ -34,6 +39,7 @@ class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
   String? _failure;
 
   String _initialPayload() {
+    if (_examples.firstOrNull case final example?) return example.payload;
     final language = AppScope.of(context).vault.language;
     final payload = dashboardControlDefaults(
       widget.schema,
@@ -42,6 +48,12 @@ class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
     ).buttons.first.payload;
     return _codec == 'json' ? prettyJson(payload) ?? payload : payload;
   }
+
+  String _payloadHex(String payload) =>
+      base64Decode(payload)
+          .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+          .join(' ')
+          .toUpperCase();
 
   @override
   void dispose() {
@@ -62,12 +74,7 @@ class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
     if (_hex == hex) return;
     try {
       final wire = unitInputMessagePayload(_text.text, 'raw', hex: _hex);
-      _text.text = hex
-          ? base64Decode(wire)
-                .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-                .join(' ')
-                .toUpperCase()
-          : wire;
+      _text.text = hex ? _payloadHex(wire) : wire;
     } on FormatException {
       // Keep invalid text in the editor so it can be corrected.
     }
@@ -123,6 +130,24 @@ class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
+          if (_examples.isNotEmpty)
+            WorkspaceSelect<DashboardControlButton>(
+              label: t('Загрузить пример', 'Load an example'),
+              value: null,
+              accent: unitIoTone(true),
+              options: [
+                for (final example in _examples)
+                  WorkspaceSelectOption(example, example.label),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (example) {
+                      _text.text = _codec == 'raw' && _hex
+                          ? _payloadHex(example.payload)
+                          : example.payload;
+                      _clearResult();
+                    },
+            ),
           if (_codec == 'raw')
             WorkspaceSelect<bool>(
               label: t('Формат байтов', 'Byte format'),

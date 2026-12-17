@@ -39,6 +39,27 @@ String dashboardControlCodec(UnitIoSchema? schema, String topic) {
   };
 }
 
+Iterable<DashboardControlButton> dashboardControlExamples(
+  UnitIoSchema? schema,
+  String topic,
+) sync* {
+  if (schema?.examplePayloads case final payloads?) {
+    for (final example in payloads.entries) {
+      yield DashboardControlButton(label: example.key, payload: example.value);
+    }
+    return;
+  }
+  final examples = _map(_map(schema?.valueType)['examples']);
+  if (examples.isEmpty) return;
+  final codec = dashboardControlCodec(schema, topic);
+  for (final example in examples.entries) {
+    yield DashboardControlButton(
+      label: example.key,
+      payload: _encode(example.value, codec),
+    );
+  }
+}
+
 ({List<DashboardControlButton> buttons, bool toggle, String mode})
 dashboardControlDefaults(UnitIoSchema? schema, String topic, String language) {
   if (unitInputCommands[topic] case final command?) {
@@ -54,6 +75,22 @@ dashboardControlDefaults(UnitIoSchema? schema, String topic, String language) {
     );
   }
   final field = _map(schema?.valueType);
+  final examples = dashboardControlExamples(schema, topic);
+  if (examples.isNotEmpty) {
+    final buttons = examples
+        .where(
+          (button) =>
+              utf8.encode(button.payload).length <=
+              dashboardControlMaxPayloadBytes,
+        )
+        .take(dashboardControlMaxButtons)
+        .toList();
+    return (
+      buttons: buttons,
+      toggle: false,
+      mode: buttons.isEmpty ? 'message' : 'buttons',
+    );
+  }
   final codec = dashboardControlCodec(schema, topic);
   final choices = field['enum'];
   final variants = _map(field['variants']);

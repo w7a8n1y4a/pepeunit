@@ -38,6 +38,8 @@ Build a Unit for Pepeunit 1.6.0 using contract V1.
   - Mark secrets with `secret: true`. Show placeholders such as `<PASSWORD>`. Set actual values in the Unit's environment.
 - In `input` and `output`, set unique names, types, size limits, codecs, QoS (`0` or `1`), and UCUM units for physical quantities.
   - Omit dictionary topics or declare them with `{}`.
+  - Add optional `examples` where you can show useful commands or representative values. Use a flat mapping from short, unique English labels to complete values, such as `"Get network state": {type: get_state}`. Check each value against the declaration, including required fields, limits, and the IO codec.
+  - On inputs, include commands a user can choose and send with the supplied values. Describe commands that require a device-specific address, timestamp, or setup conditions in `docs.algorithm`. Use placeholders for environment samples and keep actual secrets in the Unit's environment.
 - In `docs.installation`, give the first-install steps in Pepeunit.
   1. Select the tag and platform asset.
   2. Enter first-run settings.

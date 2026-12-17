@@ -71,6 +71,10 @@ Type | Parameters
 
 The editor template includes every `env` key, including fields without `default`. If a setting can stay `null` on some platforms, declare it as `nullable: true` and explain when it needs a value. [Environment generation](/development-pepeunit/mechanics/alg-env)
 
+## Named examples
+
+Use the optional `examples` mapping for complete values with short English labels. The server validates each value against its declaration. For an input, the client can load a named value into the message editor or use it for a dashboard control. Write JSON values as YAML values, UTF-8 messages as strings, and raw bytes as standard Base64 strings. `example` remains available for a single illustrative value.
+
 ## Transport and routing
 
 A top-level IO declaration can set `codec` and `qos`. The dictionary defaults to `json`, with `utf8` for plain strings and `raw` for bytes. Supported QoS values are `0` and `1`. With QoS 1, handlers must account for repeated delivery.
@@ -101,6 +105,9 @@ input:
         enabled: {type: bool}
       pulse:
         duration: {type: int, min: 1, max: 60000, unit: ms}
+    examples:
+      "Turn on": {action: set, enabled: true}
+      "Pulse for 500 ms": {action: pulse, duration: 500}
 output:
   readings:
     type: array

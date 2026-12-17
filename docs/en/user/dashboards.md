@@ -19,7 +19,7 @@ Numeric chart settings offer automatic colors, a single color or a gradient. Cho
 
 In a sample table, log or text tile, you can choose whether to show timestamps and source names. New tiles hide source names by default. A time series has a separate setting for the tooltip timestamp. Logs show local time to the second, the level and the message. Nested JSON and YAML values are displayed with indentation.
 
-Choose `Add` → `Controls` and select an input on the Devices tab. You can control any input you have permission to use, including inputs without DataPipe. Configure buttons, a switch, an option selector, a numeric slider or a message field on the Commands tab. The editor suggests options and ranges from `unit.yml`. The message field accepts JSON, text or bytes in HEX and Base64 according to the input. The preview lets you try controls without sending commands.
+Choose `Add` → `Controls` and select an input on the Devices tab. You can control any input you have permission to use, including inputs without DataPipe. Configure buttons, a switch, an option selector, a numeric slider or a message field on the Commands tab. The editor uses named `examples` from `unit.yml` to suggest ready-to-send buttons and uses the schema to suggest options and ranges. The message field accepts JSON, text or bytes in HEX and Base64 according to the input. The preview lets you try controls without sending commands.
 
 Choose a color for each command button. On desktop you can assign a global keyboard shortcut to a button or option. Closing the window keeps the desktop client running in the background. The tile briefly highlights when the server accepts a command. Use a feedback source to show the device’s actual state.
 
