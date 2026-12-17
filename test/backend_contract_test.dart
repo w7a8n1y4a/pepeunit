@@ -632,6 +632,95 @@ void main() {
     },
   );
 
+  test(
+    'dashboard Update uses the selected firmware and deduplicates sends',
+    () async {
+      final requests = <String>[];
+      final api = _api((request) async {
+        final route = '${request.method} ${request.url.path}';
+        requests.add(route);
+        expect(request.headers['x-auth-token'], 'token-a');
+        switch (route) {
+          case 'GET $_root/unit-io/update-io':
+            return _json({
+              'uuid': 'update-io',
+              'unit_uuid': 'coordinator',
+              'creator_uuid': 'user-a',
+              'type': 'Input',
+              'topic_name': 'update',
+              'is_data_pipe_active': false,
+            });
+          case 'POST $_root/units/coordinator/firmware/update':
+            expect(request.url.queryParameters, isEmpty);
+            expect(request.body, isEmpty);
+            return http.Response('', 204);
+          default:
+            fail('Unexpected request $route');
+        }
+      });
+      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+      addTearDown(model.dispose);
+      model.vault.instances.add(
+        InstanceRecord(
+          url: devInstanceUrl,
+          token: 'token-a',
+          userUuid: 'user-a',
+          active: true,
+        ),
+      );
+
+      final scope = model.controlScope!;
+      Future<void> send() =>
+          model.fireDashboardFirmwareUpdate(scope, 'tile', 'update-io');
+      await Future.wait([send(), send()]);
+      expect(requests, [
+        'GET $_root/unit-io/update-io',
+        'POST $_root/units/coordinator/firmware/update',
+      ]);
+    },
+  );
+
+  test(
+    'dashboard Update rechecks its target and session before sending',
+    () async {
+      final instance = InstanceRecord(
+        url: devInstanceUrl,
+        token: 'token-a',
+        userUuid: 'user-a',
+        active: true,
+      );
+      final io = {
+        'uuid': 'update-io',
+        'unit_uuid': 'coordinator',
+        'creator_uuid': 'user-a',
+        'type': 'Input',
+        'topic_name': 'update',
+      };
+      var changeSession = false;
+      final api = _api((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '$_root/unit-io/update-io');
+        if (changeSession) instance.token = 'new-token';
+        return _json(io);
+      });
+      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+      addTearDown(model.dispose);
+      model.vault.instances.add(instance);
+      final scope = model.controlScope!;
+      Future<void> send() =>
+          model.fireDashboardFirmwareUpdate(scope, 'tile', 'update-io');
+
+      io['topic_name'] = 'reset';
+      await expectLater(send(), throwsA(isA<LocalFailure>()));
+      io['topic_name'] = 'update';
+      io['creator_uuid'] = 'another-user';
+      await expectLater(send(), throwsA(isA<LocalFailure>()));
+      io['creator_uuid'] = 'user-a';
+      changeSession = true;
+      await expectLater(send(), throwsA(isA<LocalFailure>()));
+    },
+  );
+
   testWidgets(
     'a private topic keeps the overview navigation while opening access',
     (tester) async {

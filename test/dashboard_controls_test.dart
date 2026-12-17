@@ -129,6 +129,89 @@ void main() {
   });
 
   testWidgets(
+    'coordinator Update works as a firmware control without DataPipe',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1100, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const topics = [
+        'env_update',
+        'reset',
+        'log_sync',
+        'io_topics_update',
+        'zigbee_command',
+        'update',
+      ];
+      final model = _ControlsModel(
+        inputs: [
+          for (final topic in topics) _ControlsModel.input(topic, uuid: topic),
+        ],
+      );
+      addTearDown(model.dispose);
+      DashboardPanel? panel;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                child: const Text('Open editor'),
+                onPressed: () async {
+                  final result = await showDialog<DashboardTileEdit>(
+                    context: context,
+                    builder: (_) => DashboardControlEditor(
+                      model: model,
+                      language: 'en',
+                      position: (x: 0, y: 0, w: 8, h: 5),
+                      panel: panel,
+                    ),
+                  );
+                  panel = result?.tile;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open editor'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Demo device'));
+      await tester.pumpAndSettle();
+      for (final topic in topics) {
+        expect(find.text(topic), findsOneWidget);
+      }
+      await tester.tap(find.text('update'));
+      await tester.pumpAndSettle();
+      expect(find.text('Control type'), findsNothing);
+      final update = find.widgetWithText(OutlinedButton, 'Update firmware');
+      await tester.tap(update);
+      await tester.pumpAndSettle();
+      expect(model.firmwareRequests, isEmpty);
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(panel!.control!.toJson(), {
+        'unit_io_uuid': 'update',
+        'mode': 'firmware-update',
+        'buttons': [],
+      });
+
+      await tester.tap(find.text('Open editor'));
+      await tester.pumpAndSettle();
+      expect(update, findsOneWidget);
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(panel!.control!.mode, dashboardFirmwareUpdateMode);
+
+      await _showTile(tester, model, panel!.control!);
+      await tester.tap(update);
+      await tester.pumpAndSettle();
+      expect(model.firmwareRequests, ['update']);
+      expect(model.sent, isEmpty);
+      expect(model.schemaReads, isEmpty);
+      expect(model.validated, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
+
+  testWidgets(
     'configuring button colors updates the preview and saves with the command',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1100, 780));
@@ -563,7 +646,9 @@ Future<void> _showTile(
 );
 
 class _ControlsModel extends AppModel {
-  _ControlsModel() : super(store: MemoryVaultStore()) {
+  _ControlsModel({List<UnitIo>? inputs})
+    : inputs = inputs ?? [input('control', uuid: 'input')],
+      super(store: MemoryVaultStore()) {
     vault.instances.add(
       InstanceRecord(
         url: devInstanceUrl,
@@ -575,8 +660,37 @@ class _ControlsModel extends AppModel {
     );
   }
 
+  static const _unit = Unit(
+    uuid: 'unit',
+    iconUuid: '',
+    visibility: 'Private',
+    name: 'Demo device',
+    created: '',
+    auto: false,
+    branch: '',
+    updated: '',
+    creatorUuid: 'owner',
+    repoUuid: 'repo',
+  );
+
+  static UnitIo input(String topic, {required String uuid}) => UnitIo(
+    uuid: uuid,
+    type: 'Input',
+    visibility: 'Private',
+    rewritable: true,
+    topic: topic,
+    updated: '',
+    pipeActive: false,
+    created: '',
+    unitUuid: _unit.uuid,
+    creatorUuid: _unit.creatorUuid,
+  );
+
+  final List<UnitIo> inputs;
   final sent = <({String input, String payload})>[];
   final validated = <String>[];
+  final schemaReads = <String>[];
+  final firmwareRequests = <String>[];
   Completer<void>? confirmation;
   String? failedInput;
   UnitIoSchema schema = _variantSchema;
@@ -590,23 +704,10 @@ class _ControlsModel extends AppModel {
     String? inputUuid,
     bool includeIos = false,
     List<String>? ioTypes,
-  }) async => (
-    count: 1,
-    units: const [
-      Unit(
-        uuid: 'unit',
-        iconUuid: '',
-        visibility: 'Private',
-        name: 'Demo device',
-        created: '',
-        auto: false,
-        branch: '',
-        updated: '',
-        creatorUuid: 'owner',
-        repoUuid: 'repo',
-      ),
-    ],
-  );
+  }) async => (count: 1, units: const [_unit]);
+
+  @override
+  Future<Unit> readUnit(String uuid) async => _unit;
 
   @override
   Future<({int count, List<UnitIo> ios})> searchIos({
@@ -615,26 +716,17 @@ class _ControlsModel extends AppModel {
     required String search,
     String? unitUuid,
     List<String>? types,
-  }) async => (
-    count: 1,
-    ios: const [
-      UnitIo(
-        uuid: 'input',
-        type: 'Input',
-        visibility: 'Private',
-        rewritable: true,
-        topic: 'control',
-        updated: '',
-        pipeActive: false,
-        created: '',
-        unitUuid: 'unit',
-        creatorUuid: 'owner',
-      ),
-    ],
-  );
+  }) async => (count: inputs.length, ios: inputs);
 
   @override
-  Future<UnitIoSchema?> readUnitIoSchema(String uuid) async => schema;
+  Future<UnitIo> readUnitIo(String uuid) async =>
+      inputs.singleWhere((input) => input.uuid == uuid);
+
+  @override
+  Future<UnitIoSchema?> readUnitIoSchema(String uuid) async {
+    schemaReads.add(uuid);
+    return schema;
+  }
 
   @override
   Future<void> validateDashboardControlPayload(
@@ -657,5 +749,15 @@ class _ControlsModel extends AppModel {
     sent.add((input: input, payload: payload));
     if (input == failedInput) throw StateError('Rejected input');
     await confirmation?.future;
+  }
+
+  @override
+  Future<void> fireDashboardFirmwareUpdate(
+    String scope,
+    String tileUuid,
+    String input,
+  ) async {
+    expect(scope, controlScope);
+    firmwareRequests.add(input);
   }
 }

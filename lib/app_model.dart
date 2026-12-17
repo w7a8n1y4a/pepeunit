@@ -1553,6 +1553,48 @@ class AppModel extends ChangeNotifier {
     String action,
     String input,
     String payload,
+  ) => _fireDashboardControl(
+    scope,
+    tileUuid,
+    action,
+    (api, token) => api.publishInputMessage(token, input, payload),
+  );
+
+  Future<void> fireDashboardFirmwareUpdate(
+    String scope,
+    String tileUuid,
+    String input,
+  ) => _fireDashboardControl(
+    scope,
+    tileUuid,
+    '$dashboardFirmwareUpdateMode:$input',
+    (api, token) async {
+      final io = await api.readUnitIo(token, input);
+      if (_disposed || _controlTarget(scope).token != token) {
+        throw const LocalFailure(
+          'Активный инстанс или сеанс изменился.',
+          'The active instance or session changed.',
+        );
+      }
+      if (io.uuid != input ||
+          !io.input ||
+          io.topic != firmwareUpdateInputTopic ||
+          io.unitUuid.isEmpty ||
+          !unitOwnedBy(io.creatorUuid, target?.userUuid)) {
+        throw const LocalFailure(
+          'Вход обновления прошивки недоступен.',
+          'The firmware update input is unavailable.',
+        );
+      }
+      await api.requestFirmwareUpdate(token, io.unitUuid, latest: false);
+    },
+  );
+
+  Future<void> _fireDashboardControl(
+    String scope,
+    String tileUuid,
+    String action,
+    Future<void> Function(PepeunitApi, String) send,
   ) async {
     if (!dataPipeEnabled) {
       throw const LocalFailure(
@@ -1565,8 +1607,7 @@ class AppModel extends ChangeNotifier {
     final running = _runningDashboardControls[key];
     if (running != null) return running;
 
-    final request = _clientFor(current.url)
-        .publishInputMessage(current.token!, input, payload);
+    final request = send(_clientFor(current.url), current.token!);
     _runningDashboardControls[key] = request;
     try {
       await request;

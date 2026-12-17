@@ -473,6 +473,8 @@ String unitIoTypeLabel(String language, String type) {
   }
 }
 
+const firmwareUpdateInputTopic = 'update';
+
 const unitInputCommands = {
   'reset': 'Reset',
   'log_sync': 'LogSync',

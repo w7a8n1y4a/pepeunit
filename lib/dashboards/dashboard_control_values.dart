@@ -16,8 +16,9 @@ bool hasDashboardControlPreset(String topic) =>
 bool canDashboardControlInput(UnitIo io, String? user) =>
     user != null &&
     io.input &&
-    io.topic != 'update' &&
-    (!hasDashboardControlPreset(io.topic) || io.creatorUuid == user);
+    (unitOwnedBy(io.creatorUuid, user) ||
+        io.topic != firmwareUpdateInputTopic &&
+            !hasDashboardControlPreset(io.topic));
 
 String dashboardControlCodec(UnitIoSchema? schema, String topic) {
   if (schema == null) return 'json';

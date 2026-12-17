@@ -138,6 +138,8 @@ class DashboardColors {
   Map<String, Object?> toJson() => {'start': start, 'end': ?end};
 }
 
+const dashboardFirmwareUpdateMode = 'firmware-update';
+
 class DashboardControl {
   const DashboardControl({
     required this.unitIoUuid,

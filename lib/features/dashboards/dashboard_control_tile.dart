@@ -9,6 +9,7 @@ import '../../dashboards/dashboard_control_values.dart';
 import '../../dashboards/dashboard_shortcut.dart';
 import '../../hive/hex_scene.dart' show addColor, errorColor;
 import '../../locale/languages.dart';
+import '../../units/unit.dart';
 import '../code/editor_text_field.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
@@ -161,20 +162,36 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
     final scope = model.controlScope;
     if (scope == null) return;
     final control = widget.control;
-    final button = index == null ? null : control.buttons[index];
-    final range = control.number;
-    final payload =
-        button?.payload ??
-        message ??
-        (number != null && range != null
-            ? dashboardControlNumberPayload(range, number)
-            : null);
-    if (payload == null) return;
-    final action = button == null
-        ? (number == null ? 'message' : 'number')
-        : dashboardControlButtonFingerprint(control, button);
-    final generation = _generation;
     final tileUuid = widget.tileUuid;
+    final Future<void> Function() send;
+    if (control.mode == dashboardFirmwareUpdateMode) {
+      send = () => model.fireDashboardFirmwareUpdate(
+        scope,
+        tileUuid,
+        control.unitIoUuid,
+      );
+    } else {
+      final button = index == null ? null : control.buttons[index];
+      final range = control.number;
+      final payload =
+          button?.payload ??
+          message ??
+          (number != null && range != null
+              ? dashboardControlNumberPayload(range, number)
+              : null);
+      if (payload == null) return;
+      final action = button == null
+          ? (number == null ? 'message' : 'number')
+          : dashboardControlButtonFingerprint(control, button);
+      send = () => model.fireDashboardControl(
+        scope,
+        tileUuid,
+        action,
+        control.unitIoUuid,
+        payload,
+      );
+    }
+    final generation = _generation;
     _confirmation?.cancel();
     setState(() {
       _pending = true;
@@ -182,13 +199,7 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
       _confirmed = false;
     });
     try {
-      await model.fireDashboardControl(
-        scope,
-        tileUuid,
-        action,
-        control.unitIoUuid,
-        payload,
-      );
+      await send();
       if (mounted && generation == _generation && model.controlScope == scope) {
         _confirm(index);
         widget.onSent?.call();
@@ -586,6 +597,12 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
           final codec = control.messageCodec;
           final compact = constraints.maxHeight < 150;
           final command = switch (control.mode) {
+            dashboardFirmwareUpdateMode => _commandButton(
+              unitCommandLabel(widget.language, 'Update'),
+              _enabled ? () => _send() : null,
+              confirmed: _confirmed,
+              compact: compact,
+            ),
             'toggle' when control.buttons.length == 2 => _toggle(),
             'select' when control.buttons.isNotEmpty => _select(),
             'number' when range != null && dashboardControlNumberValid(range) =>

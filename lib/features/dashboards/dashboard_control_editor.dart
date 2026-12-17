@@ -90,7 +90,10 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
       dashboardControlNumber(_schema, _input?.topic ?? '');
   Iterable<_DraftButton> get _currentButtons =>
       _mode == 'toggle' ? _buttons.take(2) : _buttons;
-  bool get _usesButtons => _mode != 'number' && _mode != 'message';
+  bool get _usesButtons =>
+      _mode != 'number' &&
+      _mode != 'message' &&
+      _mode != dashboardFirmwareUpdateMode;
 
   String _t(String ru, String en) => localized(widget.language, ru, en);
 
@@ -166,10 +169,11 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
 
   Future<void> _loadTarget(_ControlInput input, {bool replace = false}) async {
     final request = ++_request;
+    final firmware = input.topic == firmwareUpdateInputTopic;
     setState(() {
       _input = input;
       _schema = null;
-      _loading = true;
+      _loading = !firmware;
       _sourceError = null;
       _clearFormError();
       if (replace) {
@@ -178,7 +182,9 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
         _verified.clear();
         _tab = _ControlTab.commands;
       }
+      if (firmware) _mode = dashboardFirmwareUpdateMode;
     });
+    if (firmware) return;
     try {
       final schema = await widget.model.readUnitIoSchema(input.uuid);
       if (!mounted || request != _request) return;
@@ -262,6 +268,13 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
   DashboardControl? _draftControl() {
     final input = _input;
     if (input == null || _loading) return null;
+    if (_mode == dashboardFirmwareUpdateMode) {
+      return DashboardControl(
+        unitIoUuid: input.uuid,
+        mode: _mode,
+        buttons: const [],
+      );
+    }
     if (_mode == 'message') {
       return DashboardControl(
         unitIoUuid: input.uuid,
@@ -678,6 +691,7 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
                         return;
                       }
                       final pipe =
+                          input.topic != firmwareUpdateInputTopic &&
                           model.dataPipeEnabled &&
                           unitOwnedBy(
                             input.creatorUuid,
@@ -720,7 +734,16 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
               'Choose an input on the Devices tab.',
             ),
           ),
-        if (input != null && !_loading) ...[
+        if (_mode == dashboardFirmwareUpdateMode && input != null && !_loading)
+          Text(
+            _t(
+              'Кнопка запросит установку выбранной версии прошивки аппарата.',
+              'The button requests installation of the unit’s selected firmware version.',
+            ),
+          ),
+        if (_mode != dashboardFirmwareUpdateMode &&
+            input != null &&
+            !_loading) ...[
           WorkspaceSelect<String>(
             label: _t('Вид управления', 'Control type'),
             value: _mode,

@@ -409,7 +409,9 @@ class _UnitIoPageState extends State<UnitIoPage> {
         owned && model.portraitOf(model.target?.url ?? '')?.datapipe != false;
     final access = owned && io.visibility == 'Private';
     final send =
-        model.signedIn && canDashboardControlInput(io, model.target?.userUuid);
+        model.signedIn &&
+        io.topic != firmwareUpdateInputTopic &&
+        canDashboardControlInput(io, model.target?.userUuid);
     final schema = _schema;
     final view = switch (_view) {
       _UnitIoView.send when !send => _UnitIoView.overview,
