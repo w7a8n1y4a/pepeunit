@@ -324,7 +324,7 @@ class _ChartPainter extends CustomPainter {
     final dx = rect.width / xBins;
     final dy = rect.height / yBins;
     final palette = colors;
-    final tint = palette?.start ?? _seriesColors.first;
+    final tint = palette?.start ?? data.series.first.color;
     final paint = Paint();
     for (final (index, count) in counts.indexed) {
       if (count == 0) continue;
@@ -354,10 +354,14 @@ class _ChartPainter extends CustomPainter {
     }
     final domain = data.colorRange!;
     final palette = colors;
+    final first = data.series.first.color;
     final low = palette?.end == null
-        ? (palette?.start ?? _seriesColors.first).withValues(alpha: .24)
+        ? (palette?.start ?? first).withValues(alpha: .24)
         : palette!.start;
-    final high = palette?.end ?? palette?.start ?? _seriesColors[1];
+    final high =
+        palette?.end ??
+        palette?.start ??
+        panelSeriesColor(_seriesColors.indexOf(first) + 1);
     final paint = Paint();
     for (final entry in values.entries) {
       final (day, row) = entry.key;
@@ -791,11 +795,13 @@ class _PieChart extends StatelessWidget {
     required this.series,
     required this.language,
     required this.showSource,
+    required this.paletteOffset,
   });
 
   final List<_PlotSeries> series;
   final String language;
   final bool showSource;
+  final int paletteOffset;
 
   @override
   Widget build(BuildContext context) {
@@ -853,7 +859,7 @@ class _PieChart extends StatelessWidget {
       for (final (index, entry) in values.indexed)
         (
           part: (entry.value / largest) / total,
-          color: _seriesColors[index % _seriesColors.length],
+          color: panelSeriesColor(paletteOffset + index),
         ),
     ];
     final chart = CustomPaint(
@@ -1004,6 +1010,7 @@ class _StateChart extends StatelessWidget {
     required this.intervals,
     required this.showTime,
     required this.showSource,
+    required this.paletteOffset,
   });
 
   final List<_PlotSeries> series;
@@ -1013,6 +1020,7 @@ class _StateChart extends StatelessWidget {
   final bool intervals;
   final bool showTime;
   final bool showSource;
+  final int paletteOffset;
 
   @override
   Widget build(BuildContext context) {
@@ -1032,7 +1040,7 @@ class _StateChart extends StatelessWidget {
     }
     final colors = {
       for (final (index, state) in categories.indexed)
-        state: _seriesColors[index % _seriesColors.length],
+        state: panelSeriesColor(paletteOffset + index),
     };
     final fillColors = {
       for (final MapEntry(key: label, value: color) in colors.entries)

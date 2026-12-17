@@ -36,10 +36,7 @@ class HintHost extends InheritedWidget {
   bool updateShouldNotify(HintHost oldWidget) => false;
 }
 
-/// Opens the tip of [id] on a click of the mouse wheel or a long press, by
-/// touch or by mouse. A cursor resting on the cell opens nothing. Wrap a cell
-/// or a lone button with it. Without a tip for [id] it adds nothing, so a
-/// tap and a scroll behave as they did.
+/// Opens the tip of [id] on a long press by touch or mouse.
 class HintTarget extends StatefulWidget {
   const HintTarget({
     required this.id,
@@ -79,11 +76,11 @@ class _HintTargetState extends State<HintTarget> {
     );
   }
 
-  void _open({bool held = false}) {
+  void _open() {
     final host = HintHost.maybeOf(context);
     if (host == null || !host.has(context, widget.id)) return;
     // A short buzz tells the finger that the hold was taken. Desktop has none.
-    if (held) HapticFeedback.mediumImpact();
+    HapticFeedback.mediumImpact();
     host.open(context, widget.id, widget.title, widget.color);
   }
 
@@ -102,25 +99,15 @@ class _HintTargetState extends State<HintTarget> {
                 overSelectableText: (event) =>
                     !widget.preferHintOnText && _overSelectableText(event),
               ),
-              (recognizer) => recognizer.onLongPress = () => _open(held: true),
+              (recognizer) => recognizer.onLongPress = _open,
             ),
       },
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (event) {
-          if (event.kind == PointerDeviceKind.mouse &&
-              event.buttons == kMiddleMouseButton) {
-            _open();
-          }
-        },
-        child: widget.child,
-      ),
+      child: widget.child,
     );
   }
 }
 
-/// Text selection owns a hold on selectable text; the rest of the cell
-/// continues to open its hint, as does a middle click anywhere in the cell.
+/// Text selection owns a hold on selectable text.
 class _HintLongPressRecognizer extends LongPressGestureRecognizer {
   _HintLongPressRecognizer({
     required super.duration,

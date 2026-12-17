@@ -1335,7 +1335,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a tip opens on a click of the wheel, and not on a tap', (
+    testWidgets('a middle click on an action does not open a tip', (
       tester,
     ) async {
       await start(tester, withTips: tips);
@@ -1347,12 +1347,7 @@ void main() {
       await middle.down(cell);
       await middle.up();
       await settle(tester);
-      expect(find.byType(TipModal), findsOneWidget);
-      expect(find.textContaining('Подсказка раздела'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Закрыть'));
-      await settle(tester);
       expect(find.byType(TipModal), findsNothing);
-      // Still the home screen: the click did not open the section.
       expect(find.text('Аккаунт'), findsOneWidget);
     });
 
@@ -1437,13 +1432,7 @@ void main() {
       final context = tester.element(find.byType(NetworkSearchPage));
       GoRouter.of(context).go('/people/login');
       await tester.pumpAndSettle();
-      final back = tester.getCenter(find.bySemanticsLabel('Назад'));
-      final middle = await tester.createGesture(
-        kind: PointerDeviceKind.mouse,
-        buttons: kMiddleMouseButton,
-      );
-      await middle.down(back);
-      await middle.up();
+      await tester.longPress(find.bySemanticsLabel('Назад'));
       await settle(tester);
       expect(find.textContaining('Подсказка возврата'), findsOneWidget);
     });

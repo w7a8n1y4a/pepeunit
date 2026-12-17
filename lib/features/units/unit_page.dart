@@ -190,6 +190,7 @@ class _UnitPageState extends State<UnitPage> {
             label: localized(language, 'Доступы', 'Access'),
             icon: Icons.people_outline,
             hint: 'access',
+            location: '$path/access',
             trailing: _access?.toString(),
             onPressed: () => context.push('$path/access'),
           )
@@ -339,6 +340,7 @@ class _UnitPageState extends State<UnitPage> {
                               label: view.label(language),
                               icon: view.icon,
                               hint: view.hint,
+                              location: '$path?view=${view.name}',
                               selected: active == view,
                               accent: view == UnitView.installation
                                   ? addColor
@@ -379,6 +381,7 @@ class _UnitPageState extends State<UnitPage> {
           },
           icon: Icons.code,
           hint: 'repo',
+          location: '/registry/repo/${unit.repoUuid}',
           labelMaxLines: 1,
           onPressed: () => context.push('/registry/repo/${unit.repoUuid}'),
         ),

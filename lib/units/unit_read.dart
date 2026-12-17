@@ -172,9 +172,9 @@ String presentStorage(String raw) {
 
 /// Where a JSON note points, and the note itself.
 class EnvNote {
-  const EnvNote({required this.line, required this.text});
+  const EnvNote({required this.text, this.line});
 
-  final int line;
+  final int? line;
   final String text;
 }
 
@@ -189,23 +189,22 @@ EnvNote? envIssue(String language, String raw) {
   try {
     final value = jsonDecode(raw);
     if (value is! Map) {
-      final line = _lineAt(raw, raw.indexOf(RegExp(r'\S')));
+      final actual = value == null
+          ? 'null'
+          : value is List
+          ? 'array'
+          : value is num
+          ? 'number'
+          : value is bool
+          ? 'bool'
+          : 'string';
       return EnvNote(
-        line: line,
         text: localized(
           language,
-          'Строка $line: нужен объект',
-          'Line $line: an object is required',
+          'Ожидается JSON-объект. Получено $actual.',
+          'Expected a JSON object. Got $actual.',
         ),
       );
-    }
-    for (final key in value.keys) {
-      if ('$key'.isEmpty) {
-        return EnvNote(
-          line: 1,
-          text: localized(language, 'Пустой ключ', 'Empty key'),
-        );
-      }
     }
     return null;
   } on FormatException catch (error) {
@@ -221,6 +220,119 @@ EnvNote? envIssue(String language, String raw) {
           );
     return EnvNote(line: line, text: '$where: $hint');
   }
+}
+
+EnvNote? envServerIssue(String language, String body) {
+  final Object? json;
+  try {
+    json = jsonDecode(body);
+  } on FormatException {
+    return null;
+  }
+  if (json is! Map || json['environment_issue'] is! Map) return null;
+  final issue = json['environment_issue'] as Map;
+  final location = issue['path'];
+  final identifier = RegExp(r'^[A-Za-z0-9_]+$');
+  final path = StringBuffer();
+  if (location is List) {
+    for (final part in location) {
+      if (part is int) {
+        path.write('[$part]');
+      } else if (part is String) {
+        if (identifier.hasMatch(part)) {
+          if (path.isNotEmpty) path.write('.');
+          path.write(part);
+        } else {
+          path.write('[${jsonEncode(part)}]');
+        }
+      }
+    }
+  }
+
+  final actual = issue['actual'];
+  final expected = issue['expected'];
+  final min = issue['min'];
+  final max = issue['max'];
+  final fields = issue['fields'];
+  final reason = issue['reason'];
+  final line = issue['line'];
+  if (reason == 'syntax' && line is int && line > 0) {
+    return EnvNote(
+      line: line,
+      text: localized(
+        language,
+        'Строка $line: ошибка синтаксиса JSON.',
+        'Line $line: JSON syntax error.',
+      ),
+    );
+  }
+  final message = switch (reason) {
+    'unknown' => ('Неизвестный ключ.', 'Unknown key.'),
+    'required' => ('Обязательное значение.', 'A value is required.'),
+    'type' when actual is String && expected is String => (
+      'Ожидается тип $expected. Получено $actual.',
+      'Expected type $expected. Got $actual.',
+    ),
+    'number_range' when actual is num && min is num && max is num => (
+      'Получено $actual. Допустимый диапазон $min–$max.',
+      'Got $actual. Allowed range $min–$max.',
+    ),
+    'item_range' when actual is num && min is num && max is num => (
+      'Элементов $actual. Допустимый диапазон $min–$max.',
+      'Got $actual items. Allowed range $min–$max.',
+    ),
+    'number_range' when actual is num && min is num => (
+      'Получено $actual. Минимум $min.',
+      'Got $actual. Minimum $min.',
+    ),
+    'number_range' when actual is num && max is num => (
+      'Получено $actual. Максимум $max.',
+      'Got $actual. Maximum $max.',
+    ),
+    'number_range' when min is num && max is num => (
+      'Допустимый диапазон $min–$max.',
+      'Allowed range $min–$max.',
+    ),
+    'number_range' when min is num => ('Минимум $min.', 'Minimum $min.'),
+    'number_range' when max is num => ('Максимум $max.', 'Maximum $max.'),
+    'item_range' when actual is num && min is num => (
+      'Элементов $actual. Минимум $min.',
+      'Got $actual items. Minimum $min.',
+    ),
+    'item_range' when actual is num && max is num => (
+      'Элементов $actual. Максимум $max.',
+      'Got $actual items. Maximum $max.',
+    ),
+    'max_length' when actual is num && max is num => (
+      'Длина $actual симв. Максимум $max.',
+      'Got $actual characters. Maximum $max.',
+    ),
+    'max_bytes' when actual is num && max is num => (
+      'Размер $actual байт. Максимум $max.',
+      'Got $actual bytes. Maximum $max.',
+    ),
+    'enum' => (
+      'Нет такого значения среди допустимых вариантов.',
+      'This value is outside the allowed choices.',
+    ),
+    'variant' => (
+      'Нет подходящего варианта в схеме.',
+      'No schema variant matches.',
+    ),
+    'format' when expected is String => (
+      'Ожидается формат $expected.',
+      'Expected format $expected.',
+    ),
+    'missing_fields' when fields is List => (
+      'Нет обязательных полей: ${fields.join(', ')}.',
+      'Missing required fields: ${fields.join(', ')}.',
+    ),
+    'invalid_value' => ('Недопустимое значение.', 'Invalid value.'),
+    _ => null,
+  };
+  if (message == null) return null;
+  final text = localized(language, message.$1, message.$2);
+  return EnvNote(text: path.isEmpty ? text : '$path — $text');
 }
 
 Map<String, Object?>? envObject(String raw) {
@@ -262,7 +374,7 @@ int _causeLine(String text, int? offset) {
 
 String? _keyAt(String text, int line) {
   final lines = text.split('\n');
-  final pattern = RegExp(r'"((?:\\.|[^"\\])*)"');
+  final pattern = RegExp(r'^\s*"((?:\\.|[^"\\])*)"\s*:');
   for (var i = line; i >= 1 && i > line - 3; i--) {
     if (i > lines.length) continue;
     final key = pattern.firstMatch(lines[i - 1])?.group(1);

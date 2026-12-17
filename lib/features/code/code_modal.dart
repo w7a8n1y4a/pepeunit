@@ -89,6 +89,7 @@ class CodeModal extends StatelessWidget {
     this.note,
     this.noteColor = errorColor,
     this.noteLines = 2,
+    this.noteBelowBody = false,
     this.minFont = 12,
     this.minCodeFont = 11,
     this.barrierCloses = true,
@@ -138,6 +139,7 @@ class CodeModal extends StatelessWidget {
 
   /// Lines the note keeps in view. A longer note scrolls.
   final int noteLines;
+  final bool noteBelowBody;
   final double minFont;
   final double minCodeFont;
   final bool barrierCloses;
@@ -169,9 +171,12 @@ class CodeModal extends StatelessWidget {
         final shown = note?.trim() ?? '';
         final errorNotice =
             embedded && shown.isNotEmpty && noteColor == errorColor;
+        final noticeAbove = errorNotice && !noteBelowBody;
         final rowH = font * 2.35;
         final gap = font * 0.35;
-        final noteH = font * 1.25 * noteLines + (errorNotice ? font : 0);
+        final noteH =
+            font * 1.25 * noteLines +
+            (errorNotice || embedded && noteBelowBody ? font : 0);
         final noteStyle = TextStyle(
           color: errorNotice ? Colors.white : noteColor,
           fontFamily: 'OpenGost Type B',
@@ -322,7 +327,7 @@ class CodeModal extends StatelessWidget {
                             width: double.infinity,
                             child: _scrolling(tools),
                           ),
-                        if (errorNotice) notice,
+                        if (noticeAbove) notice,
                         if (intro != null)
                           SizedBox(
                             height: introH,
@@ -347,7 +352,7 @@ class CodeModal extends StatelessWidget {
                             width: double.infinity,
                             child: _scrolling(Row(children: footer!(font))),
                           ),
-                        if (!errorNotice) notice,
+                        if (!noticeAbove) notice,
                       ],
                     ),
                   ),

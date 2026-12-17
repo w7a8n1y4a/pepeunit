@@ -109,6 +109,7 @@ class _DashboardsPageState extends State<DashboardsPage>
             title: dashboard.name,
             icon: 'assets/icons/sections/panel.svg',
             hint: 'dashboard',
+            location: '/dashboards/${dashboard.uuid}',
             onTap: () async {
               await context.push('/dashboards/${dashboard.uuid}');
               if (mounted) load();

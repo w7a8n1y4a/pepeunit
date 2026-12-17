@@ -10,6 +10,7 @@ import '../../hive/hint.dart';
 import '../../instances/network_view.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
+import '../../navigation/browser_tab.dart';
 import 'detail_layout.dart';
 import 'workspace_page.dart';
 
@@ -21,7 +22,8 @@ class CatalogPage extends StatefulWidget {
   const CatalogPage({
     required this.language,
     required this.title,
-    required this.items,
+    this.items = const [],
+    this.results,
     this.search,
     this.filters = const [],
     this.pagination,
@@ -41,6 +43,7 @@ class CatalogPage extends StatefulWidget {
   final String language;
   final String title;
   final List<CatalogCard> items;
+  final Widget? results;
   final Widget? search;
   final List<Widget> filters;
   final CatalogPagination? pagination;
@@ -108,7 +111,9 @@ class _CatalogPageState extends State<CatalogPage> {
           const LinearProgressIndicator(minHeight: 2),
           const SizedBox(height: 12),
         ],
-        if (widget.items.isNotEmpty)
+        if (widget.results case final results?)
+          results
+        else if (widget.items.isNotEmpty)
           CatalogGrid(
             items: widget.items,
             columnsForWidth: widget.columnsForWidth,
@@ -298,6 +303,7 @@ class CatalogCard extends StatelessWidget {
     this.icon,
     this.hint,
     this.busy = false,
+    this.location,
     super.key,
   });
 
@@ -312,6 +318,7 @@ class CatalogCard extends StatelessWidget {
   final String? hint;
   final VoidCallback onTap;
   final bool busy;
+  final String? location;
 
   @override
   Widget build(BuildContext context) {
@@ -462,9 +469,12 @@ class CatalogCard extends StatelessWidget {
         ),
       ),
     );
-    return hint == null
-        ? card
-        : HintTarget(id: hint!, title: title, color: hexMuted, child: card);
+    return BrowserTabTarget(
+      location: busy ? null : location,
+      child: hint == null
+          ? card
+          : HintTarget(id: hint!, title: title, color: hexMuted, child: card),
+    );
   }
 }
 

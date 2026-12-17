@@ -33,6 +33,10 @@ class _InstancePeersPageState extends State<InstancePeersPage> {
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
+    String peerLocation(String url) => Uri(
+      path: '/peers/instance',
+      queryParameters: {'url': url, 'section': 'peer-moderation'},
+    ).toString();
     final owner = model.target?.ownsInstance == true;
     final knownPeers = model.moderationPeers;
     final title = localized(language, 'Модерация инстансов', 'Peer moderation');
@@ -152,17 +156,10 @@ class _InstancePeersPageState extends State<InstancePeersPage> {
                 ),
                 icon: 'assets/icons/objects/instance.svg',
                 hint: 'moderation-peer',
+                location: peerLocation(peer.url),
                 portraitInset: true,
                 image: model.iconOf(peer.url),
-                onTap: () => context.push(
-                  Uri(
-                    path: '/peers/instance',
-                    queryParameters: {
-                      'url': peer.url,
-                      'section': 'peer-moderation',
-                    },
-                  ).toString(),
-                ),
+                onTap: () => context.push(peerLocation(peer.url)),
               ),
           ],
         ),

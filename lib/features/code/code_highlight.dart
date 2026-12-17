@@ -136,6 +136,13 @@ class CodeController extends TextEditingController {
     TextStyle? style,
     required bool withComposing,
   }) {
+    if (withComposing && value.isComposingRangeValid) {
+      return super.buildTextSpan(
+        context: context,
+        style: style,
+        withComposing: withComposing,
+      );
+    }
     final base = style ?? const TextStyle();
     return TextSpan(style: base, children: codeSpans(text, language, base));
   }

@@ -170,6 +170,7 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
             ].join(' · '),
             icon: 'assets/icons/sections/micro.svg',
             hint: 'unit',
+            location: widget.pick ? null : '/units/${unit.uuid}',
             image: model.cachedIcon(unit.iconUuid),
             onTap: () => _open(unit.uuid),
           ),

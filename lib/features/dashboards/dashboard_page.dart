@@ -767,6 +767,7 @@ class _DashboardPageState extends State<DashboardPage>
       showSource: tile.showSource,
       showNotice: showNotice,
       colors: tile.colors,
+      paletteOffset: dashboardPaletteOffset(tile.uuid),
       series: series,
       language: language,
       unit: tile.unit,

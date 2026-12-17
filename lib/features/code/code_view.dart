@@ -1,8 +1,12 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ViewportOffset;
+import 'package:flutter/rendering.dart' show RenderEditable, ViewportOffset;
+import 'package:flutter/services.dart';
 
+import '../../desktop/desktop_channel.dart';
 import '../../hive/hex_scene.dart';
 import '../line_selection.dart';
 import 'code_highlight.dart';
@@ -302,6 +306,7 @@ class CodeEditor extends StatefulWidget {
     required this.layout,
     required this.onChanged,
     this.errorLine,
+    this.readOnly = false,
     super.key,
   });
 
@@ -310,6 +315,7 @@ class CodeEditor extends StatefulWidget {
   /// Layout of the controller's current text.
   final CodeLayout layout;
   final int? errorLine;
+  final bool readOnly;
   final VoidCallback onChanged;
 
   @override
@@ -318,11 +324,98 @@ class CodeEditor extends StatefulWidget {
 
 class _CodeEditorState extends State<CodeEditor> {
   final _scroll = ScrollController();
+  final _field = GlobalKey();
+  String? _selection;
+
+  bool get _primarySelection =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_publishSelection);
+  }
+
+  @override
+  void didUpdateWidget(CodeEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == widget.controller) return;
+    oldWidget.controller.removeListener(_publishSelection);
+    widget.controller.addListener(_publishSelection);
+    _selection = null;
+  }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_publishSelection);
     _scroll.dispose();
     super.dispose();
+  }
+
+  Future<void> _publishSelection() async {
+    if (!_primarySelection) return;
+    final value = widget.controller.value;
+    final selection = value.selection;
+    final text = selection.isValid && !selection.isCollapsed
+        ? selection.textInside(value.text)
+        : null;
+    if (text == _selection) return;
+    _selection = text;
+    if (text != null) {
+      try {
+        await desktopChannel.invokeMethod<void>('setPrimarySelection', text);
+      } on MissingPluginException {
+        return;
+      }
+    }
+  }
+
+  Future<void> _pastePrimary(PointerDownEvent event) async {
+    if (widget.readOnly ||
+        !_primarySelection ||
+        event.kind != PointerDeviceKind.mouse ||
+        event.buttons != kMiddleMouseButton) {
+      return;
+    }
+    RenderEditable? editable;
+    void findEditable(RenderObject child) {
+      if (child is RenderEditable) {
+        editable = child;
+      } else if (editable == null) {
+        child.visitChildren(findEditable);
+      }
+    }
+
+    _field.currentContext?.findRenderObject()?.visitChildren(findEditable);
+    final target = editable;
+    if (target == null) return;
+    final controller = widget.controller;
+    final before = controller.value;
+    final offset = target.getPositionForPoint(event.position).offset;
+    final String? text;
+    try {
+      text = await desktopChannel.invokeMethod<String>('getPrimarySelection');
+    } on MissingPluginException {
+      return;
+    }
+    if (!mounted ||
+        !target.attached ||
+        widget.readOnly ||
+        widget.controller != controller ||
+        controller.value != before ||
+        text == null ||
+        text.isEmpty) {
+      return;
+    }
+    target.textSelectionDelegate.userUpdateTextEditingValue(
+      before
+          .replaced(TextRange.collapsed(offset), text)
+          .copyWith(
+            selection: TextSelection.collapsed(offset: offset + text.length),
+            composing: TextRange.empty,
+          ),
+      SelectionChangedCause.tap,
+    );
   }
 
   @override
@@ -338,49 +431,60 @@ class _CodeEditorState extends State<CodeEditor> {
           child: SingleChildScrollView(
             controller: _scroll,
             padding: const EdgeInsets.only(right: codeBarRoom),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  IgnorePointer(
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < layout.heights.length; i++)
-                          SizedBox(
-                            height: layout.heights[i],
-                            child: _number(
-                              i + 1,
-                              layout,
-                              ink: i + 1 == widget.errorLine
-                                  ? errorColor
-                                  : hexMuted,
-                            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                IgnorePointer(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < layout.heights.length; i++)
+                        SizedBox(
+                          height: layout.heights[i],
+                          child: _number(
+                            i + 1,
+                            layout,
+                            ink: i + 1 == widget.errorLine
+                                ? errorColor
+                                : hexMuted,
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
-                  Expanded(
-                    child: TextField(
-                      controller: widget.controller,
-                      maxLines: null,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      smartDashesType: SmartDashesType.disabled,
-                      smartQuotesType: SmartQuotesType.disabled,
-                      style: style,
-                      strutStyle: strut,
-                      cursorColor: const Color(0xFFFFFFFF),
-                      decoration: const InputDecoration(
-                        border: InputBorder.none,
-                        isCollapsed: true,
-                        contentPadding: EdgeInsets.zero,
+                ),
+                Expanded(
+                  child: SelectionContainer.disabled(
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: _pastePrimary,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: TextField(
+                          key: _field,
+                          controller: widget.controller,
+                          maxLines: null,
+                          readOnly: widget.readOnly,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          smartDashesType: SmartDashesType.disabled,
+                          smartQuotesType: SmartQuotesType.disabled,
+                          style: style,
+                          strutStyle: strut,
+                          textAlignVertical: TextAlignVertical.top,
+                          cursorColor: const Color(0xFFFFFFFF),
+                          decoration: const InputDecoration(
+                            border: InputBorder.none,
+                            isCollapsed: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                          onChanged: (_) => widget.onChanged(),
+                        ),
                       ),
-                      onChanged: (_) => widget.onChanged(),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

@@ -38,6 +38,7 @@ class PanelVisualization extends StatefulWidget {
     this.showLegend = true,
     this.imageFormat = DashboardImageFormat.png,
     this.colors,
+    this.paletteOffset = 0,
     this.showNotice = true,
     this.statisticsTable = false,
     super.key,
@@ -57,6 +58,7 @@ class PanelVisualization extends StatefulWidget {
   final bool showLegend;
   final DashboardImageFormat imageFormat;
   final DashboardColors? colors;
+  final int paletteOffset;
   final bool showNotice;
   final bool statisticsTable;
 
@@ -116,13 +118,18 @@ class _PanelVisualizationState extends State<PanelVisualization> {
   List<_PlotSeries> _prepareSeries() => [
     for (final (index, input) in widget.series.indexed)
       if (widget._hasSamples(input))
-        _PlotSeries(input, unit: widget.unit, color: panelSeriesColor(index)),
+        _PlotSeries(
+          input,
+          unit: widget.unit,
+          color: panelSeriesColor(widget.paletteOffset + index),
+        ),
   ];
 
   @override
   void didUpdateWidget(PanelVisualization oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.unit != oldWidget.unit ||
+        widget.paletteOffset != oldWidget.paletteOffset ||
         widget._countsSamples != oldWidget._countsSamples ||
         !listEquals(widget.series, oldWidget.series)) {
       _available = _prepareSeries();
@@ -205,6 +212,7 @@ class _PanelVisualizationState extends State<PanelVisualization> {
         series: available,
         language: language,
         showSource: showSource,
+        paletteOffset: widget.paletteOffset,
       ),
       'state-timeline' || 'status-history' => _StateChart(
         series: available,
@@ -214,6 +222,7 @@ class _PanelVisualizationState extends State<PanelVisualization> {
         intervals: type == 'state-timeline',
         showTime: showTime,
         showSource: showSource,
+        paletteOffset: widget.paletteOffset,
       ),
       _ => _NumericChart(
         key: ValueKey(type),
@@ -228,6 +237,7 @@ class _PanelVisualizationState extends State<PanelVisualization> {
         showSource: showSource,
         showLegend: widget.showLegend,
         colors: plotColors,
+        paletteOffset: widget.paletteOffset,
         statisticsTable: widget.statisticsTable,
       ),
     };
@@ -259,6 +269,10 @@ const _seriesColors = [
 
 Color panelSeriesColor(int index) =>
     _seriesColors[index % _seriesColors.length];
+
+int dashboardPaletteOffset(String panelUuid) =>
+    (int.tryParse(panelUuid.split('-').first, radix: 16) ?? 0) %
+    _seriesColors.length;
 
 class _PlotColors {
   const _PlotColors(this.start, this.end);

@@ -222,6 +222,7 @@ void main() {
     expect(find.text('Хранилище аппарата'), findsOneWidget);
     await section('Переменные окружения');
     expect(find.text('Максимум 256 симв. в окружении'), findsOneWidget);
+    expect(find.text('unit.yml · env'), findsOneWidget);
     await section('Установка');
     expect(find.text('wifi-relay-esp32s3.bin'), findsOneWidget);
     expect(find.text('.env'), findsOneWidget);
@@ -267,6 +268,7 @@ void main() {
       '/api/v1/unit-logs',
       '/api/v1/units/u1/storage',
       '/api/v1/units/u1/env',
+      '/api/v1/units/u1/env/schema',
       '/api/v1/units/u1/env/max-size',
       '/api/v1/units/u1/env',
       '/api/v1/units/u1/firmware/asset',
@@ -499,6 +501,11 @@ Future<List<String>> openInfo(
         return http.Response('{"MODE":"test"}', 200);
       case '/api/v1/units/u1/env/max-size':
         return http.Response('{"max_chars":256}', 200);
+      case '/api/v1/units/u1/env/schema':
+        return http.Response(
+          jsonEncode({'env_yml': 'env:\n  MODE:\n    type: string\n'}),
+          200,
+        );
       default:
         throw StateError('Unexpected request: ${request.url}');
     }

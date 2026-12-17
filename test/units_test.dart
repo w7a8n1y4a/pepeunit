@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/desktop/desktop_channel.dart';
 import 'package:pepeunit_client/features/units/repository_tags_page.dart';
 import 'package:pepeunit_client/features/units/unit_create_page.dart';
 import 'package:pepeunit_client/features/units/unit_panels.dart';
@@ -422,18 +424,97 @@ void main() {
       find.textContaining('Максимум 2048 симв. в окружении'),
       findsOneWidget,
     );
+    expect(find.text('unit.yml · env'), findsOneWidget);
+
+    const broken = '{\n  "DELAY_PUB_MSG":\n}';
+    await tester.enterText(editor, broken);
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(api.envWrites, 0);
+    expect(find.textContaining('Строка 2'), findsNothing);
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(api.envWrites, 0);
+    expect(find.textContaining('Строка 2'), findsOneWidget);
+
+    final rejected = envText({...template, 'DELAY_PUB_MSG': 80});
+    await tester.enterText(editor, rejected);
+    await tester.pump();
+    expect(find.textContaining('Строка 2'), findsNothing);
+    api.envError = ApiException(
+      422,
+      '{"error_code":385118,"environment_issue":{"path":["DELAY_PUB_MSG"],'
+      '"reason":"number_range","actual":80,"min":1,"max":60}}',
+    );
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(api.envWrites, 1);
+    expect(find.textContaining('DELAY_PUB_MSG — Получено 80'), findsOneWidget);
+    expect(find.textContaining('1–60'), findsOneWidget);
+    expect(tester.widget<TextField>(editor).controller!.text, rejected);
 
     final settings = {...template, 'PUC_WIFI_SSID': 'Office Wi-Fi'};
+    api.envError = null;
     await tester.enterText(editor, envText(settings));
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
     expect(api.savedEnv, settings);
+    expect(api.envWrites, 2);
     expect(
       envObject(tester.widget<TextField>(editor).controller!.text),
       settings,
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('native Linux editor uses the X11 primary selection', (
+    tester,
+  ) async {
+    final api = _UnitsApi();
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    await model.load();
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 't',
+        role: 'User',
+        userUuid: 'me',
+        active: true,
+      ),
+    );
+    String? selected;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(desktopChannel, (call) async {
+      if (call.method == 'getPrimarySelection') return 'primary';
+      if (call.method == 'setPrimarySelection') {
+        selected = call.arguments as String;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(desktopChannel, null));
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: MaterialApp(
+          home: UnitEnvPanel(uuid: 'u1', onClose: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final editor = find.byType(TextField);
+    final controller = tester.widget<TextField>(editor).controller!;
+    controller.selection = const TextSelection(baseOffset: 0, extentOffset: 1);
+    await tester.pump();
+    expect(selected, '{');
+    final start = tester.getTopLeft(editor) + const Offset(4, 5);
+    await tester.tapAt(
+      start,
+      kind: PointerDeviceKind.mouse,
+      buttons: kMiddleMouseButton,
+    );
+    await tester.pump();
+    expect(controller.text, startsWith('{primary\n'));
+    expect(api.envWrites, 0);
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 
   testWidgets('push writes the open screen into the location', (tester) async {
     final previous = GoRouter.optionURLReflectsImperativeAPIs;
@@ -668,9 +749,15 @@ class _UnitsApi extends PepeunitApi {
   String? creator;
   Map<String, Object?>? env;
   Map<String, Object?>? savedEnv;
+  ApiException? envError;
+  int envWrites = 0;
 
   @override
   Future<num> unitEnvMaxChars(String token, String uuid) async => 2048;
+
+  @override
+  Future<String?> unitEnvSchema(String token, String uuid) async =>
+      'env:\n  DELAY_PUB_MSG:\n    type: int\n    min: 1\n    max: 60';
 
   @override
   Future<Map<String, Object?>> unitEnv(String token, String uuid) async {
@@ -683,6 +770,8 @@ class _UnitsApi extends PepeunitApi {
     String uuid,
     Map<String, Object?> env,
   ) async {
+    envWrites++;
+    if (envError case final error?) throw error;
     savedEnv = env;
   }
 

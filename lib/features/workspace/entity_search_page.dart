@@ -397,6 +397,7 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
           image: hit.image?.call(),
           icon: hit.icon ?? kind.asset,
           hint: 'search-result',
+          location: hit.path,
           onTap: () => context.push(hit.path),
         ),
     ],

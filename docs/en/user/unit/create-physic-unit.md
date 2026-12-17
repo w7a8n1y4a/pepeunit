@@ -4,7 +4,7 @@ After [creating a Unit](/user/unit/create-unit), install its program and environ
 
 ## Environment variables
 
-Open `Units` → the Unit card → `Environment variables`. The JSON editor shows all settings declared in the `env` section of [`unit.yml`](/developer/files/struct-unit-yml) for the selected version. The repository README explains each field.
+Open `Units` → the Unit card → `Environment variables`. Below the JSON editor, you can read the `env` section of [`unit.yml`](/developer/files/struct-unit-yml) for the selected version. When you save, validation errors identify the key, expected type, or allowed range. JSON syntax errors point to the line in the editor.
 
 - Fill in unset required fields. Optional settings can stay unset. Leave `null` where the field allows it. Keep numbers, booleans, and objects in their JSON types.
 - Tap `Save` before the first firmware download. The server validates the values, adds runtime fields, and stores the encrypted environment. The editor displays the calculated maximum length of the device file.

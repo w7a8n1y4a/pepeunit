@@ -46,6 +46,6 @@ The workspace sections are in the left sidebar. On a phone, open them with the m
 
 - The client version is shown to the right of Pepeunit in the menu. Select it to open About.
 - Open global search from the navigation panel or press Ctrl/Cmd+K. Find records on the selected instance and instances known to the client.
-- Search, filters, and pagination are above the cards.
-- The DataPipe editor has its own page and shows YAML errors as you work.
-- Open a tip for an action with a long press or a mouse wheel click.
+- Search, filters, and pagination are above the results.
+- The DataPipe editor has its own page. Choose Check or Save to see YAML errors.
+- Hold an action to open its tip. Middle-click a result to open it in a new browser tab.

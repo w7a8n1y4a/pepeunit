@@ -387,7 +387,10 @@ list:
         matching: find.byType(TextField),
       );
       await tester.ensureVisible(editor);
+      final checks = api.calls.where((call) => call == 'check').length;
       await tester.enterText(editor, draft);
+      await tester.pump(const Duration(milliseconds: 800));
+      expect(api.calls.where((call) => call == 'check'), hasLength(checks));
       final save = find.text('Сохранить');
       await tester.ensureVisible(save);
       await tester.tap(save);
@@ -666,9 +669,13 @@ list:
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'a: [1\nb: 2');
       await tester.pump();
-      expect(find.textContaining('YAML, строка'), findsOneWidget);
+      expect(find.textContaining('YAML, строка'), findsNothing);
       final before = api.calls.where((call) => call == 'check').length;
-      await tester.pump(const Duration(seconds: 1));
+      final check = find.text('Проверить');
+      await tester.ensureVisible(check);
+      await tester.tap(check);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('YAML, строка'), findsOneWidget);
       expect(
         api.calls.where((call) => call == 'check').length,
         before,

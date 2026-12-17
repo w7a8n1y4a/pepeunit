@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
 import '../../app_scope.dart';
+import '../../hive/hex_scene.dart';
+import '../../hive/hint.dart';
 import '../../locale/languages.dart';
+import '../../navigation/browser_tab.dart';
 import '../../navigation/pick.dart';
 import '../../registry/registry_view.dart';
 import '../../registry/repo.dart';
 import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
 import 'registry_chrome.dart';
 
 /// Repository catalog. The unit form also opens it to choose a repository.
@@ -33,6 +38,7 @@ class _RegistryPageState extends State<RegistryPage>
     final language = model.vault.language;
     final query = model.repoQuery;
     final page = model.registry;
+    final repositories = page?.repos ?? const <RegistryRepo>[];
     final count = page?.count ?? 0;
     final limit = model.cappedLimit(catalogPageSize);
     return CatalogPage(
@@ -121,20 +127,14 @@ class _RegistryPageState extends State<RegistryPage>
       busy: loading,
       failure: failure,
       retry: load,
-      items: [
-        for (final repo in page?.repos ?? const <RegistryRepo>[])
-          CatalogCard(
-            key: ValueKey('repo:${repo.uuid}'),
-            title: repoCaption(repo.repositoryUrl),
-            detail:
-                '${repoAccessLabel(language, repo.public)} · '
-                '${pieceCount(language, repo.childUnitCount)}',
-            icon: 'assets/icons/objects/repo.svg',
-            hint: 'repo',
-            image: model.cachedIcon(repo.iconUuid),
-            onTap: () => _open(repo),
-          ),
-      ],
+      results: repositories.isEmpty
+          ? null
+          : _RepositoryTable(
+              model: model,
+              repos: repositories,
+              picking: widget.forUnit,
+              onOpen: _open,
+            ),
     );
   }
 
@@ -147,7 +147,7 @@ class _RegistryPageState extends State<RegistryPage>
       }
       return;
     }
-    await context.push('/registry/repo/${repo.uuid}');
+    await context.push(_repoLocation(repo));
     if (mounted) load();
   }
 
@@ -158,5 +158,180 @@ class _RegistryPageState extends State<RegistryPage>
       limit: model.cappedLimit(catalogPageSize),
     );
     return fresh ? () {} : null;
+  }
+}
+
+String _repoLocation(RegistryRepo repo) =>
+    '/registry/repo/${Uri.encodeComponent(repo.uuid)}';
+
+class _RepositoryTable extends StatelessWidget {
+  const _RepositoryTable({
+    required this.model,
+    required this.repos,
+    required this.picking,
+    required this.onOpen,
+  });
+
+  final AppModel model;
+  final List<RegistryRepo> repos;
+  final bool picking;
+  final ValueChanged<RegistryRepo> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final language = model.vault.language;
+    String t(String ru, String en) => localized(language, ru, en);
+    return WorkspaceSurface(
+      child: Material(
+        type: MaterialType.transparency,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide =
+                constraints.maxWidth >=
+                680 * MediaQuery.textScalerOf(context).scale(14) / 14;
+            Widget line(List<Widget> cells) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                spacing: 12,
+                children: [
+                  Expanded(flex: wide ? 5 : 4, child: cells.first),
+                  for (final cell in cells.skip(1)) Expanded(child: cell),
+                ],
+              ),
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DefaultTextStyle.merge(
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: workspaceSecondary,
+                  ),
+                  child: line([
+                    _heading(t('Репозиторий', 'Repository')),
+                    if (wide) ...[
+                      _heading(t('Платформа', 'Platform')),
+                      _heading(t('Видимость', 'Visibility')),
+                    ],
+                    _heading(t('Аппараты', 'Units')),
+                    if (wide) _heading(t('Релиз', 'Release')),
+                  ]),
+                ),
+                for (final repo in repos) ...[
+                  const Divider(height: 1, color: workspaceBorder),
+                  _row(context, repo, line, wide),
+                ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _heading(String label) => Semantics(header: true, child: Text(label));
+
+  Widget _row(
+    BuildContext context,
+    RegistryRepo repo,
+    Widget Function(List<Widget>) line,
+    bool wide,
+  ) {
+    final language = model.vault.language;
+    final address = repoCaption(repo.repositoryUrl, maxLength: null);
+    final name = repo.manifest?.name.trim();
+    final title = name == null || name.isEmpty ? address : name;
+    final platform = repoPlatformLabel(language, repo.platform);
+    final visibility = repoAccessLabel(language, repo.public);
+    final count = repo.childUnitCount.toString();
+    final release = repo.latestRelease?.tag;
+    final secondary = [
+      if (title != address) address,
+      if (!wide) ...[if (platform.isNotEmpty) platform, visibility, ?release],
+    ].join(' · ');
+    final fallback = SvgPicture.asset(
+      'assets/icons/objects/repo.svg',
+      colorFilter: const ColorFilter.mode(hexMuted, BlendMode.srcIn),
+    );
+    final bytes = model.cachedIcon(repo.iconUuid);
+    void open() => onOpen(repo);
+    return BrowserTabTarget(
+      key: ValueKey('repo:${repo.uuid}'),
+      location: picking ? null : _repoLocation(repo),
+      child: HintTarget(
+        id: 'repo',
+        title: title,
+        color: hexMuted,
+        preferHintOnText: true,
+        child: Semantics(
+          label: title,
+          value: [
+            if (title != address) address,
+            platform,
+            visibility,
+            pieceCount(language, repo.childUnitCount),
+            ?release,
+          ].join(' · '),
+          button: picking,
+          link: !picking,
+          onTap: open,
+          excludeSemantics: true,
+          child: InkWell(
+            onTap: open,
+            child: line([
+              Row(
+                spacing: 10,
+                children: [
+                  SizedBox.square(
+                    dimension: 26,
+                    child: bytes == null
+                        ? fallback
+                        : Image.memory(
+                            bytes,
+                            fit: BoxFit.contain,
+                            gaplessPlayback: true,
+                            errorBuilder: (_, _, _) => fallback,
+                          ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        if (secondary.isNotEmpty)
+                          Text(
+                            secondary,
+                            maxLines: wide ? 1 : 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: workspaceSecondary),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (wide) ...[
+                Text(platform.isEmpty ? '—' : platform),
+                Text(visibility),
+              ],
+              Text(count),
+              if (wide)
+                Text(
+                  release ?? '—',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 }

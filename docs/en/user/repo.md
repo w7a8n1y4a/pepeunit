@@ -21,7 +21,7 @@ A private `Repo` is visible in the list to everyone signed in, but it can be syn
 
 ## Repo card
 
-In **Repositories**, search, filters, and page controls are above the cards. Search matches the repository URL and the `search` fields in an available version's `unit.yml`. When only development tags exist, search uses one of their manifests.
+In **Repositories**, search, filters, and page controls are above the table. Search matches the repository URL and the `search` fields in an available version's `unit.yml`. When only development tags exist, search uses one of their manifests.
 
 Action | What it does
 -- | --

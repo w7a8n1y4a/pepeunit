@@ -9,6 +9,55 @@ import 'package:pepeunit_client/features/units/unit_panels.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 
 void main() {
+  testWidgets('automatic colors depend on the panel and keep series distinct', (
+    tester,
+  ) async {
+    DashboardSeries series(String uuid, int value) => DashboardSeries(
+      unitIoUuid: uuid,
+      name: uuid,
+      points: [DashboardPoint(time: _start, value: value)],
+    );
+    final first = series('a', 12);
+    final second = series('b', 42);
+    final fromFirst = dashboardPaletteOffset(
+      '00000000-0000-4000-8000-000000000001',
+    );
+    final fromSecond = dashboardPaletteOffset(
+      '00000001-0000-4000-8000-000000000001',
+    );
+    Color? colorOf(String value) =>
+        tester.widget<Text>(find.text(value)).style?.color;
+
+    await _show(
+      tester,
+      'stat',
+      first,
+      paletteOffset: fromFirst,
+      additionalSources: [second],
+    );
+    final firstColor = colorOf('12');
+    expect(firstColor, isNot(colorOf('42')));
+
+    await _show(
+      tester,
+      'stat',
+      first,
+      paletteOffset: fromSecond,
+      additionalSources: [second],
+    );
+    expect(colorOf('12'), isNot(firstColor));
+    expect(colorOf('12'), isNot(colorOf('42')));
+
+    await _show(
+      tester,
+      'stat',
+      first,
+      paletteOffset: fromSecond,
+      colors: const DashboardColors(start: '#123456'),
+    );
+    expect(colorOf('12'), const Color(0xFF123456));
+  });
+
   testWidgets(
     'dense heatmaps inspect a bucket without a widget for every cell',
     (tester) async {
@@ -985,6 +1034,7 @@ Future<void> _show(
   bool showSource = true,
   List<DashboardSeries> additionalSources = const [],
   DashboardColors? colors,
+  int paletteOffset = 0,
 }) => tester.pumpWidget(
   MaterialApp(
     builder: (context, child) => MediaQuery(
@@ -1007,6 +1057,7 @@ Future<void> _show(
           showTime: showTime,
           showSource: showSource,
           colors: colors,
+          paletteOffset: paletteOffset,
         ),
       ),
     ),

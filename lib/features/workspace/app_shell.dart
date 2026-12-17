@@ -18,6 +18,7 @@ import '../../hive/hint.dart';
 import '../../instances/instance.dart';
 import '../../instances/network_view.dart';
 import '../../locale/languages.dart';
+import '../../navigation/browser_tab.dart';
 import '../../navigation/escape.dart';
 import '../../navigation/sections.dart';
 import 'workspace_page.dart';
@@ -481,6 +482,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                   title: search,
                   hint: 'shell-search',
                   leading: const Icon(Icons.search, size: _navigationIconSize),
+                  location: workspaceSearchPath,
                   selected: path == workspaceSearchPath,
                   onPressed: onSearch,
                 ),
@@ -498,6 +500,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                         size: _navigationIconSize,
                       ),
                       selected: path == '/',
+                      location: '/',
                       onPressed: target == null ? null : () => onOpen('/'),
                     ),
                     for (final item in menuSections)
@@ -509,6 +512,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                           hint: 'shell-section',
                           leading: _SvgIcon(item.icon),
                           accent: item.color,
+                          location: workspaceSectionPath(item.id),
                           selected:
                               section == item.id &&
                               (item.id != 'peers' || !favoriteOpen),
@@ -546,6 +550,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                         title: label,
                         hint: 'shell-section',
                         leading: Icon(icon, size: _navigationIconSize),
+                        location: destination,
                         selected:
                             path == destination ||
                             path.startsWith('$destination/'),
@@ -568,6 +573,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                 title: account,
                 semanticLabel: account,
                 hint: 'shell-account',
+                location: '/people',
                 leading: _AccountIcon(model: model),
                 margin: const EdgeInsets.symmetric(vertical: 2),
                 selected: section == 'people',
@@ -718,6 +724,7 @@ class _InstanceButton extends StatelessWidget {
       ),
       trailing: const Icon(Icons.chevron_right, size: 18),
       selected: selected,
+      location: destination,
       accent: sectionById('peers')!.color,
       onPressed: () => onOpen(destination),
     );
@@ -800,6 +807,7 @@ class _NavButton extends StatelessWidget {
     required this.leading,
     required this.onPressed,
     this.semanticLabel,
+    this.location,
     this.trailing,
     this.selected = false,
     this.accent = hexMuted,
@@ -810,6 +818,7 @@ class _NavButton extends StatelessWidget {
   final String title;
   final String hint;
   final String? semanticLabel;
+  final String? location;
   final Widget leading;
   final VoidCallback? onPressed;
   final Widget? trailing;
@@ -822,55 +831,60 @@ class _NavButton extends StatelessWidget {
     final color = selected ? Colors.white : workspaceSecondary;
     return Padding(
       padding: margin,
-      child: HintTarget(
-        id: hint,
-        title: title,
-        color: accent,
-        preferHintOnText: true,
-        child: Semantics(
-          selected: selected,
-          label: semanticLabel,
-          container: semanticLabel != null,
-          excludeSemantics: semanticLabel != null,
-          button: semanticLabel == null ? null : true,
-          onTap: semanticLabel == null ? null : onPressed,
-          child: TextButton(
-            onPressed: onPressed,
-            style: TextButton.styleFrom(
-              foregroundColor: color,
-              disabledForegroundColor: hexMuted.withValues(alpha: 0.57),
-              backgroundColor: selected ? accent.withValues(alpha: 0.12) : null,
-              shape: BeveledRectangleBorder(
-                borderRadius: BorderRadius.circular(5),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              minimumSize: const Size.fromHeight(44),
-              alignment: AlignmentDirectional.centerStart,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Row(
-              children: [
-                Opacity(
-                  opacity: onPressed == null ? 0.38 : 0.92,
-                  child: leading,
+      child: BrowserTabTarget(
+        location: onPressed == null ? null : location,
+        child: HintTarget(
+          id: hint,
+          title: title,
+          color: accent,
+          preferHintOnText: true,
+          child: Semantics(
+            selected: selected,
+            label: semanticLabel,
+            container: semanticLabel != null,
+            excludeSemantics: semanticLabel != null,
+            button: semanticLabel == null ? null : true,
+            onTap: semanticLabel == null ? null : onPressed,
+            child: TextButton(
+              onPressed: onPressed,
+              style: TextButton.styleFrom(
+                foregroundColor: color,
+                disabledForegroundColor: hexMuted.withValues(alpha: 0.57),
+                backgroundColor: selected
+                    ? accent.withValues(alpha: 0.12)
+                    : null,
+                shape: BeveledRectangleBorder(
+                  borderRadius: BorderRadius.circular(5),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: selected ? FontWeight.w700 : null,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size.fromHeight(44),
+                alignment: AlignmentDirectional.centerStart,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Row(
+                children: [
+                  Opacity(
+                    opacity: onPressed == null ? 0.38 : 0.92,
+                    child: leading,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: selected ? FontWeight.w700 : null,
+                      ),
                     ),
                   ),
-                ),
-                if (trailing case final tail?) ...[
-                  const SizedBox(width: 4),
-                  tail,
+                  if (trailing case final tail?) ...[
+                    const SizedBox(width: 4),
+                    tail,
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

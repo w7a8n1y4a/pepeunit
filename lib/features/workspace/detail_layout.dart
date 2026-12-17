@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../account/icon_file.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
+import '../../navigation/browser_tab.dart';
 import 'workspace_page.dart';
 
 const detailSideMinWidth = 680.0;
@@ -124,6 +125,7 @@ class DetailLink extends StatelessWidget {
     this.trailing,
     this.labelMaxLines,
     this.accent,
+    this.location,
     super.key,
   }) : assert(icon != null || leading != null);
 
@@ -136,42 +138,51 @@ class DetailLink extends StatelessWidget {
   final String? trailing;
   final int? labelMaxLines;
   final Color? accent;
+  final String? location;
 
   @override
-  Widget build(BuildContext context) => HintTarget(
-    id: hint,
-    title: label,
-    color: accent ?? hexMuted,
-    child: Semantics(
-      selected: selected ? true : null,
-      child: TextButton(
-        onPressed: onPressed,
-        style: TextButton.styleFrom(
-          alignment: AlignmentDirectional.centerStart,
-          foregroundColor: accent ?? Colors.white,
-          backgroundColor: selected
-              ? accent?.withValues(alpha: .15) ?? workspaceBorder
-              : Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-          shape: const BeveledRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(5)),
-          ),
-        ),
-        child: Row(
-          spacing: 8,
-          children: [
-            leading ??
-                Icon(icon, size: 22, color: accent ?? workspaceSecondary),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: labelMaxLines,
-                overflow: labelMaxLines == null ? null : TextOverflow.ellipsis,
-              ),
+  Widget build(BuildContext context) => BrowserTabTarget(
+    location: onPressed == null ? null : location,
+    child: HintTarget(
+      id: hint,
+      title: label,
+      color: accent ?? hexMuted,
+      child: Semantics(
+        selected: selected ? true : null,
+        child: TextButton(
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            alignment: AlignmentDirectional.centerStart,
+            foregroundColor: accent ?? Colors.white,
+            backgroundColor: selected
+                ? accent?.withValues(alpha: .15) ?? workspaceBorder
+                : Colors.transparent,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            shape: const BeveledRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(5)),
             ),
-            if (trailing case final caption?)
-              Text(caption, style: const TextStyle(color: workspaceSecondary)),
-          ],
+          ),
+          child: Row(
+            spacing: 8,
+            children: [
+              leading ??
+                  Icon(icon, size: 22, color: accent ?? workspaceSecondary),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: labelMaxLines,
+                  overflow: labelMaxLines == null
+                      ? null
+                      : TextOverflow.ellipsis,
+                ),
+              ),
+              if (trailing case final caption?)
+                Text(
+                  caption,
+                  style: const TextStyle(color: workspaceSecondary),
+                ),
+            ],
+          ),
         ),
       ),
     ),

@@ -85,7 +85,6 @@ class _PipeEditor extends StatefulWidget {
 }
 
 class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
-  static const _debounce = Duration(milliseconds: 500);
   static const _article = 'user/datapipe/datapipe';
 
   final _text = CodeController(language: CodeLanguage.yaml);
@@ -96,7 +95,6 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
   final _exitPromptKey = GlobalKey();
   Completer<bool>? _exitRequest;
   int _generation = 0;
-  Timer? _timer;
 
   PipeSyntax? _syntax;
   List<PipeIssue> _issues = const [];
@@ -105,7 +103,6 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
   bool get _dirty => _text.text != _baseline;
   bool get _requiresConfirmation => pending == 'save' || _dirty;
   bool get _verified => _verdictFor == _text.text;
-  bool get _flawed => _syntax != null || (_verified && _issues.isNotEmpty);
   bool get _idle => !loading && _io != null && pending == null;
 
   @override
@@ -124,7 +121,6 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
       editors.remove(widget.routeKey);
     }
     _exitRequest?.complete(false);
-    _timer?.cancel();
     _text.dispose();
     super.dispose();
   }
@@ -144,7 +140,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_exitRequest != null) _exitPrompt(language),
-              if (hasError)
+              if (hasError && _io == null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Align(
@@ -156,9 +152,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final editor = _editor(
-                      note: !hasError && notice.label.isNotEmpty
-                          ? _status(notice)
-                          : null,
+                      note: notice.label.isNotEmpty ? _status(notice) : null,
                       heading: embedded
                           ? Wrap(
                               alignment: WrapAlignment.spaceBetween,
@@ -231,10 +225,6 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (heading != null) ...[heading, const Divider(height: 16)],
-          if (embedded && note != null) ...[
-            Align(alignment: AlignmentDirectional.centerStart, child: note),
-            const Divider(height: 12),
-          ],
           SizedBox(
             height: height,
             child: LayoutBuilder(
@@ -251,7 +241,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
               ),
             ),
           ),
-          if (!embedded && note != null) ...[
+          if (note != null) ...[
             const Divider(height: 12),
             Align(alignment: AlignmentDirectional.centerStart, child: note),
           ],
@@ -285,7 +275,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
             'Сохранить',
             'Save',
             'button-pipe-save',
-            _idle && !_flawed ? _save : null,
+            _idle ? _save : null,
             icon: showIcons ? Icons.save_outlined : null,
             operation: 'save',
             primary: true,
@@ -627,18 +617,16 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
   }
 
   void _changed() {
-    _timer?.cancel();
     _generation++;
     setState(() {
       failure = null;
       _message = null;
-      _syntax = pipeSyntaxIssue(_text.text);
+      _syntax = null;
+      _verdictFor = null;
     });
-    if (_syntax == null) _timer = Timer(_debounce, _check);
   }
 
   Future<bool> _check() async {
-    _timer?.cancel();
     final text = _text.text;
     final ticket = ++_generation;
     final syntax = pipeSyntaxIssue(text);
@@ -698,14 +686,14 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
   }
 
   Future<void> _save() async {
-    if (!_idle || _flawed) return;
+    if (!_idle) return;
     final model = AppScope.of(context);
     final language = model.vault.language;
     final text = _text.text;
     _message = null;
     var sent = false;
     final ok = await work('save', () async {
-      if (!_verified && !await _check()) return;
+      if (_verified ? _issues.isNotEmpty : !await _check()) return;
       if (!_currentSession(model) || text != _text.text) return;
       await model.setPipe(widget.uuid, utf8.encode(text));
       sent = true;

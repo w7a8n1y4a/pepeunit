@@ -133,6 +133,24 @@ class Desktop {
       }
       self->Show();
       fl_method_call_respond_success(call, nullptr, nullptr);
+    } else if (method == "getPrimarySelection") {
+      if (GDK_IS_X11_DISPLAY(self->display_)) {
+        GtkClipboard* selection = gtk_clipboard_get_for_display(
+            self->display_, GDK_SELECTION_PRIMARY);
+        gtk_clipboard_request_text(selection, PrimarySelectionText,
+                                   g_object_ref(call));
+      } else {
+        fl_method_call_respond_success(call, nullptr, nullptr);
+      }
+    } else if (method == "setPrimarySelection") {
+      FlValue* text = fl_method_call_get_args(call);
+      if (GDK_IS_X11_DISPLAY(self->display_) &&
+          fl_value_get_type(text) == FL_VALUE_TYPE_STRING) {
+        GtkClipboard* selection = gtk_clipboard_get_for_display(
+            self->display_, GDK_SELECTION_PRIMARY);
+        gtk_clipboard_set_text(selection, fl_value_get_string(text), -1);
+      }
+      fl_method_call_respond_success(call, nullptr, nullptr);
     } else if (method == "quit") {
       auto* app = gtk_window_get_application(self->window_);
       fl_method_call_respond_success(call, nullptr, nullptr);
@@ -140,6 +158,14 @@ class Desktop {
     } else {
       fl_method_call_respond_not_implemented(call, nullptr);
     }
+  }
+
+  static void PrimarySelectionText(GtkClipboard*, const gchar* text,
+                                   gpointer data) {
+    g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
+    g_autoptr(FlValue) result =
+        text == nullptr ? nullptr : fl_value_new_string(text);
+    fl_method_call_respond_success(call, result, nullptr);
   }
 
   static gboolean CloseWindow(GtkWidget*, GdkEvent*, gpointer data) {

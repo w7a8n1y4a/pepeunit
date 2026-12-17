@@ -917,6 +917,17 @@ void main() {
       matching: find.text('devunit.pepeunit.com'),
     );
     await tester.ensureVisible(title);
+    final middle = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: kMiddleMouseButton,
+    );
+    await middle.down(tester.getCenter(title));
+    await middle.up();
+    await tester.pumpAndSettle();
+    expect(model.opened.single.path, '/peers/instance');
+    expect(model.opened.single.queryParameters['url'], devInstanceUrl);
+    expect(find.byType(EntitySearchPage), findsOneWidget);
+
     Focus.of(tester.element(title)).requestFocus();
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -937,6 +948,10 @@ class _SearchModel extends AppModel {
   _SearchModel() : super(store: MemoryVaultStore());
 
   final requests = <String, Completer<({int count, List<Unit> units})>>{};
+  final opened = <Uri>[];
+
+  @override
+  Future<void> openExternal(Uri uri) async => opened.add(uri);
 
   @override
   Future<void> refreshTarget() async {}

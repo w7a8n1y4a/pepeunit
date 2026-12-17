@@ -139,6 +139,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
                   },
             icon: 'assets/icons/objects/instance.svg',
             hint: 'open',
+            location: '/peers/instance?url=${Uri.encodeQueryComponent(url)}',
             portraitInset: true,
             image: model.iconOf(url),
             onTap: () => context.push(

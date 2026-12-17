@@ -881,6 +881,20 @@ class PepeunitApi {
     return _object(response)['max_chars'] as num;
   }
 
+  Future<String?> unitEnvSchema(String token, String uuid) async {
+    try {
+      final response = await _send(
+        'GET',
+        '/units/$uuid/env/schema',
+        token: token,
+      );
+      return _object(response)['env_yml'] as String;
+    } on ApiException catch (error) {
+      if (error.status == 404 || error.status == 405) return null;
+      rethrow;
+    }
+  }
+
   Future<void> setUnitEnv(
     String token,
     String uuid,

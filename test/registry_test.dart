@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -438,7 +439,18 @@ void main() {
       expect(find.text('Фильтры'), findsOneWidget);
       expect(find.text('Публичные'), findsNothing);
       expect(find.text('Добавить репозиторий'), findsOneWidget);
-      expect(find.bySemanticsLabel('gitlab.com/pepe/unit'), findsOneWidget);
+      expect(find.bySemanticsLabel('Weather station'), findsOneWidget);
+      expect(find.byType(CatalogCard), findsNothing);
+      expect(find.text('Платформа'), findsOneWidget);
+      expect(find.text('Аппараты'), findsOneWidget);
+      final middle = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await middle.down(tester.getCenter(find.text('Weather station')));
+      await middle.up();
+      await tester.pumpAndSettle();
+      expect(opened.removeLast().path, '/registry/repo/r1');
       final search = find.byKey(const ValueKey('registry-search'));
       final filters = find.byWidgetPredicate(
         (widget) => widget is CatalogButton && widget.hint == 'catalog-filters',
@@ -472,7 +484,7 @@ void main() {
       await tester.tap(find.text('Публичные'));
       await tester.pumpAndSettle();
       expect(api.repoLists, beforeEmpty + 1);
-      expect(find.bySemanticsLabel('gitlab.com/pepe/unit'), findsOneWidget);
+      expect(find.bySemanticsLabel('Weather station'), findsOneWidget);
 
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -770,7 +782,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Выбрать репозиторий'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('gitlab.com/pepe/unit'));
+    await tester.tap(find.bySemanticsLabel('Weather station'));
     await tester.pumpAndSettle();
     expect(
       tester

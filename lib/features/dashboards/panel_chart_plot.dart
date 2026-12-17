@@ -167,6 +167,7 @@ class _NumericChart extends StatefulWidget {
     required this.showSource,
     required this.showLegend,
     required this.colors,
+    required this.paletteOffset,
     required this.statisticsTable,
     super.key,
   });
@@ -182,6 +183,7 @@ class _NumericChart extends StatefulWidget {
   final bool showSource;
   final bool showLegend;
   final _PlotColors? colors;
+  final int paletteOffset;
   final bool statisticsTable;
 
   @override
@@ -410,7 +412,12 @@ class _NumericChartState extends State<_NumericChart> {
     };
     final trend = widget.type == 'trend';
     if (mode == _PlotMode.scatter) return _scatterData(sources, unit);
-    final (series, arraysClipped) = _numericSeries(sources, mode, trend: trend);
+    final (series, arraysClipped) = _numericSeries(
+      sources,
+      mode,
+      trend: trend,
+      paletteOffset: widget.paletteOffset,
+    );
     if (series.isEmpty) return null;
     final time = _timeRange(sources, widget.start, widget.end);
     final x = switch (mode) {
@@ -563,10 +570,11 @@ const _arrayLineLimit = 16;
   List<_PlotSeries> sources,
   _PlotMode mode, {
   required bool trend,
+  required int paletteOffset,
 }) {
   final channels = <_ChartSeries>[];
   var arraysClipped = false;
-  var colorIndex = 0;
+  var colorIndex = paletteOffset;
   for (final source in sources) {
     final length = mode == _PlotMode.line
         ? source.points.fold(0, (length, point) {
@@ -574,7 +582,7 @@ const _arrayLineLimit = 16;
             return value is List ? math.max(length, value.length) : length;
           })
         : 0;
-    final color = _seriesColors[colorIndex % _seriesColors.length];
+    final color = panelSeriesColor(colorIndex);
     if (mode == _PlotMode.line && length > 0) {
       arraysClipped |= length > _arrayLineLimit;
       for (var item = 0; item < math.min(length, _arrayLineLimit); item++) {
@@ -591,7 +599,7 @@ const _arrayLineLimit = 16;
               source,
               points,
               item: item,
-              colorOverride: _seriesColors[colorIndex % _seriesColors.length],
+              colorOverride: panelSeriesColor(colorIndex),
             ),
           );
           colorIndex++;

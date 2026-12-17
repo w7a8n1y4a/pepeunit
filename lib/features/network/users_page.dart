@@ -144,6 +144,9 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
                 : null,
             icon: 'assets/icons/sections/account.svg',
             hint: 'user',
+            location: widget.pick
+                ? null
+                : '/peers/users/member?uuid=${Uri.encodeQueryComponent(user.uuid)}',
             image: model.cachedIcon(user.iconUuid),
             onTap: () => _open(user.uuid),
           ),

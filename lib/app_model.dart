@@ -1060,6 +1060,9 @@ class AppModel extends ChangeNotifier {
   Future<num> unitEnvMaxChars(String uuid) =>
       _api.unitEnvMaxChars(_token, uuid);
 
+  Future<String?> unitEnvSchema(String uuid) =>
+      _api.unitEnvSchema(_token, uuid);
+
   Future<void> setUnitEnv(String uuid, Map<String, Object?> env) =>
       _api.setUnitEnv(_token, uuid, env);
 

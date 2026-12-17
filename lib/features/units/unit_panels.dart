@@ -3,8 +3,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../api/pepeunit_api.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
+import '../../locale/failure.dart';
+import '../../locale/languages.dart';
 import '../../registry/repo.dart';
 import '../../units/code_format.dart';
 import '../../units/unit.dart';
@@ -14,8 +17,8 @@ import '../code/code_modal.dart';
 import '../code/code_panel.dart';
 import '../code/code_view.dart';
 import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
 import 'units_chrome.dart';
-import '../../locale/languages.dart';
 
 Color logLevelColor(String level) {
   switch (level.toLowerCase()) {
@@ -318,13 +321,21 @@ class UnitEnvPanel extends StatefulWidget {
 class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
   final _text = CodeController(language: CodeLanguage.json);
   String _baseline = '';
+  bool _loaded = false;
   bool _hasEmptySettings = false;
   num? _maxChars;
+  String? _schema;
+  String? _schemaFailure;
+  EnvNote? _issue;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _load();
+      _loadSchema();
+    });
   }
 
   @override
@@ -336,9 +347,8 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    final syntax = loading ? null : envIssue(language, _text.text);
     final clean = _text.text == _baseline;
-    final problem = syntax?.text ?? failure;
+    final problem = _issue?.text ?? failure;
     final maxChars = _maxChars;
     final hints = [
       if (_hasEmptySettings)
@@ -368,6 +378,8 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
       barrierCloses: clean && pending == null,
       note: problem ?? (hints.isEmpty ? null : hints.join('\n')),
       noteColor: problem == null ? hexMuted : errorColor,
+      noteLines: 3,
+      noteBelowBody: true,
       text: _text.text,
       copy: () => _text.text,
       actions: (font) => [
@@ -375,7 +387,7 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
           label: localized(language, 'Сохранить', 'Save'),
           font: font,
           color: unitAddColor,
-          enabled: !loading && pending == null && syntax == null,
+          enabled: _loaded && !loading && pending == null,
           busy: pending == 'save',
           onTap: _save,
           hint: 'button-env-save',
@@ -384,17 +396,71 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
           label: localized(language, 'Сброс', 'Reset'),
           font: font,
           color: accessColor,
-          enabled: !loading && pending == null,
+          enabled: _loaded && !loading && pending == null,
           busy: pending == 'reset',
           onTap: _reset,
           hint: 'button-env-reset',
         ),
       ],
-      body: (_, layout) => CodeEditor(
-        controller: _text,
-        layout: layout!,
-        errorLine: syntax?.line,
-        onChanged: () => setState(() => failure = null),
+      body: (font, layout) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Expanded(
+            flex: 3,
+            child: CodeEditor(
+              controller: _text,
+              layout: layout!,
+              errorLine: _issue?.line,
+              readOnly: !_loaded || loading || pending == 'reset',
+              onChanged: () => setState(() {
+                _issue = null;
+                failure = null;
+              }),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: WorkspaceSurface(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 4,
+                children: [
+                  Text('unit.yml · env', maxLines: 1, style: codeMono(font)),
+                  if (_schema case final yaml?)
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => CodeView(
+                          language: CodeLanguage.yaml,
+                          layout: CodeLayout.of(
+                            context,
+                            text: yaml,
+                            fontSize: font,
+                            width: constraints.maxWidth - codeBarRoom,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Text(
+                          _schemaFailure ??
+                              localized(
+                                language,
+                                'Загружаем раздел env…',
+                                'Loading the env section…',
+                              ),
+                          style: codeMono(font, color: hexMuted),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -410,12 +476,15 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
     );
     setState(() {
       _baseline = pretty;
+      _loaded = true;
+      _issue = null;
       _hasEmptySettings = env.values.any(
         (value) => value == null || value == '',
       );
       failure = null;
     });
-    final maxChars = await ask((model) => model.unitEnvMaxChars(widget.uuid));
+    final maxChars =
+        _maxChars ?? await ask((model) => model.unitEnvMaxChars(widget.uuid));
     if (!mounted) return;
     setState(() {
       _maxChars = maxChars;
@@ -423,15 +492,86 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
     });
   }
 
+  Future<void> _loadSchema() async {
+    final model = AppScope.of(context);
+    try {
+      final schema = model.signedIn
+          ? await model.unitEnvSchema(widget.uuid)
+          : null;
+      if (!mounted) return;
+      setState(() {
+        _schema = schema;
+        if (schema == null) {
+          _schemaFailure = localized(
+            model.vault.language,
+            'Раздел env из unit.yml недоступен.',
+            'The env section of unit.yml is unavailable.',
+          );
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _schemaFailure = describeFailure('$error', model.vault.language);
+      });
+    }
+  }
+
   Future<void> _save() async {
+    if (!_loaded || loading || pending != null) return;
     final language = AppScope.of(context).vault.language;
-    if (envIssue(language, _text.text) != null) return;
-    final env = envObject(_text.text);
+    final draft = _text.text;
+    final syntax = envIssue(language, draft);
+    if (syntax != null) {
+      setState(() => _issue = syntax);
+      return;
+    }
+    final env = envObject(draft);
     if (env == null) return;
     final model = AppScope.of(context);
-    if (await work('save', () => model.setUnitEnv(widget.uuid, env))) {
-      await _load();
-    }
+    EnvNote? issue;
+    Map<String, Object?>? stored;
+    final completed = await work('save', () async {
+      setState(() => _issue = null);
+      try {
+        await model.setUnitEnv(widget.uuid, env);
+      } on ApiException catch (error) {
+        issue = envServerIssue(language, error.body);
+        if (issue == null) rethrow;
+        return;
+      }
+      if (mounted) stored = await ask((model) => model.unitEnv(widget.uuid));
+    });
+    if (!completed) return;
+    setState(() {
+      if (issue != null) {
+        if (_text.text == draft) _issue = issue;
+      } else {
+        final saved = stored ?? env;
+        final identicalValues =
+            env.length == saved.length &&
+            saved.entries.every(
+              (entry) =>
+                  env.containsKey(entry.key) &&
+                  jsonEncode(env[entry.key]) == jsonEncode(entry.value),
+            );
+        _baseline = identicalValues ? draft : envText(saved);
+        if (_text.text == draft && !identicalValues) {
+          final selection = _text.selection;
+          final end = _baseline.length;
+          _text.value = TextEditingValue(
+            text: _baseline,
+            selection: TextSelection(
+              baseOffset: selection.baseOffset.clamp(0, end),
+              extentOffset: selection.extentOffset.clamp(0, end),
+            ),
+          );
+        }
+        _hasEmptySettings = saved.values.any(
+          (value) => value == null || value == '',
+        );
+      }
+    });
   }
 
   Future<void> _reset() async {
