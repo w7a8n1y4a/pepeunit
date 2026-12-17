@@ -772,10 +772,11 @@ void main() {
       expect(find.text('Greenhouse'), findsOneWidget);
       await tester.tap(
         find.byWidgetPredicate(
-          (widget) =>
-              widget is CatalogButton && widget.label == 'Добавить график',
+          (widget) => widget is CatalogButton && widget.hint == 'add-tile',
         ),
       );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, 'График'));
       await tester.pumpAndSettle();
       expect(find.byType(DashboardTileEditor), findsOneWidget);
 

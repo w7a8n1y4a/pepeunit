@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../../dashboards/dashboard.dart';
+import '../../dashboards/dashboard_chart_transforms.dart';
+import '../../dashboards/dashboard_units.dart';
 import '../../dashboards/dashboard_values.dart';
 import '../../locale/languages.dart';
 import '../code/code_view.dart' show codeMono;
@@ -28,6 +30,8 @@ class PanelVisualization extends StatefulWidget {
     required this.series,
     required this.language,
     this.unit,
+    this.xTransform,
+    this.yTransform,
     this.minimum,
     this.maximum,
     this.start,
@@ -48,6 +52,8 @@ class PanelVisualization extends StatefulWidget {
   final List<DashboardSeries> series;
   final String language;
   final String? unit;
+  final DashboardValueTransform? xTransform;
+  final DashboardValueTransform? yTransform;
   final double? minimum;
   final double? maximum;
   final DateTime? start;
@@ -112,27 +118,76 @@ class PanelVisualization extends StatefulWidget {
 }
 
 class _PanelVisualizationState extends State<PanelVisualization> {
-  late List<_PlotSeries> _available = _prepareSeries();
+  DashboardChartTransforms? _transforms;
+  Future<DashboardUnits>? _units;
+  DashboardUnits? _projectedUnits;
+  List<_PlotSeries>? _available;
+  var _invalidFormula = false;
+  var _incompatibleUnits = false;
   late _PlotColors? _plotColors = _PlotColors.fromSettings(widget.colors);
 
-  List<_PlotSeries> _prepareSeries() => [
-    for (final (index, input) in widget.series.indexed)
-      if (widget._hasSamples(input))
-        _PlotSeries(
-          input,
-          unit: widget.unit,
-          color: panelSeriesColor(widget.paletteOffset + index),
-        ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _configureTransforms();
+  }
+
+  void _configureTransforms() {
+    _available = null;
+    _units = null;
+    _transforms = null;
+    _invalidFormula = false;
+    if (widget._countsSamples ||
+        widget.xTransform == null && widget.yTransform == null) {
+      return;
+    }
+    try {
+      final transforms = DashboardChartTransforms(
+        widget.xTransform,
+        widget.type == 'xychart' ? widget.yTransform : null,
+      );
+      _transforms = transforms;
+      if (transforms.convertsUnits) _units = DashboardUnits.load();
+    } on FormatException {
+      _invalidFormula = true;
+    }
+  }
+
+  List<_PlotSeries> _prepareSeries(DashboardUnits? units) {
+    final cached = _available;
+    if (cached != null && identical(units, _projectedUnits)) return cached;
+    _projectedUnits = units;
+    final projected = _transforms?.project(
+      widget.series,
+      xy: widget.type == 'xychart',
+      units: units,
+    );
+    _incompatibleUnits = projected?.incompatibleUnits == true;
+    final series = projected?.series ?? widget.series;
+    return _available = [
+      for (final (index, input) in series.indexed)
+        if (widget._hasSamples(input))
+          _PlotSeries(
+            input,
+            unit: input.fixedUnit ? null : widget.unit,
+            color: panelSeriesColor(widget.paletteOffset + index),
+          ),
+    ];
+  }
 
   @override
   void didUpdateWidget(PanelVisualization oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.type != oldWidget.type ||
+        widget.xTransform != oldWidget.xTransform ||
+        widget.yTransform != oldWidget.yTransform ||
+        widget._countsSamples != oldWidget._countsSamples) {
+      _configureTransforms();
+    }
     if (widget.unit != oldWidget.unit ||
         widget.paletteOffset != oldWidget.paletteOffset ||
-        widget._countsSamples != oldWidget._countsSamples ||
         !listEquals(widget.series, oldWidget.series)) {
-      _available = _prepareSeries();
+      _available = null;
     }
     if (widget.colors?.start != oldWidget.colors?.start ||
         widget.colors?.end != oldWidget.colors?.end) {
@@ -142,7 +197,36 @@ class _PanelVisualizationState extends State<PanelVisualization> {
 
   @override
   Widget build(BuildContext context) {
-    final available = _available;
+    final language = widget.language;
+    if (_invalidFormula) {
+      return _PlotMessage(
+        localized(language, 'Ошибка в формуле', 'Invalid formula'),
+      );
+    }
+    if (_units case final units?) {
+      return FutureBuilder<DashboardUnits>(
+        future: units,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return _PlotMessage(
+              localized(
+                language,
+                'Не удалось загрузить единицы измерения',
+                'Could not load units',
+              ),
+            );
+          }
+          final registry = snapshot.data;
+          return registry == null
+              ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+              : _body(context, _prepareSeries(registry));
+        },
+      );
+    }
+    return _body(context, _prepareSeries(null));
+  }
+
+  Widget _body(BuildContext context, List<_PlotSeries> available) {
     final PanelVisualization(
       :type,
       :series,
@@ -213,6 +297,7 @@ class _PanelVisualizationState extends State<PanelVisualization> {
         language: language,
         showSource: showSource,
         paletteOffset: widget.paletteOffset,
+        fixedUnit: widget.xTransform?.unit != null,
       ),
       'state-timeline' || 'status-history' => _StateChart(
         series: available,
@@ -237,17 +322,34 @@ class _PanelVisualizationState extends State<PanelVisualization> {
         showSource: showSource,
         showLegend: widget.showLegend,
         colors: plotColors,
+        xUnit: widget.xTransform?.unit,
+        yUnit: widget.yTransform?.unit,
         paletteOffset: widget.paletteOffset,
         statisticsTable: widget.statisticsTable,
       ),
     };
 
     final notice = showNotice ? widget.buildNotice(context) : null;
-    if (notice == null) return body;
+    if (notice == null && !_incompatibleUnits) return body;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(alignment: AlignmentDirectional.centerEnd, child: notice),
+        if (notice != null)
+          Align(alignment: AlignmentDirectional.centerEnd, child: notice),
+        if (_incompatibleUnits)
+          Text(
+            localized(
+              language,
+              'Несовместимые или неизвестные единицы источника',
+              'Incompatible or unknown source units',
+            ),
+            style: const TextStyle(
+              color: workspaceSecondary,
+              fontSize: _chartAxisSize,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
         Expanded(child: body),
       ],
     );
@@ -351,7 +453,12 @@ class _PlotSeries {
   String displayValue(Object? value, String language) {
     final numeric = value is bool ? null : _numericValue(value);
     if (numeric != null) {
-      return dashboardNumberLabel(numeric, language: language, unit: unit);
+      return dashboardNumberLabel(
+        numeric,
+        language: language,
+        unit: unit,
+        fixedUnit: source.fixedUnit,
+      );
     }
     return switch (value) {
       null => '—',

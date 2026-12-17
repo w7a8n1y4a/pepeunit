@@ -11,6 +11,7 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_canvas.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_note.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_chrome.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_page.dart';
@@ -574,8 +575,10 @@ void main() {
     expect(title.style?.fontSize, 32);
     final shellNavigation = find.byKey(const ValueKey('shell-version'));
     expect(shellNavigation, findsOneWidget);
-    final addButton = find.widgetWithText(CatalogButton, 'Add a chart');
-    expect(find.text('Add a chart'), findsOneWidget);
+    final addButton = find.byWidgetPredicate(
+      (widget) => widget is CatalogButton && widget.hint == 'add-tile',
+    );
+    expect(addButton, findsOneWidget);
     expect(
       tester.getCenter(find.byType(DashboardTimingControls)).dy,
       greaterThan(tester.getCenter(addButton).dy),
@@ -583,11 +586,18 @@ void main() {
 
     await tester.tap(addButton);
     await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Chart'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Greenhouse'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(CheckboxListTile, 'temperature'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CatalogButton, 'Add'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.widgetWithText(CatalogButton, 'Add'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     final first = api.board.tiles.single;
@@ -604,7 +614,6 @@ void main() {
     await tester.tap(find.widgetWithText(CatalogButton, 'Edit'));
     await tester.pumpAndSettle();
     expect(addButton, findsOneWidget);
-    expect(find.byTooltip('Add controls'), findsOneWidget);
     expect(
       tester
           .widget<CatalogButton>(
@@ -685,6 +694,79 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a text block can be created and edited without fetching data', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1100, 700);
+    addTearDown(tester.view.reset);
+    final api = _DashboardCanvasApi();
+    final model = await _model(api, 'en');
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: DashboardPage(uuid: 'board')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final add = find.byWidgetPredicate(
+      (widget) => widget is CatalogButton && widget.hint == 'add-tile',
+    );
+    expect(add, findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    for (final label in ['Chart', 'Controls', 'Link', 'Text block']) {
+      expect(find.widgetWithText(MenuItemButton, label), findsOneWidget);
+    }
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Text block'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DashboardNoteEditor), findsOneWidget);
+
+    Finder field(String label) => find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.decoration?.labelText == label,
+    );
+    final apply = find.widgetWithText(CatalogButton, 'Apply');
+    const initial = 'Check the pump.\nVent at noon.';
+    await tester.enterText(field('Text'), initial);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.byType(DashboardNoteTile), findsOneWidget);
+    expect(find.text(initial), findsOneWidget);
+    final note = api.board.tiles.single;
+    expect(note.type, 'note');
+    expect(note.title, 'Text block');
+    expect(note.note, initial);
+    expect(note.sources, isEmpty);
+    expect(api.saved, hasLength(1));
+
+    await tester.tap(find.widgetWithText(CatalogButton, 'Edit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tile settings'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field('Text')).controller!.text, initial);
+    await tester.enterText(field('Tile title'), 'Maintenance');
+    const updated = 'Vent closed.';
+    await tester.enterText(field('Text'), updated);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.text(updated), findsOneWidget);
+    expect(api.saved, hasLength(1));
+    await tester.tap(find.widgetWithText(CatalogButton, 'Done'));
+    await tester.pumpAndSettle();
+
+    expect(api.saved, hasLength(2));
+    final saved = api.board.tiles.single;
+    expect(saved.uuid, note.uuid);
+    expect(saved.title, 'Maintenance');
+    expect(saved.note, updated);
+    expect(find.text(updated), findsOneWidget);
+    expect(find.byType(PanelVisualization), findsNothing);
+    expect(api.dataReads, 0);
+    expect(api.previewReads, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'existing dashboard commands are visible on every client',
     (tester) async {
@@ -719,15 +801,18 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Device control'), findsOneWidget);
-      final controls = find.widgetWithText(CatalogButton, 'Add controls');
-      final chart = find.widgetWithText(CatalogButton, 'Add a chart');
-      expect(tester.widget<CatalogButton>(controls).primary, isTrue);
-      expect(tester.widget<CatalogButton>(chart).primary, isTrue);
+      final add = find.widgetWithText(CatalogButton, 'Add');
+      expect(tester.widget<CatalogButton>(add).primary, isTrue);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(MenuItemButton, 'Chart'), findsOneWidget);
+      expect(find.widgetWithText(MenuItemButton, 'Controls'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
 
       await tester.tap(find.widgetWithText(CatalogButton, 'Edit'));
       await tester.pumpAndSettle();
-      expect(tester.widget<CatalogButton>(controls).primary, isFalse);
-      expect(tester.widget<CatalogButton>(chart).primary, isFalse);
+      expect(tester.widget<CatalogButton>(add).primary, isFalse);
       final done = find.widgetWithText(CatalogButton, 'Done');
       expect(tester.widget<CatalogButton>(done).primary, isTrue);
     },
@@ -895,6 +980,8 @@ class _DashboardCanvasApi extends PepeunitApi {
   final saved = <Dashboard>[];
   final deleted = <String>[];
   var reads = 0;
+  var dataReads = 0;
+  var previewReads = 0;
 
   @override
   Future<({int count, List<Dashboard> dashboards})> dashboards({
@@ -950,7 +1037,10 @@ class _DashboardCanvasApi extends PepeunitApi {
     DateTime? from,
     DateTime? to,
     Map<String, List<DashboardSeries>> previous = const {},
-  }) async => _series(board.tiles, to!);
+  }) async {
+    dataReads++;
+    return _series(board.tiles, to!);
+  }
 
   @override
   Future<Map<String, List<DashboardSeries>>> previewDashboardData(
@@ -961,7 +1051,10 @@ class _DashboardCanvasApi extends PepeunitApi {
     DateTime? from,
     DateTime? to,
     Map<String, List<DashboardSeries>> previous = const {},
-  }) async => _series(tiles, to!, preview: true);
+  }) async {
+    previewReads++;
+    return _series(tiles, to!, preview: true);
+  }
 
   Map<String, List<DashboardSeries>> _series(
     List<DashboardPanel> tiles,

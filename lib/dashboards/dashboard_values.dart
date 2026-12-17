@@ -155,6 +155,7 @@ const _plainUnits = <String, _UnitLabels>{
   'a': (en: 'yr', ru: 'г'),
   'bar': (en: 'bar', ru: 'бар'),
   '[mmHg]': (en: 'mmHg', ru: 'мм рт. ст.'),
+  'mm[Hg]': (en: 'mmHg', ru: 'мм рт. ст.'),
 };
 
 class _DisplayUnit {

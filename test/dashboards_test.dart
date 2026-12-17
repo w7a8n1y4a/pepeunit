@@ -537,14 +537,15 @@ void main() {
       Finder toolbarButton(String hint) => find.byWidgetPredicate(
         (widget) => widget is CatalogButton && widget.hint == hint,
       );
-      final addControls = toolbarButton('add-controls');
-      final addChart = toolbarButton('panels');
+      final add = toolbarButton('add-tile');
+      final controls = find.widgetWithText(MenuItemButton, 'Управление');
       final editor = find.byType(DashboardControlEditor);
       final supportsShortcuts =
           !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
-      expect(find.text('Добавить график'), findsOneWidget);
-      expect(find.text('Добавить управление'), findsOneWidget);
-      await tester.tap(addControls);
+      expect(find.text('Добавить'), findsOneWidget);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.tap(controls);
       await tester.pumpAndSettle();
       expect(
         tester.widget<DashboardControlEditor>(editor).dashboardUuid,
@@ -585,13 +586,13 @@ void main() {
 
       await tester.binding.setSurfaceSize(const Size(320, 680));
       await tester.pumpAndSettle();
-      expect(tester.widget<CatalogButton>(addChart).iconOnly, isTrue);
-      expect(tester.widget<CatalogButton>(addControls).iconOnly, isTrue);
+      expect(tester.widget<CatalogButton>(add).iconOnly, isTrue);
       await tester.tap(toolbarButton('edit-layout'));
       await tester.pumpAndSettle();
-      expect(tester.widget<CatalogButton>(addChart).onPressed, isNotNull);
-      expect(tester.widget<CatalogButton>(addControls).onPressed, isNotNull);
-      await tester.tap(addControls);
+      expect(tester.widget<CatalogButton>(add).onPressed, isNotNull);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.tap(controls);
       await tester.pumpAndSettle();
       expect(editor, findsOneWidget);
       expect(tester.takeException(), isNull);

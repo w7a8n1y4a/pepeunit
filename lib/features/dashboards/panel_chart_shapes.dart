@@ -796,12 +796,14 @@ class _PieChart extends StatelessWidget {
     required this.language,
     required this.showSource,
     required this.paletteOffset,
+    required this.fixedUnit,
   });
 
   final List<_PlotSeries> series;
   final String language;
   final bool showSource;
   final int paletteOffset;
+  final bool fixedUnit;
 
   @override
   Widget build(BuildContext context) {
@@ -870,7 +872,7 @@ class _PieChart extends StatelessWidget {
       for (final (index, row) in values.indexed)
         [
           ?row.label,
-          '${dashboardNumberLabel(row.value, unit: row.unit, language: language)} '
+          '${dashboardNumberLabel(row.value, unit: row.unit, language: language, fixedUnit: fixedUnit)} '
               '(${dashboardNumberLabel(slices[index].part * 100, language: language)}%)',
         ].join(' · '),
     ];

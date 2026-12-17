@@ -80,6 +80,7 @@ flutter:
     - assets/icons/sections/
     - assets/icons/services/
     - assets/icons/status/
+    - assets/measurement/ucum-registry.json
     - tooltip/ru/
     - tooltip/en/
     - docs/ru/sidebar.json

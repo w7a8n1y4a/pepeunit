@@ -252,7 +252,40 @@ class DashboardLink {
 
 enum DashboardImageFormat { png, jpeg }
 
+class DashboardValueTransform {
+  const DashboardValueTransform({this.formula, this.unit});
+
+  final String? formula;
+  final String? unit;
+
+  static DashboardValueTransform? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final formula = json['formula'];
+    final unit = json['unit'];
+    if (formula is String && unit == null) {
+      return DashboardValueTransform(formula: formula);
+    }
+    if (unit is String && formula == null) {
+      return DashboardValueTransform(unit: unit);
+    }
+    return null;
+  }
+
+  Map<String, Object?> toJson() => {'formula': ?formula, 'unit': ?unit};
+
+  @override
+  bool operator ==(Object other) =>
+      other is DashboardValueTransform &&
+      formula == other.formula &&
+      unit == other.unit;
+
+  @override
+  int get hashCode => Object.hash(formula, unit);
+}
+
 class DashboardPanel {
+  static const noteMaxLength = 4096;
+
   const DashboardPanel({
     required this.uuid,
     required this.title,
@@ -271,6 +304,9 @@ class DashboardPanel {
     this.colors,
     this.control,
     this.link,
+    this.note,
+    this.xTransform,
+    this.yTransform,
     this.sources = const [],
   });
 
@@ -291,6 +327,9 @@ class DashboardPanel {
   final DashboardColors? colors;
   final DashboardControl? control;
   final DashboardLink? link;
+  final String? note;
+  final DashboardValueTransform? xTransform;
+  final DashboardValueTransform? yTransform;
   final List<DashboardSource> sources;
   static const _unchanged = Object();
 
@@ -311,6 +350,9 @@ class DashboardPanel {
     Object? colors = _unchanged,
     Object? control = _unchanged,
     Object? link = _unchanged,
+    Object? note = _unchanged,
+    Object? xTransform = _unchanged,
+    Object? yTransform = _unchanged,
     List<DashboardSource>? sources,
   }) => DashboardPanel(
     uuid: uuid,
@@ -334,6 +376,13 @@ class DashboardPanel {
         ? this.control
         : control as DashboardControl?,
     link: identical(link, _unchanged) ? this.link : link as DashboardLink?,
+    note: identical(note, _unchanged) ? this.note : note as String?,
+    xTransform: identical(xTransform, _unchanged)
+        ? this.xTransform
+        : xTransform as DashboardValueTransform?,
+    yTransform: identical(yTransform, _unchanged)
+        ? this.yTransform
+        : yTransform as DashboardValueTransform?,
     sources: sources ?? this.sources,
   );
 
@@ -365,6 +414,9 @@ class DashboardPanel {
       final Map value => DashboardLink.fromJson(value.cast<String, Object?>()),
       _ => null,
     },
+    note: json['note'] as String?,
+    xTransform: DashboardValueTransform.fromJson(json['x_transform']),
+    yTransform: DashboardValueTransform.fromJson(json['y_transform']),
     sources: _objects(json['sources']).map(DashboardSource.fromJson).toList(),
   );
 
@@ -387,6 +439,9 @@ class DashboardPanel {
     'colors': ?colors?.toJson(),
     'control': ?control?.toJson(),
     'link': ?link?.toJson(),
+    'note': ?note,
+    'x_transform': ?xTransform?.toJson(),
+    'y_transform': ?yTransform?.toJson(),
     'sources': sources.map((source) => source.toJson()).toList(),
   };
 }
@@ -502,6 +557,7 @@ class DashboardSeries {
     required this.unitIoUuid,
     required this.name,
     this.dataType,
+    this.itemDataType,
     this.unit,
     this.min,
     this.max,
@@ -510,11 +566,14 @@ class DashboardSeries {
     this.sampleCount,
     this.truncated = false,
     this.fieldUnits = const {},
+    this.fieldTypes = const {},
+    this.fixedUnit = false,
   });
 
   final String unitIoUuid;
   final String name;
   final String? dataType;
+  final String? itemDataType;
   final String? unit;
   final double? min;
   final double? max;
@@ -523,6 +582,8 @@ class DashboardSeries {
   final int? sampleCount;
   final bool truncated;
   final Map<String, String> fieldUnits;
+  final Map<String, String> fieldTypes;
+  final bool fixedUnit;
 
   factory DashboardSeries.fromJson(
     Map<String, Object?> json, {
@@ -576,6 +637,7 @@ class DashboardSeries {
       unitIoUuid: unitIoUuid,
       name: name,
       dataType: field.dataType ?? dataType,
+      itemDataType: field.itemDataType,
       unit: unit ?? field.unit,
       min: min ?? field.min,
       max: max ?? field.max,
@@ -585,6 +647,9 @@ class DashboardSeries {
       truncated: truncated,
       fieldUnits: field.dataType == 'object'
           ? schema._descendantUnits(fieldPath)
+          : const {},
+      fieldTypes: field.dataType == 'object'
+          ? schema._descendantTypes(fieldPath)
           : const {},
     );
   }
@@ -790,6 +855,14 @@ class DashboardSourceSchema {
     return {
       for (final field in _descendants(path))
         field.path.substring(prefixLength): ?field.unit,
+    };
+  }
+
+  Map<String, String> _descendantTypes(String? path) {
+    final prefixLength = path == null || path.isEmpty ? 0 : path.length + 1;
+    return {
+      for (final field in _descendants(path))
+        field.path.substring(prefixLength): ?field.dataType,
     };
   }
 

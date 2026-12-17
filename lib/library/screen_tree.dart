@@ -1412,17 +1412,11 @@ const screenTree = <ScreenNode>[
   ),
   ScreenNode('/dashboards/:uuid', ScreenKind.menu, 'Панель', 'Dashboard'),
   ScreenNode(
-    '/dashboards/:uuid#panels',
+    '/dashboards/:uuid#add-tile',
     ScreenKind.cell,
-    'Добавить график',
-    'Add chart',
+    'Добавить плитку',
+    'Add tile',
     tone: 'add',
-  ),
-  ScreenNode(
-    '/dashboards/:uuid#add-controls',
-    ScreenKind.cell,
-    'Добавить управление',
-    'Add controls',
   ),
   ScreenNode(
     '/dashboards/:uuid#edit-layout',

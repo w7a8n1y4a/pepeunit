@@ -3,17 +3,21 @@ import 'package:flutter/services.dart';
 
 import '../../app_model.dart';
 import '../../dashboards/dashboard.dart';
-import '../../hive/hex_scene.dart' show modalFillOpacity;
+import '../../dashboards/dashboard_formula.dart';
+import '../../dashboards/dashboard_units.dart';
 import '../../dashboards/dashboard_values.dart';
 import '../../hive/bevel.dart';
+import '../../hive/hex_scene.dart' show modalFillOpacity;
 import '../../locale/languages.dart';
 import '../../units/unit.dart';
+import '../code/editor_text_field.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 import 'dashboard_canvas.dart';
 import 'dashboard_editor_chrome.dart';
 import 'dashboard_source_picker.dart';
+import 'dashboard_unit_picker.dart';
 import 'dashboard_visualization_picker.dart';
 
 typedef DashboardTileEdit = ({DashboardPanel? tile, bool remove});
@@ -21,6 +25,49 @@ typedef DashboardTileEdit = ({DashboardPanel? tile, bool remove});
 enum _ColorMode { automatic, solid, gradient }
 
 enum _DataTab { devices, selected, settings }
+
+enum _TransformMode { unchanged, formula, unit }
+
+enum _Axis { x, y }
+
+class _TransformDraft {
+  _TransformDraft(DashboardValueTransform? transform)
+    : formula = TextEditingController(text: transform?.formula),
+      unit = transform?.unit,
+      mode = transform?.formula != null
+          ? _TransformMode.formula
+          : transform?.unit != null
+          ? _TransformMode.unit
+          : _TransformMode.unchanged;
+
+  final TextEditingController formula;
+  String? unit;
+  _TransformMode mode;
+  String? _checkedFormula;
+  bool _validFormula = false;
+
+  bool get validFormula {
+    final current = formula.text.trim();
+    if (_checkedFormula != current) {
+      _checkedFormula = current;
+      try {
+        DashboardFormula.parse(current);
+        _validFormula = true;
+      } on FormatException {
+        _validFormula = false;
+      }
+    }
+    return _validFormula;
+  }
+
+  DashboardValueTransform? get value => switch (mode) {
+    _TransformMode.unchanged => null,
+    _TransformMode.formula => DashboardValueTransform(
+      formula: formula.text.trim(),
+    ),
+    _TransformMode.unit => DashboardValueTransform(unit: unit),
+  };
+}
 
 const _colorPresets = [
   (hex: '#89C9FF', ru: 'Голубой', en: 'Blue'),
@@ -75,6 +122,12 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   late final _colorEnd = TextEditingController(
     text: widget.panel?.colors?.end ?? '#FFAC91',
   );
+  late final _xTransform = _TransformDraft(widget.panel?.xTransform);
+  late final _yTransform = _TransformDraft(widget.panel?.yTransform);
+  DashboardUnits? _dashboardUnits;
+  bool _unitsLoading = false;
+  bool _unitsFailed = false;
+  final _targetCache = <String, List<String>>{};
   late final _sources = {
     for (final source in widget.panel?.sources ?? const <DashboardSource>[])
       source.unitIoUuid: source,
@@ -118,6 +171,12 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   }.contains(_type);
   bool get _hasRangeSettings =>
       _type != 'image' && (!_counts || _colorMode == _ColorMode.gradient);
+  bool get _hasTransformSettings =>
+      !_counts && (_hasColorSettings || _type == 'piechart');
+  bool get _unitConverted =>
+      _hasTransformSettings &&
+      (_type == 'xychart' ? _yTransform : _xTransform).mode ==
+          _TransformMode.unit;
 
   bool get _canShowTime => switch (_type) {
     'table' || 'logs' || 'text' || 'timeseries' => true,
@@ -152,7 +211,26 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     _maximum.dispose();
     _colorStart.dispose();
     _colorEnd.dispose();
+    _xTransform.formula.dispose();
+    _yTransform.formula.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadDashboardUnits() async {
+    if (_dashboardUnits != null || _unitsLoading) return;
+    _unitsLoading = true;
+    try {
+      final units = await DashboardUnits.load();
+      if (!mounted) return;
+      setState(() {
+        _dashboardUnits = units;
+        _unitsFailed = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _unitsFailed = true);
+    } finally {
+      _unitsLoading = false;
+    }
   }
 
   Future<void> _readSchema(String uuid, {bool chooseField = false}) async {
@@ -195,6 +273,128 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
 
   DashboardField? _field(DashboardSource source) =>
       _schemas[source.unitIoUuid]?.field(source.fieldPath);
+
+  _TransformDraft _transform(_Axis axis) => switch (axis) {
+    _Axis.x => _xTransform,
+    _Axis.y => _yTransform,
+  };
+
+  List<DashboardField?> _transformFields(_Axis axis) {
+    final sources = _sources.values;
+    if (_type != 'xychart') return sources.map(_field).toList();
+    if (sources.length == 2) return [_field(sources.elementAt(axis.index))];
+    if (sources.length != 1) return const [];
+    final source = sources.single;
+    final prefix = source.fieldPath;
+    final path = prefix == null || prefix.isEmpty
+        ? axis.name
+        : '$prefix.${axis.name}';
+    return [_schemas[source.unitIoUuid]?.field(path)];
+  }
+
+  bool _canTransform(_Axis axis) {
+    final fields = _transformFields(axis);
+    return fields.isNotEmpty &&
+        fields.every(
+          (field) =>
+              _canBeNumeric(field?.dataType) ||
+              (_type != 'xychart' &&
+                  field?.dataType == 'array' &&
+                  _canBeNumeric(field?.itemDataType)),
+        );
+  }
+
+  List<String> _sourceUnits(_Axis axis) {
+    final fields = _transformFields(axis);
+    if (fields.any(
+      (field) =>
+          field == null ||
+          !(field.isNumeric || (_type != 'xychart' && field.isNumericArray)) ||
+          field.unit == null ||
+          field.unit!.isEmpty,
+    )) {
+      return const [];
+    }
+    return fields.map((field) => field!.unit!).toSet().toList()..sort();
+  }
+
+  List<String> _compatibleTargets(List<String> sources) {
+    final units = _dashboardUnits;
+    if (sources.isEmpty || units == null) return const [];
+    return _targetCache.putIfAbsent(
+      sources.join('\u0000'),
+      () => [
+        for (final unit in units.compatibleTargets(sources.first))
+          if (sources
+              .skip(1)
+              .every((source) => units.conversion(source, unit) != null))
+            unit,
+      ],
+    );
+  }
+
+  bool _keepsSavedUnit(_Axis axis, String unit) {
+    final saved = widget.panel;
+    if (saved == null ||
+        saved.type != _type ||
+        saved.sources.length != _sources.length) {
+      return false;
+    }
+    final transform = axis == _Axis.x ? saved.xTransform : saved.yTransform;
+    final sources = _sources.values.toList();
+    return transform?.unit == unit &&
+        saved.sources.indexed.every((entry) {
+          final (index, original) = entry;
+          return original.unitIoUuid == sources[index].unitIoUuid &&
+              original.fieldPath == sources[index].fieldPath;
+        });
+  }
+
+  String? _transformError(_Axis axis) {
+    final draft = _transform(axis);
+    if (draft.mode == _TransformMode.unchanged) return null;
+    if (!_canTransform(axis)) {
+      return _t(
+        'Выберите числовое поле источника.',
+        'Choose a numeric source field.',
+      );
+    }
+    if (draft.mode == _TransformMode.formula) {
+      return draft.validFormula
+          ? null
+          : _t(
+              'Введите выражение с N. Например, (N - 1) / (N + 1).',
+              'Enter an expression with N, for example (N - 1) / (N + 1).',
+            );
+    }
+    final sources = _sourceUnits(axis);
+    final units = _dashboardUnits;
+    final target = draft.unit;
+    if (target != null) {
+      if (sources.isNotEmpty && units != null) {
+        if (sources.every(
+          (source) => units.conversion(source, target) != null,
+        )) {
+          return null;
+        }
+      } else if (_keepsSavedUnit(axis, target)) {
+        return null;
+      }
+    }
+    return _t(
+      'Выберите единицу, совместимую со всеми источниками оси.',
+      'Choose a unit compatible with every source on this axis.',
+    );
+  }
+
+  String? _axesError() {
+    if (!_hasTransformSettings) return null;
+    for (final axis in _type == 'xychart' ? _Axis.values : const [_Axis.x]) {
+      final error = _transformError(axis);
+      if (error != null) return '${axis.name.toUpperCase()} · $error';
+    }
+    return null;
+  }
 
   bool _numeric(String? type) =>
       const {'int', 'float', 'number'}.contains(type?.toLowerCase());
@@ -360,7 +560,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     );
   }
 
-  String? _validationError() {
+  String? _validationError({bool preview = false}) {
     if (_sources.isEmpty) {
       return _t('Выберите хотя бы один I/O.', 'Choose at least one I/O.');
     }
@@ -369,6 +569,9 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         'Выберите визуализацию для текущего набора данных.',
         'Choose a visualization for the current data.',
       );
+    }
+    if (!preview) {
+      if (_axesError() case final error?) return error;
     }
     if (_tileColors() case DashboardColors(:final start, :final end)
         when _hasColorSettings &&
@@ -395,7 +598,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     return null;
   }
 
-  DashboardPanel _buildTile() {
+  DashboardPanel _buildTile({bool preview = false}) {
     final title = _title.text.trim();
     final unit = _unit.text.trim();
     final position = widget.position;
@@ -409,10 +612,21 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       y: position.y,
       w: position.w,
       h: position.h,
-      unit: _type != 'image' && _overrides && unit.isNotEmpty ? unit : null,
+      unit: _type != 'image' && _overrides && unit.isNotEmpty && !_unitConverted
+          ? unit
+          : null,
       min: range ? _bound(_minimum) : null,
       max: range ? _bound(_maximum) : null,
       colors: _tileColors(),
+      xTransform:
+          _hasTransformSettings &&
+              (!preview || _transformError(_Axis.x) == null)
+          ? _xTransform.value
+          : null,
+      yTransform:
+          _type == 'xychart' && (!preview || _transformError(_Axis.y) == null)
+          ? _yTransform.value
+          : null,
       imageFormat: _type == 'image' ? _imageFormat : DashboardImageFormat.png,
       showTime: _showTime,
       showSource: _showSource,
@@ -680,13 +894,20 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
           title: Text(
             _counts
                 ? _t('Задать границы градиента', 'Set gradient bounds')
+                : _unitConverted
+                ? _t('Переопределить диапазон', 'Override range')
                 : _t(
                     'Переопределить единицы и диапазон',
                     'Override units and range',
                   ),
           ),
           subtitle: Text(
-            unitLabel == null || _counts
+            _unitConverted
+                ? _t(
+                    'Границы в выбранных единицах',
+                    'Bounds in the selected unit',
+                  )
+                : unitLabel == null || _counts
                 ? _t(
                     'Диапазон по фактическим значениям',
                     'Range from recorded values',
@@ -700,7 +921,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
           onChanged: (value) => setState(() => _overrides = value),
         ),
         if (_overrides) ...[
-          if (!_counts)
+          if (!_counts && !_unitConverted)
             _input(
               _t('Единица измерения', 'Unit of measurement'),
               _unit,
@@ -970,6 +1191,137 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     ]);
   }
 
+  Widget _axisSettings(_Axis axis) {
+    final draft = _transform(axis);
+    final symbol = axis.name.toUpperCase();
+    final numeric = _canTransform(axis);
+    final units = _dashboardUnits;
+    final sources = _sourceUnits(axis);
+    final compatible = _compatibleTargets(sources);
+    final label = _t('Преобразование $symbol', '$symbol transformation');
+    final target = draft.unit;
+    final unitLabel = target == null
+        ? _t('Выбрать единицу', 'Choose unit')
+        : dashboardUnitChoice(target, widget.language);
+    final chosenError = _transformError(axis);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        _labeled(
+          label,
+          WorkspaceSelect<_TransformMode>(
+            key: ValueKey('dashboard-transform-${axis.name}-mode'),
+            accent: dashboardEditorAccent,
+            label: label,
+            value: draft.mode,
+            options: [
+              WorkspaceSelectOption(
+                _TransformMode.unchanged,
+                _t('Без преобразования', 'Unchanged'),
+              ),
+              WorkspaceSelectOption(
+                _TransformMode.formula,
+                _t('Формула', 'Formula'),
+                enabled: numeric,
+              ),
+              WorkspaceSelectOption(
+                _TransformMode.unit,
+                _t('Перевод единиц', 'Unit conversion'),
+                enabled: numeric && compatible.isNotEmpty,
+              ),
+            ],
+            onChanged: (mode) => setState(() => draft.mode = mode),
+          ),
+        ),
+        if (_type == 'xychart' && _sources.length == 2)
+          _secondary(_name(_sources.values.elementAt(axis.index).unitIoUuid)),
+        if (draft.mode == _TransformMode.formula) ...[
+          EditorTextField(
+            key: ValueKey('dashboard-transform-${axis.name}-formula'),
+            controller: draft.formula,
+            maxLines: 1,
+            autocorrect: false,
+            enableSuggestions: false,
+            onChanged: (_) => setState(() {}),
+            inputFormatters: [
+              LengthLimitingTextInputFormatter(DashboardFormula.maxLength),
+            ],
+            decoration: InputDecoration(
+              labelText: _t('Формула $symbol', '$symbol formula'),
+              prefixText: '$symbol = ',
+              hintText: '(N - 1) / (N + 1)',
+              helperText: _t('N — исходное число', 'N is the original number'),
+              errorText: _validate || draft.formula.text.trim().isNotEmpty
+                  ? chosenError
+                  : null,
+              errorMaxLines: 3,
+            ),
+          ),
+          _secondary(
+            '+, −, *, /, ^, abs, sqrt, exp, ln, log10, sin, cos, round, min, max',
+          ),
+        ] else if (draft.mode == _TransformMode.unit) ...[
+          if (sources.isNotEmpty)
+            _secondary(
+              sources
+                  .map((unit) => dashboardUnitChoice(unit, widget.language))
+                  .join(' · '),
+            ),
+          CatalogButton(
+            key: ValueKey('dashboard-transform-${axis.name}-unit'),
+            label: unitLabel,
+            icon: Icons.straighten,
+            fullWidth: true,
+            onPressed: units == null || compatible.isEmpty
+                ? null
+                : () => _pickTransformUnit(draft, units, sources, compatible),
+          ),
+          if ((_validate || target != null) && chosenError != null)
+            _secondary(chosenError),
+        ] else if (!numeric)
+          _secondary(
+            _t('Нужен числовой источник.', 'A numeric source is required.'),
+          )
+        else if (_unitsFailed)
+          _secondary(
+            _t(
+              'Не удалось загрузить единицы.',
+              'Could not load measurement units.',
+            ),
+          )
+        else if (_unitsLoading && sources.isNotEmpty)
+          _secondary(_t('Загрузка единиц…', 'Loading units…'))
+        else if (units != null && compatible.isEmpty)
+          _secondary(
+            _t(
+              'Перевод единиц доступен для источников с совместимыми единицами UCUM.',
+              'Unit conversion is available when the sources have compatible UCUM units.',
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _pickTransformUnit(
+    _TransformDraft draft,
+    DashboardUnits units,
+    List<String> sources,
+    List<String> compatible,
+  ) async {
+    final result = await showDialog<String>(
+      context: context,
+      builder: (_) => DashboardUnitPicker(
+        language: widget.language,
+        selected: draft.unit,
+        targets: compatible,
+        compatible: (target) =>
+            sources.every((source) => units.conversion(source, target) != null),
+      ),
+    );
+    if (mounted && result != null) setState(() => draft.unit = result);
+  }
+
   List<Widget> _settings() => [
     if (_type == 'image')
       _labeled(
@@ -986,6 +1338,11 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         ),
       ),
     if (_type == 'stat' || _canShowTime || _canShowSource) _displaySettings(),
+    if (_hasTransformSettings)
+      _section(_t('Преобразование данных', 'Value transformations'), [
+        _axisSettings(_Axis.x),
+        if (_type == 'xychart') _axisSettings(_Axis.y),
+      ]),
     if (_hasColorSettings) _colorSettings(),
     if (_hasRangeSettings) _quantities(),
   ];
@@ -1001,6 +1358,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       if (_dataTab == tab) return;
       if (_formScroll.hasClients) _formScroll.jumpTo(0);
       setState(() => _dataTab = tab);
+      if (tab == _DataTab.settings) _loadDashboardUnits();
     },
   );
 
@@ -1097,7 +1455,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       SizedBox(
         height: height,
         child: error == null
-            ? render(_buildTile())
+            ? render(_buildTile(preview: true))
             : Center(child: _secondary(error)),
       ),
     ],
@@ -1142,7 +1500,8 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.panel != null;
-    final error = _validationError();
+    final previewError = _validationError(preview: true);
+    final error = previewError ?? _axesError();
     final dialog = Dialog(
       insetPadding: const EdgeInsets.all(14),
       constraints: const BoxConstraints(maxWidth: 1360),
@@ -1171,7 +1530,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
                         : 300.0;
                     final preview = render == null
                         ? null
-                        : _previewPane(render, error, previewHeight);
+                        : _previewPane(render, previewError, previewHeight);
                     return Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: 12,

@@ -19,6 +19,7 @@ import 'dashboard_canvas.dart';
 import 'dashboard_control_editor.dart';
 import 'dashboard_control_tile.dart';
 import 'dashboard_link.dart';
+import 'dashboard_note.dart';
 import 'dashboard_tile_editor.dart';
 import 'dashboards_chrome.dart';
 import 'panel_visualization.dart';
@@ -525,6 +526,11 @@ class _DashboardPageState extends State<DashboardPage>
           panel: existing,
           tiles: board.tiles,
         ),
+        'note' => DashboardNoteEditor(
+          language: model.vault.language,
+          position: position,
+          panel: existing,
+        ),
         _ => DashboardTileEditor(
           model: model,
           language: model.vault.language,
@@ -623,6 +629,9 @@ class _DashboardPageState extends State<DashboardPage>
   }
 
   DashboardTileContent _chart(DashboardPanel tile, String language) {
+    if (tile.type == 'note') {
+      return DashboardTileContent(DashboardNoteTile(text: tile.note ?? ''));
+    }
     final isAction = tile.control != null || tile.link != null;
     final prior = _seriesTiles[tile.uuid];
     final matching =
@@ -750,13 +759,11 @@ class _DashboardPageState extends State<DashboardPage>
     DateTime? end,
     bool showNotice = true,
   }) {
-    final sources = {
-      for (final source in tile.sources) source.unitIoUuid: source,
-    };
+    final bySource = {for (final series in data) series.unitIoUuid: series};
     final series = [
-      for (final item in data)
-        if (sources.containsKey(item.unitIoUuid))
-          _prepareSeries(item, sources[item.unitIoUuid]?.fieldPath),
+      for (final source in tile.sources)
+        if (bySource[source.unitIoUuid] case final item?)
+          _prepareSeries(item, source.fieldPath),
     ];
     return PanelVisualization(
       key: ValueKey(tile.uuid),
@@ -771,6 +778,8 @@ class _DashboardPageState extends State<DashboardPage>
       series: series,
       language: language,
       unit: tile.unit,
+      xTransform: tile.xTransform,
+      yTransform: tile.yTransform,
       minimum: tile.min,
       maximum: tile.max,
       start: start,
@@ -846,40 +855,45 @@ class _DashboardPageState extends State<DashboardPage>
             onPressed: _busy ? null : () => setState(() => _draft = board),
           ),
         ),
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 165),
-        child: CatalogButton(
-          label: localized(language, 'Добавить график', 'Add a chart'),
-          icon: Icons.add,
-          hint: 'panels',
-          iconOnly: compact,
-          primary: draft == null,
-          onPressed: canAdd ? _tileEditor : null,
-        ),
-      ),
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 220),
-        child: CatalogButton(
-          label: localized(language, 'Добавить управление', 'Add controls'),
-          icon: Icons.gamepad_outlined,
-          hint: 'add-controls',
-          iconOnly: width < 1260,
-          primary: draft == null,
-          onPressed: canAdd ? () => _tileEditor(null, 'controls') : null,
-        ),
-      ),
-      if (draft == null) _dashboardSettings(language, canAdd),
+      _addMenu(language, canAdd: canAdd, compact: compact),
+      if (draft == null) _dashboardSettings(language),
     ];
   }
 
-  Widget _dashboardSettings(String language, bool canAdd) => DashboardMenu(
+  Widget _addMenu(
+    String language, {
+    required bool canAdd,
+    required bool compact,
+  }) => DashboardMenu(
     alignment: AlignmentDirectional.bottomEnd,
     items: [
-      MenuItemButton(
-        leadingIcon: const Icon(Icons.link),
-        onPressed: canAdd ? () => _tileEditor(null, 'link') : null,
-        child: Text(localized(language, 'Добавить ссылку', 'Add link')),
-      ),
+      for (final (type, ru, en, icon) in [
+        ('chart', 'График', 'Chart', Icons.show_chart),
+        ('controls', 'Управление', 'Controls', Icons.gamepad_outlined),
+        ('link', 'Ссылка', 'Link', Icons.link),
+        ('note', 'Текстовый блок', 'Text block', Icons.notes),
+      ])
+        MenuItemButton(
+          leadingIcon: Icon(icon),
+          onPressed: canAdd ? () => _tileEditor(null, type) : null,
+          child: Text(localized(language, ru, en)),
+        ),
+    ],
+    builder: (_, controller, _) => CatalogButton(
+      label: localized(language, 'Добавить', 'Add'),
+      icon: Icons.add,
+      hint: 'add-tile',
+      iconOnly: compact,
+      primary: _draft == null,
+      onPressed: canAdd
+          ? () => controller.isOpen ? controller.close() : controller.open()
+          : null,
+    ),
+  );
+
+  Widget _dashboardSettings(String language) => DashboardMenu(
+    alignment: AlignmentDirectional.bottomEnd,
+    items: [
       if (GoRouter.maybeOf(context) != null)
         MenuItemButton(
           style: dashboardMenuItemStyle(danger: true),

@@ -167,6 +167,8 @@ class _NumericChart extends StatefulWidget {
     required this.showSource,
     required this.showLegend,
     required this.colors,
+    this.xUnit,
+    this.yUnit,
     required this.paletteOffset,
     required this.statisticsTable,
     super.key,
@@ -183,6 +185,8 @@ class _NumericChart extends StatefulWidget {
   final bool showSource;
   final bool showLegend;
   final _PlotColors? colors;
+  final String? xUnit;
+  final String? yUnit;
   final int paletteOffset;
   final bool statisticsTable;
 
@@ -227,6 +231,8 @@ class _NumericChartState extends State<_NumericChart> {
       widget.maximum,
       widget.showSource,
       widget.colors?.end != null,
+      widget.xUnit,
+      widget.yUnit,
       currentUnit,
     );
     if (_dataKey != dataKey) {
@@ -445,12 +451,23 @@ class _NumericChartState extends State<_NumericChart> {
       pad: mode != _PlotMode.histogram,
     );
     if (mode == _PlotMode.histogram) {
-      return _histogram(series, ranges, language, unit);
+      return _histogram(
+        series,
+        ranges,
+        language,
+        unit,
+        fixedUnit: widget.xUnit != null,
+      );
     }
     String timeLabel(double value) =>
         _axisTime(value, x, dayOnly: mode == _PlotMode.hourly);
-    String valueLabel(double value) =>
-        _axisValue(value, unit, language, ranges);
+    String valueLabel(double value) => _axisValue(
+      value,
+      unit,
+      language,
+      ranges,
+      fixedUnit: widget.xUnit != null,
+    );
     final description = switch (mode) {
       _PlotMode.bars => localized(
         language,
@@ -540,6 +557,10 @@ class _NumericChartState extends State<_NumericChart> {
       maximum: widget.maximum,
       pad: true,
     );
+    final xUnit =
+        widget.xUnit ?? (xName == null ? '' : sources.first.unit ?? '');
+    final yUnit =
+        widget.yUnit ?? (yName == null ? unit : sources.last.unit ?? '');
     return _ChartData(
       mode: _PlotMode.scatter,
       series: pairs,
@@ -547,15 +568,17 @@ class _NumericChartState extends State<_NumericChart> {
       y: y,
       xLabel: (value) => _axisValue(
         value,
-        xName == null ? '' : sources.first.unit ?? '',
+        xUnit,
         language,
         x,
+        fixedUnit: widget.xUnit != null,
       ),
       yLabel: (value) => _axisValue(
         value,
-        yName == null ? unit : sources.last.unit ?? '',
+        yUnit,
         language,
         y,
+        fixedUnit: widget.yUnit != null,
       ),
       description: xName != null && widget.showSource
           ? 'X · $xName    Y · $yName'
@@ -640,8 +663,9 @@ _ChartData _histogram(
   List<_ChartSeries> input,
   _Range range,
   String language,
-  String unit,
-) {
+  String unit, {
+  required bool fixedUnit,
+}) {
   final samples = input.fold<int>(
     0,
     (total, series) =>
@@ -676,7 +700,8 @@ _ChartData _histogram(
     series: groups,
     x: range,
     y: counts,
-    xLabel: (value) => _axisValue(value, unit, language, range),
+    xLabel: (value) =>
+        _axisValue(value, unit, language, range, fixedUnit: fixedUnit),
     yLabel: (value) => _axisValue(value, '', language, counts),
     description: localized(language, 'Число отсчётов', 'Sample count'),
     bins: bins,
@@ -800,13 +825,19 @@ String _axisTime(double value, _Range range, {bool dayOnly = false}) {
   return crossesDate ? '$date $detailed' : detailed;
 }
 
-String _axisValue(double value, String unit, String language, _Range range) =>
-    dashboardNumberLabel(
-      value,
-      language: language,
-      unit: unit,
-      step: range.width / 10,
-    );
+String _axisValue(
+  double value,
+  String unit,
+  String language,
+  _Range range, {
+  bool fixedUnit = false,
+}) => dashboardNumberLabel(
+  value,
+  language: language,
+  unit: unit,
+  step: range.width / 10,
+  fixedUnit: fixedUnit,
+);
 
 class _PlotFooter extends StatelessWidget {
   const _PlotFooter({required this.labels, this.scale});

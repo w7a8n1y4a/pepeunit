@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
+import 'package:pepeunit_client/dashboards/dashboard_units.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_link.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_tile_editor.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_unit_picker.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_visualization_picker.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
@@ -12,6 +14,9 @@ import 'package:pepeunit_client/units/unit.dart';
 import 'package:pepeunit_client/units/unit_view.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(DashboardUnits.load);
+
   testWidgets('a website link can be saved on a narrow editor', (tester) async {
     tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1;
@@ -614,6 +619,122 @@ void main() {
       'start': '#12ABEF',
       'end': '#7EDAB4',
     });
+  });
+
+  testWidgets('XY settings save independent formula and compatible unit', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1240, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final model = _EditorModel();
+    addTearDown(model.dispose);
+    final previews = <DashboardPanel>[];
+    DashboardTileEdit? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await showDialog<DashboardTileEdit>(
+                context: context,
+                builder: (_) => DashboardTileEditor(
+                  model: model,
+                  language: 'en',
+                  position: (x: 0, y: 0, w: 6, h: 4),
+                  panel: const DashboardPanel(
+                    uuid: 'tile',
+                    title: 'Station readings',
+                    type: 'xychart',
+                    x: 0,
+                    y: 0,
+                    w: 6,
+                    h: 4,
+                    sources: [
+                      DashboardSource(unitIoUuid: 'pressure'),
+                      DashboardSource(unitIoUuid: 'temperature'),
+                    ],
+                  ),
+                  inspect: (uuid) async => DashboardSourceSchema(
+                    dataType: 'float',
+                    unit: uuid == 'pressure' ? 'Pa' : 'Cel',
+                  ),
+                  preview: (tile) {
+                    previews.add(tile);
+                    return const Text('Preview data');
+                  },
+                ),
+              );
+            },
+            child: const Text('Edit chart'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Edit chart'));
+    await tester.pumpAndSettle();
+    await _selectEditorTab(tester, 'settings');
+    await tester.runAsync(() async {
+      await DashboardUnits.load();
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pumpAndSettle();
+
+    Future<void> selectMode(String axis, String mode) async {
+      final selector = find.byKey(ValueKey('dashboard-transform-$axis-mode'));
+      await tester.ensureVisible(selector);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: selector, matching: find.byType(TextButton)),
+      );
+      await tester.pumpAndSettle();
+      final choice = find.widgetWithText(MenuItemButton, mode);
+      expect(tester.widget<MenuItemButton>(choice).onPressed, isNotNull);
+      await tester.ensureVisible(choice);
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+    }
+
+    await selectMode('x', 'Formula');
+    final formula = find.descendant(
+      of: find.byKey(const ValueKey('dashboard-transform-x-formula')),
+      matching: find.byType(TextField),
+    );
+    expect(tester.widget<TextField>(formula).decoration?.prefixText, 'X = ');
+    await tester.ensureVisible(formula);
+    await tester.enterText(formula, 'unknown(N)');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Enter an expression with N'), findsWidgets);
+    expect(previews.last.xTransform, isNull);
+    await tester.enterText(formula, '(N - 1) / (N + 1)');
+    await tester.pumpAndSettle();
+    expect(previews.last.xTransform?.formula, '(N - 1) / (N + 1)');
+
+    await selectMode('y', 'Unit conversion');
+    final unit = find.byKey(const ValueKey('dashboard-transform-y-unit'));
+    await tester.ensureVisible(unit);
+    await tester.pumpAndSettle();
+    await tester.tap(unit);
+    await tester.pumpAndSettle();
+    final search = find.widgetWithText(TextField, 'Name or UCUM code');
+    await tester.enterText(search, 'mm[Hg]');
+    await tester.pumpAndSettle();
+    expect(find.text('No compatible units'), findsOneWidget);
+    await tester.enterText(search, 'K');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(ListTile, dashboardUnitChoice('K', 'en')),
+    );
+    await tester.pumpAndSettle();
+    expect(previews.last.yTransform?.unit, 'K');
+
+    await tester.tap(find.widgetWithText(CatalogButton, 'Apply'));
+    await tester.pumpAndSettle();
+    expect(result?.tile?.toJson()['x_transform'], {
+      'formula': '(N - 1) / (N + 1)',
+    });
+    expect(result?.tile?.toJson()['y_transform'], {'unit': 'K'});
   });
 }
 

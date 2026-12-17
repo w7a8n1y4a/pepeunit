@@ -3,7 +3,7 @@
 A Pepeunit dashboard shows stored [DataPipe](/user/datapipe/datapipe) values. Open it after signing in. Each tile can show several I/Os. You can use another owner's source if they granted you access to that I/O and you can see the device.
 
 1. Open `Dashboards` → `Add dashboard` and enter a name.
-2. Enter the tile name. In `Devices`, find a device by name or use the filter to switch between your devices and other devices. Use the arrows to page through results.
+2. Choose `Add` → `Chart` and enter the tile name. In `Devices`, find a device by name or use the filter to switch between your devices and other devices. Use the arrows to page through results.
 3. Expand a device and select the topics. Within each device, you can search and page through accessible I/Os with DataPipe configured. In `Selected I/O`, choose object fields from `unit.yml` and how to read each source. Use `Settings` to configure display, colors, units and range.
 4. Choose the chart type above the preview and check the result. Select `Add` for a new tile or `Apply` for an existing one. In edit mode, drag a tile by its body to move it. Drag an edge or corner to resize it. Choose `Done` to save the dashboard.
 
@@ -11,14 +11,16 @@ The time range and refresh interval apply to the entire dashboard. Select Refres
 
 A tile uses the type and unit from `unit.yml`. The automatic range follows the readings in the selected period. You can set your own limits and unit in the tile settings. The time axis uses DataPipe timestamps and shows local time. `Last value only` reads the most recent stored record. The count shows the number of DataPipe records in the selected period.
 
+In the settings of a numeric chart, select `Convert units` to convert the source unit to a compatible UCUM unit, such as `Pa` to `mm[Hg]` or `K` to `Cel`. Select `Formula` to transform each displayed sample, using `N` for the input value. For example, enter `(N - 1) / (N + 1)` or `sqrt(N) * 10`. Use the X field for an ordinary chart and configure X and Y independently on an XY chart. Undefined results leave gaps. Set manual range limits in displayed units. The browser applies both kinds of transformation to existing DataPipe samples when drawing the chart.
+
 A histogram shows the distribution of numbers, including array elements. A pie chart uses the numbers in each source's latest value. It accepts individual numbers, array elements and numeric object fields. The numbers must be nonnegative and use the same unit, with at least one positive value.
 
 Numeric chart settings offer automatic colors, a single color or a gradient. Choose colors from the palette or enter `#RRGGBB` codes. A gradient runs from the color at the minimum to the color at the maximum. Histograms use sample count per bin, heatmaps use sample density and hourly heatmaps use the mean value for each hour.
 
 In a sample table, log or text tile, you can choose whether to show timestamps and source names. New tiles hide source names by default. A time series has a separate setting for the tooltip timestamp. Logs show local time to the second, the level and the message. Nested JSON and YAML values are displayed with indentation.
 
-Choose Add controls next to Add a chart in the dashboard header and select an input on the Devices tab. On narrow screens, look for the gamepad icon. Configure buttons, a switch, an option selector, a numeric slider or a message field on the Commands tab. The editor suggests options and ranges from `unit.yml`. The message field accepts JSON, text or bytes in HEX and Base64 according to the input. The preview lets you try controls without sending commands.
+Choose `Add` → `Controls` and select an input on the Devices tab. You can control any input you have permission to use, including inputs without DataPipe. Configure buttons, a switch, an option selector, a numeric slider or a message field on the Commands tab. The editor suggests options and ranges from `unit.yml`. The message field accepts JSON, text or bytes in HEX and Base64 according to the input. The preview lets you try controls without sending commands.
 
 Choose a color for each command button. On desktop you can assign a global keyboard shortcut to a button or option. Closing the window keeps the desktop client running in the background. The tile briefly highlights when the server accepts a command. Use a feedback source to show the device’s actual state.
 
-Dashboard settings let you add a link to a tile, an app screen or an HTTP(S) website. Website tiles display the site's icon when available. The **Image** visualization displays the latest Base64 sample from DataPipe, including a selected string field in an object. Choose PNG or JPEG in the image settings. PNG is the default.
+Choose `Add` → `Link` to link to a tile, an app screen or an HTTP(S) website. Website tiles display the site's icon when available. Choose `Add` → `Text block` for notes or labels you write yourself. The **Image** visualization displays the latest Base64 sample from DataPipe, including a selected string field in an object. Choose PNG or JPEG in the image settings. PNG is the default.
