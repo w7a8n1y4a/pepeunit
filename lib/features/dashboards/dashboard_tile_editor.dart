@@ -41,6 +41,7 @@ class _TransformDraft {
           : _TransformMode.unchanged;
 
   final TextEditingController formula;
+  final editor = GlobalKey<EditorTextFieldState>();
   String? unit;
   _TransformMode mode;
   String? _checkedFormula;
@@ -66,6 +67,17 @@ class _TransformDraft {
     ),
     _TransformMode.unit => DashboardValueTransform(unit: unit),
   };
+
+  void insertVariable(String token, {TextSelection? selection}) {
+    final selected = selection ?? formula.selection;
+    final length = formula.text.length;
+    final replaced = selected.isValid && selected.end <= length
+        ? selected.end - selected.start
+        : 0;
+    if (length - replaced + token.length <= DashboardFormula.maxLength) {
+      editor.currentState?.insertText(token, selection: selected);
+    }
+  }
 }
 
 const _colorPresets = [
@@ -1249,13 +1261,6 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         ? _t('Выбрать единицу', 'Choose unit')
         : dashboardUnitChoice(target, widget.language);
     final chosenError = _transformError(axis);
-    final formulaError = _validate || draft.formula.text.trim().isNotEmpty
-        ? chosenError
-        : null;
-    const formulaBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(6)),
-      borderSide: BorderSide(color: workspaceBorder),
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -1288,58 +1293,14 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         ),
         if (_type == 'xychart' && _sources.length == 2)
           _secondary(_name(_sources.values.elementAt(axis.index).unitIoUuid)),
-        if (draft.mode == _TransformMode.formula) ...[
-          EditorTextField(
-            key: ValueKey('dashboard-transform-${axis.name}-formula'),
-            controller: draft.formula,
-            maxLines: 1,
-            autocorrect: false,
-            enableSuggestions: false,
-            onChanged: (_) => setState(() {}),
-            inputFormatters: [
-              LengthLimitingTextInputFormatter(DashboardFormula.maxLength),
-            ],
-            decoration: InputDecoration(
-              labelText: _t('Формула $symbol', '$symbol formula'),
-              floatingLabelBehavior: FloatingLabelBehavior.always,
-              isCollapsed: false,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 14,
-              ),
-              prefixText: '$symbol = ',
-              hintText: object ? r'$.total - $.free' : '(N - 1) / (N + 1)',
-              helper: _secondary(
-                object
-                    ? _t(
-                        r'Пути отсчитываются от выбранного объекта. Для его поля используйте $.field.',
-                        r'Object field paths start at the selected object. Use $.field for a direct field.',
-                      )
-                    : _t('N — исходное число', 'N is the original number'),
-              ),
-              error: formulaError == null ? null : Text(formulaError),
-              border: formulaBorder,
-              enabledBorder: formulaBorder,
-              focusedBorder: formulaBorder.copyWith(
-                borderSide: const BorderSide(color: dashboardEditorAccent),
-              ),
-              errorBorder: formulaBorder.copyWith(
-                borderSide: BorderSide(
-                  color: Theme.of(context).colorScheme.error,
-                ),
-              ),
-              focusedErrorBorder: formulaBorder.copyWith(
-                borderSide: BorderSide(
-                  color: Theme.of(context).colorScheme.error,
-                  width: 1.5,
-                ),
-              ),
-            ),
-          ),
-          _secondary(
-            '+, −, *, /, ^, abs, sqrt, exp, ln, log10, sin, cos, round, min, max',
-          ),
-        ] else if (draft.mode == _TransformMode.unit) ...[
+        if (draft.mode == _TransformMode.formula)
+          ..._formulaInput(
+            axis,
+            object: object,
+            numeric: numeric,
+            error: chosenError,
+          )
+        else if (draft.mode == _TransformMode.unit) ...[
           if (sources.isNotEmpty)
             _secondary(
               sources
@@ -1381,6 +1342,186 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
           ),
       ],
     );
+  }
+
+  List<Widget> _formulaInput(
+    _Axis axis, {
+    required bool object,
+    required bool numeric,
+    required String? error,
+  }) {
+    final draft = _transform(axis);
+    final symbol = axis.name.toUpperCase();
+    final fields = object
+        ? dashboardFormulaFieldTokens(_sources.values, _schemas)
+        : const <String>[];
+    final formulaError = _validate || draft.formula.text.trim().isNotEmpty
+        ? error
+        : null;
+    const border = OutlineInputBorder(
+      borderRadius: BorderRadius.all(Radius.circular(6)),
+      borderSide: BorderSide(color: workspaceBorder),
+    );
+    final errorColor = Theme.of(context).colorScheme.error;
+    return [
+      KeyedSubtree(
+        key: ValueKey('dashboard-transform-${axis.name}-formula'),
+        child: EditorTextField(
+          key: draft.editor,
+          controller: draft.formula,
+          maxLines: 1,
+          onChanged: (_) => setState(() {}),
+          inputFormatters: [
+            LengthLimitingTextInputFormatter(DashboardFormula.maxLength),
+          ],
+          decoration: InputDecoration(
+            labelText: _t('Формула $symbol', '$symbol formula'),
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            isCollapsed: false,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 14,
+            ),
+            prefixText: '$symbol = ',
+            hintText: object ? fields.firstOrNull ?? r'$.field' : 'N / 1024',
+            helper: _secondary(
+              object
+                  ? _t(
+                      r'Пути отсчитываются от выбранного объекта. Для его поля используйте $.field.',
+                      r'Object field paths start at the selected object. Use $.field for a direct field.',
+                    )
+                  : _t('N — исходное число', 'N is the original number'),
+            ),
+            error: formulaError == null ? null : Text(formulaError),
+            border: border,
+            enabledBorder: border,
+            focusedBorder: border.copyWith(
+              borderSide: const BorderSide(color: dashboardEditorAccent),
+            ),
+            errorBorder: border.copyWith(
+              borderSide: BorderSide(color: errorColor),
+            ),
+            focusedErrorBorder: border.copyWith(
+              borderSide: BorderSide(color: errorColor, width: 1.5),
+            ),
+          ),
+        ),
+      ),
+      if (fields.isNotEmpty || (numeric && !object))
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: CatalogButton(
+            label: object
+                ? _t('Вставить поле', 'Insert field')
+                : _t('Вставить N', 'Insert N'),
+            icon: Icons.add,
+            onPressed: object
+                ? () => _pickFormulaField(draft, fields)
+                : () => draft.insertVariable('N'),
+          ),
+        ),
+      _secondary(
+        '+, −, *, /, ^, abs, sqrt, exp, ln, log10, sin, cos, round, min, max',
+      ),
+    ];
+  }
+
+  Future<void> _pickFormulaField(
+    _TransformDraft draft,
+    List<String> fields,
+  ) async {
+    final selection = draft.formula.selection;
+    var query = '';
+    final field = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          final matches = query.isEmpty
+              ? fields
+              : fields
+                    .where((field) => field.toLowerCase().contains(query))
+                    .toList();
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.all(16),
+            child: SizedBox(
+              width: 440,
+              height: MediaQuery.sizeOf(context).height * .6,
+              child: WorkspaceSurface(
+                opacity: modalFillOpacity,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _t('Вставить поле', 'Insert field'),
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          tooltip: _t('Закрыть', 'Close'),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
+                    ),
+                    TextField(
+                      autofocus: true,
+                      autocorrect: false,
+                      onChanged: (value) =>
+                          update(() => query = value.trim().toLowerCase()),
+                      onSubmitted: (_) {
+                        if (matches.length == 1) {
+                          Navigator.pop(context, matches.single);
+                        }
+                      },
+                      decoration: InputDecoration(
+                        hintText: _t('Поиск полей', 'Search fields'),
+                        isCollapsed: false,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                        ),
+                        prefixIcon: const Icon(Icons.search),
+                      ),
+                    ),
+                    Expanded(
+                      child: matches.isEmpty
+                          ? Center(
+                              child: Text(
+                                _t('Поля не найдены', 'No matching fields'),
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: matches.length,
+                              itemBuilder: (context, index) {
+                                final token = matches[index];
+                                return ListTile(
+                                  title: Text(
+                                    token,
+                                    style: const TextStyle(
+                                      fontFamily: 'monospace',
+                                    ),
+                                  ),
+                                  onTap: () => Navigator.pop(context, token),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (mounted && field != null) {
+      draft.insertVariable(field, selection: selection);
+    }
   }
 
   Future<void> _pickTransformUnit(

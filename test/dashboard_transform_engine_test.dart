@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pepeunit_client/dashboards/dashboard.dart';
 import 'package:pepeunit_client/dashboards/dashboard_formula.dart';
 import 'package:pepeunit_client/dashboards/dashboard_units.dart';
 
@@ -82,6 +83,89 @@ void main() {
           .evaluateFields({'gain': 2}, value: 4),
       6,
     );
+  });
+
+  test(
+    'formula field suggestions use numeric fields in the selected object',
+    () {
+      final schema = DashboardSourceSchema.fromDefinition({
+        'type': 'object',
+        'fields': {
+          'memory': {
+            'type': 'object',
+            'fields': {
+              'ram_used': {'type': 'int'},
+              'ram_size': {'type': 'float'},
+              'description': {'type': 'string'},
+              'sample_history': {
+                'type': 'array',
+                'items': {'type': 'int'},
+              },
+              'used-by-os': {'type': 'int'},
+              'literal.dot': {'type': 'int'},
+            },
+          },
+          'memory_extra': {
+            'type': 'object',
+            'fields': {
+              '_free': {'type': 'int'},
+            },
+          },
+        },
+      });
+      const whole = DashboardSource(unitIoUuid: 'state');
+      const memory = DashboardSource(unitIoUuid: 'state', fieldPath: 'memory');
+      const scalar = DashboardSource(
+        unitIoUuid: 'state',
+        fieldPath: 'memory.ram_used',
+      );
+      final schemas = {'state': schema};
+
+      expect(dashboardFormulaFieldTokens([whole], schemas), [
+        r'$.memory.ram_size',
+        r'$.memory.ram_used',
+        r'$.memory_extra._free',
+      ]);
+      final tokens = dashboardFormulaFieldTokens([memory], schemas);
+      expect(tokens, [r'$.ram_size', r'$.ram_used']);
+      expect(
+        DashboardFormula.parse(tokens.join(' - '))
+            .evaluateFields({'ram_size': 42, 'ram_used': 12}),
+        30,
+      );
+      expect(dashboardFormulaFieldTokens([scalar], schemas), isEmpty);
+    },
+  );
+
+  test('formula field suggestions are shared across all selected sources', () {
+    const left = DashboardSource(unitIoUuid: 'left', fieldPath: 'memory');
+    const right = DashboardSource(unitIoUuid: 'right');
+    const schemas = {
+      'left': DashboardSourceSchema(
+        dataType: 'object',
+        fields: [
+          DashboardField(path: 'memory', dataType: 'object'),
+          DashboardField(path: 'memory.ram_used', dataType: 'int'),
+          DashboardField(path: 'memory.ram_size', dataType: 'int'),
+        ],
+      ),
+      'right': DashboardSourceSchema(
+        dataType: 'object',
+        fields: [
+          DashboardField(path: 'ram_used', dataType: 'float'),
+          DashboardField(path: 'ram_size', dataType: 'string'),
+        ],
+      ),
+    };
+
+    expect(dashboardFormulaFieldTokens([left, right], schemas), [
+      r'$.ram_used',
+    ]);
+    expect(
+      dashboardFormulaFieldTokens([left, right], {'left': schemas['left']!}),
+      isEmpty,
+    );
+    expect(dashboardFormulaFieldTokens([], schemas), isEmpty);
   });
 
   test(

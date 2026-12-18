@@ -52,12 +52,12 @@ class EditorTextField extends StatefulWidget {
   final SmartQuotesType smartQuotesType;
 
   @override
-  State<EditorTextField> createState() => _EditorTextFieldState();
+  EditorTextFieldState createState() => EditorTextFieldState();
 }
 
 enum _Typing { insert, backspace, delete }
 
-class _EditorTextFieldState extends State<EditorTextField> {
+class EditorTextFieldState extends State<EditorTextField> {
   static const _historyLimit = 100;
   static const _typingInterval = Duration(milliseconds: 500);
   static final _latinLetter = RegExp(r'^[A-Za-z]$');
@@ -354,7 +354,7 @@ class _EditorTextFieldState extends State<EditorTextField> {
         return;
       }
       _focus.requestFocus();
-      _insertAt(target, controller.value, offset, text);
+      _replace(target, controller.value, TextRange.collapsed(offset), text);
     };
   }
 
@@ -386,21 +386,35 @@ class _EditorTextFieldState extends State<EditorTextField> {
       return;
     }
     _focus.requestFocus();
-    _insertAt(target, before, offset, text);
+    _replace(target, before, TextRange.collapsed(offset), text);
   }
 
-  void _insertAt(
+  /// Inserts text at the caret or replaces the selection as an undoable edit.
+  void insertText(String text, {TextSelection? selection}) {
+    final target = _editable;
+    if (!_canEdit || target == null || text.isEmpty) return;
+    final value = widget.controller.value;
+    final selected = selection ?? value.selection;
+    final range = selected.isValid && selected.end <= value.text.length
+        ? selected
+        : TextRange.collapsed(value.text.length);
+    _replace(target, value, range, text);
+  }
+
+  void _replace(
     RenderEditable target,
     TextEditingValue value,
-    int offset,
+    TextRange range,
     String text,
   ) {
     _stopTyping();
     target.textSelectionDelegate.userUpdateTextEditingValue(
       value
-          .replaced(TextRange.collapsed(offset), text)
+          .replaced(range, text)
           .copyWith(
-            selection: TextSelection.collapsed(offset: offset + text.length),
+            selection: TextSelection.collapsed(
+              offset: range.start + text.length,
+            ),
             composing: TextRange.empty,
           ),
       SelectionChangedCause.tap,

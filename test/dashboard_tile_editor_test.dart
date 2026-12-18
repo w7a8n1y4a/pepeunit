@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
@@ -756,6 +758,121 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('formula field suggestions use the selected object scope', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1024, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final model = _EditorModel();
+    addTearDown(model.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DashboardTileEditor(
+          model: model,
+          language: 'en',
+          position: (x: 0, y: 0, w: 6, h: 4),
+          panel: const DashboardPanel(
+            uuid: 'tile',
+            title: 'Levels',
+            type: 'timeseries',
+            x: 0,
+            y: 0,
+            w: 6,
+            h: 4,
+            xTransform: DashboardValueTransform(formula: r'$.levels.high'),
+            sources: [DashboardSource(unitIoUuid: 'state')],
+          ),
+          inspect: (_) async => const DashboardSourceSchema(
+            dataType: 'object',
+            fields: [
+              DashboardField(path: 'levels', dataType: 'object'),
+              DashboardField(path: 'levels.high', dataType: 'float'),
+              DashboardField(path: 'levels.low', dataType: 'int'),
+              DashboardField(path: 'levels.label', dataType: 'text'),
+              DashboardField(path: 'outside', dataType: 'int'),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _selectEditorTab(tester, 'settings');
+
+    final input = find.descendant(
+      of: find.byKey(const ValueKey('dashboard-transform-x-formula')),
+      matching: find.byType(EditableText),
+    );
+    EditableText editor() => tester.widget<EditableText>(input);
+    Finder suggestion(String path) => find.widgetWithText(ListTile, path);
+    final insert = find.text('Insert field');
+    Future<void> openFields() async {
+      expect(insert, findsOneWidget);
+      await tester.ensureVisible(insert);
+      await tester.pumpAndSettle();
+      await tester.tap(insert, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.ensureVisible(input);
+    await tester.enterText(input, '0 + replace + 1');
+    editor().controller.selection = const TextSelection(
+      baseOffset: 4,
+      extentOffset: 11,
+    );
+    await tester.pumpAndSettle();
+    await openFields();
+    expect(suggestion(r'$.levels.low'), findsOneWidget);
+    expect(suggestion(r'$.levels.label'), findsNothing);
+    expect(suggestion(r'$.outside'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search fields'),
+      'high',
+    );
+    await tester.pumpAndSettle();
+    expect(suggestion(r'$.levels.low'), findsNothing);
+    await tester.tap(
+      suggestion(r'$.levels.high'),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(editor().controller.text, r'0 + $.levels.high + 1');
+    expect(
+      editor().controller.selection,
+      TextSelection.collapsed(offset: 4 + r'$.levels.high'.length),
+    );
+    expect(editor().focusNode.hasFocus, isTrue);
+
+    await _selectEditorTab(tester, 'selected');
+    await tester.tap(find.widgetWithText(TextButton, 'Whole value'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'levels · Object'));
+    await tester.pumpAndSettle();
+    await _selectEditorTab(tester, 'settings');
+    await tester.ensureVisible(input);
+    await tester.enterText(input, ' * 2');
+    editor().controller.selection = const TextSelection.collapsed(offset: 0);
+    await tester.pumpAndSettle();
+    await openFields();
+    expect(suggestion(r'$.levels.low'), findsNothing);
+    expect(suggestion(r'$.outside'), findsNothing);
+    await tester.tap(suggestion(r'$.low'), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(editor().controller.text, r'$.low * 2');
+    expect(
+      editor().controller.selection,
+      const TextSelection.collapsed(offset: 5),
+    );
+    expect(editor().focusNode.hasFocus, isTrue);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(editor().controller.text, ' * 2');
+  });
+
   testWidgets('XY settings save independent formula and compatible unit', (
     tester,
   ) async {
@@ -842,7 +959,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Enter an expression with N'), findsWidgets);
     expect(previews.last.xTransform, isNull);
-    await tester.enterText(formula, '(N - 1) / (N + 1)');
+    await tester.enterText(formula, '( - 1) / (N + 1)');
+    tester.widget<TextField>(formula).controller!.selection =
+        const TextSelection.collapsed(offset: 1);
+    final insertN = find.text('Insert N');
+    await tester.ensureVisible(insertN);
+    await tester.pumpAndSettle();
+    await tester.tap(insertN);
     await tester.pumpAndSettle();
     expect(previews.last.xTransform?.formula, '(N - 1) / (N + 1)');
 

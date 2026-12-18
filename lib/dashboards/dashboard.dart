@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'dashboard_formula.dart';
+
 const panelTypes = <({String value, String label, String labelRu})>[
   (value: 'timeseries', label: 'Time series', labelRu: 'Временной ряд'),
   (value: 'barchart', label: 'Bars over time', labelRu: 'Столбцы по времени'),
@@ -803,6 +805,7 @@ class DashboardField {
     this.unit,
     this.min,
     this.max,
+    this.addressable = true,
   });
 
   final String path;
@@ -811,6 +814,7 @@ class DashboardField {
   final String? unit;
   final double? min;
   final double? max;
+  final bool addressable;
 
   bool get isNumeric => _numericTypes.contains(dataType?.toLowerCase());
 
@@ -820,7 +824,11 @@ class DashboardField {
 
   static const _numericTypes = {'int', 'float', 'number'};
 
-  factory DashboardField.fromDefinition(String path, Map schema) {
+  factory DashboardField.fromDefinition(
+    String path,
+    Map schema, {
+    bool addressable = true,
+  }) {
     final items = schema['items'];
     final item = items is Map ? items : null;
     return DashboardField(
@@ -830,6 +838,7 @@ class DashboardField {
       unit: (schema['unit'] ?? item?['unit']) as String?,
       min: _finite(schema['min'] ?? item?['min']),
       max: _finite(schema['max'] ?? item?['max']),
+      addressable: addressable,
     );
   }
 
@@ -860,16 +869,22 @@ class DashboardSourceSchema {
     if (definition is! Map) return const DashboardSourceSchema();
     final root = DashboardField.fromDefinition('', definition);
     final fields = <String, DashboardField>{};
-    void visit(Object? children, String prefix) {
+    void visit(Object? children, String prefix, {bool addressable = true}) {
       if (children is! Map) return;
       for (final MapEntry(key: name, value: definition) in children.entries) {
         if (name is! String || definition is! Map) continue;
         final path = prefix.isEmpty ? name : '$prefix.$name';
+        final childAddressable =
+            addressable && name.isNotEmpty && !name.contains('.');
         fields.putIfAbsent(
           path,
-          () => DashboardField.fromDefinition(path, definition),
+          () => DashboardField.fromDefinition(
+            path,
+            definition,
+            addressable: childAddressable,
+          ),
         );
-        visit(definition['fields'], path);
+        visit(definition['fields'], path, addressable: childAddressable);
       }
     }
 
@@ -941,6 +956,39 @@ class DashboardSourceSchema {
       path == null || path.isEmpty
       ? fields
       : fields.where((field) => field.path.startsWith('$path.'));
+}
+
+/// Numeric field references available in every selected object sample.
+List<String> dashboardFormulaFieldTokens(
+  Iterable<DashboardSource> sources,
+  Map<String, DashboardSourceSchema> schemas,
+) {
+  Set<String>? common;
+  for (final source in sources) {
+    final schema = schemas[source.unitIoUuid];
+    final path = source.fieldPath;
+    final selected = schema?.field(path);
+    if (schema == null ||
+        selected == null ||
+        !selected.addressable ||
+        selected.dataType?.toLowerCase() != 'object') {
+      return const [];
+    }
+
+    final prefixLength = path == null || path.isEmpty ? 0 : path.length + 1;
+    final tokens = <String>{
+      for (final field in schema._descendants(path))
+        if (field.addressable && field.isNumeric)
+          ?DashboardFormula.fieldToken(field.path.substring(prefixLength)),
+    };
+    if (common == null) {
+      common = tokens;
+    } else {
+      common.retainAll(tokens);
+    }
+    if (common.isEmpty) return const [];
+  }
+  return common == null ? const [] : (common.toList()..sort());
 }
 
 Iterable<Map<String, Object?>> _objects(Object? value) sync* {

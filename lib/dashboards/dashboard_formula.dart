@@ -11,6 +11,14 @@ class DashboardFormula {
 
   static const maxLength = 256;
 
+  static String? fieldToken(String path) {
+    final token = '\$.$path';
+    if (token.length > maxLength) return null;
+    return _Parser._fieldPath.matchAsPrefix(token)?.end == token.length
+        ? token
+        : null;
+  }
+
   factory DashboardFormula.parse(String expression) {
     if (expression.length > maxLength) {
       throw const FormatException('Formula is too long');

@@ -19,6 +19,8 @@ In the settings of a numeric chart, select `Convert units` to convert the source
 
 To plot a calculation from an object, choose `Whole value` or an object under `Field from unit.yml` in `Selected I/O`. Select `Time series` or `Bars over time`, then open `Settings` → `X transformation` → `Formula`. The formula reads numeric fields from the selected object in each sample. For the whole `state` object, `100 * (memory.ram_size - memory.ram_free) / memory.ram_size` gives RAM usage in percent. If you select `memory` itself, use `100 * ($.ram_size - $.ram_free) / $.ram_size`. Turn off `Last value only` to plot the available history.
 
+Use `Insert field` below the formula to find numeric fields from the source schema and insert a path at the cursor. When a tile uses multiple object sources, the list shows paths available in every selected object. For a numeric source, `Insert N` inserts the input value variable.
+
 A histogram shows the distribution of numbers, including array elements. A pie chart uses the numbers in each source's latest value. It accepts individual numbers, array elements and numeric object fields. The numbers must be nonnegative and use the same unit, with at least one positive value.
 
 Numeric chart settings offer automatic colors, a single color or a gradient. Choose colors from the palette or enter `#RRGGBB` codes. A gradient runs from the color at the minimum to the color at the maximum. Histograms use sample count per bin, heatmaps use sample density and hourly heatmaps use the mean value for each hour.
