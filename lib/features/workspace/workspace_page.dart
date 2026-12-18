@@ -201,6 +201,7 @@ class WorkspacePage extends StatelessWidget {
     this.actions = const [],
     this.primaryAction,
     this.compactActions,
+    this.preferActionWidth = false,
     this.titleStyle,
     this.matchBottomInset = false,
     this.onBack,
@@ -217,6 +218,7 @@ class WorkspacePage extends StatelessWidget {
   final List<Widget> actions;
   final Widget? primaryAction;
   final List<Widget>? compactActions;
+  final bool preferActionWidth;
   final TextStyle? titleStyle;
   final bool matchBottomInset;
   final VoidCallback? onBack;
@@ -273,10 +275,20 @@ class WorkspacePage extends StatelessWidget {
                       (matchBottomInset ? inset : 6) + bottom,
                     )
                   : EdgeInsets.fromLTRB(gap, gap, gap, gap + 12 + bottom);
+              final pageWidth = constraints.maxWidth.clamp(0.0, maxWidth);
               final inlineActions =
                   headerActions.isNotEmpty &&
-                  constraints.maxWidth.clamp(0, maxWidth) >= 740;
-              final compact = inlineActions ? null : compactActions;
+                  pageWidth >= (preferActionWidth ? 860 : 740);
+              final separateActions =
+                  preferActionWidth &&
+                  headerActions.isNotEmpty &&
+                  pageWidth >= 560 &&
+                  !inlineActions;
+              final compact = inlineActions || separateActions
+                  ? null
+                  : compactActions;
+              const titleGap = 20.0;
+              const minimumTitleWidth = 120.0;
               final actionRow = Wrap(
                 alignment: WrapAlignment.end,
                 spacing: 8,
@@ -317,16 +329,28 @@ class WorkspacePage extends StatelessWidget {
                     )
                   else if (inlineActions)
                     Row(
+                      spacing: titleGap,
                       children: [
                         Expanded(flex: 2, child: header),
-                        const SizedBox(width: 20),
-                        Expanded(
-                          flex: 3,
-                          child: Align(
-                            alignment: AlignmentDirectional.centerEnd,
+                        if (preferActionWidth)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth:
+                                  pageWidth -
+                                  padding.horizontal -
+                                  titleGap -
+                                  minimumTitleWidth,
+                            ),
                             child: controls,
+                          )
+                        else
+                          Expanded(
+                            flex: 3,
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: controls,
+                            ),
                           ),
-                        ),
                       ],
                     )
                   else if (compact != null)
@@ -338,7 +362,8 @@ class WorkspacePage extends StatelessWidget {
                         ?back,
                       ],
                     )
-                  else if (back != null && headerActions.isEmpty)
+                  else if (back != null &&
+                      (headerActions.isEmpty || separateActions))
                     Row(
                       spacing: 8,
                       children: [
@@ -361,7 +386,7 @@ class WorkspacePage extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 14),
                       child: Align(
                         alignment: AlignmentDirectional.centerEnd,
-                        child: controls,
+                        child: separateActions ? actionRow : controls,
                       ),
                     ),
                 ],

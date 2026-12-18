@@ -268,20 +268,11 @@ class _UnitPageState extends State<UnitPage> {
             : unit.name,
         onBack: viewport.maxHeight < 300 ? null : () => popOrHome(context),
         actions: [
-          if (owned)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 8,
-              children: [
-                if (canCreateDashboard)
-                  Flexible(flex: 2, child: createDashboard(unit)),
-                Flexible(child: refresh()),
-                Flexible(flex: 3, child: firmwareUpdate(unit)),
-              ],
-            )
-          else
-            refresh(),
+          if (canCreateDashboard) createDashboard(unit),
+          refresh(),
+          if (owned) firmwareUpdate(unit),
         ],
+        preferActionWidth: true,
         compactActions: [
           if (canCreateDashboard) createDashboard(unit, iconOnly: true),
           refresh(iconOnly: true),

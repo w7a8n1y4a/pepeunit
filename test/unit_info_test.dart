@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -122,6 +124,7 @@ void main() {
     tester.view.physicalSize = const Size(1200, 800);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
+    await _loadAppFont();
     final requests = await openInfo(tester, dataPipeEnabled: true);
     final update = _action('update-firmware');
     final refresh = _action('card');
@@ -146,6 +149,55 @@ void main() {
       '/api/v1/units/u1',
     ]);
     expect(find.text('Готово'), findsOneWidget);
+  });
+
+  testWidgets('a long unit title leaves room for the firmware update label', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await _loadAppFont();
+    const title = 'Контрольная панель климатической системы в мастерской';
+    await openInfo(tester, dataPipeEnabled: true, name: title);
+    final dashboard = _action('create-dashboard');
+    final refresh = _action('card');
+    final update = _action('update-firmware');
+
+    for (final width in [800.0, 960.0, 1440.0]) {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+
+      for (final (button, text) in [
+        (dashboard, 'Создать панель'),
+        (refresh, 'Обновить'),
+        (update, 'Обновить до последнего тега'),
+      ]) {
+        final label = find.descendant(
+          of: button,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is RichText && widget.text.toPlainText() == text,
+          ),
+        );
+        expect(label, findsOneWidget, reason: '$text at width $width');
+        expect(
+          tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+          isFalse,
+          reason: '$text at width $width',
+        );
+      }
+
+      final dashboardCenter = tester.getCenter(dashboard);
+      final refreshCenter = tester.getCenter(refresh);
+      final updateCenter = tester.getCenter(update);
+      expect(dashboardCenter.dy, refreshCenter.dy);
+      expect(refreshCenter.dy, updateCenter.dy);
+      expect(dashboardCenter.dx, lessThan(refreshCenter.dx));
+      expect(refreshCenter.dx, lessThan(updateCenter.dx));
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('the creator can send all five standard commands', (
@@ -409,6 +461,12 @@ Finder _action(String hint) => find.byWidgetPredicate(
   (widget) => widget is CatalogButton && widget.hint == hint,
 );
 
+Future<void> _loadAppFont() {
+  final font = FontLoader('OpenGost Type B')
+    ..addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf'));
+  return font.load();
+}
+
 class _BrowserFiles extends MemoryKeyFilePort {
   @override
   Future<String?> saveEnvironment({
@@ -434,6 +492,7 @@ Future<List<String>> openInfo(
   bool latestUpdate = true,
   bool pendingUpdate = false,
   bool? dataPipeEnabled,
+  String name = '',
 }) async {
   final requests = <String>[];
   var firmwareRequested = false;
@@ -483,6 +542,7 @@ Future<List<String>> openInfo(
         return http.Response(
           jsonEncode({
             'uuid': 'u1',
+            if (name.isNotEmpty) 'name': name,
             'creator_uuid': owned ? 'me' : 'someone-else',
             'visibility_level': 'Public',
             'is_auto_update_unit': auto,
@@ -511,6 +571,7 @@ Future<List<String>> openInfo(
             },
           }),
           200,
+          headers: const {'content-type': 'application/json'},
         );
       case '/api/v1/units/u1/firmware/documentation':
         return http.Response(
