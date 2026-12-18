@@ -122,11 +122,17 @@ void main() {
     tester.view.physicalSize = const Size(1200, 800);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    final requests = await openInfo(tester);
+    final requests = await openInfo(tester, dataPipeEnabled: true);
     final update = _action('update-firmware');
     final refresh = _action('card');
+    final dashboard = _action('create-dashboard');
     expect(tester.widget<CatalogButton>(update).primary, isTrue);
+    expect(tester.getCenter(dashboard).dy, tester.getCenter(refresh).dy);
     expect(tester.getCenter(update).dy, tester.getCenter(refresh).dy);
+    expect(
+      tester.getCenter(dashboard).dx,
+      lessThan(tester.getCenter(refresh).dx),
+    );
     expect(
       tester.getCenter(update).dx,
       greaterThan(tester.getCenter(refresh).dx),
@@ -331,14 +337,24 @@ void main() {
       tester,
       withDocumentation: true,
       route: '/units/u1/installation',
+      dataPipeEnabled: true,
     );
 
     expect(find.text('wifi-relay-esp32s3.bin'), findsOneWidget);
     expect(find.text('io_topics.yml'), findsOneWidget);
     expect(find.text('Инструкция по установке'), findsOneWidget);
     final update = _action('update-firmware');
+    final refresh = _action('card');
+    final dashboard = _action('create-dashboard');
     expect(tester.widget<CatalogButton>(update).iconOnly, isTrue);
-    expect(tester.getCenter(update).dy, tester.getCenter(_action('card')).dy);
+    expect(tester.widget<CatalogButton>(dashboard).iconOnly, isTrue);
+    expect(tester.getCenter(update).dy, tester.getCenter(refresh).dy);
+    expect(tester.getCenter(dashboard).dy, tester.getCenter(refresh).dy);
+    expect(
+      tester.getCenter(dashboard).dx,
+      lessThan(tester.getCenter(refresh).dx),
+    );
+    expect(tester.getCenter(refresh).dx, lessThan(tester.getCenter(update).dx));
     expect(tester.takeException(), isNull);
   });
 

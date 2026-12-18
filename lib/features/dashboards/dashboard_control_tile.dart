@@ -9,7 +9,6 @@ import '../../dashboards/dashboard_control_values.dart';
 import '../../dashboards/dashboard_shortcut.dart';
 import '../../hive/hex_scene.dart' show addColor, errorColor;
 import '../../locale/languages.dart';
-import '../../units/unit.dart';
 import '../code/editor_text_field.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
@@ -271,11 +270,12 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
   Widget _buttons(BoxConstraints constraints, {required bool compact}) {
     final buttons = widget.control.buttons;
     if (buttons.length == 1) {
-      return _commandButton(
-        buttons.single.label,
-        _enabled ? () => _send(index: 0) : null,
-        minimumHeight: (constraints.maxHeight - 14).clamp(38, 84).toDouble(),
-        color: dashboardCommandColor(buttons.single.color),
+      final button = buttons.single;
+      return _singleCommandButton(
+        button.label,
+        () => _send(index: 0),
+        constraints,
+        color: dashboardCommandColor(button.color),
         confirmed: _confirmed && _sent == 0,
         compact: compact,
       );
@@ -285,7 +285,7 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
     final minButtonWidth = compact ? 72 : 135;
     final columns = ((available + gap) / (minButtonWidth + gap)).floor().clamp(
       1,
-      4,
+      buttons.length.clamp(1, 4),
     );
     final width = (available - (columns - 1) * gap) / columns;
     return Wrap(
@@ -306,6 +306,22 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
       ],
     );
   }
+
+  Widget _singleCommandButton(
+    String label,
+    VoidCallback onPressed,
+    BoxConstraints constraints, {
+    Color? color,
+    required bool confirmed,
+    required bool compact,
+  }) => _commandButton(
+    label,
+    _enabled ? onPressed : null,
+    minimumHeight: (constraints.maxHeight - 14).clamp(38, 84).toDouble(),
+    color: color,
+    confirmed: confirmed,
+    compact: compact,
+  );
 
   Widget _toggle() {
     final buttons = widget.control.buttons;
@@ -597,9 +613,10 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
           final codec = control.messageCodec;
           final compact = constraints.maxHeight < 150;
           final command = switch (control.mode) {
-            dashboardFirmwareUpdateMode => _commandButton(
-              unitCommandLabel(widget.language, 'Update'),
-              _enabled ? () => _send() : null,
+            dashboardFirmwareUpdateMode => _singleCommandButton(
+              'Update firmware',
+              _send,
+              constraints,
               confirmed: _confirmed,
               compact: compact,
             ),

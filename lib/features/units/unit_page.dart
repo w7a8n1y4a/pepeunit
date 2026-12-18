@@ -273,19 +273,19 @@ class _UnitPageState extends State<UnitPage> {
               mainAxisSize: MainAxisSize.min,
               spacing: 8,
               children: [
-                Flexible(child: refresh()),
-                Flexible(flex: 3, child: firmwareUpdate(unit)),
                 if (canCreateDashboard)
                   Flexible(flex: 2, child: createDashboard(unit)),
+                Flexible(child: refresh()),
+                Flexible(flex: 3, child: firmwareUpdate(unit)),
               ],
             )
           else
             refresh(),
         ],
         compactActions: [
+          if (canCreateDashboard) createDashboard(unit, iconOnly: true),
           refresh(iconOnly: true),
           if (owned) firmwareUpdate(unit, iconOnly: true),
-          if (canCreateDashboard) createDashboard(unit, iconOnly: true),
         ],
         scrollable: false,
         child: LayoutBuilder(

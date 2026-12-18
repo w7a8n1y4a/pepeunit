@@ -236,7 +236,7 @@ void main() {
   });
 
   testWidgets(
-    'coordinator Update works as a firmware control without DataPipe',
+    'coordinator firmware control works with an inactive input pipe',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1100, 780));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -307,13 +307,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(panel!.control!.mode, dashboardFirmwareUpdateMode);
 
-      await _showTile(tester, model, panel!.control!);
+      const tileSize = Size(200, 110);
+      await _showTile(
+        tester,
+        model,
+        const DashboardControl(
+          unitIoUuid: 'reset',
+          mode: 'buttons',
+          buttons: [DashboardControlButton(label: 'Reset', payload: '{}')],
+        ),
+        language: 'ru',
+        size: tileSize,
+      );
+      final standardSize = tester.getSize(
+        find.widgetWithText(OutlinedButton, 'Reset'),
+      );
+      await _showTile(
+        tester,
+        model,
+        panel!.control!,
+        language: 'ru',
+        size: tileSize,
+      );
+      expect(update, findsOneWidget);
+      expect(tester.getSize(update), standardSize);
       await tester.tap(update);
       await tester.pumpAndSettle();
       expect(model.firmwareRequests, ['update']);
       expect(model.sent, isEmpty);
       expect(model.schemaReads, isEmpty);
       expect(model.validated, isEmpty);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.liveRegion == true &&
+              widget.properties.value == 'Отправлено',
+        ),
+        findsOneWidget,
+      );
       await tester.pump(const Duration(seconds: 1));
     },
   );
@@ -701,21 +733,36 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('a compact group keeps three commands reachable', (tester) async {
+  testWidgets('a group fills a wide row and keeps three commands reachable', (
+    tester,
+  ) async {
     final model = _ControlsModel();
     addTearDown(model.dispose);
+    const control = DashboardControl(
+      unitIoUuid: 'input',
+      mode: 'buttons',
+      buttons: [
+        DashboardControlButton(label: 'Reset', payload: '0'),
+        DashboardControlButton(label: 'Set 3', payload: '3'),
+        DashboardControlButton(label: 'Set 8', payload: '8'),
+      ],
+    );
     await _showTile(
       tester,
       model,
-      const DashboardControl(
-        unitIoUuid: 'input',
-        mode: 'buttons',
-        buttons: [
-          DashboardControlButton(label: 'Reset', payload: '0'),
-          DashboardControlButton(label: 'Set 3', payload: '3'),
-          DashboardControlButton(label: 'Set 8', payload: '8'),
-        ],
-      ),
+      control,
+      size: const Size(640, 100),
+    );
+    final first = tester.getRect(find.widgetWithText(OutlinedButton, 'Reset'));
+    final last = tester.getRect(find.widgetWithText(OutlinedButton, 'Set 8'));
+    final tile = tester.getRect(find.byType(DashboardControlTile));
+    expect(last.top, first.top);
+    expect(tile.right - last.right, closeTo(first.left - tile.left, .01));
+
+    await _showTile(
+      tester,
+      model,
+      control,
       size: const Size(185, 85),
     );
     for (final label in ['Reset', 'Set 3', 'Set 8']) {
@@ -732,6 +779,7 @@ Future<void> _showTile(
   WidgetTester tester,
   _ControlsModel model,
   DashboardControl control, {
+  String language = 'en',
   bool preview = false,
   Size? size,
 }) => tester.pumpWidget(
@@ -742,7 +790,7 @@ Future<void> _showTile(
         height: size?.height ?? double.infinity,
         child: DashboardControlTile(
           model: model,
-          language: 'en',
+          language: language,
           control: control,
           tileUuid: 'test',
           preview: preview,

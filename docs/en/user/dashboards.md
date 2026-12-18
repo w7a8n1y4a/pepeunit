@@ -2,7 +2,7 @@
 
 A Pepeunit dashboard shows stored [DataPipe](/user/datapipe/datapipe) values. Open it after signing in. Each tile can show several I/Os. You can use another owner's source if they granted you access to that I/O and you can see the device.
 
-Open a Unit you created and choose `Create dashboard` to generate a separate, editable dashboard from its selected `unit.yml`. It starts with a six-hour range and a 30-second refresh. It includes state and log history, the latest values of other outputs, and controls from standard commands and named input `examples`.
+Open a Unit you created and choose `Create dashboard` to generate a separate, editable dashboard from its selected `unit.yml`. It starts with a six-hour range and a 30-second refresh. Standard commands sit next to the latest state, RAM usage and log history. Below them, buttons from named input `examples` come first, followed by the latest values of the Unit's outputs.
 
 1. Open `Dashboards` → `Add dashboard` and enter a name.
 2. Choose `Add` → `Chart` and enter the tile name. In `Devices`, find a device by name or use the filter to switch between your devices and other devices. Use the arrows to page through results.
