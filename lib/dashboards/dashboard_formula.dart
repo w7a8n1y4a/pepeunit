@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 
-typedef _Expression = double Function(double value);
+typedef _Sample = ({double number, Map? fields});
+typedef _Expression = double Function(_Sample sample);
 typedef _Binary = double Function(double left, double right);
 typedef _Function = double Function(List<double> arguments);
 
-/// Arithmetic over a numeric chart sample. The only variable is `N`.
+/// Arithmetic over a numeric sample or named fields from one object sample.
 class DashboardFormula {
-  const DashboardFormula._(this._expression);
+  const DashboardFormula._(this._expression, this.usesFields);
 
   static const maxLength = 256;
 
@@ -14,14 +15,24 @@ class DashboardFormula {
     if (expression.length > maxLength) {
       throw const FormatException('Formula is too long');
     }
-    return DashboardFormula._(_Parser(expression).parse());
+    final parser = _Parser(expression);
+    final parsed = parser.parse();
+    return DashboardFormula._(parsed, parser.usesFields);
   }
 
   final _Expression _expression;
+  final bool usesFields;
 
   double? evaluate(num value) {
     if (!value.isFinite) return null;
-    final result = _expression(value.toDouble());
+    return _evaluate((number: value.toDouble(), fields: null));
+  }
+
+  double? evaluateFields(Map fields, {num? value}) =>
+      _evaluate((number: value?.toDouble() ?? double.nan, fields: fields));
+
+  double? _evaluate(_Sample sample) {
+    final result = _expression(sample);
     return result.isFinite ? result : null;
   }
 }
@@ -32,6 +43,10 @@ class _Parser {
   static const _maxDepth = 32;
   static final _number = RegExp(
     r'(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?',
+  );
+  static final _fieldPath = RegExp(
+    r'(?:\$\.[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*'
+    r'|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)',
   );
   static final _identifier = RegExp(r'[A-Za-z][A-Za-z0-9]*');
   static final _space = RegExp(r'\s*');
@@ -59,6 +74,7 @@ class _Parser {
 
   final String source;
   var _offset = 0;
+  var usesFields = false;
 
   _Expression parse() {
     final result = _expression(0, 0);
@@ -98,10 +114,26 @@ class _Parser {
       if (!number.isFinite) _invalid('Numeric literal is out of range');
       return (_) => number;
     }
+    if (_fieldPath.matchAsPrefix(source, _offset) case final match?) {
+      _offset = match.end;
+      final reference = match.group(0)!;
+      final path =
+          (reference.startsWith(r'$.') ? reference.substring(2) : reference)
+              .split('.');
+      usesFields = true;
+      return (sample) {
+        Object? value = sample.fields;
+        for (final key in path) {
+          if (value is! Map) return double.nan;
+          value = value[key];
+        }
+        return value is num && value.isFinite ? value.toDouble() : double.nan;
+      };
+    }
     if (_identifier.matchAsPrefix(source, _offset) case final match?) {
       final name = match.group(0)!;
       _offset = match.end;
-      if (name == 'N') return (value) => value;
+      if (name == 'N' || name == 'n') return (sample) => sample.number;
       final function = _functions[name];
       if (function == null) _invalid('Unknown variable or function');
       final (arity, apply) = function;

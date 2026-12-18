@@ -3,13 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../library/markdown.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../registry/repo.dart';
 import '../../units/unit.dart';
 import '../../units/unit_read.dart';
-import '../library/md_view.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
@@ -146,8 +144,7 @@ class UnitFacts extends StatelessWidget {
       ),
     ];
     final description = algorithm?.trim() ?? '';
-    final image = schema;
-    final schemaTitle = text('Схема', 'Diagram');
+    final image = firmwareLink(schema?.toString());
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
@@ -180,25 +177,7 @@ class UnitFacts extends StatelessWidget {
             title: text('Алгоритм работы', 'Operating instructions'),
             child: FirmwareMarkdown(source: description, baseUrl: docsBaseUrl),
           ),
-        if (image != null &&
-            (image.scheme == 'https' || image.scheme == 'http') &&
-            image.host.isNotEmpty &&
-            image.userInfo.isEmpty)
-          DetailSection(
-            title: schemaTitle,
-            child: MdView(
-              doc: MdDoc(
-                blocks: [MdImage(schemaTitle, image.toString())],
-                meta: const {},
-              ),
-              font: 16,
-              accent: const Color(0xFF89C9FF),
-              canOpen: (_) => false,
-              onOpen: (_) {},
-              inline: true,
-              bevelImages: true,
-            ),
-          ),
+        if (image != null) FirmwareDiagram(image: image, language: language),
       ],
     );
   }

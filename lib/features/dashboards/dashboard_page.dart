@@ -778,6 +778,7 @@ class _DashboardPageState extends State<DashboardPage>
       series: series,
       language: language,
       unit: tile.unit,
+      valueFormat: tile.valueFormat,
       xTransform: tile.xTransform,
       yTransform: tile.yTransform,
       minimum: tile.min,

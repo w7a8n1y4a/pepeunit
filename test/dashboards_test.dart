@@ -76,6 +76,38 @@ void main() {
     expect(dashboardNameOk('x' * 121), isFalse);
   });
 
+  test('dashboard previews decode as read-only tile geometry', () {
+    final board = Dashboard.fromJson({
+      'uuid': 'board',
+      'name': 'Room monitoring',
+      'preview': [
+        {
+          'type': 'timeseries',
+          'x': -2,
+          'y': 3,
+          'w': 6,
+          'h': 4,
+          'colors': {'start': '#2288aa', 'end': '#cc8844'},
+        },
+        {'type': 'note', 'x': 0, 'y': 0, 'w': 0, 'h': 2},
+        {'type': 'logs', 'x': '0', 'y': 0, 'w': 2, 'h': 2},
+      ],
+    });
+    final tile = board.preview.single;
+    expect(
+      (tile.type, tile.x, tile.y, tile.w, tile.h),
+      ('timeseries', -2, 3, 6, 4),
+    );
+    expect(tile.colors?.start, '#2288aa');
+    expect(tile.colors?.end, '#cc8844');
+    expect(board.copyWith(name: 'Room').preview, board.preview);
+    expect(board.toJson(), isNot(contains('preview')));
+    expect(
+      Dashboard.fromJson({'uuid': 'older', 'name': 'Older board'}).preview,
+      isEmpty,
+    );
+  });
+
   test('action tiles round-trip encoded commands and static links', () {
     final panel = DashboardPanel(
       uuid: newDashboardTileId(),
@@ -499,6 +531,7 @@ void main() {
     final api = _DashApi();
     await _show(tester, api, const DashboardsPage(scope: searchScaleTick));
     expect(api.order, 'desc');
+    expect(api.iconRequests, isEmpty);
     expect(find.bySemanticsLabel('Теплица'), findsOneWidget);
     expect(find.text('Добавить панель'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -790,6 +823,15 @@ class _DashApi extends PepeunitApi {
   _DashApi() : super('https://devunit.pepeunit.com');
 
   String? order;
+  final iconRequests = <String>[];
+
+  @override
+  Future<Uint8List> icon(String uuid) async {
+    iconRequests.add(uuid);
+    return base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+F8OAAJ5AXc4DvUaAAAAAElFTkSuQmCC',
+    );
+  }
 
   @override
   Future<({int count, List<Dashboard> dashboards})> dashboards({

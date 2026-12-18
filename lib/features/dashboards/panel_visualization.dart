@@ -30,6 +30,7 @@ class PanelVisualization extends StatefulWidget {
     required this.series,
     required this.language,
     this.unit,
+    this.valueFormat,
     this.xTransform,
     this.yTransform,
     this.minimum,
@@ -52,6 +53,7 @@ class PanelVisualization extends StatefulWidget {
   final List<DashboardSeries> series;
   final String language;
   final String? unit;
+  final DashboardValueFormat? valueFormat;
   final DashboardValueTransform? xTransform;
   final DashboardValueTransform? yTransform;
   final double? minimum;
@@ -269,6 +271,7 @@ class _PanelVisualizationState extends State<PanelVisualization> {
         language: language,
         largeValue: type == 'stat',
         count: countsSamples,
+        valueFormat: type == 'stat' ? widget.valueFormat : null,
         compact: type == 'stat' && series.length == 1,
         showTime: showTime && !countsSamples,
         showSource: showSource,
@@ -506,6 +509,7 @@ class _LatestValues extends StatelessWidget {
     required this.language,
     required this.largeValue,
     required this.count,
+    required this.valueFormat,
     required this.compact,
     required this.showTime,
     required this.showSource,
@@ -518,6 +522,7 @@ class _LatestValues extends StatelessWidget {
   final String language;
   final bool largeValue;
   final bool count;
+  final DashboardValueFormat? valueFormat;
   final bool compact;
   final bool showTime;
   final bool showSource;
@@ -604,9 +609,38 @@ class _LatestValues extends StatelessWidget {
     return largeValue ? list : SelectionArea(child: list);
   }
 
-  String _value(_PlotSeries source) => count
-      ? source.source.sampleCount!.toString()
-      : source.displayValue(source.points.last.value, language);
+  String _value(_PlotSeries source) {
+    if (count) return source.source.sampleCount!.toString();
+    final value = source.points.last.value;
+    final format = valueFormat;
+    if (format == null) return source.displayValue(value, language);
+    final milliseconds = value is bool ? null : source._numericValue(value);
+    if (milliseconds == null ||
+        milliseconds < 0 ||
+        milliseconds > 8640000000000000) {
+      return '—';
+    }
+    switch (format) {
+      case DashboardValueFormat.dateTimeMs:
+        final time = DateTime.fromMillisecondsSinceEpoch(
+          milliseconds.toInt(),
+          isUtc: true,
+        );
+        return '${time.year}-${_pad(time.month)}-${_pad(time.day)} '
+            '${_pad(time.hour)}:${_pad(time.minute)}:${_pad(time.second)} UTC';
+      case DashboardValueFormat.durationMs:
+        final seconds = milliseconds ~/ 1000;
+        final days = seconds ~/ 86400;
+        final hours = seconds ~/ 3600 % 24;
+        final minutes = seconds ~/ 60 % 60;
+        return [
+          if (days > 0) '${days}d',
+          if (days > 0 || hours > 0) '${hours}h',
+          if (days > 0 || hours > 0 || minutes > 0) '${minutes}m',
+          '${seconds % 60}s',
+        ].join(' ');
+    }
+  }
 
   Color _valueColor(_PlotSeries source, _Range? countRange) {
     final palette = colors;

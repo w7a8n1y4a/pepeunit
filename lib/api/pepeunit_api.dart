@@ -1379,6 +1379,15 @@ class PepeunitApi {
     return Dashboard.fromJson(_object(response));
   }
 
+  Future<Dashboard> createUnitDashboard(String token, String uuid) async {
+    final response = await _send(
+      'POST',
+      '/units/${Uri.encodeComponent(uuid)}/dashboard',
+      token: token,
+    );
+    return Dashboard.fromJson(_object(response));
+  }
+
   /// Dashboards of the signed-in user. The backend lists no one else's.
   Future<({int count, List<Dashboard> dashboards})> dashboards({
     required String token,

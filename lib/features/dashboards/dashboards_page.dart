@@ -11,6 +11,7 @@ import '../../navigation/back.dart';
 import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
+import 'dashboard_thumbnail.dart';
 import 'dashboards_chrome.dart';
 
 class DashboardsPage extends StatefulWidget {
@@ -37,7 +38,8 @@ class _DashboardsPageState extends State<DashboardsPage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final revision = AppScope.of(context).dashboardDeletionRevision;
-    if (_deletionRevision != null && _deletionRevision != revision) {
+    final deleted = _deletionRevision != null && _deletionRevision != revision;
+    if (deleted) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) retune();
       });
@@ -107,7 +109,8 @@ class _DashboardsPageState extends State<DashboardsPage>
           CatalogCard(
             key: ValueKey('dashboard:${dashboard.uuid}'),
             title: dashboard.name,
-            icon: 'assets/icons/sections/panel.svg',
+            artwork: DashboardThumbnail(tiles: dashboard.preview),
+            artworkAspectRatio: DashboardThumbnail.aspectRatio,
             hint: 'dashboard',
             location: '/dashboards/${dashboard.uuid}',
             onTap: () async {

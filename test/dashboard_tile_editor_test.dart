@@ -621,6 +621,62 @@ void main() {
     });
   });
 
+  testWidgets('an object calculation keeps its progress bar while editing', (
+    tester,
+  ) async {
+    final model = _EditorModel();
+    addTearDown(model.dispose);
+    DashboardTileEdit? result;
+    const formula =
+        '100 * (memory.ram_size - memory.ram_free) / memory.ram_size';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await showDialog<DashboardTileEdit>(
+                context: context,
+                builder: (_) => DashboardTileEditor(
+                  model: model,
+                  language: 'en',
+                  position: (x: 0, y: 0, w: 6, h: 4),
+                  panel: const DashboardPanel(
+                    uuid: 'tile',
+                    title: 'RAM used',
+                    type: 'bargauge',
+                    x: 0,
+                    y: 0,
+                    w: 6,
+                    h: 4,
+                    unit: '%',
+                    min: 0,
+                    max: 100,
+                    xTransform: DashboardValueTransform(formula: formula),
+                    sources: [DashboardSource(unitIoUuid: 'state')],
+                  ),
+                  inspect: (_) async => const DashboardSourceSchema(
+                    dataType: 'object',
+                    fields: [
+                      DashboardField(path: 'memory.ram_free', dataType: 'int'),
+                      DashboardField(path: 'memory.ram_size', dataType: 'int'),
+                    ],
+                  ),
+                ),
+              );
+            },
+            child: const Text('Edit RAM'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Edit RAM'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CatalogButton, 'Apply'));
+    await tester.pumpAndSettle();
+    expect(result?.tile?.type, 'bargauge');
+    expect(result?.tile?.xTransform?.formula, formula);
+  });
+
   testWidgets('XY settings save independent formula and compatible unit', (
     tester,
   ) async {

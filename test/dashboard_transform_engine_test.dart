@@ -54,6 +54,36 @@ void main() {
     expect(DashboardFormula.parse('N^0').evaluate(double.infinity), isNull);
   });
 
+  test('field paths read numeric values from the same object sample', () {
+    final formula = DashboardFormula.parse(
+      r'100 * (memory.ram_size - memory.ram_free) / $.memory.ram_size',
+    );
+    final sample = {
+      'memory': {'ram_free': 50, 'ram_size': 200},
+    };
+    expect(formula.usesFields, isTrue);
+    expect(formula.evaluateFields(sample), 75);
+    expect(formula.evaluateFields({}), isNull);
+    expect(
+      formula.evaluateFields({
+        'memory': {'ram_free': '50', 'ram_size': 200},
+      }),
+      isNull,
+    );
+    expect(
+      formula.evaluateFields({
+        'memory': {'ram_free': 0, 'ram_size': 0},
+      }),
+      isNull,
+    );
+    expect(DashboardFormula.parse('n + 1').evaluate(2), 3);
+    expect(
+      DashboardFormula.parse(r'N + $.gain')
+          .evaluateFields({'gain': 2}, value: 4),
+      6,
+    );
+  });
+
   test(
     'bundled UCUM conversions respect magnitude and temperature offsets',
     () async {

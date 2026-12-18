@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'dashboard.dart';
 import 'dashboard_formula.dart';
 import 'dashboard_units.dart';
@@ -42,6 +44,7 @@ class DashboardChartTransforms {
       final xUnit = objectPairs ? source.fieldUnits['x'] : source.unit;
       final x = axis.resolve(xUnit, units);
       final y = objectPairs ? _y.resolve(source.fieldUnits['y'], units) : null;
+      final projectsFields = !objectPairs && x.usesFields;
       incompatibleUnits |=
           source.error == null && (x.unavailable || y?.unavailable == true);
       if (!axis.active && !(objectPairs && _y.active)) return source;
@@ -52,9 +55,22 @@ class DashboardChartTransforms {
           return {
             ...value,
             if (axis.active)
-              'x': x.evaluate(value['x'], source.fieldTypes['x']),
-            if (_y.active) 'y': y!.evaluate(value['y'], source.fieldTypes['y']),
+              'x': x.evaluate(
+                value['x'],
+                source.fieldTypes['x'],
+                fields: value,
+              ),
+            if (_y.active)
+              'y': y!.evaluate(
+                value['y'],
+                source.fieldTypes['y'],
+                fields: value,
+              ),
           };
+        }
+        if (projectsFields) {
+          final fields = _objectValue(value);
+          return fields == null ? null : x.evaluate(null, null, fields: fields);
         }
         if (value is List && !xy && _acceptsArray(source)) {
           return [
@@ -70,8 +86,8 @@ class DashboardChartTransforms {
       return DashboardSeries(
         unitIoUuid: source.unitIoUuid,
         name: source.name,
-        dataType: source.dataType,
-        itemDataType: source.itemDataType,
+        dataType: projectsFields ? 'number' : source.dataType,
+        itemDataType: projectsFields ? null : source.itemDataType,
         unit: objectPairs ? source.unit : axis.targetUnit ?? source.unit,
         min: objectPairs ? source.min : min,
         max: objectPairs ? source.max : max,
@@ -83,12 +99,14 @@ class DashboardChartTransforms {
         sampleCount: source.sampleCount,
         truncated: source.truncated,
         fixedUnit: !objectPairs && axis.targetUnit != null,
-        fieldTypes: source.fieldTypes,
-        fieldUnits: {
-          ...source.fieldUnits,
-          if (objectPairs) 'x': ?axis.targetUnit,
-          if (objectPairs) 'y': ?_y.targetUnit,
-        },
+        fieldTypes: projectsFields ? const {} : source.fieldTypes,
+        fieldUnits: projectsFields
+            ? const {}
+            : {
+                ...source.fieldUnits,
+                if (objectPairs) 'x': ?axis.targetUnit,
+                if (objectPairs) 'y': ?_y.targetUnit,
+              },
       );
     }
 
@@ -118,7 +136,7 @@ class _AxisTransform {
         ? null
         : units?.conversion(sourceUnit, target);
     return _ResolvedTransform(
-      apply: formula?.evaluate ?? conversion?.evaluate,
+      formula: formula,
       conversion: conversion,
       unavailable: target != null && conversion == null,
     );
@@ -127,16 +145,29 @@ class _AxisTransform {
 
 class _ResolvedTransform {
   const _ResolvedTransform({
-    this.apply,
+    this.formula,
     this.conversion,
     required this.unavailable,
   });
 
-  final double? Function(num)? apply;
+  final DashboardFormula? formula;
   final DashboardUnitConversion? conversion;
   final bool unavailable;
 
-  double? evaluate(Object? value, String? type) {
+  bool get usesFields => formula?.usesFields == true;
+
+  double? evaluate(Object? value, String? type, {Map? fields}) {
+    final number = _number(value, type);
+    if (formula case final expression?) {
+      if (fields != null && expression.usesFields) {
+        return expression.evaluateFields(fields, value: number);
+      }
+      return number == null ? null : expression.evaluate(number);
+    }
+    return number == null ? null : conversion?.evaluate(number);
+  }
+
+  num? _number(Object? value, String? type) {
     final numeric = _numericTypes.contains(type);
     if (type != null && !numeric && type != 'unknown' && type != 'any') {
       return null;
@@ -146,11 +177,22 @@ class _ResolvedTransform {
       final String string when numeric => num.tryParse(string),
       _ => null,
     };
-    return number == null || !number.isFinite ? null : apply?.call(number);
+    return number != null && number.isFinite ? number : null;
   }
 }
 
 const _numericTypes = {'int', 'float', 'number'};
+
+Map? _objectValue(Object? value) {
+  if (value is Map) return value;
+  if (value is! String || !value.trimLeft().startsWith('{')) return null;
+  try {
+    final decoded = jsonDecode(value);
+    return decoded is Map ? decoded : null;
+  } on FormatException {
+    return null;
+  }
+}
 
 bool _acceptsArray(DashboardSeries source) =>
     (source.dataType == 'array' ||

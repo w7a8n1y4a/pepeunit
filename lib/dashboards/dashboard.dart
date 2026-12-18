@@ -68,6 +68,7 @@ class Dashboard {
     this.timeRangeSeconds = defaultTimeRangeSeconds,
     this.refreshSeconds = 30,
     this.tiles = const [],
+    this.preview = const [],
   });
 
   final String uuid;
@@ -77,6 +78,7 @@ class Dashboard {
   final int timeRangeSeconds;
   final int refreshSeconds;
   final List<DashboardPanel> tiles;
+  final List<DashboardPreviewTile> preview;
 
   Dashboard copyWith({
     String? name,
@@ -92,6 +94,7 @@ class Dashboard {
     timeRangeSeconds: timeRangeSeconds ?? this.timeRangeSeconds,
     refreshSeconds: refreshSeconds ?? this.refreshSeconds,
     tiles: tiles ?? this.tiles,
+    preview: preview,
   );
 
   factory Dashboard.fromJson(Map<String, Object?> json) => Dashboard(
@@ -103,6 +106,10 @@ class Dashboard {
         json['time_range_seconds'] as int? ?? defaultTimeRangeSeconds,
     refreshSeconds: json['refresh_seconds'] as int? ?? 30,
     tiles: _objects(json['tiles']).map(DashboardPanel.fromJson).toList(),
+    preview: [
+      for (final item in _objects(json['preview']))
+        ?DashboardPreviewTile.fromJson(item),
+    ],
   );
 
   Map<String, Object?> toJson() => {
@@ -112,6 +119,45 @@ class Dashboard {
     'refresh_seconds': refreshSeconds,
     'tiles': tiles.map((tile) => tile.toJson()).toList(),
   };
+}
+
+class DashboardPreviewTile {
+  const DashboardPreviewTile({
+    required this.type,
+    required this.x,
+    required this.y,
+    required this.w,
+    required this.h,
+    this.colors,
+  });
+
+  final String type;
+  final int x;
+  final int y;
+  final int w;
+  final int h;
+  final DashboardColors? colors;
+
+  static DashboardPreviewTile? fromJson(Map<String, Object?> json) =>
+      switch (json) {
+        {
+          'type': final String type,
+          'x': final int x,
+          'y': final int y,
+          'w': final int w,
+          'h': final int h,
+        }
+            when type.isNotEmpty && w > 0 && h > 0 =>
+          DashboardPreviewTile(
+            type: type,
+            x: x,
+            y: y,
+            w: w,
+            h: h,
+            colors: DashboardColors.fromJson(json['colors']),
+          ),
+        _ => null,
+      };
 }
 
 final _dashboardHexColor = RegExp(r'^#[0-9a-fA-F]{6}$');
@@ -254,6 +300,21 @@ class DashboardLink {
 
 enum DashboardImageFormat { png, jpeg }
 
+enum DashboardValueFormat {
+  dateTimeMs('datetime-ms'),
+  durationMs('duration-ms');
+
+  const DashboardValueFormat(this.wireValue);
+
+  final String wireValue;
+
+  static DashboardValueFormat? fromJson(Object? value) => switch (value) {
+    'datetime-ms' => dateTimeMs,
+    'duration-ms' => durationMs,
+    _ => null,
+  };
+}
+
 class DashboardValueTransform {
   const DashboardValueTransform({this.formula, this.unit});
 
@@ -297,6 +358,7 @@ class DashboardPanel {
     required this.w,
     required this.h,
     this.unit,
+    this.valueFormat,
     this.min,
     this.max,
     this.statistic = 'last',
@@ -320,6 +382,7 @@ class DashboardPanel {
   final int w;
   final int h;
   final String? unit;
+  final DashboardValueFormat? valueFormat;
   final double? min;
   final double? max;
   final String statistic;
@@ -343,6 +406,7 @@ class DashboardPanel {
     int? w,
     int? h,
     Object? unit = _unchanged,
+    Object? valueFormat = _unchanged,
     Object? min = _unchanged,
     Object? max = _unchanged,
     String? statistic,
@@ -365,6 +429,9 @@ class DashboardPanel {
     w: w ?? this.w,
     h: h ?? this.h,
     unit: identical(unit, _unchanged) ? this.unit : unit as String?,
+    valueFormat: identical(valueFormat, _unchanged)
+        ? this.valueFormat
+        : valueFormat as DashboardValueFormat?,
     min: identical(min, _unchanged) ? this.min : (min as num?)?.toDouble(),
     max: identical(max, _unchanged) ? this.max : (max as num?)?.toDouble(),
     statistic: statistic ?? this.statistic,
@@ -397,6 +464,7 @@ class DashboardPanel {
     w: json['w'] as int,
     h: json['h'] as int,
     unit: json['unit'] as String?,
+    valueFormat: DashboardValueFormat.fromJson(json['value_format']),
     min: (json['min'] as num?)?.toDouble(),
     max: (json['max'] as num?)?.toDouble(),
     statistic: json['statistic'] as String? ?? 'last',
@@ -431,6 +499,7 @@ class DashboardPanel {
     'w': w,
     'h': h,
     'unit': unit,
+    'value_format': ?valueFormat?.wireValue,
     'min': min,
     'max': max,
     'statistic': statistic,

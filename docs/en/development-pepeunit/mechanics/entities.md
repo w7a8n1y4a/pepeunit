@@ -15,7 +15,7 @@
 | `Notification`, `NotificationSettings` | Notifications and delivery preferences for one user |
 | `OperationTask` | Background operation record, whose result arrives as a notification |
 | `InstanceSettings` | Instance settings managed by the `Owner` |
-| `Icon` | PNG image for a user, repository, Unit, dashboard, or instance |
+| `Icon` | PNG image for a user, repository, Unit, or instance |
 
 ## How entities relate
 

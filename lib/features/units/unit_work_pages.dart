@@ -114,6 +114,7 @@ class UnitInstallationContent extends StatefulWidget {
     required this.unit,
     required this.guide,
     required this.guideBaseUrl,
+    this.diagram,
     required this.guideLoading,
     required this.guideFailure,
     required this.retryGuide,
@@ -123,6 +124,7 @@ class UnitInstallationContent extends StatefulWidget {
   final Unit unit;
   final String? guide;
   final Uri? guideBaseUrl;
+  final Uri? diagram;
   final bool guideLoading;
   final String? guideFailure;
   final VoidCallback retryGuide;
@@ -202,6 +204,8 @@ class _UnitInstallationContentState extends State<UnitInstallationContent> {
                   ),
                 },
         ),
+        if (widget.diagram case final diagram?)
+          FirmwareDiagram(image: diagram, language: language),
       ],
     );
   }

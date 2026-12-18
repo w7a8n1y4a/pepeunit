@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
 import '../../app_scope.dart';
+import '../../dashboards/dashboard.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../instances/instance.dart';
@@ -16,6 +17,7 @@ import '../../navigation/back.dart';
 import '../../registry/repo.dart';
 import '../../units/unit.dart';
 import '../../units/unit_view.dart';
+import '../dashboards/dashboard_thumbnail.dart';
 import '../units/units_chrome.dart';
 import 'catalog_page.dart';
 import 'workspace_page.dart';
@@ -44,6 +46,7 @@ typedef _Hit = ({
   String? detail,
   String? icon,
   Uint8List? Function()? image,
+  List<DashboardPreviewTile>? dashboardPreview,
 });
 
 typedef _Results = ({
@@ -59,7 +62,15 @@ _Hit _hit(
   String? detail,
   String? icon,
   Uint8List? Function()? image,
-}) => (title: title, path: path, detail: detail, icon: icon, image: image);
+  List<DashboardPreviewTile>? dashboardPreview,
+}) => (
+  title: title,
+  path: path,
+  detail: detail,
+  icon: icon,
+  image: image,
+  dashboardPreview: dashboardPreview,
+);
 
 class EntitySearchPage extends StatefulWidget {
   const EntitySearchPage({super.key});
@@ -396,9 +407,21 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
           detail: hit.detail,
           image: hit.image?.call(),
           icon: hit.icon ?? kind.asset,
+          artwork: switch (hit.dashboardPreview) {
+            final preview? => DashboardThumbnail(tiles: preview),
+            null => null,
+          },
+          artworkAspectRatio: hit.dashboardPreview == null
+              ? 1
+              : DashboardThumbnail.aspectRatio,
           hint: 'search-result',
           location: hit.path,
-          onTap: () => context.push(hit.path),
+          onTap: () async {
+            await context.push(hit.path);
+            if (mounted && kind == _EntityKind.dashboards) {
+              setState(() => _run(AppScope.of(context)));
+            }
+          },
         ),
     ],
   );
@@ -580,6 +603,7 @@ Future<_Results> _remoteResults(
               _hit(
                 dashboard.name,
                 '/dashboards/${Uri.encodeComponent(dashboard.uuid)}',
+                dashboardPreview: dashboard.preview,
               ),
           ],
         );

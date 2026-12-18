@@ -67,6 +67,75 @@ void main() {
     },
   );
 
+  test('an object formula produces a numeric series from complete rows', () {
+    final source = _series('state', [
+      {
+        'memory': {'ram_free': 50, 'ram_size': 200},
+      },
+      '{"memory":{"ram_free":100,"ram_size":200}}',
+      {
+        'memory': {'ram_size': 400},
+      },
+      {
+        'memory': {'ram_free': 100},
+      },
+    ], type: 'object');
+    final result = DashboardChartTransforms(
+      const DashboardValueTransform(
+        formula: '100 * (memory.ram_size - memory.ram_free) / memory.ram_size',
+      ),
+      null,
+    ).project([source], xy: false).series.single;
+    expect(result.dataType, 'number');
+    expect(result.points.map((point) => point.value), [75, 50, null, null]);
+    expect(
+      result.points.map((point) => point.time),
+      source.points.map((point) => point.time),
+    );
+    expect(source.points.first.value, isA<Map>());
+  });
+
+  testWidgets('a stat formats device timestamps and uptime from the sample', (
+    tester,
+  ) async {
+    const panel = DashboardPanel(
+      uuid: 'tile',
+      title: 'Device time',
+      type: 'stat',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+      valueFormat: DashboardValueFormat.dateTimeMs,
+    );
+    expect(panel.toJson()['value_format'], 'datetime-ms');
+    expect(
+      DashboardPanel.fromJson(panel.toJson()).valueFormat,
+      panel.valueFormat,
+    );
+
+    Widget show(DashboardValueFormat format, int value) => MaterialApp(
+      home: PanelVisualization(
+        type: 'stat',
+        series: [
+          _series('state', [value], type: 'int', unit: 'ms'),
+        ],
+        language: 'en',
+        showTime: false,
+        valueFormat: format,
+      ),
+    );
+    await tester.pumpWidget(
+      show(
+        DashboardValueFormat.dateTimeMs,
+        DateTime.utc(2026, 4, 5, 7, 8, 9).millisecondsSinceEpoch,
+      ),
+    );
+    expect(find.text('2026-04-05 07:08:09 UTC'), findsOneWidget);
+    await tester.pumpWidget(show(DashboardValueFormat.durationMs, 90061000));
+    expect(find.text('1d 1h 1m 1s'), findsOneWidget);
+  });
+
   test(
     'an XY chart transforms object fields and separate scalar sources by axis',
     () async {

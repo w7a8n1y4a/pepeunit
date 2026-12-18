@@ -412,6 +412,14 @@ const screenTree = <ScreenNode>[
     tone: 'add',
   ),
   ScreenNode(
+    '/units/:uuid#create-dashboard',
+    ScreenKind.cell,
+    'Создать панель',
+    'Create dashboard',
+    need: ScreenNeed.creator,
+    tone: 'dashboards',
+  ),
+  ScreenNode(
     '/units/:uuid#installation',
     ScreenKind.cell,
     'Установка',

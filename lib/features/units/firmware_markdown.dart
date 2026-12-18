@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
 import '../../library/markdown.dart';
+import '../../locale/languages.dart';
 import '../library/md_view.dart';
+import '../workspace/detail_layout.dart';
 
 Uri? firmwareLink(String? source, {Uri? baseUrl}) {
   final text = source?.trim();
@@ -31,6 +33,34 @@ class FirmwareMarkdown extends StatefulWidget {
 
   @override
   State<FirmwareMarkdown> createState() => _FirmwareMarkdownState();
+}
+
+class FirmwareDiagram extends StatelessWidget {
+  const FirmwareDiagram({
+    required this.image,
+    required this.language,
+    super.key,
+  });
+
+  final Uri image;
+  final String language;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = localized(language, 'Схема', 'Diagram');
+    return DetailSection(
+      title: title,
+      child: MdView(
+        doc: MdDoc(blocks: [MdImage(title, image.toString())], meta: const {}),
+        font: 16,
+        accent: const Color(0xFF89C9FF),
+        canOpen: (_) => false,
+        onOpen: (_) {},
+        inline: true,
+        bevelImages: true,
+      ),
+    );
+  }
 }
 
 class _FirmwareMarkdownState extends State<FirmwareMarkdown> {

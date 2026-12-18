@@ -258,13 +258,20 @@ class CatalogGrid extends StatelessWidget {
       );
       final status = items.any((item) => item.status != null);
       final detail =
-          !status || items.any((item) => item.detail?.isNotEmpty ?? false);
+          items.any((item) => item.detail?.isNotEmpty ?? false) ||
+          (!status && items.any((item) => item.artwork == null));
+      final artworkHeight = items.fold<double>(0, (height, item) {
+        final extent =
+            (cardWidth - 2 * _cardInset) / item.artworkAspectRatio +
+            2 * _cardInset;
+        return extent > height ? extent : height;
+      });
       final grid = GridView.count(
         crossAxisCount: columns,
         crossAxisSpacing: gap,
         mainAxisSpacing: gap,
         mainAxisExtent:
-            cardWidth +
+            artworkHeight +
             _cardArtworkGap +
             titleHeight +
             (detail ? _cardCaptionGap + detailHeight : 0) +
@@ -299,6 +306,8 @@ class CatalogCard extends StatelessWidget {
     this.detailColor,
     this.status,
     this.image,
+    this.artwork,
+    this.artworkAspectRatio = 1,
     this.portraitInset = false,
     this.icon,
     this.hint,
@@ -313,6 +322,8 @@ class CatalogCard extends StatelessWidget {
   final Color? detailColor;
   final WorkspaceStatus? status;
   final Uint8List? image;
+  final Widget? artwork;
+  final double artworkAspectRatio;
   final bool portraitInset;
   final String? icon;
   final String? hint;
@@ -351,23 +362,25 @@ class CatalogCard extends StatelessWidget {
     );
     final bytes = image;
     final density = MediaQuery.devicePixelRatioOf(context);
-    final art = bytes == null
-        ? fallback
-        : Image.memory(
-            bytes,
-            scale: density,
-            fit: BoxFit.scaleDown,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => fallback,
-          );
+    final art =
+        artwork ??
+        (bytes == null
+            ? fallback
+            : Image.memory(
+                bytes,
+                scale: density,
+                fit: BoxFit.scaleDown,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => fallback,
+              ));
     final picture = WorkspaceSurface(
       key: const ValueKey('catalog-card-artwork'),
       opacity: .48,
       child: art,
     );
     final usesPortrait = portraitInset || bytes != null;
-    final artwork = AspectRatio(
-      aspectRatio: 1,
+    final cardArtwork = AspectRatio(
+      aspectRatio: artworkAspectRatio,
       child: !usesPortrait
           ? picture
           : LayoutBuilder(
@@ -414,7 +427,7 @@ class CatalogCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          artwork,
+                          cardArtwork,
                           const SizedBox(height: _cardArtworkGap),
                           Text(
                             title,

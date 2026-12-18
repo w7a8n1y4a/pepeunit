@@ -2,6 +2,8 @@
 
 A Pepeunit dashboard shows stored [DataPipe](/user/datapipe/datapipe) values. Open it after signing in. Each tile can show several I/Os. You can use another owner's source if they granted you access to that I/O and you can see the device.
 
+Open a Unit you created and choose `Create dashboard` to generate a separate, editable dashboard from its selected `unit.yml`. It starts with a six-hour range and a 30-second refresh. It includes state and log history, the latest values of other outputs, and controls from standard commands and named input `examples`.
+
 1. Open `Dashboards` → `Add dashboard` and enter a name.
 2. Choose `Add` → `Chart` and enter the tile name. In `Devices`, find a device by name or use the filter to switch between your devices and other devices. Use the arrows to page through results.
 3. Expand a device and select the topics. Within each device, you can search and page through accessible I/Os with DataPipe configured. In `Selected I/O`, choose object fields from `unit.yml` and how to read each source. Use `Settings` to configure display, colors, units and range.
@@ -9,9 +11,13 @@ A Pepeunit dashboard shows stored [DataPipe](/user/datapipe/datapipe) values. Op
 
 The time range and refresh interval apply to the entire dashboard. Select Refresh to load the data immediately. The control to its right shows the interval. Hold Ctrl and scroll to zoom, or hold Shift and scroll to pan horizontally. Use the buttons in the lower right to center the charts, zoom, fit the charts into view, or enter fullscreen. To delete a dashboard, open its settings and confirm the deletion.
 
+Dashboard cards in the catalog and search show miniature layouts with illustrative charts and controls. Open a card to view the dashboard's live data.
+
 A tile uses the type and unit from `unit.yml`. The automatic range follows the readings in the selected period. You can set your own limits and unit in the tile settings. The time axis uses DataPipe timestamps and shows local time. `Last value only` reads the most recent stored record. The count shows the number of DataPipe records in the selected period.
 
 In the settings of a numeric chart, select `Convert units` to convert the source unit to a compatible UCUM unit, such as `Pa` to `mm[Hg]` or `K` to `Cel`. Select `Formula` to transform each displayed sample, using `N` for the input value. For example, enter `(N - 1) / (N + 1)` or `sqrt(N) * 10`. Use the X field for an ordinary chart and configure X and Y independently on an XY chart. Undefined results leave gaps. Set manual range limits in displayed units. The browser applies both kinds of transformation to existing DataPipe samples when drawing the chart.
+
+With a whole object selected as the source, a formula can use numeric fields from the same sample. For example, `100 * (memory.ram_size - memory.ram_free) / memory.ram_size` gives RAM usage in percent. Use `$.field` for a top-level field.
 
 A histogram shows the distribution of numbers, including array elements. A pie chart uses the numbers in each source's latest value. It accepts individual numbers, array elements and numeric object fields. The numbers must be nonnegative and use the same unit, with at least one positive value.
 

@@ -33,7 +33,7 @@ class DashboardTileContent {
   final Widget? notice;
 }
 
-Rect _tileRect(DashboardTileGeometry tile) => Rect.fromLTWH(
+Rect dashboardTileRect(DashboardTileGeometry tile) => Rect.fromLTWH(
   tile.x * _gridStep + _tileGap / 2,
   tile.y * _gridStep + _tileGap / 2,
   tile.w * _gridStep - _tileGap,
@@ -53,7 +53,7 @@ DashboardTileGeometry nextDashboardTile(
   const width = 8;
   const height = 5;
   final aspectRatio = viewportAspectRatio ?? 16 / 9;
-  final spots = tiles.map(_geometry).map(_tileRect).toList();
+  final spots = tiles.map(_geometry).map(dashboardTileRect).toList();
   final extent = spots.isEmpty
       ? null
       : spots.reduce((a, b) => a.expandToInclude(b));
@@ -69,7 +69,7 @@ DashboardTileGeometry nextDashboardTile(
           w: width,
           h: height,
         );
-        final rect = _tileRect(candidate);
+        final rect = dashboardTileRect(candidate);
         if (spots.any(rect.overlaps)) continue;
         final combined = extent?.expandToInclude(rect) ?? rect;
         final size = math.max(combined.height, combined.width / aspectRatio);
@@ -134,7 +134,7 @@ class DashboardCanvasState extends State<DashboardCanvas> {
 
   Rect get _tileExtent => widget.tiles
       .map(_geometry)
-      .map(_tileRect)
+      .map(dashboardTileRect)
       .reduce((a, b) => a.expandToInclude(b));
 
   @override
@@ -181,7 +181,7 @@ class DashboardCanvasState extends State<DashboardCanvas> {
   bool focusTile(String uuid) {
     final tile = widget.tiles.where((tile) => tile.uuid == uuid).firstOrNull;
     if (tile == null || _viewport.isEmpty || _chartHeight == 0) return false;
-    final rect = _tileRect(_geometry(tile));
+    final rect = dashboardTileRect(_geometry(tile));
     final scale =
         math.min(_viewport.width / rect.width, _chartHeight / rect.height) *
         .86;
@@ -454,7 +454,7 @@ class DashboardCanvasState extends State<DashboardCanvas> {
   Widget? _placeTile(DashboardPanel tile) {
     final moving = tile.uuid == _gesture?.uuid;
     final pose = moving ? _dragged ?? _geometry(tile) : _geometry(tile);
-    final rect = _tileRect(pose);
+    final rect = dashboardTileRect(pose);
     final position = _origin + rect.topLeft * _zoom;
     final paint = Rect.fromLTWH(
       position.dx,

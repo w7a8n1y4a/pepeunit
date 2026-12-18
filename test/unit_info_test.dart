@@ -11,12 +11,14 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
 import 'package:pepeunit_client/features/units/unit_forms.dart';
 import 'package:pepeunit_client/features/units/unit_page.dart';
 import 'package:pepeunit_client/features/units/unit_panels.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/main.dart';
 
 void main() {
@@ -71,8 +73,45 @@ void main() {
     expect(find.text('Логи'), findsNothing);
     expect(find.text('Команды аппарата'), findsNothing);
     expect(_action('update-firmware'), findsNothing);
+    expect(_action('create-dashboard'), findsNothing);
     expect(find.text('Выбрано v1'), findsOneWidget);
     expect(find.text('Устройство v0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the unit creator can generate a dashboard when DataPipe is on', (
+    tester,
+  ) async {
+    final requests = await openInfo(tester, dataPipeEnabled: false);
+    final unit = tester.element(find.byType(UnitPage));
+    final router = GoRouter.of(unit);
+    final model = AppScope.of(unit);
+    final action = _action('create-dashboard');
+    expect(action, findsNothing);
+    expect(find.text('Состояние аппарата'), findsOneWidget);
+
+    model.portraits[devInstanceUrl] = const InstancePortrait(
+      url: devInstanceUrl,
+      datapipe: true,
+    );
+    model.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(action, findsOneWidget);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+
+    expect(
+      requests.where((path) => path == '/api/v1/units/u1/dashboard'),
+      hasLength(1),
+    );
+    expect(router.state.uri.path, '/dashboards/generated');
+    expect(
+      tester.widget<DashboardPage>(find.byType(DashboardPage)).uuid,
+      'generated',
+    );
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(UnitPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -378,6 +417,7 @@ Future<List<String>> openInfo(
   String? missingCommand,
   bool latestUpdate = true,
   bool pendingUpdate = false,
+  bool? dataPipeEnabled,
 }) async {
   final requests = <String>[];
   var firmwareRequested = false;
@@ -396,6 +436,11 @@ Future<List<String>> openInfo(
       return http.Response.bytes([0xe9, 0x01, 0x02], 200);
     }
     expect(request.headers['x-auth-token'], 't');
+    if (request.url.path == '/api/v1/units/u1/dashboard') {
+      expect(request.method, 'POST');
+      expect(request.body, isEmpty);
+      return http.Response('{"uuid":"generated","name":"Unit dashboard"}', 201);
+    }
     if (request.url.path == '/api/v1/units/u1/firmware/update') {
       expect(request.method, 'POST');
       expect(request.url.queryParameters, {if (latestUpdate) 'latest': 'true'});
@@ -413,6 +458,11 @@ Future<List<String>> openInfo(
     }
     expect(request.method, 'GET');
     switch (request.url.path) {
+      case '/api/v1/dashboards/generated':
+        return http.Response(
+          '{"uuid":"generated","name":"Unit dashboard","refresh_seconds":0}',
+          200,
+        );
       case '/api/v1/units/u1':
         return http.Response(
           jsonEncode({
@@ -513,6 +563,12 @@ Future<List<String>> openInfo(
   addTearDown(model.dispose);
   addTearDown(client.close);
   await model.load();
+  if (dataPipeEnabled != null) {
+    model.portraits[devInstanceUrl] = InstancePortrait(
+      url: devInstanceUrl,
+      datapipe: dataPipeEnabled,
+    );
+  }
   model.vault.instances.add(
     InstanceRecord(
       url: devInstanceUrl,

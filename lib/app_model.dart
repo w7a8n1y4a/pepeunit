@@ -1194,6 +1194,28 @@ class AppModel extends ChangeNotifier {
     return dashboard;
   }
 
+  Future<Dashboard> createUnitDashboard(String uuid) async {
+    if (!dataPipeEnabled) {
+      throw const LocalFailure(
+        'На инстансе отключён DataPipe.',
+        'DataPipe is disabled on this instance.',
+      );
+    }
+    final current = _signedTarget();
+    final token = current.token!;
+    final epoch = _targetEpoch;
+    final dashboard = await _clientFor(current.url)
+        .createUnitDashboard(token, uuid);
+    if (!_disposed &&
+        _targetEpoch == epoch &&
+        target == current &&
+        current.token == token &&
+        dataPipeEnabled) {
+      _shiftDashboardTotal(1);
+    }
+    return dashboard;
+  }
+
   Future<Dashboard> saveDashboard(Dashboard board) =>
       _api.saveDashboard(_token, board);
 

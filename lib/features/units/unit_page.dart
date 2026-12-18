@@ -112,6 +112,8 @@ class _UnitPageState extends State<UnitPage> {
   ({String topic, Object ticket})? _unitCommand;
   String? _sentCommand;
   String? _commandFailure;
+  Object? _dashboardRequest;
+  String? _dashboardFailure;
 
   @override
   void initState() {
@@ -145,6 +147,8 @@ class _UnitPageState extends State<UnitPage> {
     _unitCommand = null;
     _sentCommand = null;
     _commandFailure = null;
+    _dashboardRequest = null;
+    _dashboardFailure = null;
     _view = widget.initialView;
     _access = null;
     _resetScroll();
@@ -165,6 +169,7 @@ class _UnitPageState extends State<UnitPage> {
     final unit = _unit;
     final owned =
         unit != null && unitOwnedBy(unit.creatorUuid, model.target?.userUuid);
+    final canCreateDashboard = owned && model.signedIn && model.dataPipeEnabled;
     final path = '/units/${widget.uuid}';
     final active = _view.ownerOnly && !owned ? UnitView.overview : _view;
     final options = UnitView.values
@@ -213,6 +218,8 @@ class _UnitPageState extends State<UnitPage> {
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         if (_failure case final failure?)
           CatalogError(language: language, error: failure, retry: _load),
+        if ((canCreateDashboard, _dashboardFailure) case (true, final failure?))
+          CatalogError(language: language, error: failure),
         if (unit != null) _content(active, unit, language, height),
       ],
     );
@@ -243,6 +250,17 @@ class _UnitPageState extends State<UnitPage> {
               ? null
               : () => _updateFirmware(unit.uuid),
         );
+    CatalogButton createDashboard(Unit unit, {bool iconOnly = false}) =>
+        CatalogButton(
+          label: localized(language, 'Создать панель', 'Create dashboard'),
+          icon: Icons.dashboard_customize_outlined,
+          iconOnly: iconOnly,
+          hint: 'create-dashboard',
+          busy: _dashboardRequest != null,
+          onPressed: _loading || _dashboardRequest != null
+              ? null
+              : () => _createDashboard(unit),
+        );
     return LayoutBuilder(
       builder: (context, viewport) => WorkspacePage(
         title: unit == null || unit.name.isEmpty
@@ -257,6 +275,8 @@ class _UnitPageState extends State<UnitPage> {
               children: [
                 Flexible(child: refresh()),
                 Flexible(flex: 3, child: firmwareUpdate(unit)),
+                if (canCreateDashboard)
+                  Flexible(flex: 2, child: createDashboard(unit)),
               ],
             )
           else
@@ -265,6 +285,7 @@ class _UnitPageState extends State<UnitPage> {
         compactActions: [
           refresh(iconOnly: true),
           if (owned) firmwareUpdate(unit, iconOnly: true),
+          if (canCreateDashboard) createDashboard(unit, iconOnly: true),
         ],
         scrollable: false,
         child: LayoutBuilder(
@@ -410,12 +431,16 @@ class _UnitPageState extends State<UnitPage> {
         ? _documentation
         : null;
     final docsBaseUrl = _docsBaseUrl(documentation);
+    final diagram = firmwareLink(
+      documentation?.schemaUrl,
+      baseUrl: docsBaseUrl,
+    );
     return switch (view) {
       UnitView.overview => UnitFacts(
         unit: unit,
         language: language,
         algorithm: documentation?.algorithm,
-        schema: firmwareLink(documentation?.schemaUrl, baseUrl: docsBaseUrl),
+        schema: diagram,
         docsBaseUrl: docsBaseUrl,
       ),
       UnitView.io => Column(
@@ -461,6 +486,7 @@ class _UnitPageState extends State<UnitPage> {
         unit: unit,
         guide: documentation?.installation,
         guideBaseUrl: docsBaseUrl,
+        diagram: diagram,
         guideLoading: _documentationRequest != null,
         guideFailure: _documentationFailure,
         retryGuide: () => _loadDocumentation(unit),
@@ -683,6 +709,41 @@ class _UnitPageState extends State<UnitPage> {
     } finally {
       if (mounted && _unitCommand == request) {
         setState(() => _unitCommand = null);
+      }
+    }
+  }
+
+  Future<void> _createDashboard(Unit unit) async {
+    final model = AppScope.of(context);
+    final target = model.target;
+    if (_loading ||
+        _dashboardRequest != null ||
+        !model.signedIn ||
+        !model.dataPipeEnabled ||
+        !unitOwnedBy(unit.creatorUuid, target?.userUuid)) {
+      return;
+    }
+    final token = target?.token;
+    final request = Object();
+    setState(() {
+      _dashboardRequest = request;
+      _dashboardFailure = null;
+    });
+    bool current() =>
+        _dashboardRequest == request &&
+        model.target == target &&
+        model.target?.token == token &&
+        model.dataPipeEnabled;
+    try {
+      final dashboard = await model.createUnitDashboard(unit.uuid);
+      if (mounted && current() && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        unawaited(context.push<void>('/dashboards/${dashboard.uuid}'));
+      }
+    } catch (error) {
+      if (mounted && current()) setState(() => _dashboardFailure = '$error');
+    } finally {
+      if (mounted && _dashboardRequest == request) {
+        setState(() => _dashboardRequest = null);
       }
     }
   }
