@@ -12,4 +12,6 @@ Always generate `README.md` from the validated [`unit.yml`](/developer/files/str
 
 - `search` contains the name, description, kind, and platforms.
 - `docs.installation` and `docs.algorithm` explain setup and behavior. `docs.video` can set `link` and `preview`, `docs.schema` can set `link`, and `docs.images` and `docs.models` map captions to URLs.
-- User field `description` and `example` values show what to enter and what messages to expect.
+- For a physical Unit, link the wiring diagram for the reference board in `docs.schema.link`. Link wiring diagrams for other boards in `docs.images`.
+- The environment table shows the name, type, default, and description. The input and output tables show the topic, type, QoS, and description.
+- The README lists input command names from `examples`. Use the UnitIO schema and message editor to inspect and send the payloads.

@@ -48,6 +48,7 @@ Build a Unit for Pepeunit 1.6.0 using contract V1.
   - Attach any separate first-flash image to the same release. Name the installation and update files.
   - Keep build, CI, and firmware internals in developer docs.
 - In `docs.algorithm`, describe the Unit's behavior. Keep `.env` and the topic cache out of Git.
+- For a physical Unit, provide a wiring diagram for the reference board at a public image URL in `docs.schema.link`. Use `docs.images` for other board variants. Show the controller and modules as they look during assembly, with wires ending at the actual pads. Label GPIOs, power and ground, and identify any wiring that requires environment overrides.
 - Work from local `unit.yml` before tagging.
   - Open the tagged manifest at `https://git.pepemoss.com/<repository-path>/-/blob/<tag>/unit.yml`.
   - Download with **Open raw** or replace `/blob/` with `/raw/`.
