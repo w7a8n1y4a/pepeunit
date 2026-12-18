@@ -677,6 +677,85 @@ void main() {
     expect(result?.tile?.xTransform?.formula, formula);
   });
 
+  testWidgets('formula label and help stay clear of the input on a phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final model = _EditorModel();
+    addTearDown(model.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          inputDecorationTheme: const InputDecorationTheme(
+            isCollapsed: true,
+            isDense: true,
+            contentPadding: EdgeInsets.zero,
+            border: InputBorder.none,
+          ),
+        ),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.3)),
+          child: child!,
+        ),
+        home: DashboardTileEditor(
+          model: model,
+          language: 'en',
+          position: (x: 0, y: 0, w: 6, h: 4),
+          panel: const DashboardPanel(
+            uuid: 'tile',
+            title: 'RAM used',
+            type: 'bargauge',
+            x: 0,
+            y: 0,
+            w: 6,
+            h: 4,
+            xTransform: DashboardValueTransform(
+              formula: r'$.memory.ram_size - $.memory.ram_free',
+            ),
+            sources: [DashboardSource(unitIoUuid: 'state')],
+          ),
+          inspect: (_) async => const DashboardSourceSchema(
+            dataType: 'object',
+            fields: [
+              DashboardField(path: 'memory.ram_free', dataType: 'int'),
+              DashboardField(path: 'memory.ram_size', dataType: 'int'),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _selectEditorTab(tester, 'settings');
+
+    final formula = find.descendant(
+      of: find.byKey(const ValueKey('dashboard-transform-x-formula')),
+      matching: find.byType(EditableText),
+    );
+    await tester.ensureVisible(formula);
+    await tester.pumpAndSettle();
+    final label = find.text('X formula');
+    final helper = find.textContaining('Object field paths');
+    expect(tester.getRect(label).bottom, lessThan(tester.getRect(formula).top));
+    expect(
+      tester.getRect(helper).top,
+      greaterThan(tester.getRect(formula).bottom),
+    );
+    expect(tester.getSize(helper).height, greaterThan(25));
+
+    await tester.enterText(formula, 'unknown(N)');
+    await tester.pumpAndSettle();
+    final error = find.textContaining('Enter an expression with field paths');
+    expect(
+      tester.getRect(error).top,
+      greaterThan(tester.getRect(formula).bottom),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('XY settings save independent formula and compatible unit', (
     tester,
   ) async {
@@ -792,6 +871,121 @@ void main() {
     });
     expect(result?.tile?.toJson()['y_transform'], {'unit': 'K'});
   });
+
+  for (final (label, type, fieldPath, formula) in [
+    ('Time series', 'timeseries', null, 'memory.ram_size - memory.ram_free'),
+    ('Bars over time', 'barchart', 'memory', r'$.ram_size - $.ram_free'),
+  ]) {
+    testWidgets('$label can be selected before writing an object formula', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final model = _StateEditorModel();
+      addTearDown(model.dispose);
+      model.vault.instances.add(
+        InstanceRecord(
+          url: devInstanceUrl,
+          token: 'token',
+          userUuid: 'owner',
+          role: 'User',
+          active: true,
+        ),
+      );
+      DashboardTileEdit? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await showDialog<DashboardTileEdit>(
+                  context: context,
+                  builder: (_) => DashboardTileEditor(
+                    model: model,
+                    language: 'en',
+                    position: (x: 0, y: 0, w: 6, h: 4),
+                    inspect: (_) async => const DashboardSourceSchema(
+                      dataType: 'object',
+                      fields: [
+                        DashboardField(path: 'memory', dataType: 'object'),
+                        DashboardField(
+                          path: 'memory.ram_free',
+                          dataType: 'int',
+                        ),
+                        DashboardField(
+                          path: 'memory.ram_size',
+                          dataType: 'int',
+                        ),
+                      ],
+                    ),
+                    preview: (_) => const Text('Preview data'),
+                  ),
+                );
+              },
+              child: const Text('New chart'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('New chart'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Greenhouse'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('state')));
+      await tester.pumpAndSettle();
+      if (fieldPath != null) {
+        await _selectEditorTab(tester, 'selected');
+        await tester.tap(find.widgetWithText(TextButton, 'Whole value'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(MenuItemButton, 'memory · Object'),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.widgetWithText(TextButton, 'Sample table'));
+      await tester.pumpAndSettle();
+      final chart = find.widgetWithText(ListTile, label);
+      expect(tester.widget<ListTile>(chart).enabled, isTrue);
+      await tester.tap(chart);
+      await tester.pumpAndSettle();
+
+      final save = find.widgetWithText(CatalogButton, 'Add');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(result, isNull);
+      expect(
+        find.textContaining(
+          'Choose Formula in Settings to calculate a number from the object.',
+        ),
+        findsWidgets,
+      );
+
+      await _selectEditorTab(tester, 'settings');
+      final xMode = find.byKey(const ValueKey('dashboard-transform-x-mode'));
+      await tester.ensureVisible(xMode);
+      await tester.tap(xMode);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Formula'));
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byKey(const ValueKey('dashboard-transform-x-formula')),
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(field);
+      await tester.enterText(field, formula);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(result?.tile?.type, type);
+      expect(result?.tile?.sources.single.unitIoUuid, 'state');
+      expect(result?.tile?.sources.single.fieldPath, fieldPath);
+      expect(result?.tile?.xTransform?.formula, formula);
+    });
+  }
 }
 
 Future<void> _selectEditorTab(WidgetTester tester, String tab) async {
@@ -865,6 +1059,16 @@ class _EditorModel extends AppModel {
     ].where((io) => io.topic.contains(search)).toList();
     return (count: ios.length, ios: ios.skip(offset).take(limit).toList());
   }
+}
+
+class _StateEditorModel extends _EditorModel {
+  @override
+  Future<({int count, List<UnitIo> ios})> listDashboardIos(
+    String unitUuid, {
+    required int offset,
+    required int limit,
+    String search = '',
+  }) async => (count: 1, ios: [_io(unitUuid, 'state')]);
 }
 
 Unit _device(String uuid, String name, String owner) => Unit(

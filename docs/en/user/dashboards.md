@@ -17,7 +17,7 @@ A tile uses the type and unit from `unit.yml`. The automatic range follows the r
 
 In the settings of a numeric chart, select `Convert units` to convert the source unit to a compatible UCUM unit, such as `Pa` to `mm[Hg]` or `K` to `Cel`. Select `Formula` to transform each displayed sample, using `N` for the input value. For example, enter `(N - 1) / (N + 1)` or `sqrt(N) * 10`. Use the X field for an ordinary chart and configure X and Y independently on an XY chart. Undefined results leave gaps. Set manual range limits in displayed units. The browser applies both kinds of transformation to existing DataPipe samples when drawing the chart.
 
-With a whole object selected as the source, a formula can use numeric fields from the same sample. For example, `100 * (memory.ram_size - memory.ram_free) / memory.ram_size` gives RAM usage in percent. Use `$.field` for a top-level field.
+To plot a calculation from an object, choose `Whole value` or an object under `Field from unit.yml` in `Selected I/O`. Select `Time series` or `Bars over time`, then open `Settings` → `X transformation` → `Formula`. The formula reads numeric fields from the selected object in each sample. For the whole `state` object, `100 * (memory.ram_size - memory.ram_free) / memory.ram_size` gives RAM usage in percent. If you select `memory` itself, use `100 * ($.ram_size - $.ram_free) / $.ram_size`. Turn off `Last value only` to plot the available history.
 
 A histogram shows the distribution of numbers, including array elements. A pie chart uses the numbers in each source's latest value. It accepts individual numbers, array elements and numeric object fields. The numbers must be nonnegative and use the same unit, with at least one positive value.
 

@@ -304,15 +304,21 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   }
 
   bool get _canUseFieldFormula =>
-      _sources.isNotEmpty &&
-      _sources.values.every(
-        (source) =>
-            _field(source)?.dataType == 'object' &&
-            (_schemas[source.unitIoUuid]?.hasNumericDescendants(
-                  source.fieldPath,
-                ) ??
-                false),
-      );
+      _sources.isNotEmpty && _sources.values.every(_isNumericObject);
+
+  bool _isNumericObject(DashboardSource source) =>
+      _field(source)?.dataType == 'object' &&
+      _schemas[source.unitIoUuid]!.hasNumericDescendants(source.fieldPath);
+
+  bool get _requiresFieldFormula =>
+      _canUseFieldFormula &&
+      _supportsType(_type) &&
+      !_supportsType(_type, allowFieldFormula: false);
+
+  String get _fieldFormulaRequired => _t(
+    'Выберите «Формула» в настройках, чтобы вычислить число из полей объекта.',
+    'Choose Formula in Settings to calculate a number from the object.',
+  );
 
   List<String> _sourceUnits(_Axis axis) {
     final fields = _transformFields(axis);
@@ -362,14 +368,16 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
 
   String? _transformError(_Axis axis) {
     final draft = _transform(axis);
-    if (draft.mode == _TransformMode.unchanged) return null;
+    if (draft.mode == _TransformMode.unchanged) {
+      return _requiresFieldFormula ? _fieldFormulaRequired : null;
+    }
     if (draft.mode == _TransformMode.formula) {
       final formula = draft.parsedFormula;
       if (formula == null) {
         return _canUseFieldFormula
             ? _t(
-                r'Введите формулу с путями к полям, например $.memory.ram_size / 1024.',
-                r'Enter an expression with field paths, for example $.memory.ram_size / 1024.',
+                r'Введите формулу с путями к полям, например $.field / 1024.',
+                r'Enter an expression with field paths, for example $.field / 1024.',
               )
             : _t(
                 'Введите выражение с N. Например, (N - 1) / (N + 1).',
@@ -383,6 +391,12 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
                 'Выберите объект с числовыми полями.',
                 'Choose an object with numeric fields.',
               );
+      }
+      if (_requiresFieldFormula) {
+        return _t(
+          'Используйте пути к числовым полям объекта.',
+          'Use paths to numeric fields in the object.',
+        );
       }
       if (_canTransform(axis)) return null;
     }
@@ -443,7 +457,13 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     } else if (latest &&
         sources.every((source) => _canBeNumeric(_field(source)?.dataType))) {
       _type = 'stat';
-    } else if (!latest && _supportsType('timeseries')) {
+    } else if (!latest &&
+        _supportsType(
+          'timeseries',
+          allowFieldFormula:
+              _xTransform.mode == _TransformMode.formula &&
+              _xTransform.parsedFormula?.usesFields == true,
+        )) {
       _type = 'timeseries';
     } else {
       _type =
@@ -461,7 +481,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     }
   }
 
-  bool _supportsType(String type) {
+  bool _supportsType(String type, {bool allowFieldFormula = true}) {
     if (type == 'image') {
       if (_sources.length != 1) return false;
       return switch (_field(_sources.values.single)?.dataType?.toLowerCase()) {
@@ -486,6 +506,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       return true;
     }
     if (type == 'xychart') return _supportsXy();
+    if (allowFieldFormula && _canUseFieldFormula) return true;
     final acceptsArray = const {
       'timeseries',
       'barchart',
@@ -496,20 +517,11 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       'heatmap',
       'hourly-heatmap',
     }.contains(type);
-    final calculatesFields =
-        _xTransform.mode == _TransformMode.formula &&
-        _xTransform.parsedFormula?.usesFields == true;
     return _sources.values.every((source) {
       final field = _field(source);
       return _canBeNumeric(field?.dataType) ||
           (acceptsArray && field?.isNumericArray == true) ||
-          (calculatesFields && field?.dataType == 'object') ||
-          (type == 'piechart' &&
-              field?.dataType?.toLowerCase() == 'object' &&
-              (_schemas[source.unitIoUuid]?.hasNumericDescendants(
-                    source.fieldPath,
-                  ) ??
-                  false));
+          (type == 'piechart' && _isNumericObject(source));
     });
   }
 
@@ -599,7 +611,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         'Choose a visualization for the current data.',
       );
     }
-    if (!preview) {
+    if (!preview || _requiresFieldFormula) {
       if (_axesError() case final error?) return error;
     }
     if (_tileColors() case DashboardColors(:final start, :final end)
@@ -1237,6 +1249,13 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         ? _t('Выбрать единицу', 'Choose unit')
         : dashboardUnitChoice(target, widget.language);
     final chosenError = _transformError(axis);
+    final formulaError = _validate || draft.formula.text.trim().isNotEmpty
+        ? chosenError
+        : null;
+    const formulaBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.all(Radius.circular(6)),
+      borderSide: BorderSide(color: workspaceBorder),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -1282,20 +1301,39 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
             ],
             decoration: InputDecoration(
               labelText: _t('Формула $symbol', '$symbol formula'),
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              isCollapsed: false,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 14,
+              ),
               prefixText: '$symbol = ',
-              hintText: object
-                  ? r'$.memory.ram_size - $.memory.ram_free'
-                  : '(N - 1) / (N + 1)',
-              helperText: object
-                  ? _t(
-                      r'Пути к полям объекта, например $.memory.ram_size',
-                      r'Object field paths, for example $.memory.ram_size',
-                    )
-                  : _t('N — исходное число', 'N is the original number'),
-              errorText: _validate || draft.formula.text.trim().isNotEmpty
-                  ? chosenError
-                  : null,
-              errorMaxLines: 3,
+              hintText: object ? r'$.total - $.free' : '(N - 1) / (N + 1)',
+              helper: _secondary(
+                object
+                    ? _t(
+                        r'Пути отсчитываются от выбранного объекта. Для его поля используйте $.field.',
+                        r'Object field paths start at the selected object. Use $.field for a direct field.',
+                      )
+                    : _t('N — исходное число', 'N is the original number'),
+              ),
+              error: formulaError == null ? null : Text(formulaError),
+              border: formulaBorder,
+              enabledBorder: formulaBorder,
+              focusedBorder: formulaBorder.copyWith(
+                borderSide: const BorderSide(color: dashboardEditorAccent),
+              ),
+              errorBorder: formulaBorder.copyWith(
+                borderSide: BorderSide(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+              focusedErrorBorder: formulaBorder.copyWith(
+                borderSide: BorderSide(
+                  color: Theme.of(context).colorScheme.error,
+                  width: 1.5,
+                ),
+              ),
             ),
           ),
           _secondary(
@@ -1323,6 +1361,8 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
           _secondary(
             _t('Нужен числовой источник.', 'A numeric source is required.'),
           )
+        else if (_requiresFieldFormula)
+          _secondary(_fieldFormulaRequired)
         else if (_unitsFailed)
           _secondary(
             _t(
