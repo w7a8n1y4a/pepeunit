@@ -23,6 +23,7 @@ class DashboardSourcePicker extends StatefulWidget {
     required this.selected,
     required this.onToggle,
     this.inputOnly = false,
+    this.accepts,
     super.key,
   });
 
@@ -31,6 +32,7 @@ class DashboardSourcePicker extends StatefulWidget {
   final Set<String> selected;
   final void Function(Unit, UnitIo, String, bool) onToggle;
   final bool inputOnly;
+  final bool Function(UnitIo)? accepts;
 
   @override
   State<DashboardSourcePicker> createState() => _DashboardSourcePickerState();
@@ -219,6 +221,7 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
       }
       final choices = <_PipeChoice>[];
       for (final io in result.ios) {
+        if (widget.accepts?.call(io) == false) continue;
         if (widget.inputOnly &&
             io.unitUuid == uuid &&
             canDashboardControlInput(io, model.target?.userUuid)) {

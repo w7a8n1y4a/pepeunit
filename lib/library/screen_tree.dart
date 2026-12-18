@@ -1404,6 +1404,12 @@ const screenTree = <ScreenNode>[
     open: true,
   ),
   ScreenNode(
+    '/dashboards/search#dashboard-import',
+    ScreenKind.cell,
+    'Импорт дашборда',
+    'Import dashboard',
+  ),
+  ScreenNode(
     '/dashboards/new',
     ScreenKind.form,
     'Новая панель',

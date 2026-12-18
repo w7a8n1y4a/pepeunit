@@ -286,13 +286,19 @@ class _ControlColorFieldState extends State<_ControlColorField> {
 }
 
 class _DraftButton {
-  _DraftButton([this.label = '', this.payload = '']);
+  _DraftButton([
+    this.label = '',
+    this.payload = '',
+    this.linkedCommands = const [],
+  ]);
 
   factory _DraftButton.fromControl(DashboardControlButton button) =>
-      _DraftButton(button.label, button.payload)..color = button.color ?? '';
+      _DraftButton(button.label, button.payload, button.linkedCommands)
+        ..color = button.color ?? '';
 
   String label;
   String payload;
+  final List<DashboardControlCommand> linkedCommands;
   String shortcut = '';
   String color = '';
   bool hex = false;

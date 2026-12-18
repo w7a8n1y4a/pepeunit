@@ -1194,6 +1194,55 @@ class AppModel extends ChangeNotifier {
     return dashboard;
   }
 
+  Future<Dashboard> importDashboard(Dashboard board) async {
+    final current = _signedTarget();
+    final token = current.token!;
+    final epoch = _targetEpoch;
+    final dashboard = await _clientFor(current.url)
+        .importDashboard(token, board);
+    if (!_disposed && epoch == _targetEpoch && current.token == token) {
+      _shiftDashboardTotal(1);
+    }
+    return dashboard;
+  }
+
+  Future<DashboardBindingHint?> dashboardBinding(
+    String uuid, {
+    required bool control,
+    Map<String, Object?>? command,
+  }) async {
+    final current = _signedTarget();
+    try {
+      return await _clientFor(current.url).dashboardBinding(
+        current.token!,
+        uuid,
+        control: control,
+        command: command,
+      );
+    } on ApiException catch (error) {
+      final code = backendErrorCode(error.body);
+      if (error.status == 404 ||
+          const {
+            100110, // ACCESS_NOT_CREATOR
+            100115, // ACCESS_PRIVATE_VISIBILITY
+            929100, // UNIT_IO_NOT_FOUND
+          }.contains(code) ||
+          command != null &&
+              const {
+                287111, // DASHBOARD_SETTINGS_INVALID
+                385100, // GIT_REPO_VERSION_MISSING
+                531101, // MQTT_PAYLOAD_TOO_LARGE
+                920100, // UNIT_NOT_FOUND
+                929105, // UNIT_IO_NOT_INPUT
+                929108, // UNIT_IO_STATE_JSON_INVALID
+                929109, // UNIT_IO_STATE_INVALID
+              }.contains(code)) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
   Future<Dashboard> createUnitDashboard(String uuid) async {
     if (!dataPipeEnabled) {
       throw const LocalFailure(

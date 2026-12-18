@@ -12,6 +12,7 @@ import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import 'dashboard_thumbnail.dart';
+import 'dashboard_transfer_dialogs.dart';
 import 'dashboards_chrome.dart';
 
 class DashboardsPage extends StatefulWidget {
@@ -30,6 +31,8 @@ class _DashboardsPageState extends State<DashboardsPage>
   var _count = 0;
   int? _deletionRevision;
   List<Dashboard> _dashboards = const [];
+  bool _importing = false;
+  String? _importFailure;
 
   @override
   int scopeOf(DashboardsPage widget) => widget.scope;
@@ -47,6 +50,33 @@ class _DashboardsPageState extends State<DashboardsPage>
     _deletionRevision = revision;
   }
 
+  Future<void> _import(AppModel model, String language) async {
+    if (_importing) return;
+    final session = DashboardTransferSession(model);
+    setState(() {
+      _importing = true;
+      _importFailure = null;
+    });
+    try {
+      final file = await pickDashboardTransfer(model, language);
+      if (file == null || !mounted) return;
+      session.check();
+      final imported = await importDashboardDialog(
+        context,
+        session: session,
+        file: file,
+        language: language,
+      );
+      if (imported == null || !mounted || !session.current) return;
+      await context.push('/dashboards/${imported.uuid}');
+      if (mounted) retune();
+    } catch (error) {
+      if (mounted && session.current) setState(() => _importFailure = '$error');
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
@@ -57,16 +87,28 @@ class _DashboardsPageState extends State<DashboardsPage>
       language: language,
       title: localized(language, 'Панели', 'Dashboards'),
       columnsForWidth: workspaceGridColumns,
+      actions: [
+        if (model.signedIn)
+          CatalogButton(
+            label: localized(language, 'Импорт', 'Import'),
+            icon: Icons.file_upload_outlined,
+            hint: 'dashboard-import',
+            busy: _importing && (ModalRoute.isCurrentOf(context) ?? true),
+            onPressed: _importing ? null : () => _import(model, language),
+          ),
+      ],
       primaryAction: model.signedIn
           ? CatalogButton(
               label: localized(language, 'Добавить панель', 'Add dashboard'),
               icon: Icons.add,
               hint: 'catalog-create',
               primary: true,
-              onPressed: () async {
-                await context.push('/dashboards/new');
-                if (mounted) retune();
-              },
+              onPressed: _importing
+                  ? null
+                  : () async {
+                      await context.push('/dashboards/new');
+                      if (mounted) retune();
+                    },
             )
           : null,
       search: CatalogSearchField(
@@ -100,9 +142,10 @@ class _DashboardsPageState extends State<DashboardsPage>
       ),
       busy: loading,
       failure: failure,
-      beforeResults: controlError == null
-          ? null
-          : CatalogError(language: language, error: controlError),
+      beforeResults: switch (_importFailure ?? controlError) {
+        final error? => CatalogError(language: language, error: error),
+        null => null,
+      },
       retry: load,
       items: [
         for (final dashboard in _dashboards)

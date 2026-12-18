@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../locale/failure.dart';
 import 'dashboard_formula.dart';
 
 const panelTypes = <({String value, String label, String labelRu})>[
@@ -233,23 +234,53 @@ class DashboardControlButton {
     required this.label,
     required this.payload,
     this.color,
+    this.linkedCommands = const [],
   });
 
   final String label;
   final String payload;
   final String? color;
+  final List<DashboardControlCommand> linkedCommands;
 
   factory DashboardControlButton.fromJson(Map<String, Object?> json) =>
       DashboardControlButton(
         label: json['label'] as String,
         payload: json['payload'] as String,
         color: json['color'] as String?,
+        linkedCommands: _objects(json['linked_commands'])
+            .map(DashboardControlCommand.fromJson)
+            .toList(growable: false),
       );
 
   Map<String, Object?> toJson() => {
     'label': label,
     'payload': payload,
     'color': ?color,
+    if (linkedCommands.isNotEmpty)
+      'linked_commands': linkedCommands
+          .map((command) => command.toJson())
+          .toList(),
+  };
+}
+
+class DashboardControlCommand {
+  const DashboardControlCommand({
+    required this.unitIoUuid,
+    required this.payload,
+  });
+
+  final String unitIoUuid;
+  final String payload;
+
+  factory DashboardControlCommand.fromJson(Map<String, Object?> json) =>
+      DashboardControlCommand(
+        unitIoUuid: json['unit_io_uuid'] as String,
+        payload: json['payload'] as String,
+      );
+
+  Map<String, Object?> toJson() => {
+    'unit_io_uuid': unitIoUuid,
+    'payload': payload,
   };
 }
 
@@ -374,6 +405,7 @@ class DashboardPanel {
     this.xTransform,
     this.yTransform,
     this.sources = const [],
+    this.pendingBindings = const [],
   });
 
   final String uuid;
@@ -398,9 +430,79 @@ class DashboardPanel {
   final DashboardValueTransform? xTransform;
   final DashboardValueTransform? yTransform;
   final List<DashboardSource> sources;
+  final List<DashboardBindingHint> pendingBindings;
   static const _unchanged = Object();
 
+  /// Each referenced I/O and whether it needs permission to publish commands.
+  Map<String, bool> get ioReferences => {
+    for (final source in sources) source.unitIoUuid: false,
+    if (control case final control?) ...{
+      control.unitIoUuid: true,
+      for (final button in control.buttons)
+        for (final command in button.linkedCommands) command.unitIoUuid: true,
+    },
+  };
+
+  DashboardPanel remapIos(Map<String, String> replacements) {
+    String remap(String uuid) => replacements[uuid] ?? uuid;
+    return copyWith(
+      sources: [
+        for (final source in sources)
+          DashboardSource(
+            unitIoUuid: remap(source.unitIoUuid),
+            lastOnly: source.lastOnly,
+            fieldPath: source.fieldPath,
+          ),
+      ],
+      control: switch (control) {
+        final control? => DashboardControl(
+          unitIoUuid: remap(control.unitIoUuid),
+          mode: control.mode,
+          number: control.number,
+          messageCodec: control.messageCodec,
+          buttons: [
+            for (final button in control.buttons)
+              DashboardControlButton(
+                label: button.label,
+                payload: button.payload,
+                color: button.color,
+                linkedCommands: [
+                  for (final command in button.linkedCommands)
+                    DashboardControlCommand(
+                      unitIoUuid: remap(command.unitIoUuid),
+                      payload: command.payload,
+                    ),
+                ],
+              ),
+          ],
+        ),
+        null => null,
+      },
+      pendingBindings: [
+        for (final hint in pendingBindings) hint.withKey(remap(hint.key)),
+      ],
+    );
+  }
+
+  DashboardPanel rebindIo(String key, String unitIoUuid) {
+    if (!pendingBindings.any((hint) => hint.key == key)) return this;
+    if (key != unitIoUuid &&
+        sources.any((source) => source.unitIoUuid == key) &&
+        sources.any((source) => source.unitIoUuid == unitIoUuid)) {
+      throw const LocalFailure(
+        'Этот топик уже используется в этой плитке.',
+        'This tile already uses that topic.',
+      );
+    }
+    return remapIos({key: unitIoUuid}).copyWith(
+      pendingBindings: pendingBindings
+          .where((hint) => hint.key != key)
+          .toList(),
+    );
+  }
+
   DashboardPanel copyWith({
+    String? uuid,
     String? title,
     String? type,
     int? x,
@@ -422,8 +524,9 @@ class DashboardPanel {
     Object? xTransform = _unchanged,
     Object? yTransform = _unchanged,
     List<DashboardSource>? sources,
+    List<DashboardBindingHint>? pendingBindings,
   }) => DashboardPanel(
-    uuid: uuid,
+    uuid: uuid ?? this.uuid,
     title: title ?? this.title,
     type: type ?? this.type,
     x: x ?? this.x,
@@ -455,6 +558,7 @@ class DashboardPanel {
         ? this.yTransform
         : yTransform as DashboardValueTransform?,
     sources: sources ?? this.sources,
+    pendingBindings: pendingBindings ?? this.pendingBindings,
   );
 
   factory DashboardPanel.fromJson(Map<String, Object?> json) => DashboardPanel(
@@ -490,6 +594,9 @@ class DashboardPanel {
     xTransform: DashboardValueTransform.fromJson(json['x_transform']),
     yTransform: DashboardValueTransform.fromJson(json['y_transform']),
     sources: _objects(json['sources']).map(DashboardSource.fromJson).toList(),
+    pendingBindings: _objects(json['pending_bindings'])
+        .map(DashboardBindingHint.fromJson)
+        .toList(growable: false),
   );
 
   Map<String, Object?> toJson() => {
@@ -516,6 +623,54 @@ class DashboardPanel {
     'x_transform': ?xTransform?.toJson(),
     'y_transform': ?yTransform?.toJson(),
     'sources': sources.map((source) => source.toJson()).toList(),
+    if (pendingBindings.isNotEmpty)
+      'pending_bindings': pendingBindings.map((hint) => hint.toJson()).toList(),
+  };
+}
+
+class DashboardBindingHint {
+  const DashboardBindingHint({
+    required this.key,
+    this.topic,
+    this.direction,
+    this.repositoryUrl,
+    this.repositoryName,
+    this.unitName,
+  });
+
+  final String key;
+  final String? topic;
+  final String? direction;
+  final String? repositoryUrl;
+  final String? repositoryName;
+  final String? unitName;
+
+  DashboardBindingHint withKey(String key) => DashboardBindingHint(
+    key: key,
+    topic: topic,
+    direction: direction,
+    repositoryUrl: repositoryUrl,
+    repositoryName: repositoryName,
+    unitName: unitName,
+  );
+
+  factory DashboardBindingHint.fromJson(Map<String, Object?> json) =>
+      DashboardBindingHint(
+        key: json['key'] as String,
+        topic: json['topic'] as String?,
+        direction: json['direction'] as String?,
+        repositoryUrl: json['repository_url'] as String?,
+        repositoryName: json['repository_name'] as String?,
+        unitName: json['unit_name'] as String?,
+      );
+
+  Map<String, Object?> toJson() => {
+    'key': key,
+    'topic': ?topic,
+    'direction': ?direction,
+    'repository_url': ?repositoryUrl,
+    'repository_name': ?repositoryName,
+    'unit_name': ?unitName,
   };
 }
 

@@ -1,1 +1,1 @@
-Opens the dashboard settings, where you can review and confirm its deletion.
+Import a dashboard or a selection of panels from a JSON file. Export this dashboard or choose the panels to save.

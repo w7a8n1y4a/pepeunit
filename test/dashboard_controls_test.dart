@@ -143,13 +143,13 @@ void main() {
             'Set minimum': {'value': -9.223372036854776e18},
           },
         },
-      'example_payloads': {'Set minimum': minimum, 'Set maximum': maximum},
+        'example_payloads': {'Set minimum': minimum, 'Set maximum': maximum},
       });
       final buttons = dashboardControlDefaults(schema, 'counter', 'en').buttons;
-    expect(buttons.map((button) => button.payload), [minimum, maximum]);
+      expect(buttons.map((button) => button.payload), [minimum, maximum]);
       expect(
         dashboardControlMessagePayload(buttons.last.payload, 'json'),
-      maximum,
+        maximum,
       );
 
       final model = _ControlsModel();
@@ -170,18 +170,18 @@ void main() {
       );
 
       final editor = tester.widget<EditableText>(find.byType(EditableText));
-    expect(editor.controller.text, minimum);
+      expect(editor.controller.text, minimum);
       await tester.tap(find.text('Load an example'));
       await tester.pumpAndSettle();
-    await tester.tap(find.text('Set maximum'));
+      await tester.tap(find.text('Set maximum'));
       await tester.pumpAndSettle();
-    expect(editor.controller.text, maximum);
+      expect(editor.controller.text, maximum);
       expect(model.sent, isEmpty);
 
       await tester.tap(find.text('Send'));
       await tester.pumpAndSettle();
       expect(model.sent.single.input, 'input');
-    expect(model.sent.single.payload, maximum);
+      expect(model.sent.single.payload, maximum);
     },
   );
 
@@ -233,6 +233,63 @@ void main() {
     router.pop();
     await tester.pumpAndSettle();
     expect(topicLink, findsOneWidget);
+  });
+
+  testWidgets('editing a control keeps its linked commands', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final model = _ControlsModel();
+    addTearDown(model.dispose);
+    const linked = DashboardControlCommand(unitIoUuid: 'other', payload: '42');
+    const panel = DashboardPanel(
+      uuid: 'panel',
+      title: 'Control',
+      type: 'controls',
+      x: 0,
+      y: 0,
+      w: 8,
+      h: 5,
+      control: DashboardControl(
+        unitIoUuid: 'input',
+        mode: 'buttons',
+        buttons: [
+          DashboardControlButton(
+            label: 'Reset',
+            payload: '{}',
+            linkedCommands: [linked],
+          ),
+        ],
+      ),
+    );
+    DashboardTileEdit? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await showDialog<DashboardTileEdit>(
+                  context: context,
+                  builder: (_) => DashboardControlEditor(
+                    model: model,
+                    language: 'en',
+                    position: (x: 0, y: 0, w: 8, h: 5),
+                    panel: panel,
+                  ),
+                );
+              },
+              child: const Text('Open editor'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open editor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(result?.tile?.control?.buttons.single.linkedCommands, [linked]);
+    expect(model.sent, isEmpty);
   });
 
   testWidgets(
@@ -747,24 +804,14 @@ void main() {
         DashboardControlButton(label: 'Set 8', payload: '8'),
       ],
     );
-    await _showTile(
-      tester,
-      model,
-      control,
-      size: const Size(640, 100),
-    );
+    await _showTile(tester, model, control, size: const Size(640, 100));
     final first = tester.getRect(find.widgetWithText(OutlinedButton, 'Reset'));
     final last = tester.getRect(find.widgetWithText(OutlinedButton, 'Set 8'));
     final tile = tester.getRect(find.byType(DashboardControlTile));
     expect(last.top, first.top);
     expect(tile.right - last.right, closeTo(first.left - tile.left, .01));
 
-    await _showTile(
-      tester,
-      model,
-      control,
-      size: const Size(185, 85),
-    );
+    await _showTile(tester, model, control, size: const Size(185, 85));
     for (final label in ['Reset', 'Set 3', 'Set 8']) {
       expect(find.text(label).hitTestable(), findsOneWidget);
     }

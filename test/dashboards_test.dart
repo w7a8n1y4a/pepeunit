@@ -2,17 +2,20 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pepeunit_client/account/key_file_port.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
+import 'package:pepeunit_client/dashboards/dashboard_transfer.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_control_editor.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_image.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_link.dart';
@@ -21,6 +24,7 @@ import 'package:pepeunit_client/features/dashboards/dashboards_chrome.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_menu_page.dart';
 import 'package:pepeunit_client/features/dashboards/dashboards_page.dart';
 import 'package:pepeunit_client/features/dashboards/panel_visualization.dart';
+import 'package:pepeunit_client/features/file_drop.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/hive/hex_order.dart';
 import 'package:pepeunit_client/hive/hex_scene.dart';
@@ -537,11 +541,219 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('dashboard binding checks retry a throttled request', () async {
+    var requests = 0;
+    final api = PepeunitApi(
+      'https://unit.example',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/v1/dashboards/bindings/input');
+        if (++requests == 1) {
+          return http.Response('', 429, headers: {'retry-after': '0'});
+        }
+        return http.Response('{"key":"input","topic":"control"}', 200);
+      }),
+    );
+    final hint = await api.dashboardBinding(
+      't',
+      'input',
+      control: true,
+      command: {
+        'mode': 'buttons',
+        'payloads': ['60'],
+      },
+    );
+    expect(hint.topic, 'control');
+    expect(requests, 2);
+  });
+
   testWidgets('the section menu holds back, add and search', (tester) async {
     await _show(tester, _DashApi(), const DashboardsMenuPage());
     expect(find.bySemanticsLabel('Назад'), findsOneWidget);
     expect(find.bySemanticsLabel('Добавить панель'), findsOneWidget);
     expect(find.bySemanticsLabel('Поиск'), findsOneWidget);
+  });
+
+  testWidgets('dropped control panels can be connected before use', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const originalInput = '470eae8d-5598-4a7e-b2ec-ace10bc9f053';
+    final tile = DashboardPanel(
+      uuid: newDashboardTileId(),
+      title: 'Join network',
+      type: 'controls',
+      x: -3,
+      y: -2,
+      w: 6,
+      h: 4,
+      control: const DashboardControl(
+        unitIoUuid: originalInput,
+        mode: 'buttons',
+        buttons: [DashboardControlButton(label: 'Permit join', payload: '1')],
+      ),
+    );
+    final file = DashboardTransfer.export(
+      dashboard: _dashboard.copyWith(tiles: [tile]),
+      origin: 'https://another.example',
+      panels: [tile],
+      hints: const {
+        originalInput: DashboardBindingHint(
+          key: originalInput,
+          topic: 'control',
+          direction: 'Input',
+          repositoryName: 'Zigbee Station',
+        ),
+      },
+    );
+    final api = _DashboardControlApi();
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    addTearDown(model.dispose);
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 't',
+        userUuid: 'me',
+        active: true,
+      ),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: DashboardPage(uuid: 'd1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    tester
+        .widget<FileDrop>(find.byType(FileDrop))
+        .onDrop(
+          DropDoneDetails(
+            files: [
+              DropItemFile.fromData(
+                file.encode(),
+                name: 'controls.json',
+                path: 'controls.json',
+              ),
+            ],
+            localPosition: Offset.zero,
+            globalPosition: Offset.zero,
+          ),
+        );
+    await tester.pumpAndSettle();
+
+    final imported = api.saved!.tiles.single;
+    expect(imported.uuid, isNot(tile.uuid));
+    expect(imported.pendingBindings.single.topic, 'control');
+    expect(find.text('Permit join'), findsNothing);
+    expect(api.bindingChecks, isEmpty);
+    expect(api.sent, isEmpty);
+
+    await tester.tap(find.text('Привязать I/O'));
+    await tester.pumpAndSettle();
+    expect(find.text('Zigbee Station'), findsWidgets);
+    await tester.tap(find.text('Вход · control'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Demo device'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'control'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Сохранить'));
+    await tester.pumpAndSettle();
+    expect(api.saved!.tiles.single.pendingBindings, isEmpty);
+    expect(api.saved!.tiles.single.control?.unitIoUuid, 'input');
+    expect(api.bindingChecks.single?.value, ['1']);
+    expect(api.sent, isEmpty);
+
+    await tester.tap(find.text('Permit join'));
+    await tester.pumpAndSettle();
+    expect(api.sent, [('t', 'input', '1')]);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('whole dashboard round trip checks and reuses local inputs', (
+    tester,
+  ) async {
+    const input = 'fe429433-09f6-42a6-8e4f-570e2786eafa';
+    final template = _dashboard.copyWith(
+      timeRangeSeconds: 7200,
+      refreshSeconds: 15,
+      tiles: [
+        DashboardPanel(
+          uuid: newDashboardTileId(),
+          title: 'Permit join',
+          type: 'controls',
+          x: 2,
+          y: 3,
+          w: 5,
+          h: 4,
+          control: const DashboardControl(
+            unitIoUuid: input,
+            mode: 'buttons',
+            buttons: [DashboardControlButton(label: 'Join', payload: '60')],
+          ),
+        ),
+      ],
+    );
+    final files = MemoryKeyFilePort();
+    final api = _DashboardControlApi()..saved = template;
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      files: files,
+      api: (_) => api,
+    );
+    addTearDown(model.dispose);
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 't',
+        userUuid: 'me',
+        active: true,
+      ),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: DashboardPage(uuid: 'd1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final settings = find.byWidgetPredicate(
+      (widget) => widget is CatalogButton && widget.hint == 'dashboard-actions',
+    );
+    await tester.tap(settings);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Экспорт'));
+    await tester.pumpAndSettle();
+    expect(files.savedName, '${template.name}.json');
+    final file = DashboardTransfer.decode(files.saved!);
+    expect(file.bindings.values.single.originUuid, input);
+    expect(file.bindings.values.single.hint.topic, 'control');
+    expect(api.bindingChecks, [null]);
+
+    files.nextPick = files.saved;
+    api.bindingChecks.clear();
+    await tester.tap(settings);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Импорт'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Импорт'));
+    await tester.pumpAndSettle();
+
+    final imported = api.imported!;
+    expect(imported.name, '${template.name} (копия)');
+    expect((imported.timeRangeSeconds, imported.refreshSeconds), (7200, 15));
+    final tile = imported.tiles.single;
+    expect((tile.x, tile.y, tile.w, tile.h), (2, 3, 5, 4));
+    expect(tile.uuid, isNot(template.tiles.single.uuid));
+    expect(tile.pendingBindings, isEmpty);
+    expect(tile.control?.unitIoUuid, input);
+    expect(api.bindingChecks.single?.value, ['60']);
+    expect(api.sent, isEmpty);
+    expect(find.byKey(const ValueKey('dashboard-import-name')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets(
@@ -908,7 +1120,9 @@ class _DashboardRefreshApi extends _DashApi {
 
 class _DashboardControlApi extends _DashboardRefreshApi {
   final sent = <(String, String, String)>[];
+  final bindingChecks = <MapEntry<String, Object?>?>[];
   Dashboard? saved;
+  Dashboard? imported;
 
   static const _input = UnitIo(
     uuid: 'input',
@@ -945,6 +1159,10 @@ class _DashboardControlApi extends _DashboardRefreshApi {
       saved = board;
 
   @override
+  Future<Dashboard> importDashboard(String token, Dashboard board) async =>
+      imported = board;
+
+  @override
   Future<({int count, List<Unit> units})> units({
     required String token,
     required int offset,
@@ -974,6 +1192,23 @@ class _DashboardControlApi extends _DashboardRefreshApi {
 
   @override
   Future<void> checkInputState(String token, String uuid, String state) async {}
+
+  @override
+  Future<DashboardBindingHint> dashboardBinding(
+    String token,
+    String uuid, {
+    required bool control,
+    Map<String, Object?>? command,
+  }) async {
+    bindingChecks.add(
+      command?.entries.singleWhere((entry) => entry.key == 'payloads'),
+    );
+    return DashboardBindingHint(
+      key: uuid,
+      topic: 'control',
+      direction: 'Input',
+    );
+  }
 
   @override
   Future<void> publishInputMessage(

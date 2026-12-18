@@ -309,6 +309,7 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
           label: label,
           payload: payload,
           color: row.colorHex,
+          linkedCommands: row.linkedCommands,
         ),
       );
     }
@@ -603,13 +604,18 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
                     if (io.uuid == _input?.uuid) {
                       setState(() => _tab = _ControlTab.commands);
                     } else {
+                      final previous =
+                          _input?.uuid ?? widget.panel?.control?.unitIoUuid;
+                      if (io.uuid == previous) {
+                        setState(() => _tab = _ControlTab.commands);
+                      }
                       _loadTarget((
                         uuid: io.uuid,
                         unitUuid: unit.uuid,
                         creatorUuid: io.creatorUuid,
                         unitName: unit.name,
                         topic: io.topic,
-                      ), replace: true);
+                      ), replace: io.uuid != previous);
                     }
                   },
                 ),

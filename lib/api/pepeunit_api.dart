@@ -18,16 +18,18 @@ import '../units/manifest.dart';
 import '../units/unit.dart';
 
 class ApiException implements Exception {
-  ApiException(this.status, this.body);
+  ApiException(this.status, this.body, {this.retryAfterSeconds});
 
   /// A failure the client found itself. The lines are already sentences for
   /// the user in each language, so it carries no status.
   ApiException.local(String ru, String en)
     : status = 0,
+      retryAfterSeconds = null,
       body = LocalFailure(ru, en).toString();
 
   final int status;
   final String body;
+  final int? retryAfterSeconds;
 
   static const _userNotFound = 933100;
 
@@ -1379,6 +1381,36 @@ class PepeunitApi {
     return Dashboard.fromJson(_object(response));
   }
 
+  Future<Dashboard> importDashboard(String token, Dashboard board) async {
+    final response = await _retryDashboardRateLimit(
+      () => _send(
+        'POST',
+        '/dashboards/import',
+        token: token,
+        body: board.toJson()..remove('revision'),
+      ),
+    );
+    return Dashboard.fromJson(_object(response));
+  }
+
+  Future<DashboardBindingHint> dashboardBinding(
+    String token,
+    String uuid, {
+    required bool control,
+    Map<String, Object?>? command,
+  }) async {
+    final response = await _retryDashboardRateLimit(
+      () => _send(
+        command == null ? 'GET' : 'POST',
+        '/dashboards/bindings/${Uri.encodeComponent(uuid)}',
+        token: token,
+        query: command == null && control ? {'control': true} : null,
+        body: command,
+      ),
+    );
+    return DashboardBindingHint.fromJson(_object(response));
+  }
+
   Future<Dashboard> createUnitDashboard(String token, String uuid) async {
     final response = await _send(
       'POST',
@@ -1420,13 +1452,31 @@ class PepeunitApi {
   }
 
   Future<Dashboard> saveDashboard(String token, Dashboard board) async {
-    final response = await _send(
-      'PUT',
-      '/dashboards/${board.uuid}',
-      token: token,
-      body: board.toJson(),
+    final response = await _retryDashboardRateLimit(
+      () => _send(
+        'PUT',
+        '/dashboards/${board.uuid}',
+        token: token,
+        body: board.toJson(),
+      ),
     );
     return Dashboard.fromJson(_object(response));
+  }
+
+  Future<http.Response> _retryDashboardRateLimit(
+    Future<http.Response> Function() send,
+  ) async {
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await send();
+      } on ApiException catch (error) {
+        final seconds = error.retryAfterSeconds ?? 1;
+        if (error.status != 429 || attempt >= 2 || seconds < 0 || seconds > 5) {
+          rethrow;
+        }
+        await Future<void>.delayed(Duration(seconds: seconds));
+      }
+    }
   }
 
   Future<void> deleteDashboard(String token, String uuid) async {
@@ -1579,7 +1629,11 @@ class PepeunitApi {
       }
       return;
     }
-    throw ApiException(response.statusCode, response.body);
+    throw ApiException(
+      response.statusCode,
+      response.body,
+      retryAfterSeconds: int.tryParse(response.headers['retry-after'] ?? ''),
+    );
   }
 }
 

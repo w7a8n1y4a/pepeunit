@@ -21,6 +21,7 @@ DashboardShortcutTarget? dashboardShortcutTarget(
 ) {
   final control = tile.control;
   if (tile.type != 'controls' ||
+      tile.pendingBindings.isNotEmpty ||
       control == null ||
       !_buttonModes.contains(control.mode) ||
       buttonIndex < 0 ||
@@ -73,6 +74,7 @@ class DashboardShortcutTarget {
     final tile = tiles.single;
     final control = tile.control;
     if (tile.type != 'controls' ||
+        tile.pendingBindings.isNotEmpty ||
         control == null ||
         !_buttonModes.contains(control.mode)) {
       return null;

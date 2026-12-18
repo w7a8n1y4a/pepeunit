@@ -136,12 +136,24 @@ void main() {
         {'unit_io_uuid': 'linked', 'payload': 'linked-value'},
       ],
     });
-    expect(colored.toJson(), {..._on.toJson(), 'color': '#236EF1'});
+    expect(colored.toJson(), {
+      ..._on.toJson(),
+      'color': '#236EF1',
+      'linked_commands': [
+        {'unit_io_uuid': 'linked', 'payload': 'linked-value'},
+      ],
+    });
     api.board = _board([_off, colored]);
     expect(dashboardShortcutTarget('board', api.board.tiles.single, 1), target);
     await model.fireBoundDashboardShortcut(scope, restored);
     expect(api.reads, ['board']);
     expect(api.published, [('primary', _on.payload)]);
+
+    final pending = api.board.tiles.single.copyWith(
+      pendingBindings: const [DashboardBindingHint(key: 'linked')],
+    );
+    expect(dashboardShortcutTarget('board', pending, 1), isNull);
+    expect(target.resolve(api.board.copyWith(tiles: [pending])), isNull);
   });
 
   test(

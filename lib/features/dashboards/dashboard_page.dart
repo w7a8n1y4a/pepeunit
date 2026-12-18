@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,10 +9,12 @@ import '../../api/pepeunit_api.dart';
 import '../../app_scope.dart';
 import '../../dashboards/dashboard.dart';
 import '../../dashboards/dashboard_shortcut.dart';
+import '../../dashboards/dashboard_transfer.dart';
 import '../../desktop/desktop_channel.dart';
 import '../../desktop/shortcut.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
+import '../file_drop.dart';
 import '../workspace/app_shell.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
@@ -21,6 +24,7 @@ import 'dashboard_control_tile.dart';
 import 'dashboard_link.dart';
 import 'dashboard_note.dart';
 import 'dashboard_tile_editor.dart';
+import 'dashboard_transfer_dialogs.dart';
 import 'dashboards_chrome.dart';
 import 'panel_visualization.dart';
 
@@ -62,13 +66,15 @@ class _DashboardPageState extends State<DashboardPage>
   int _generation = 0;
   bool _loading = true;
   bool _saving = false;
+  bool _transferring = false;
+  bool _dropHot = false;
   bool _reading = false;
   late bool _appVisible;
   bool _standaloneFullscreen = false;
   String? _focusedRouteTile;
 
   Dashboard? get _visible => _draft ?? _dashboard;
-  bool get _busy => _loading || _saving;
+  bool get _busy => _loading || _saving || _transferring;
 
   @override
   void initState() {
@@ -141,6 +147,8 @@ class _DashboardPageState extends State<DashboardPage>
     _loading = true;
     _reading = false;
     _saving = false;
+    _transferring = false;
+    _dropHot = false;
     _standaloneFullscreen = false;
     _focusedRouteTile = null;
     final generation = _generation;
@@ -183,7 +191,8 @@ class _DashboardPageState extends State<DashboardPage>
     });
     final uuids = {
       for (final tile in dashboard.tiles)
-        for (final source in tile.sources) source.unitIoUuid,
+        if (tile.pendingBindings.isEmpty)
+          for (final source in tile.sources) source.unitIoUuid,
     };
     _inspectBoard(uuids);
     _scheduleRefresh();
@@ -212,7 +221,7 @@ class _DashboardPageState extends State<DashboardPage>
     if (!_appVisible ||
         dashboard == null ||
         dashboard.refreshSeconds <= 0 ||
-        !dashboard.tiles.any((tile) => tile.sources.isNotEmpty)) {
+        !dashboard.tiles.any(_readsData)) {
       return false;
     }
     _timer = Timer.periodic(
@@ -290,9 +299,7 @@ class _DashboardPageState extends State<DashboardPage>
     if (dashboard == null || (!replace && _reading)) return;
     final preview = _draft != null;
     final request = ++_dataRequest;
-    final charts = dashboard.tiles
-        .where((tile) => tile.sources.isNotEmpty)
-        .toList();
+    final charts = dashboard.tiles.where(_readsData).toList();
     if (charts.isEmpty) {
       setState(() {
         _reading = false;
@@ -429,7 +436,7 @@ class _DashboardPageState extends State<DashboardPage>
   }
 
   void _back() {
-    if (_saving) return;
+    if (_saving || _transferring) return;
     if (_draft != null) {
       setState(() {
         _draft = null;
@@ -480,6 +487,10 @@ class _DashboardPageState extends State<DashboardPage>
     if (board == null ||
         _busy ||
         (existing == null && board.tiles.length >= 32)) {
+      return;
+    }
+    if (existing != null && existing.pendingBindings.isNotEmpty) {
+      await _bindPanel(existing);
       return;
     }
     final generation = _generation;
@@ -609,7 +620,7 @@ class _DashboardPageState extends State<DashboardPage>
 
   void _place(String uuid, DashboardTileGeometry position) {
     final draft = _draft;
-    if (draft == null || _saving) return;
+    if (draft == null || _busy) return;
     setState(() {
       _draft = draft.copyWith(
         tiles: [
@@ -629,6 +640,15 @@ class _DashboardPageState extends State<DashboardPage>
   }
 
   DashboardTileContent _chart(DashboardPanel tile, String language) {
+    if (tile.pendingBindings.isNotEmpty) {
+      return DashboardTileContent(
+        DashboardPendingTile(
+          panel: tile,
+          language: language,
+          onPressed: _busy ? null : () => _bindPanel(tile),
+        ),
+      );
+    }
     if (tile.type == 'note') {
       return DashboardTileContent(DashboardNoteTile(text: tile.note ?? ''));
     }
@@ -661,6 +681,132 @@ class _DashboardPageState extends State<DashboardPage>
     );
     _chartContents[tile.uuid] = (inputs: inputs, content: content);
     return content;
+  }
+
+  Future<void> _bindPanel(DashboardPanel tile) async {
+    final board = _visible;
+    if (board == null || _busy) return;
+    final generation = _generation;
+    final model = AppScope.of(context);
+    final editing = _draft != null;
+    await _runTransfer(() async {
+      final result = await bindDashboardPanel(
+        context,
+        panel: tile,
+        model: model,
+        language: model.vault.language,
+        editing: editing,
+      );
+      if (result == null || !mounted || generation != _generation) return;
+      final changed = board.copyWith(
+        tiles: [
+          for (final panel in board.tiles)
+            if (panel.uuid != tile.uuid)
+              panel
+            else if (!result.remove)
+              result.tile!,
+        ],
+      );
+      if (editing) {
+        if (result.remove) _shortcutDrafts[tile.uuid] = {};
+        setState(() => _draft = changed);
+        _scheduleRefresh();
+        _readData(replace: true);
+      } else {
+        await _save(changed);
+      }
+    });
+  }
+
+  Future<void> _runTransfer(Future<void> Function() action) async {
+    if (_busy) return;
+    final generation = _generation;
+    setState(() {
+      _transferring = true;
+      _dropHot = false;
+      _failure = null;
+    });
+    try {
+      await action();
+    } catch (error) {
+      if (mounted && generation == _generation) {
+        setState(() => _failure = '$error');
+      }
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _transferring = false);
+      }
+    }
+  }
+
+  Future<void> _exportDashboard({bool selectPanels = false}) async {
+    final board = _dashboard;
+    if (board == null || _busy) return;
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    final session = DashboardTransferSession(model);
+    await _runTransfer(() async {
+      final panels = selectPanels
+          ? await selectDashboardPanels(context, board, language)
+          : null;
+      if (!mounted || (selectPanels && panels == null)) return;
+      await session.export(board, language, panels: panels);
+    });
+  }
+
+  Future<void> _importDashboard({DropItemFile? droppedFile}) async {
+    final original = _visible;
+    if (original == null || _busy) return;
+    final generation = _generation;
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    final session = DashboardTransferSession(model);
+    await _runTransfer(() async {
+      final DashboardTransfer? file;
+      if (droppedFile == null) {
+        file = await pickDashboardTransfer(model, language);
+      } else {
+        if (await droppedFile.length() > DashboardTransfer.maxFileBytes) {
+          throw const LocalFailure(
+            'JSON-файл слишком большой.',
+            'The JSON file is too large.',
+          );
+        }
+        file = DashboardTransfer.decode(await droppedFile.readAsBytes());
+      }
+      if (file == null || !mounted || generation != _generation) return;
+      session.check();
+      if (file.kind == DashboardTransferKind.dashboard) {
+        if (droppedFile != null) throw wrongPanelFile;
+        final imported = await importDashboardDialog(
+          context,
+          session: session,
+          file: file,
+          language: language,
+          currentName: original.name,
+        );
+        final router = mounted ? GoRouter.maybeOf(context) : null;
+        if (imported != null &&
+            router != null &&
+            generation == _generation &&
+            session.current) {
+          unawaited(router.push<void>('/dashboards/${imported.uuid}'));
+        }
+        return;
+      }
+      final added = await session.resolve(file);
+      if (!mounted || generation != _generation) return;
+      final changed = original.copyWith(
+        tiles: appendDashboardPanels(original.tiles, added),
+      );
+      if (_draft != null) {
+        setState(() => _draft = changed);
+        _scheduleRefresh();
+        _readData(replace: true);
+      } else {
+        await _save(changed);
+      }
+    });
   }
 
   DashboardTileContent _buildChart(
@@ -834,7 +980,7 @@ class _DashboardPageState extends State<DashboardPage>
           hint: 'button-close',
           iconOnly: compact,
           danger: true,
-          onPressed: _saving ? null : _back,
+          onPressed: _busy ? null : _back,
         ),
         CatalogButton(
           label: localized(language, 'Готово', 'Done'),
@@ -843,7 +989,7 @@ class _DashboardPageState extends State<DashboardPage>
           iconOnly: compact,
           primary: true,
           busy: _saving,
-          onPressed: _saving ? null : () => _save(draft),
+          onPressed: _busy ? null : () => _save(draft),
         ),
       ] else
         ConstrainedBox(
@@ -895,6 +1041,23 @@ class _DashboardPageState extends State<DashboardPage>
   Widget _dashboardSettings(String language) => DashboardMenu(
     alignment: AlignmentDirectional.bottomEnd,
     items: [
+      MenuItemButton(
+        leadingIcon: const Icon(Icons.file_upload_outlined),
+        onPressed: _busy ? null : () => _importDashboard(),
+        child: Text(localized(language, 'Импорт', 'Import')),
+      ),
+      MenuItemButton(
+        leadingIcon: const Icon(Icons.file_download_outlined),
+        onPressed: _busy ? null : () => _exportDashboard(),
+        child: Text(localized(language, 'Экспорт', 'Export')),
+      ),
+      MenuItemButton(
+        leadingIcon: const Icon(Icons.dashboard_customize_outlined),
+        onPressed: _busy || _dashboard?.tiles.isNotEmpty != true
+            ? null
+            : () => _exportDashboard(selectPanels: true),
+        child: Text(localized(language, 'Экспорт плиток', 'Export panels')),
+      ),
       if (GoRouter.maybeOf(context) != null)
         MenuItemButton(
           style: dashboardMenuItemStyle(danger: true),
@@ -982,31 +1145,64 @@ class _DashboardPageState extends State<DashboardPage>
                 .floor()
                 .clamp(1, actions.length);
         final rows = (actions.length / actionsPerRow).ceil();
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            DashboardCanvas(
-              key: _canvas,
-              tiles: board.tiles,
-              language: language,
-              editing: _draft != null && !_saving,
-              tileBuilder: (tile) => _chart(tile, language),
-              onPlacement: _place,
-              onEdit: _tileEditor,
-              bottomInset: rows * (actionSize + spacing),
-            ),
-            PositionedDirectional(
-              start: 0,
-              end: 0,
-              bottom: 0,
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                spacing: spacing,
-                runSpacing: spacing,
-                children: actions,
+        return FileDrop(
+          enable: !_busy && (ModalRoute.isCurrentOf(context) ?? true),
+          hot: _dropHot,
+          onHot: (hot) => setState(() => _dropHot = hot),
+          onDrop: (details) {
+            if (_busy) return;
+            final file = details.files.singleOrNull;
+            if (file is! DropItemFile ||
+                !file.name.toLowerCase().endsWith('.json')) {
+              setState(() {
+                _dropHot = false;
+                _failure = wrongPanelFile.toString();
+              });
+              return;
+            }
+            _importDashboard(droppedFile: file);
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              DashboardCanvas(
+                key: _canvas,
+                tiles: board.tiles,
+                language: language,
+                editing: _draft != null && !_busy,
+                tileBuilder: (tile) => _chart(tile, language),
+                onPlacement: _place,
+                onEdit: _tileEditor,
+                bottomInset: rows * (actionSize + spacing),
               ),
-            ),
-          ],
+              PositionedDirectional(
+                start: 0,
+                end: 0,
+                bottom: 0,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  children: actions,
+                ),
+              ),
+              if (_dropHot)
+                IgnorePointer(
+                  child: Center(
+                    child: WorkspaceSurface(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        localized(
+                          language,
+                          'Перетащите JSON с плитками сюда',
+                          'Drop the panels JSON file here',
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         );
       },
     );
@@ -1087,7 +1283,9 @@ class _DashboardPageState extends State<DashboardPage>
               ),
             if (AppScope.of(context).backgroundControlError case final error?)
               CatalogError(language: language, error: error),
-            if (_loading || _saving)
+            if (_loading ||
+                _saving ||
+                (_transferring && (ModalRoute.isCurrentOf(context) ?? true)))
               const LinearProgressIndicator(minHeight: 2),
             if (board != null)
               Expanded(child: _dashboardCanvas(board, language, fullscreen)),
@@ -1097,6 +1295,9 @@ class _DashboardPageState extends State<DashboardPage>
     },
   );
 }
+
+bool _readsData(DashboardPanel tile) =>
+    tile.pendingBindings.isEmpty && tile.sources.isNotEmpty;
 
 bool _sameTileData(DashboardPanel a, DashboardPanel b) {
   if (a.statistic != b.statistic || a.sources.length != b.sources.length) {

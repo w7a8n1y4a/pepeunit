@@ -2,10 +2,20 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 
+import '../locale/failure.dart';
 import 'file_save.dart' if (dart.library.js_interop) 'file_save_web.dart';
 
+const _fileTooLarge = LocalFailure(
+  'Выбранный файл слишком большой.',
+  'The selected file is too large.',
+);
+
 abstract class KeyFilePort {
-  Future<Uint8List?> pick({String? dialogTitle});
+  Future<Uint8List?> pick({
+    String? dialogTitle,
+    List<String>? extensions,
+    int? maxBytes,
+  });
 
   /// False when the person dismissed the dialog.
   Future<bool> save({
@@ -31,8 +41,16 @@ class MemoryKeyFilePort implements KeyFilePort {
   String? savedName;
 
   @override
-  Future<Uint8List?> pick({String? dialogTitle}) async =>
-      nextPick == null ? null : Uint8List.fromList(nextPick!);
+  Future<Uint8List?> pick({
+    String? dialogTitle,
+    List<String>? extensions,
+    int? maxBytes,
+  }) async {
+    final bytes = nextPick;
+    if (bytes == null) return null;
+    if (maxBytes != null && bytes.length > maxBytes) throw _fileTooLarge;
+    return Uint8List.fromList(bytes);
+  }
 
   @override
   Future<bool> save({
@@ -64,13 +82,23 @@ class MemoryKeyFilePort implements KeyFilePort {
 
 class PlatformKeyFilePort implements KeyFilePort {
   @override
-  Future<Uint8List?> pick({String? dialogTitle}) async {
+  Future<Uint8List?> pick({
+    String? dialogTitle,
+    List<String>? extensions,
+    int? maxBytes,
+  }) async {
     final file = await FilePicker.pickFile(
       dialogTitle: dialogTitle,
-      type: FileType.any,
+      type: extensions == null ? FileType.any : FileType.custom,
+      allowedExtensions: extensions,
     );
     if (file == null) return null;
-    return file.readAsBytes();
+    if (maxBytes != null && (await file.length() ?? 0) > maxBytes) {
+      throw _fileTooLarge;
+    }
+    final bytes = await file.readAsBytes();
+    if (maxBytes != null && bytes.length > maxBytes) throw _fileTooLarge;
+    return bytes;
   }
 
   @override
