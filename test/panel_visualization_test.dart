@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -924,6 +926,75 @@ void main() {
       tester.getTopLeft(last).dy,
       greaterThan(tester.getTopLeft(first).dy),
     );
+  });
+
+  testWidgets('logs use event times and assign legacy times per batch', (
+    tester,
+  ) async {
+    Map<String, String> entry(String text, [String? time]) => {
+      'level': 'Info',
+      'text': text,
+      'create_datetime': ?time,
+    };
+    DateTime at(int seconds) => _start.add(Duration(seconds: seconds));
+    final legacy = jsonEncode([
+      entry('Missing time'),
+      entry('Invalid format', 'not a date'),
+      entry('Old zero clock', '1970-01-01T00:00:42Z'),
+      entry('Invalid calendar day', '2026-02-30T00:00:00Z'),
+    ]);
+    final points = [
+      DashboardPoint(
+        time: at(1),
+        value: [
+          entry('Normalized time', '2026-01-10T00:00:22Z'),
+          entry('Offset event', '2026-01-10T03:00:04.500+03:00'),
+          entry('Tied event', '2026-01-10T00:00:04.500Z'),
+          entry('Naive UTC event', '2026-01-10 00:00:09'),
+        ],
+      ),
+      DashboardPoint(time: at(20), value: legacy),
+    ];
+    Future<void> show(List<DashboardPoint> points) => _show(
+      tester,
+      'logs',
+      DashboardSeries(unitIoUuid: 'log', name: 'device.log', points: points),
+      showSource: false,
+      height: 450,
+    );
+    Finder row(String text, int seconds) =>
+        find.text('${_localTime(at(seconds))}  Инфо  $text');
+
+    await show(points);
+    final order = [
+      row('Offset event', 4),
+      row('Tied event', 4),
+      row('Naive UTC event', 9),
+      row('Missing time', 20),
+      row('Invalid format', 21),
+      row('Normalized time', 22),
+      row('Old zero clock', 22),
+      row('Invalid calendar day', 23),
+    ];
+    void expectOrder(List<Finder> rows) {
+      var previous = double.negativeInfinity;
+      for (final row in rows) {
+        expect(row, findsOneWidget);
+        final top = tester.getTopLeft(row).dy;
+        expect(top, greaterThan(previous));
+        previous = top;
+      }
+    }
+
+    expectOrder(order);
+    await show([...points, DashboardPoint(time: at(120), value: legacy)]);
+    expectOrder([
+      ...order,
+      row('Missing time', 120),
+      row('Invalid format', 121),
+      row('Old zero clock', 122),
+      row('Invalid calendar day', 123),
+    ]);
   });
 
   testWidgets('logs color localized severity separately from row metadata', (

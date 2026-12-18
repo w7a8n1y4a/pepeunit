@@ -778,10 +778,10 @@ class _HistoryListState extends State<_HistoryList> {
             level: null,
           ));
         } else {
-          for (final entry in entries) {
+          for (final (index, entry) in entries.indexed) {
             rows.add((
               source: source,
-              time: entry.time ?? point.time,
+              time: entry.time ?? point.time.add(Duration(seconds: index)),
               value: entry.text,
               level: entry.level,
             ));
@@ -972,20 +972,22 @@ List<_LogEntry> _readLogEntries(Object? raw) {
   return result;
 }
 
+final _logTimestamp = RegExp(
+  r'^(\d{4}-\d{2}-\d{2})[Tt ]'
+  r'((?:[01]\d|2[0-3]):[0-5]\d:(?:[0-5]\d|60)(?:\.\d+)?)'
+  r'([Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)?$',
+);
+
 DateTime? _logTime(Object? value) {
   if (value is! String) return null;
-  final time = DateTime.tryParse(value);
-  if (time == null || time.isUtc) return time;
-  return DateTime.utc(
-    time.year,
-    time.month,
-    time.day,
-    time.hour,
-    time.minute,
-    time.second,
-    time.millisecond,
-    time.microsecond,
-  );
+  final match = _logTimestamp.firstMatch(value.trim());
+  if (match == null) return null;
+  final date = match[1]!;
+  final day = DateTime.tryParse('${date}T00:00:00Z');
+  // Dart accepts overflowing dates such as February 30.
+  if (day == null || !day.toIso8601String().startsWith(date)) return null;
+  final time = DateTime.tryParse('${date}T${match[2]}${match[3] ?? 'Z'}');
+  return time != null && time.year >= 2020 ? time : null;
 }
 
 Object? _structuredValue(Object? value) {

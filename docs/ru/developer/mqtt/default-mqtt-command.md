@@ -35,7 +35,7 @@
 
 ## LogSync
 
-`{"command":"LogSync"}` запрашивает накопленные записи через выход `log`. Сервер добавляет их к журналу по политике DataPipe этого выхода. [Формат записей](/developer/mqtt/state-mqtt-send#log).
+При отправке `{"command":"LogSync"}` Pepeunit очищает историю DataPipe выхода `log` этого аппарата перед публикацией MQTT-команды. Аппарат заново заполняет журнал, отправляя накопленные записи через `log`. [Формат записей](/developer/mqtt/state-mqtt-send#log).
 
 ## Reset
 

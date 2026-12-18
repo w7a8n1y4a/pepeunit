@@ -258,45 +258,54 @@ class DashboardCanvasState extends State<DashboardCanvas> {
   }
 
   void _scroll(PointerSignalEvent event) {
+    if (_modifiedScroll(event)) return;
     if (event is! PointerScrollEvent) return;
     _handleSignal(event, () => _panBy(event.scrollDelta));
   }
 
-  void _modifiedScroll(PointerSignalEvent event) {
+  bool _modifiedScroll(PointerSignalEvent event) {
     // Flutter web can deliver Ctrl+wheel and trackpad pinch as scale signals.
     if (event is PointerScaleEvent) {
-      _handleSignal(
-        event,
-        () => _zoomAt(
-          event.localPosition,
-          _zoom * event.scale,
-          deferLayout: true,
-        ),
-      );
-      return;
+      _zoomFromSignal(event, event.scale);
+      return true;
     }
-    if (event is! PointerScrollEvent) return;
+    if (event is! PointerScrollEvent) return false;
     final keys = HardwareKeyboard.instance;
     final delta = event.scrollDelta;
     if (keys.isControlPressed || keys.isAltPressed) {
       final steps = delta.dy == 0 ? delta.dx : delta.dy;
-      _handleSignal(
-        event,
-        () => _zoomAt(
-          event.localPosition,
-          _zoom * math.exp(-steps / 460),
-          deferLayout: true,
-        ),
-      );
-    } else if (keys.isShiftPressed) {
+      _zoomFromSignal(event, math.exp(-steps / 460));
+      return true;
+    }
+    if (keys.isShiftPressed) {
       final horizontal = delta.dx == 0 ? delta.dy : delta.dx;
       _handleSignal(event, () => _panBy(Offset(horizontal, 0)));
+      return true;
+    }
+    return false;
+  }
+
+  void _zoomFromSignal(PointerSignalEvent event, double multiplier) {
+    _handleSignal(event, () {
+      final canvas = context.findRenderObject()! as RenderBox;
+      _zoomAt(
+        canvas.globalToLocal(event.position),
+        _zoom * multiplier,
+        deferLayout: true,
+      );
+    });
+  }
+
+  void _keepContentSignal(PointerSignalEvent event) {
+    // A Scrollable claims the event only if it can move in its direction.
+    if (event is PointerScrollEvent || event is PointerScaleEvent) {
+      _handleSignal(event);
     }
   }
 
-  void _handleSignal(PointerSignalEvent event, VoidCallback action) {
+  void _handleSignal(PointerSignalEvent event, [VoidCallback? action]) {
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-      action();
+      action?.call();
       event.respond(allowPlatformDefault: false);
     });
   }
@@ -437,13 +446,6 @@ class DashboardCanvasState extends State<DashboardCanvas> {
                 ),
               ),
               for (final tile in tiles) ?_placeTile(tile),
-              // Claim modified wheel events before scrollable chart contents.
-              Positioned.fill(
-                child: Listener(
-                  behavior: HitTestBehavior.translucent,
-                  onPointerSignal: _modifiedScroll,
-                ),
-              ),
             ],
           ),
         );
@@ -522,6 +524,9 @@ class DashboardCanvasState extends State<DashboardCanvas> {
     final language = widget.language;
     final compactValue = _isCompactValue(tile);
     final editing = widget.editing;
+    final scrollsWithinPanel =
+        !editing &&
+        (tile.type == 'logs' || tile.type == 'text' || tile.type == 'table');
     final panel = WorkspaceSurface(
       color: moving ? addColor : workspaceBorder,
       isolateGrainPaint: false,
@@ -571,6 +576,12 @@ class DashboardCanvasState extends State<DashboardCanvas> {
                   : const EdgeInsets.fromLTRB(6, 1, 6, 5),
               child: editing
                   ? IgnorePointer(child: content.body)
+                  : scrollsWithinPanel
+                  ? Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerSignal: _keepContentSignal,
+                      child: content.body,
+                    )
                   : content.body,
             ),
           ),
@@ -578,24 +589,30 @@ class DashboardCanvasState extends State<DashboardCanvas> {
       ),
     );
     return RepaintBoundary(
-      child: editing
-          ? Stack(
+      child: scrollsWithinPanel
+          ? panel
+          : Stack(
               fit: StackFit.expand,
               children: [
-                _tileDrag(tile, child: panel),
-                for (final resize in _TileResize.values)
-                  Positioned(
-                    left: resize.horizontal == 1 ? null : resize.insetX,
-                    right: resize.horizontal == -1 ? null : resize.insetX,
-                    top: resize.vertical == 1 ? null : resize.insetY,
-                    bottom: resize.vertical == -1 ? null : resize.insetY,
-                    width: resize.horizontal == 0 ? null : _resizeMargin,
-                    height: resize.vertical == 0 ? null : _resizeMargin,
-                    child: _tileDrag(tile, resize: resize),
-                  ),
+                editing ? _tileDrag(tile, child: panel) : panel,
+                if (editing)
+                  for (final resize in _TileResize.values)
+                    Positioned(
+                      left: resize.horizontal == 1 ? null : resize.insetX,
+                      right: resize.horizontal == -1 ? null : resize.insetX,
+                      top: resize.vertical == 1 ? null : resize.insetY,
+                      bottom: resize.vertical == -1 ? null : resize.insetY,
+                      width: resize.horizontal == 0 ? null : _resizeMargin,
+                      height: resize.vertical == 0 ? null : _resizeMargin,
+                      child: _tileDrag(tile, resize: resize),
+                    ),
+                // Offer shortcuts to the board before the chart sees the wheel.
+                Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerSignal: _modifiedScroll,
+                ),
               ],
-            )
-          : panel,
+            ),
     );
   }
 

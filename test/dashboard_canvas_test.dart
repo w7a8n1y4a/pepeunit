@@ -51,8 +51,8 @@ void main() {
     addTearDown(scroll.dispose);
     const first = DashboardPanel(
       uuid: 'first',
-      title: 'Log',
-      type: 'logs',
+      title: 'Chart',
+      type: 'timeseries',
       x: -7,
       y: -3,
       w: 8,
@@ -117,7 +117,7 @@ void main() {
     await wheel(50);
     expect(scroll.offset, 50);
     expect(tester.getRect(firstTile), initial);
-    final title = find.text('Log');
+    final title = find.text('Chart');
     final sample = find.text('4');
     final titleHeight = tester.getRect(title).height;
     final sampleHeight = tester.getRect(sample).height;
@@ -152,6 +152,119 @@ void main() {
     expect(tester.getRect(firstTile), initial);
     expect(tester.takeException(), isNull);
   });
+
+  for (final type in ['logs', 'text']) {
+    testWidgets('$type wheel and scale signals stay in the tile', (
+      tester,
+    ) async {
+      final tile = DashboardPanel(
+        uuid: 'scrolling',
+        title: 'History',
+        type: type,
+        x: -4,
+        y: -2,
+        w: 8,
+        h: 5,
+      );
+      final time = DateTime.utc(2026, 12, 18);
+      final points = type == 'logs'
+          ? [
+              for (var index = 0; index < 100; index++)
+                DashboardPoint(
+                  time: time.add(Duration(seconds: index)),
+                  value: 'Entry $index',
+                ),
+            ]
+          : [
+              DashboardPoint(
+                time: time,
+                value: {
+                  for (var index = 0; index < 100; index++) 'key$index': index,
+                },
+              ),
+            ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DashboardCanvas(
+            tiles: [tile],
+            language: 'en',
+            editing: false,
+            tileBuilder: (_) => DashboardTileContent(
+              PanelVisualization(
+                type: type,
+                series: [
+                  DashboardSeries(unitIoUuid: 'io', name: 'IO', points: points),
+                ],
+                language: 'en',
+                showTime: false,
+              ),
+            ),
+            onPlacement: (_, _) {},
+            onEdit: (_) {},
+          ),
+        ),
+      );
+      final card = find.byKey(const ValueKey('scrolling'));
+      final initial = tester.getRect(card);
+      final scrollable = find.byType(Scrollable);
+      final scroll = tester.state<ScrollableState>(scrollable).position;
+      final forward = scroll.axisDirection == AxisDirection.up ? -60.0 : 60.0;
+      expect(scroll.maxScrollExtent, greaterThan(0));
+
+      Future<void> wheel(
+        Offset delta, {
+        Offset? at,
+        LogicalKeyboardKey? modifier,
+      }) async {
+        if (modifier != null) await tester.sendKeyDownEvent(modifier);
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            kind: PointerDeviceKind.mouse,
+            position: at ?? tester.getCenter(scrollable),
+            scrollDelta: delta,
+          ),
+        );
+        if (modifier != null) await tester.sendKeyUpEvent(modifier);
+        await tester.pump();
+      }
+
+      await wheel(Offset(0, forward));
+      expect(scroll.pixels, greaterThan(0));
+      expect(tester.getRect(card), initial);
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await tester.pump();
+      await wheel(Offset(0, forward));
+      expect(scroll.pixels, scroll.maxScrollExtent);
+      expect(tester.getRect(card), initial);
+      scroll.jumpTo(0);
+      await tester.pump();
+      await wheel(Offset(0, -forward));
+      await wheel(const Offset(60, 0));
+      await wheel(const Offset(0, 60), modifier: LogicalKeyboardKey.shiftLeft);
+      expect(scroll.pixels, 0);
+      expect(tester.getRect(card), initial);
+
+      await wheel(
+        const Offset(0, -60),
+        modifier: LogicalKeyboardKey.controlLeft,
+      );
+      await tester.sendEventToBinding(
+        PointerScaleEvent(
+          kind: PointerDeviceKind.trackpad,
+          position: tester.getCenter(scrollable),
+          scale: 1.5,
+        ),
+      );
+      await tester.pump();
+      expect(tester.getRect(card), initial);
+
+      final background =
+          tester.getTopLeft(find.byType(DashboardCanvas)) + const Offset(1, 1);
+      await wheel(const Offset(20, 10), at: background);
+      expect(tester.getRect(card), initial.shift(const Offset(-20, -10)));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
     'Alt and Control wheel enlarge charts after fitting a 4K viewport',

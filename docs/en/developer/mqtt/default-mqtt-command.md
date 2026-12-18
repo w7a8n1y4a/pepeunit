@@ -35,7 +35,7 @@ Download and install the archive or executable from `asset_url`. The `asset_name
 
 ## LogSync
 
-`{"command":"LogSync"}` requests buffered entries on `log`. New batches are collected alongside earlier entries under the DataPipe policy of that output. [Log entry format](/developer/mqtt/state-mqtt-send#log).
+When Pepeunit sends `{"command":"LogSync"}`, it clears the DataPipe history of that Unit's `log` output before publishing the MQTT command. The Unit then sends its buffered entries through `log` to repopulate the journal. [Log entry format](/developer/mqtt/state-mqtt-send#log).
 
 ## Reset
 
