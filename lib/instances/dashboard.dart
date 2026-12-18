@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../dashboards/dashboard.dart';
+import 'portrait.dart';
 
 Iterable<Map<String, Object?>> _rows(Object? value) =>
     (value as List).cast<Map<String, Object?>>();
@@ -34,6 +35,28 @@ class FederationStatistics {
 }
 
 class PublicDashboardPeer {
+  PublicDashboardPeer.fromDirectory(
+    this.url, {
+    PeerHead? peer,
+    InstancePortrait? portrait,
+  }) : isUp = switch (peer?.collectionStatus) {
+         'Success' => true,
+         'Error' || 'Timeout' || 'Blocking' => false,
+         _ => null,
+       },
+       version = portrait?.version,
+       lastCheckedAt = DateTime.tryParse(peer?.lastSuccessDatetime ?? ''),
+       firstSeenAt = null,
+       users = portrait?.users,
+       devices = portrait?.units,
+       repositories = portrait?.repos,
+       flags = {
+         'pu_ff_datapipe_enable': ?portrait?.datapipe,
+         'pu_ff_federation_enable': ?portrait?.federation,
+         'pu_ff_notification_enable': ?portrait?.notifications,
+         'pu_ff_telegram_bot_enable': ?portrait?.telegram,
+       };
+
   PublicDashboardPeer.fromJson(Map<String, Object?> json)
     : url = json['url'] as String,
       isUp = json['is_up'] as bool?,

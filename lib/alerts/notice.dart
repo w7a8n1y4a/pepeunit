@@ -8,6 +8,7 @@ const noticeTypes = <String>[
   'InstanceResourceLimit',
   'UnitDailySummary',
   'DataPipeAlert',
+  'FirmwareUpdateFailed',
   'IntegrationTests',
   'ScanAllPeers',
   'ScanPeer',
@@ -85,6 +86,7 @@ class Notice {
     required this.tableText,
     required this.isRead,
     this.bigText = '',
+    this.unit,
   });
 
   final String uuid;
@@ -93,6 +95,7 @@ class Notice {
   final String smallText;
   final String tableText;
   final bool isRead;
+  final ({String uuid, String name})? unit;
 
   /// Pytest log. Only integration-test notices carry it, and those may have
   /// no table.
@@ -108,6 +111,7 @@ class Notice {
       smallText: smallText,
       tableText: tableText,
       bigText: bigText,
+      unit: unit,
       isRead: isRead ?? this.isRead,
     );
   }
@@ -120,6 +124,12 @@ class Notice {
       smallText: json['small_text'] as String? ?? '',
       tableText: json['table_text'] as String? ?? '',
       bigText: json['big_text'] as String? ?? '',
+      unit: switch (json['unit']) {
+        {'uuid': final String uuid, 'name': final String name}
+            when uuid.isNotEmpty =>
+          (uuid: uuid, name: name),
+        _ => null,
+      },
       isRead: json['is_read'] as bool? ?? false,
     );
   }

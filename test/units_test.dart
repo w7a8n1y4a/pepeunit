@@ -23,6 +23,7 @@ import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/registry/repo.dart';
 import 'package:pepeunit_client/units/json_syntax.dart';
 import 'package:pepeunit_client/units/unit.dart';
+import 'package:pepeunit_client/units/unit_overview.dart';
 import 'package:pepeunit_client/units/unit_read.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
 import 'package:pepeunit_client/units/unit_view.dart';
@@ -137,7 +138,7 @@ void main() {
     expect(find.bySemanticsLabel('pump'), findsOneWidget);
   });
 
-  testWidgets('the unit catalog fits four portrait cards in a half window', (
+  testWidgets('the unit overview and table fit narrow and wide windows', (
     tester,
   ) async {
     final platform = tester.binding.platformDispatcher;
@@ -162,29 +163,23 @@ void main() {
       AppScope(model: model, child: const PepeunitApp(background: false)),
     );
     final card = find.byKey(const ValueKey('unit:u1'));
-    for (final (width, density, columns) in [
-      (320.0, 1.0, 1),
-      (390.0, 2.0, 2),
-      (760.0, 1.0, 3),
-      (960.0, 1.0, 4),
-      (1440.0, 1.0, 6),
+    for (final (width, density) in [
+      (320.0, 1.0),
+      (390.0, 2.0),
+      (760.0, 1.0),
+      (960.0, 1.0),
+      (1440.0, 1.0),
     ]) {
       tester.view.devicePixelRatio = density;
       tester.view.physicalSize = Size(width * density, 820 * density);
       await tester.pumpAndSettle();
-      final grid = tester.widget<GridView>(find.byType(GridView));
-      final layout =
-          grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-      expect(layout.crossAxisCount, columns);
+      expect(find.byType(GridView), findsNothing);
       final rect = tester.getRect(card);
       final artwork = tester.getRect(
-        find.descendant(of: card, matching: find.byType(AspectRatio)),
+        find.descendant(of: card, matching: find.byType(Image)),
       );
-      final inset = artwork.left - rect.left;
-      expect(rect.height, greaterThan(rect.width));
+      expect(rect.width, greaterThan(rect.height));
       expect(artwork.width, closeTo(artwork.height, .1));
-      expect(artwork.top - rect.top, closeTo(inset, .1));
-      expect(rect.right - artwork.right, closeTo(inset, .1));
       final image = tester.widget<Image>(
         find.descendant(of: card, matching: find.byType(Image)),
       );
@@ -196,11 +191,16 @@ void main() {
       );
       expect(painted.destination.width * density, lessThanOrEqualTo(192));
       expect(tester.takeException(), isNull);
+      expect(find.text('Всего 6'), findsOneWidget);
+      expect(find.text('Требуют внимания'), findsOneWidget);
+      expect(find.text('Связать топики'), findsOneWidget);
       expect(
         tester.getBottomLeft(find.byType(CatalogPagination)).dy,
         lessThan(tester.getTopLeft(card).dy),
       );
     }
+    expect(api.requests, [(offset: 0, limit: 12)]);
+    expect(api.overviewRequests, 1);
   });
 
   for (final page in [
@@ -240,6 +240,7 @@ void main() {
       expect(tester.widget<IconButton>(next).onPressed, isNotNull);
       expect(tester.widget<IconButton>(previous).onPressed, isNull);
 
+      await tester.ensureVisible(next);
       await tester.tap(next);
       await tester.pumpAndSettle();
       expect(
@@ -249,6 +250,7 @@ void main() {
       expect(find.bySemanticsLabel('pump ${page.limit + 1}'), findsOneWidget);
       expect(tester.widget<IconButton>(next).onPressed, isNull);
 
+      await tester.ensureVisible(previous);
       await tester.tap(previous);
       await tester.pumpAndSettle();
       expect(firstRange, findsOneWidget);
@@ -773,6 +775,28 @@ class _UnitsApi extends PepeunitApi {
   Map<String, Object?>? savedEnv;
   ApiException? envError;
   int envWrites = 0;
+  int overviewRequests = 0;
+
+  @override
+  Future<UnitOverview> unitOverview(String token) async {
+    overviewRequests++;
+    return UnitOverview(
+      total: unitCount,
+      updatesAvailable: 1,
+      updateFailed: 1,
+      lowMemory: 1,
+      memoryReporting: 1,
+      needsAttention: 1,
+      attention: const [
+        UnitAttention(
+          uuid: 'u1',
+          name: 'pump',
+          updateFailed: true,
+          lowMemory: true,
+        ),
+      ],
+    );
+  }
 
   @override
   Future<num> unitEnvMaxChars(String token, String uuid) async => 2048;

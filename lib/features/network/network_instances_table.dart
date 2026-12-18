@@ -10,20 +10,23 @@ import '../../library/updates.dart' show compareVersions;
 import '../../locale/languages.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
+import 'network_chrome.dart';
 
 class NetworkInstancesTable extends StatefulWidget {
   const NetworkInstancesTable({
     required this.language,
     required this.currentUrl,
     required this.peers,
+    required this.trustByUrl,
     required this.open,
     super.key,
   });
 
   final String language;
-  final String currentUrl;
+  final String? currentUrl;
   final List<PublicDashboardPeer> peers;
-  final Future<void> Function(Uri) open;
+  final Map<String, String> trustByUrl;
+  final ValueChanged<String> open;
 
   @override
   State<NetworkInstancesTable> createState() => _NetworkInstancesTableState();
@@ -40,7 +43,12 @@ enum _Column {
     ('Репозитории', 'Repositories'),
     shortLabels: ('Репо', 'Repos'),
   ),
-  devices(51, 85, ('Аппараты', 'Units'), shortLabels: ('Апп.', 'Units')),
+  devices(
+    70,
+    112,
+    ('Публичные аппараты', 'Public units'),
+    shortLabels: ('Публ. апп.', 'Pub. units'),
+  ),
   lastChecked(
     84,
     143,
@@ -114,9 +122,9 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   Widget build(BuildContext context) {
     final language = widget.language;
     String t(String ru, String en) => localized(language, ru, en);
-    final current = originOf(widget.currentUrl);
+    final current = widget.currentUrl;
     return DetailSection(
-      key: const ValueKey('home-network-table'),
+      key: const ValueKey('network-instances-table'),
       title: t('Сеть инстансов', 'Instance network'),
       child: _rows.isEmpty
           ? Text(t('Нет данных об инстансах', 'No instance data'))
@@ -124,133 +132,134 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     );
   }
 
-  Widget _table(
-    List<_PeerRow> peers,
-    String current,
-    String language,
-  ) => LayoutBuilder(
-    builder: (context, constraints) {
-      final scrollRows = peers.length > _visibleRows;
-      final gutter = scrollRows ? _verticalGutter : 0.0;
-      final availableWidth = math.max(0.0, constraints.maxWidth - gutter);
-      final scaledFontSize = MediaQuery.textScalerOf(context).scale(_fontSize);
-      final scale = math.max(1.0, scaledFontSize / _fontSize);
-      final fullWidth = _Column.values.fold<double>(
-        0,
-        (sum, column) => sum + column.fullWidth * scale,
-      );
-      final compact = availableWidth < fullWidth;
-      double baseWidth(_Column column) =>
-          (compact ? column.compactWidth : column.fullWidth) * scale;
-      final minimumWidth = _Column.values.fold<double>(
-        0,
-        (sum, column) => sum + baseWidth(column),
-      );
-      final spareWidth = math.max(0.0, availableWidth - minimumWidth);
-      double width(_Column column) =>
-          baseWidth(column) +
-          switch (column) {
-            _Column.domain => spareWidth * .7,
-            _Column.lastChecked || _Column.firstSeen => spareWidth * .15,
-            _ => 0,
-          };
-      final rowHeight = math.max(
-        36.0,
-        scaledFontSize * _lineHeight * (compact ? 2 : 1) + 6,
-      );
-      final headingHeight = math.max(
-        40.0,
-        scaledFontSize * _lineHeight * 2 + 6,
-      );
-      final widths = _Column.values.map(width).toList();
-      Widget rowAt(int index) => _row(peers[index], current, widths, rowHeight);
-      Widget table = SizedBox(
-        width: minimumWidth + spareWidth,
-        child: DefaultTextStyle.merge(
-          style: const TextStyle(
-            fontSize: _fontSize,
-            height: _lineHeight,
-            fontWeight: FontWeight.w400,
-          ),
-          child: Column(
-            children: [
-              SizedBox(
-                height: headingHeight,
-                child: DecoratedBox(
-                  decoration: _rowDivider,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final column in _Column.values)
-                        _column(
-                          column,
-                          widths[column.index],
-                          language,
-                          compact: compact,
-                        ),
-                    ],
-                  ),
-                ),
+  Widget _table(List<_PeerRow> peers, String? current, String language) =>
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final scrollRows = peers.length > _visibleRows;
+          final gutter = scrollRows ? _verticalGutter : 0.0;
+          final availableWidth = math.max(0.0, constraints.maxWidth - gutter);
+          final scaledFontSize = MediaQuery.textScalerOf(context)
+              .scale(_fontSize);
+          final scale = math.max(1.0, scaledFontSize / _fontSize);
+          final fullWidth = _Column.values.fold<double>(
+            0,
+            (sum, column) => sum + column.fullWidth * scale,
+          );
+          final compact = availableWidth < fullWidth;
+          double baseWidth(_Column column) =>
+              (compact ? column.compactWidth : column.fullWidth) * scale;
+          final minimumWidth = _Column.values.fold<double>(
+            0,
+            (sum, column) => sum + baseWidth(column),
+          );
+          final spareWidth = math.max(0.0, availableWidth - minimumWidth);
+          double width(_Column column) =>
+              baseWidth(column) +
+              switch (column) {
+                _Column.domain => spareWidth * .7,
+                _Column.lastChecked || _Column.firstSeen => spareWidth * .15,
+                _ => 0,
+              };
+          final rowHeight = math.max(
+            36.0,
+            scaledFontSize * _lineHeight * (compact ? 2 : 1) + 6,
+          );
+          final headingHeight = math.max(
+            40.0,
+            scaledFontSize * _lineHeight * 2 + 6,
+          );
+          final widths = _Column.values.map(width).toList();
+          Widget rowAt(int index) =>
+              _row(peers[index], current, widths, rowHeight);
+          Widget table = SizedBox(
+            width: minimumWidth + spareWidth,
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(
+                fontSize: _fontSize,
+                height: _lineHeight,
+                fontWeight: FontWeight.w400,
               ),
-              if (scrollRows)
-                SizedBox(
-                  height: rowHeight * _visibleRows,
-                  child: ListView.builder(
-                    key: const ValueKey('home-network-rows'),
-                    controller: _vertical,
-                    primary: false,
-                    padding: EdgeInsets.zero,
-                    itemExtent: rowHeight,
-                    itemCount: peers.length,
-                    itemBuilder: (context, index) => rowAt(index),
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: headingHeight,
+                    child: DecoratedBox(
+                      decoration: _rowDivider,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final column in _Column.values)
+                            _column(
+                              column,
+                              widths[column.index],
+                              language,
+                              compact: compact,
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-                )
-              else
-                for (var index = 0; index < peers.length; index++) rowAt(index),
-            ],
-          ),
-        ),
-      );
-      if (availableWidth < minimumWidth) {
-        table = Scrollbar(
-          controller: _horizontal,
-          thumbVisibility: true,
-          notificationPredicate: (notification) =>
-              notification.metrics.axis == Axis.horizontal,
-          child: SingleChildScrollView(
-            controller: _horizontal,
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(bottom: 8),
+                  if (scrollRows)
+                    SizedBox(
+                      height: rowHeight * _visibleRows,
+                      child: ListView.builder(
+                        key: const ValueKey('network-instance-rows'),
+                        controller: _vertical,
+                        primary: false,
+                        padding: EdgeInsets.zero,
+                        itemExtent: rowHeight,
+                        itemCount: peers.length,
+                        itemBuilder: (context, index) => rowAt(index),
+                      ),
+                    )
+                  else
+                    for (var index = 0; index < peers.length; index++)
+                      rowAt(index),
+                ],
+              ),
+            ),
+          );
+          if (availableWidth < minimumWidth) {
+            table = Scrollbar(
+              controller: _horizontal,
+              thumbVisibility: true,
+              notificationPredicate: (notification) =>
+                  notification.metrics.axis == Axis.horizontal,
+              child: SingleChildScrollView(
+                controller: _horizontal,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(bottom: 8),
+                child: table,
+              ),
+            );
+          }
+          if (scrollRows) {
+            table = RawScrollbar(
+              key: const ValueKey('network-vertical-scrollbar'),
+              controller: _vertical,
+              thumbVisibility: true,
+              interactive: true,
+              thickness: 6,
+              radius: const Radius.circular(3),
+              thumbColor: workspaceSecondary,
+              crossAxisMargin: 2,
+              scrollbarOrientation: ScrollbarOrientation.right,
+              padding: EdgeInsets.only(top: headingHeight),
+              notificationPredicate: (notification) =>
+                  notification.metrics.axis == Axis.vertical,
+              child: Padding(
+                padding: EdgeInsets.only(right: gutter),
+                child: table,
+              ),
+            );
+          }
+          return ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context)
+                .copyWith(scrollbars: false),
             child: table,
-          ),
-        );
-      }
-      if (scrollRows) {
-        table = RawScrollbar(
-          key: const ValueKey('home-network-vertical-scrollbar'),
-          controller: _vertical,
-          thumbVisibility: true,
-          interactive: true,
-          thickness: 6,
-          radius: const Radius.circular(3),
-          thumbColor: workspaceSecondary,
-          crossAxisMargin: 2,
-          scrollbarOrientation: ScrollbarOrientation.right,
-          padding: EdgeInsets.only(top: headingHeight),
-          notificationPredicate: (notification) =>
-              notification.metrics.axis == Axis.vertical,
-          child: Padding(
-            padding: EdgeInsets.only(right: gutter),
-            child: table,
-          ),
-        );
-      }
-      return ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: table,
+          );
+        },
       );
-    },
-  );
 
   static const _rowDivider = BoxDecoration(
     border: Border(bottom: BorderSide(color: workspaceBorder)),
@@ -303,7 +312,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     }
     if (visible != label) content = Tooltip(message: label, child: content);
     return Semantics(
-      key: ValueKey('home-network-column:${column.name}'),
+      key: ValueKey('network-column:${column.name}'),
       header: true,
       value: sorted
           ? _ascending
@@ -324,14 +333,15 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
 
   Widget _row(
     _PeerRow row,
-    String current,
+    String? current,
     List<double> widths,
     double height,
   ) {
     final language = widget.language;
     final (:peer, :site) = row;
     final domain = site?.authority ?? peer.url;
-    final selected = site?.toString() == current;
+    final selected = peer.url == current;
+    final trust = widget.trustByUrl[peer.url];
     Text value(Object? value, {Color? color, int lines = 1}) => Text(
       value?.toString() ?? '—',
       textAlign: TextAlign.start,
@@ -342,14 +352,14 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     String t(String ru, String en) => localized(language, ru, en);
     final cells = [
       HintTarget(
-        id: 'instance-site',
+        id: 'open',
         title: domain,
         color: hexMuted,
         child: Semantics(
           link: true,
           child: TextButton(
-            key: ValueKey('home-instance-site:${peer.url}'),
-            onPressed: site == null ? null : () => widget.open(site),
+            key: ValueKey('open:${peer.url}'),
+            onPressed: site == null ? null : () => widget.open(peer.url),
             style: TextButton.styleFrom(
               padding: EdgeInsets.zero,
               minimumSize: Size.zero,
@@ -362,11 +372,34 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
                 decoration: TextDecoration.underline,
               ),
             ),
-            child: Text(
-              domain,
-              textAlign: TextAlign.start,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  domain,
+                  textAlign: TextAlign.start,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (selected || trust != null && trust != 'Trust')
+                  Text(
+                    selected
+                        ? t('Текущий', 'Current')
+                        : trustLabel(language, trust!),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: selected
+                          ? addColor
+                          : trustStatusTone(trust!).color,
+                      fontSize: 12,
+                      height: 1.0,
+                      fontWeight: FontWeight.w400,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -385,7 +418,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
       _flags(peer.flags, language),
     ];
     return SizedBox(
-      key: ValueKey('home-network-row:${peer.url}'),
+      key: ValueKey('network-row:${peer.url}'),
       height: height,
       child: DecoratedBox(
         decoration: _rowDivider,

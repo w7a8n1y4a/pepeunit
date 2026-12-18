@@ -8,10 +8,14 @@ import '../../app_scope.dart';
 import '../../locale/languages.dart';
 import '../../navigation/pick.dart';
 import '../../units/unit.dart';
+import '../../units/unit_overview.dart';
 import '../../units/unit_view.dart';
 import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
+import '../workspace/workspace_page.dart';
+import 'unit_connection.dart';
 import 'units_chrome.dart';
+import 'units_overview.dart';
 
 /// The unit catalog also serves as a picker for units and their nodes.
 class UnitsPage extends StatefulWidget {
@@ -42,11 +46,64 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
   List<Unit> _units = const [];
   var _count = 0;
   final _local = UnitQuery();
+  (String?, String?, String?)? _session;
+  UnitOverview? _overview;
+  bool _overviewLoading = false;
+  String? _overviewFailure;
+  int _overviewRequest = 0;
 
   @override
   int scopeOf(UnitsPage widget) => widget.scope;
 
   UnitQuery _query(AppModel model) => widget.pick ? _local : model.unitQuery;
+
+  (String?, String?, String?) _scope(AppModel model) {
+    final target = model.target;
+    return (target?.url, target?.userUuid, target?.token);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final model = AppScope.of(context);
+    final scope = _scope(model);
+    if (_session == scope) return;
+    final reloadList = _session != null;
+    _session = scope;
+    _overview = null;
+    _overviewFailure = null;
+    _overviewLoading = false;
+    _overviewRequest++;
+    _units = const [];
+    _count = 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _session != scope) return;
+      if (!widget.pick && model.signedIn) unawaited(_loadOverview());
+      if (reloadList) retune();
+    });
+  }
+
+  Future<void> _loadOverview() async {
+    final model = AppScope.of(context);
+    if (!model.signedIn || _overviewLoading) return;
+    final request = ++_overviewRequest;
+    setState(() {
+      _overviewLoading = true;
+      _overviewFailure = null;
+    });
+    try {
+      final overview = await model.unitOverview();
+      if (!mounted || request != _overviewRequest) return;
+      setState(() => _overview = overview);
+    } catch (error) {
+      if (!mounted || request != _overviewRequest) return;
+      setState(() => _overviewFailure = '$error');
+    } finally {
+      if (mounted && request == _overviewRequest) {
+        setState(() => _overviewLoading = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,24 +111,13 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
     final language = model.vault.language;
     final query = _query(model);
     final limit = model.cappedLimit(catalogPageSize);
-    return CatalogPage(
+    final catalog = CatalogPage(
       language: language,
       title: widget.pick
           ? localized(language, 'Выбор аппарата', 'Choose a unit')
           : localized(language, 'Аппараты', 'Units'),
       onBack: widget.pick ? () => givePick(context, null) : null,
-      primaryAction: !widget.pick && model.signedIn
-          ? CatalogButton(
-              label: localized(language, 'Создать аппарат', 'Create unit'),
-              icon: Icons.add,
-              hint: 'catalog-create',
-              primary: true,
-              onPressed: () async {
-                await context.push('/units/new');
-                if (mounted) retune();
-              },
-            )
-          : null,
+      embedded: !widget.pick,
       search: CatalogSearchField(
         label: localized(language, 'Поиск по названию', 'Search by name'),
         value: query.text,
@@ -158,23 +204,69 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
       busy: loading,
       failure: failure,
       retry: load,
+      results: !widget.pick && _units.isNotEmpty
+          ? UnitResults(units: _units, model: model, onOpen: _open)
+          : null,
       items: [
-        for (final unit in _units)
-          CatalogCard(
-            key: ValueKey('unit:${unit.uuid}'),
-            title: unit.name,
-            detail: [
-              unitVisibilityLabel(language, unit.visibility),
-              if ((unit.currentTag ?? unit.tag ?? unit.branch).isNotEmpty)
-                unit.currentTag ?? unit.tag ?? unit.branch,
-            ].join(' · '),
-            icon: 'assets/icons/sections/micro.svg',
-            hint: 'unit',
-            location: widget.pick ? null : '/units/${unit.uuid}',
-            image: model.cachedIcon(unit.iconUuid),
-            onTap: () => _open(unit.uuid),
+        if (widget.pick)
+          for (final unit in _units)
+            CatalogCard(
+              key: ValueKey('unit:${unit.uuid}'),
+              title: unit.name,
+              detail: [
+                unitVisibilityLabel(language, unit.visibility),
+                if ((unit.currentTag ?? unit.tag ?? unit.branch).isNotEmpty)
+                  unit.currentTag ?? unit.tag ?? unit.branch,
+              ].join(' · '),
+              icon: 'assets/icons/sections/micro.svg',
+              hint: 'unit',
+              image: model.cachedIcon(unit.iconUuid),
+              onTap: () => _open(unit.uuid),
+            ),
+      ],
+    );
+    if (widget.pick) return catalog;
+    return WorkspacePage(
+      title: localized(language, 'Аппараты', 'Units'),
+      actions: [
+        if (model.signedIn)
+          CatalogButton(
+            label: localized(language, 'Связать топики', 'Connect topics'),
+            icon: Icons.link,
+            hint: 'connect-topics',
+            onPressed: () => showUnitConnection(context),
           ),
       ],
+      primaryAction: model.signedIn
+          ? CatalogButton(
+              label: localized(language, 'Создать аппарат', 'Create unit'),
+              icon: Icons.add,
+              hint: 'catalog-create',
+              primary: true,
+              onPressed: () async {
+                await context.push('/units/new');
+                if (!mounted) return;
+                retune();
+                unawaited(_loadOverview());
+              },
+            )
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 18,
+        children: [
+          if (model.signedIn)
+            UnitsOverview(
+              language: language,
+              overview: _overview,
+              loading: _overviewLoading,
+              failure: _overviewFailure,
+              onRefresh: _loadOverview,
+              onOpen: _open,
+            ),
+          catalog,
+        ],
+      ),
     );
   }
 
@@ -188,20 +280,22 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
       givePick(context, uuid);
     } else {
       await context.push('/units/$uuid');
-      if (mounted) load();
+      if (!mounted) return;
+      unawaited(load());
+      unawaited(_loadOverview());
     }
   }
 
   @override
   Future<VoidCallback?> fetch(AppModel model) async {
-    final target = model.target?.url;
+    final scope = _scope(model);
     final page = await model.listUnits(
       offset: offset,
       limit: model.cappedLimit(catalogPageSize),
       query: _query(model),
       ioTypes: widget._nodeTypes,
     );
-    if (model.target?.url != target) return null;
+    if (_scope(model) != scope) return null;
     unawaited(model.ensureIcons(page.units.map((unit) => unit.iconUuid)));
     return () {
       _units = page.units;

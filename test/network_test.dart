@@ -14,7 +14,6 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
-import 'package:pepeunit_client/features/workspace/detail_layout.dart';
 import 'package:pepeunit_client/instances/directory_user.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
@@ -1069,18 +1068,15 @@ void main() {
     final dcCard = find.byKey(const ValueKey('open:$_dc'));
     expect(unitCard, findsOneWidget);
     expect(dcCard, findsOneWidget);
-    final artwork = find.byKey(const ValueKey('catalog-card-artwork'));
-    final unitArtwork = find.descendant(of: unitCard, matching: artwork);
-    final dcArtwork = find.descendant(of: dcCard, matching: artwork);
-    final artworkBounds = tester.getRect(unitArtwork);
-    final cardBounds = tester.getRect(unitCard);
-    expect(tester.getSize(unitArtwork), tester.getSize(dcArtwork));
-    final inset = cardBounds.width * detailPortraitInset / detailPortraitWidth;
-    expect(artworkBounds.top - cardBounds.top, closeTo(inset, .01));
-    expect(artworkBounds.left - cardBounds.left, closeTo(inset, .01));
-    expect(cardBounds.right - artworkBounds.right, closeTo(inset, .01));
+    final unitRow = find.byKey(const ValueKey('network-row:$_unit'));
+    final dcRow = find.byKey(const ValueKey('network-row:$_dc'));
+    expect(tester.getSize(unitRow), tester.getSize(dcRow));
+    expect(
+      find.descendant(of: unitRow, matching: find.text('Ожидает')),
+      findsOneWidget,
+    );
     expect(find.text('Фильтры'), findsOneWidget);
-    expect(find.text('Пользователи'), findsNothing);
+    expect(find.byKey(const ValueKey('network-column:users')), findsOneWidget);
     final settingsButton = find.text('Настройки поиска');
     final createButton = find.text('Добавить инстанс');
     final createBounds = tester.getRect(

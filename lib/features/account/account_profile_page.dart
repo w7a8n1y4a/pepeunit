@@ -146,6 +146,9 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
               const gap = 16.0;
               final width = constraints.maxWidth;
               final stacked = width < 590;
+              final panelWidth = stacked
+                  ? width
+                  : width - detailPortraitWidth - gap;
               final horizontal =
                   stacked && width >= detailPortraitHorizontalMinWidth;
               final account = _avatar(
@@ -156,11 +159,13 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
               );
               final identity = _identityPanel(
                 language,
-                inlineSave:
-                    (stacked ? width : width - detailPortraitWidth - gap) >=
-                    396,
+                inlineSave: panelWidth >= 396,
               );
-              final transfer = _transferPanel(language, host);
+              final transfer = _transferPanel(
+                language,
+                host,
+                compact: panelWidth < 356,
+              );
               if (stacked) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -379,14 +384,12 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     );
   }
 
-  Widget _transferPanel(String language, String? host) {
+  Widget _transferPanel(
+    String language,
+    String? host, {
+    required bool compact,
+  }) {
     final model = AppScope.of(context);
-    final send = host == null
-        ? localized(language, 'Отправить в избранный', 'Send to favorite')
-        : localized(language, 'Отправить на $host', 'Send to $host');
-    final receive = host == null
-        ? localized(language, 'Загрузить из избранного', 'Load from favorite')
-        : localized(language, 'Загрузить с $host', 'Load from $host');
     final cooldown = model.profileCooldownLeft;
     final canTransfer =
         !_busy && !_dirty && !model.profileLoading && host != null;
@@ -394,6 +397,34 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
       _ProfileAction.send,
       _ProfileAction.receive,
     });
+    final buttons = [
+      CatalogButton(
+        label: localized(language, 'Отправить', 'Send'),
+        semanticLabel: host == null
+            ? localized(language, 'Отправить в избранный', 'Send to favorite')
+            : localized(language, 'Отправить на $host', 'Send to $host'),
+        icon: Icons.upload_outlined,
+        hint: 'profile-send',
+        fullWidth: true,
+        onPressed: canTransfer && cooldown == Duration.zero
+            ? () => _transfer(true, host)
+            : null,
+      ),
+      CatalogButton(
+        label: localized(language, 'Загрузить', 'Load'),
+        semanticLabel: host == null
+            ? localized(
+                language,
+                'Загрузить из избранного',
+                'Load from favorite',
+              )
+            : localized(language, 'Загрузить с $host', 'Load from $host'),
+        icon: Icons.download_outlined,
+        hint: 'profile-receive',
+        fullWidth: true,
+        onPressed: canTransfer ? () => _transfer(false, host) : null,
+      ),
+    ];
     return WorkspaceSurface(
       key: const ValueKey('profile-transfer'),
       padding: const EdgeInsets.all(18),
@@ -405,26 +436,34 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
             localized(language, 'Обмен профилем', 'Profile sync'),
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              _button(
-                send,
-                'profile-send',
-                canTransfer && cooldown == Duration.zero
-                    ? () => _transfer(true, host)
-                    : null,
-                icon: Icons.upload_outlined,
-              ),
-              _button(
-                receive,
-                'profile-receive',
-                canTransfer ? () => _transfer(false, host) : null,
-                icon: Icons.download_outlined,
-              ),
-            ],
-          ),
+          if (host != null)
+            Row(
+              spacing: 8,
+              children: [
+                const Icon(
+                  Icons.dns_outlined,
+                  size: 16,
+                  color: workspaceSecondary,
+                ),
+                Expanded(
+                  child: Text(
+                    host,
+                    style: const TextStyle(color: workspaceSecondary),
+                  ),
+                ),
+              ],
+            ),
+          if (compact)
+            Column(
+              spacing: 8,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: buttons,
+            )
+          else
+            Row(
+              spacing: 8,
+              children: [for (final button in buttons) Expanded(child: button)],
+            ),
           if (model.profileLoading ||
               _pending == _ProfileAction.send ||
               _pending == _ProfileAction.receive)

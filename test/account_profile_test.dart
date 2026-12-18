@@ -524,10 +524,7 @@ void main() {
         tester.getRect(transferPanel).bottom,
       );
       expect(
-        find.descendant(
-          of: transferPanel,
-          matching: find.text('Отправить в избранный'),
-        ),
+        find.descendant(of: transferPanel, matching: find.text('Отправить')),
         findsOneWidget,
       );
       final download = find.widgetWithText(CatalogButton, 'Скачать ключ');
@@ -546,17 +543,13 @@ void main() {
       expect(tester.getCenter(signOut).dy, tester.getCenter(back).dy);
       expect(
         tester
-            .widget<TextButton>(
-              find.widgetWithText(TextButton, 'Отправить в избранный'),
-            )
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Отправить'))
             .onPressed,
         isNull,
       );
       expect(
         tester
-            .widget<TextButton>(
-              find.widgetWithText(TextButton, 'Загрузить из избранного'),
-            )
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Загрузить'))
             .onPressed,
         isNull,
       );
@@ -661,14 +654,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final login = find.byKey(const ValueKey('login-field'));
-    final send = find.widgetWithText(
-      TextButton,
-      'Отправить на unit.pepeunit.com',
-    );
-    final pull = find.widgetWithText(
-      TextButton,
-      'Загрузить с unit.pepeunit.com',
-    );
+    final send = find.widgetWithText(TextButton, 'Отправить');
+    final pull = find.widgetWithText(TextButton, 'Загрузить');
+    expect(find.text('unit.pepeunit.com'), findsWidgets);
 
     await tester.enterText(login, 'saved-login');
     await tester.pump();

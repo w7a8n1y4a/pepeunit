@@ -21,6 +21,7 @@ import '../../locale/languages.dart';
 import '../code/code_highlight.dart';
 import '../code/code_syntax.dart';
 import '../code/code_view.dart';
+import '../workspace/workspace_selection.dart';
 import 'library_theme.dart';
 
 /// Where a rendered diagram comes from. The service gets the diagram text in
@@ -449,8 +450,8 @@ class _MdViewState extends State<MdView> {
   @override
   Widget build(BuildContext context) {
     if (widget.inline) {
-      return SelectionArea(
-        child: Column(
+      return WorkspaceSelection(
+        Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (var i = 0; i < widget.doc.blocks.length; i++)
@@ -484,8 +485,8 @@ class _MdViewState extends State<MdView> {
           controller: _scroll,
           child: NotificationListener<ScrollNotification>(
             onNotification: _scrolled,
-            child: SelectionArea(
-              child: CustomScrollView(
+            child: WorkspaceSelection(
+              CustomScrollView(
                 controller: _scroll,
                 // Leave room to lay out the next blocks without opening a
                 // second full screen of tables and code fences on first paint.

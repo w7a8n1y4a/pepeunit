@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show ViewportOffset;
 
 import '../../hive/hex_scene.dart';
 import '../line_selection.dart';
+import '../workspace/workspace_selection.dart';
 import 'code_highlight.dart';
 import 'editor_text_field.dart';
 
@@ -262,8 +263,8 @@ class _CodeViewState extends State<CodeView> {
     final strut = codeStrut(layout.fontSize);
     return CodeScrollbar(
       controller: _scroll,
-      child: SelectionArea(
-        child: _CodeLineList(
+      child: WorkspaceSelection(
+        _CodeLineList(
           controller: _scroll,
           padding: const EdgeInsets.only(right: codeBarRoom),
           itemCount: layout.lines.length,
@@ -463,8 +464,8 @@ class _LogViewState extends State<LogView> {
   Widget build(BuildContext context) {
     return CodeScrollbar(
       controller: _scroll,
-      child: SelectionArea(
-        child: _CodeLineList(
+      child: WorkspaceSelection(
+        _CodeLineList(
           controller: _scroll,
           reverse: true,
           padding: EdgeInsets.only(

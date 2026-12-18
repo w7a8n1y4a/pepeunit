@@ -16,6 +16,7 @@ import '../locale/failure.dart';
 import '../registry/repo.dart';
 import '../units/manifest.dart';
 import '../units/unit.dart';
+import '../units/unit_overview.dart';
 
 class ApiException implements Exception {
   ApiException(this.status, this.body, {this.retryAfterSeconds});
@@ -806,6 +807,11 @@ class PepeunitApi {
   Future<Unit> readUnit(String token, String uuid) async {
     final response = await _send('GET', '/units/$uuid', token: token);
     return Unit.fromJson(_object(response));
+  }
+
+  Future<UnitOverview> unitOverview(String token) async {
+    final response = await _send('GET', '/units/overview', token: token);
+    return UnitOverview.fromJson(_object(response));
   }
 
   Future<UnitDocumentation> unitDocumentation(String token, String uuid) async {

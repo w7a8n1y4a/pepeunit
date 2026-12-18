@@ -45,7 +45,7 @@ class InstanceStatisticsStrip extends StatelessWidget {
           ),
         StatisticsTile(
           id: 'repositories',
-          label: t('Репозитории', 'Repositories'),
+          label: t('Публичные репозитории', 'Public repositories'),
           value: count(repositories),
           color: const Color(0xFFC5B3FF),
           hint: favoriteRepositories
@@ -54,7 +54,7 @@ class InstanceStatisticsStrip extends StatelessWidget {
         ),
         StatisticsTile(
           id: 'devices',
-          label: t('Аппараты', 'Units'),
+          label: t('Публичные аппараты', 'Public units'),
           value: count(devices),
           color: const Color(0xFF89C9FF),
         ),

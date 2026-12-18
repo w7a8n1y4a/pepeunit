@@ -42,6 +42,11 @@ String noticeTypeLabel(String language, String type) => switch (type) {
     'Оповещение DataPipe',
     'DataPipe alert',
   ),
+  'FirmwareUpdateFailed' => localized(
+    language,
+    'Ошибка обновления прошивки',
+    'Firmware update failed',
+  ),
   'IntegrationTests' => localized(
     language,
     'Интеграционные тесты',
@@ -87,6 +92,8 @@ String noticeIcon(String type) {
       return 'assets/icons/sections/micro.svg';
     case 'DataPipeAlert':
       return 'assets/icons/objects/pipe.svg';
+    case 'FirmwareUpdateFailed':
+      return 'assets/icons/status/error.svg';
     case 'IntegrationTests':
       return 'assets/icons/objects/rorschach.svg';
     case 'ScanAllPeers':

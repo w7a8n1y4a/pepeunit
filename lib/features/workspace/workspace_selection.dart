@@ -1,16 +1,53 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SelectedContent;
+import 'package:flutter/services.dart';
 
 import '../../app_scope.dart';
+import '../../desktop/desktop_channel.dart';
 import '../../locale/languages.dart';
 
 /// Gives a page or a separate panel its own set of selectable text.
-class WorkspaceSelection extends StatelessWidget {
+class WorkspaceSelection extends StatefulWidget {
   const WorkspaceSelection(this.child, {super.key});
 
   final Widget child;
 
   @override
+  State<WorkspaceSelection> createState() => _WorkspaceSelectionState();
+}
+
+class _WorkspaceSelectionState extends State<WorkspaceSelection> {
+  Timer? _primary;
+
+  @override
+  void dispose() {
+    _primary?.cancel();
+    super.dispose();
+  }
+
+  void _publish(SelectedContent? selection) {
+    _primary?.cancel();
+    final text = selection?.plainText;
+    if (text == null || text.isEmpty) return;
+    _primary = Timer(const Duration(milliseconds: 60), () async {
+      try {
+        await desktopChannel.invokeMethod<void>('setPrimarySelection', text);
+      } on MissingPluginException {
+        return;
+      } on PlatformException {
+        return;
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) => SelectionArea(
+    onSelectionChanged: !kIsWeb && defaultTargetPlatform == TargetPlatform.linux
+        ? _publish
+        : null,
     contextMenuBuilder: (context, region) {
       final language = context
           .dependOnInheritedWidgetOfExactType<AppScope>()
@@ -33,6 +70,6 @@ class WorkspaceSelection extends StatelessWidget {
         ],
       );
     },
-    child: child,
+    child: widget.child,
   );
 }

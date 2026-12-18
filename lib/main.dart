@@ -604,6 +604,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                     builder: (context, state) => UnitIoPage(
                       unitUuid: state.pathParameters['uuid']!,
                       uuid: state.pathParameters['io']!,
+                      openPipe: state.uri.queryParameters['view'] == 'pipe',
                       editorExit: _pipeEditorExit,
                       editorRouteKey: state.pageKey,
                     ),

@@ -1,18 +1,23 @@
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/desktop/desktop_channel.dart';
 import 'package:pepeunit_client/features/code/code_highlight.dart';
 import 'package:pepeunit_client/features/code/code_modal.dart';
 import 'package:pepeunit_client/features/code/code_view.dart';
+import 'package:pepeunit_client/features/library/md_view.dart';
 import 'package:pepeunit_client/features/network/network_chrome.dart';
 import 'package:pepeunit_client/features/units/name_pick_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/library/markdown.dart';
 import 'package:pepeunit_client/navigation/pick.dart';
 import 'package:pepeunit_client/units/code_format.dart';
 
@@ -173,6 +178,86 @@ void main() {
       'row 2\nrow 1\nrow 0',
     );
   });
+
+  testWidgets('Linux mouse selections in Markdown and code reach X11', (
+    tester,
+  ) async {
+    const markdown = 'Проверка выделения';
+    const code = 'gpio = 17';
+    final selections = <String>[];
+    final clipboard = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(desktopChannel, (call) async {
+      if (call.method == 'setPrimarySelection') {
+        selections.add(call.arguments as String);
+      }
+      return null;
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(desktopChannel, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    await open(
+      tester,
+      home: (context) => Column(
+        children: [
+          Expanded(
+            child: MdView(
+              doc: parseMarkdown(markdown),
+              font: 16,
+              accent: Colors.blue,
+              canOpen: (_) => false,
+              onOpen: (_) {},
+            ),
+          ),
+          Expanded(
+            child: CodeView(
+              layout: CodeLayout.of(
+                context,
+                text: code,
+                fontSize: 16,
+                width: 540,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    for (final (index, text) in [markdown, code].indexed) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.byWidgetPredicate(
+          (widget) => widget is RichText && widget.text.toPlainText() == text,
+        ),
+      );
+      final bounds = paragraph
+          .getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: text.length),
+          )
+          .single
+          .toRect();
+      final drag = await tester.startGesture(
+        paragraph.localToGlobal(bounds.centerLeft + const Offset(1, 0)),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveTo(paragraph.localToGlobal(bounds.centerRight));
+      await drag.up();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(selections.last, text);
+      expect(clipboard, hasLength(index));
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(clipboard.last, text);
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 
   test(
     'a pick answers the opener, typed, and a new pick closes the old',

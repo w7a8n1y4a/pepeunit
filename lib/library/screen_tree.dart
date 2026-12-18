@@ -69,14 +69,6 @@ const screenRoot = '/';
 const screenTree = <ScreenNode>[
   ScreenNode('/', ScreenKind.card, 'Главная', 'Home', open: true),
   ScreenNode(
-    '/#instance-site',
-    ScreenKind.cell,
-    'Сайт инстанса',
-    'Instance site',
-    tone: 'peers',
-    need: ScreenNeed.target,
-  ),
-  ScreenNode(
     '/background-only',
     ScreenKind.card,
     'Только фон',
@@ -326,6 +318,18 @@ const screenTree = <ScreenNode>[
     'Поиск аппаратов',
     'Unit search',
     open: true,
+  ),
+  ScreenNode(
+    '/units/search#connect-topics',
+    ScreenKind.cell,
+    'Связать топики',
+    'Connect topics',
+  ),
+  ScreenNode(
+    '/units/search#refresh-unit-overview',
+    ScreenKind.cell,
+    'Обновить сводку',
+    'Refresh overview',
   ),
   ScreenNode(
     '/units/new',
@@ -642,6 +646,20 @@ const screenTree = <ScreenNode>[
     tone: 'io',
   ),
   ScreenNode(
+    '/units/:uuid#connect-topic',
+    ScreenKind.cell,
+    'Связать топик',
+    'Connect topic',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode(
+    '/units/:uuid#topic-datapipe',
+    ScreenKind.cell,
+    'Настроить DataPipe топика',
+    'Configure topic DataPipe',
+    need: ScreenNeed.creator,
+  ),
+  ScreenNode(
     '/units/:uuid/io/:io',
     ScreenKind.menu,
     'Вход или выход',
@@ -865,6 +883,26 @@ const screenTree = <ScreenNode>[
     'Добавить инстанс',
     'Add instance',
     tone: 'add',
+  ),
+  ScreenNode(
+    '/peers/search#open',
+    ScreenKind.cell,
+    'Открыть инстанс',
+    'Open instance',
+  ),
+  ScreenNode(
+    '/peers/search#refresh-overview',
+    ScreenKind.cell,
+    'Обновить сводку',
+    'Refresh overview',
+    need: ScreenNeed.target,
+  ),
+  ScreenNode(
+    '/peers/search#moderation',
+    ScreenKind.cell,
+    'Модерация',
+    'Moderation',
+    need: ScreenNeed.staff,
   ),
   ScreenNode(
     '/peers/search#settings',
@@ -1521,6 +1559,12 @@ const screenTree = <ScreenNode>[
     ScreenKind.cell,
     'Настройки уведомлений',
     'Alert settings',
+  ),
+  ScreenNode(
+    '/alerts#notification-device',
+    ScreenKind.cell,
+    'Открыть аппарат',
+    'Open device',
   ),
   ScreenNode('/alerts/types', ScreenKind.list, 'Типы', 'Types', open: true),
   ScreenNode(

@@ -20,6 +20,7 @@ void main() {
     expect(noticeTypesForRole('User'), [
       'UnitDailySummary',
       'DataPipeAlert',
+      'FirmwareUpdateFailed',
       'UpdateRepo',
       'UpdateUnitsFirmware',
     ]);
@@ -27,6 +28,7 @@ void main() {
       'InstanceDailyState',
       'UnitDailySummary',
       'DataPipeAlert',
+      'FirmwareUpdateFailed',
       'IntegrationTests',
       'ScanAllPeers',
       'ScanPeer',
@@ -269,9 +271,10 @@ void main() {
       const second = Notice(
         uuid: 'n-2',
         created: '',
-        type: 'UpdateRepo',
-        smallText: 'another notification',
-        tableText: 'repository details',
+        type: 'FirmwareUpdateFailed',
+        smallText: 'Zigbee Station firmware update failed',
+        tableText: 'Firmware rollback failed',
+        unit: (uuid: 'zigbee', name: 'Zigbee Station'),
         isRead: true,
       );
       final api = _NoticeApi();
@@ -290,15 +293,15 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('notice:n-1')));
       await tester.pump();
       expect(find.text('unit | 1'), findsOneWidget);
-      expect(find.text('another notification'), findsOneWidget);
+      expect(find.text('Zigbee Station'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('notice:n-2')));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsOneWidget);
-      expect(find.text('repository details'), findsOneWidget);
+      expect(find.text('Firmware rollback failed'), findsOneWidget);
       pending.complete(api.notice.copyWith(isRead: true));
       await tester.pumpAndSettle();
-      expect(find.text('repository details'), findsOneWidget);
+      expect(find.text('Firmware rollback failed'), findsOneWidget);
       expect(find.text('unit | 1'), findsNothing);
       expect(api.marked, ['n-1']);
     },

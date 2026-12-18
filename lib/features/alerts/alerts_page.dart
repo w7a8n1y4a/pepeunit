@@ -15,6 +15,7 @@ import '../code/code_view.dart';
 import '../line_input.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_selection.dart';
 import 'alerts_chrome.dart';
 
 class AlertsPage extends StatefulWidget {
@@ -39,6 +40,7 @@ class _AlertsPageState extends State<AlertsPage> {
   Object? _bulkRead;
   String? _detailFailure;
   Notice? _open;
+  int _openIndex = 0;
   var _showFilters = false;
   String _search = '';
   final _typing = SearchDelay();
@@ -110,81 +112,47 @@ class _AlertsPageState extends State<AlertsPage> {
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
-    return LayoutBuilder(
-      builder: (context, bounds) {
-        final split = bounds.maxWidth >= 940 && bounds.maxHeight >= 420;
-        final notice = _open;
-        if (!split && notice != null) {
-          return PopScope<Object?>(
-            canPop: false,
-            onPopInvokedWithResult: (didPop, _) {
-              if (!didPop) _closeNotice();
-            },
-            child: _details(model, notice),
-          );
-        }
-        final inbox = _inbox(model);
-        return WorkspacePage(
-          title: localized(language, 'Уведомления', 'Alerts'),
-          scrollable: false,
-          actions: [
-            if (model.vault.hasKey && GoRouter.maybeOf(context) != null)
-              CatalogButton(
-                label: localized(
-                  language,
-                  'Настройки уведомлений',
-                  'Alert settings',
-                ),
-                icon: Icons.settings_outlined,
-                hint: 'settings',
-                onPressed: () => context.push('/people/settings/alerts'),
-              ),
-          ],
-          primaryAction: CatalogButton(
-            label: localized(language, 'Прочитать все', 'Read all'),
-            icon: Icons.done_all,
-            hint: 'button-read-all',
-            primary: true,
-            onPressed:
-                _loading ||
-                    _reads.isNotEmpty ||
-                    _bulkRead != null ||
-                    !model.signedIn
-                ? null
-                : _readAll,
-          ),
-          child: split
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      width: (bounds.maxWidth * 0.32).clamp(320, 420),
-                      child: inbox,
-                    ),
-                    const SizedBox(width: 20),
-                    Expanded(
-                      child: notice == null
-                          ? WorkspaceSurface(
-                              child: Center(
-                                child: Text(
-                                  localized(
-                                    language,
-                                    'Выберите уведомление',
-                                    'Select a notification',
-                                  ),
-                                  style: const TextStyle(
-                                    color: workspaceSecondary,
-                                  ),
-                                ),
-                              ),
-                            )
-                          : _readingPane(model, notice),
-                    ),
-                  ],
-                )
-              : inbox,
-        );
+    final notice = _open;
+    return PopScope<Object?>(
+      canPop: notice == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && notice != null) _closeNotice();
       },
+      child: notice?.hasLog == true
+          ? _details(model, notice!)
+          : WorkspacePage(
+              title: localized(language, 'Уведомления', 'Alerts'),
+              maxWidth: 980,
+              scrollable: false,
+              onBack: notice == null ? null : _closeNotice,
+              actions: [
+                if (model.vault.hasKey && GoRouter.maybeOf(context) != null)
+                  CatalogButton(
+                    label: localized(
+                      language,
+                      'Настройки уведомлений',
+                      'Alert settings',
+                    ),
+                    icon: Icons.settings_outlined,
+                    hint: 'settings',
+                    onPressed: () => context.push('/people/settings/alerts'),
+                  ),
+              ],
+              primaryAction: CatalogButton(
+                label: localized(language, 'Прочитать все', 'Read all'),
+                icon: Icons.done_all,
+                hint: 'button-read-all',
+                primary: true,
+                onPressed:
+                    _loading ||
+                        _reads.isNotEmpty ||
+                        _bulkRead != null ||
+                        !model.signedIn
+                    ? null
+                    : _readAll,
+              ),
+              child: _inbox(model),
+            ),
     );
   }
 
@@ -195,9 +163,17 @@ class _AlertsPageState extends State<AlertsPage> {
     final limit = _limit(model);
     final archive = _archive;
     final count = archive?.items.length ?? page?.count ?? 0;
-    final items = archive == null
-        ? page?.items ?? const <Notice>[]
-        : archive.items.skip(_offset).take(limit);
+    final items = [
+      if (archive == null)
+        ...?page?.items
+      else
+        ...archive.items.skip(_offset).take(limit),
+    ];
+    // Keep an expanded card visible after opening marks it as read.
+    if (_open case final active?
+        when !items.any((notice) => notice.uuid == active.uuid)) {
+      items.insert(_openIndex.clamp(0, items.length), active);
+    }
     final role = model.target?.role;
     model.alignNoticeTypes(role);
     final failure = _failure ?? _listFailure;
@@ -281,30 +257,30 @@ class _AlertsPageState extends State<AlertsPage> {
               localized(language, 'Нет уведомлений', 'No notifications'),
             ),
           ),
-        if (items.isNotEmpty)
-          WorkspaceSurface(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (index, notice) in items.indexed) ...[
-                  if (index > 0)
-                    const Divider(height: 1, color: workspaceBorder),
-                  _noticeRow(model, notice),
-                ],
-              ],
-            ),
+        for (final (index, notice) in items.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _noticeCard(model, notice, index),
           ),
       ],
     );
   }
 
-  Widget _noticeRow(AppModel model, Notice notice) {
+  Widget _noticeCard(AppModel model, Notice notice, int index) {
     final language = model.vault.language;
     final title = noticeTypeLabel(language, notice.type);
     final status = noticeStatusLabel(language, read: notice.isRead);
     final selected = notice.uuid == _open?.uuid;
-    void open() => _openNotice(notice);
-    return HintTarget(
+    void open() {
+      if (selected) {
+        _closeNotice();
+      } else {
+        _openIndex = index;
+        _openNotice(notice);
+      }
+    }
+
+    final headline = HintTarget(
       key: ValueKey('notice:${notice.uuid}'),
       id: 'notice',
       title: title,
@@ -349,7 +325,15 @@ class _AlertsPageState extends State<AlertsPage> {
                                 : FontWeight.bold,
                           ),
                         ),
-                        if (notice.smallText.isNotEmpty)
+                        if (notice.unit case final unit?)
+                          Text(
+                            unit.name,
+                            style: const TextStyle(color: workspaceSecondary),
+                          ),
+                        if (notice.unit == null &&
+                            notice.smallText.isNotEmpty &&
+                            (!selected ||
+                                notice.smallText != _noticeText(notice)))
                           Text(
                             notice.smallText,
                             maxLines: 2,
@@ -368,8 +352,12 @@ class _AlertsPageState extends State<AlertsPage> {
                   ),
                   const SizedBox(width: 8),
                   Icon(
-                    notice.isRead ? Icons.chevron_right : Icons.circle,
-                    size: notice.isRead ? 18 : 8,
+                    selected
+                        ? Icons.expand_less
+                        : notice.isRead
+                        ? Icons.expand_more
+                        : Icons.circle,
+                    size: notice.isRead || selected ? 18 : 8,
                     color: notice.isRead ? workspaceSecondary : alertsColor,
                   ),
                 ],
@@ -377,6 +365,59 @@ class _AlertsPageState extends State<AlertsPage> {
             ),
           ),
         ),
+      ),
+    );
+    return WorkspaceSurface(
+      color: selected ? alertsColor.withValues(alpha: .60) : workspaceBorder,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          headline,
+          if (selected)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+              child: Column(
+                spacing: 10,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_reads.containsKey(notice.uuid))
+                    const LinearProgressIndicator(minHeight: 2),
+                  if (_detailFailure case final failure?)
+                    CatalogError(
+                      language: language,
+                      error: failure,
+                      retry: () => _openNotice(notice),
+                    ),
+                  if (_noticeText(notice).isNotEmpty)
+                    WorkspaceSelection(
+                      Text(_noticeText(notice), style: codeMono(13)),
+                    ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (notice.unit case final unit?
+                          when GoRouter.maybeOf(context) != null)
+                        CatalogButton(
+                          label: localized(
+                            language,
+                            'Открыть аппарат',
+                            'Open device',
+                          ),
+                          icon: Icons.developer_board,
+                          hint: 'notification-device',
+                          onPressed: () => context.push(
+                            '/units/${Uri.encodeComponent(unit.uuid)}',
+                          ),
+                        ),
+                      if (_noticeText(notice).isNotEmpty)
+                        _copyNotice(language, _noticeText(notice)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -400,7 +441,7 @@ class _AlertsPageState extends State<AlertsPage> {
       onBack: _closeNotice,
       scrollable: false,
       actions: [_copyNotice(language, _noticeText(notice))],
-      child: _readingPane(model, notice, showHeader: false),
+      child: _readingPane(model, notice),
     );
   }
 
@@ -409,7 +450,7 @@ class _AlertsPageState extends State<AlertsPage> {
     return notice.tableText.isEmpty ? notice.smallText : notice.tableText;
   }
 
-  Widget _readingPane(AppModel model, Notice notice, {bool showHeader = true}) {
+  Widget _readingPane(AppModel model, Notice notice) {
     final language = model.vault.language;
     final text = _noticeText(notice);
     return WorkspaceSurface(
@@ -418,30 +459,6 @@ class _AlertsPageState extends State<AlertsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
-          if (showHeader)
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _detailTitle(language, notice),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    if (notice.created.isNotEmpty)
-                      Text(
-                        noticeWhen(notice.created, model.vault.timeZone),
-                        style: const TextStyle(color: workspaceSecondary),
-                      ),
-                  ],
-                ),
-                _copyNotice(language, text),
-              ],
-            ),
           if (_reads.containsKey(notice.uuid))
             const LinearProgressIndicator(minHeight: 2),
           if (_detailFailure case final failure?)
@@ -546,13 +563,19 @@ class _AlertsPageState extends State<AlertsPage> {
       capacity: limit,
     );
     if (next == null) return;
-    setState(() => _offset = next);
+    setState(() {
+      _offset = next;
+      _open = null;
+      _detailFailure = null;
+    });
     _reload();
   }
 
   void _searchFor(String value) {
     setState(() {
       _search = value;
+      _open = null;
+      _detailFailure = null;
       _resetSearch();
     });
     _typing.later(() {
@@ -683,5 +706,6 @@ class _NoticeSearch {
   bool matches(String language, Notice notice) =>
       noticeTypeLabel(language, notice.type).toLowerCase().contains(query) ||
       notice.type.toLowerCase().contains(query) ||
-      notice.smallText.toLowerCase().contains(query);
+      notice.smallText.toLowerCase().contains(query) ||
+      (notice.unit?.name.toLowerCase().contains(query) ?? false);
 }

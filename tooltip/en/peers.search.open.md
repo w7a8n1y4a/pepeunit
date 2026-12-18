@@ -1,1 +1,1 @@
-Opens the instance card. Color and labels show trust, latency, version and the favorite mark.
+Opens the instance card. The table shows its availability, version and trust status.

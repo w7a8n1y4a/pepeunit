@@ -123,7 +123,7 @@ void main() {
   });
 
   testWidgets(
-    'home shows network statistics, instances, and two history charts',
+    'home retains version history while Network shows sortable public counts',
     (tester) async {
       _size(tester, const Size(390, 844));
       const neighborOrigin = 'http://neighbor.example:8080';
@@ -152,6 +152,15 @@ void main() {
               '/api/v1/instance/dashboard/public/versions') {
             versionReads++;
             return versions.future;
+          }
+          if (request.url.path == instancePath) {
+            return http.Response('{"version":"1.6.1"}', 200);
+          }
+          if (request.url.path == '/api/v1/error-codes') {
+            return http.Response('{}', 200);
+          }
+          if (request.url.path.startsWith('/api/v1/peers')) {
+            return http.Response('{"count":0,"peers":[],"urls":[]}', 200);
           }
           expect(request.url.path, '/api/v1/instance/dashboard/public');
           dashboardReads++;
@@ -193,12 +202,7 @@ void main() {
         }),
       );
       addTearDown(api.close);
-      final opened = <Uri>[];
-      final model = AppModel(
-        store: MemoryVaultStore(),
-        api: (_) => api,
-        openLink: (uri) async => opened.add(uri),
-      );
+      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
       addTearDown(model.dispose);
       await tester.pumpWidget(
         AppScope(model: model, child: const PepeunitApp(background: false)),
@@ -207,28 +211,17 @@ void main() {
       expect(dashboardReads, 0);
       expect(deviceReads, 0);
       expect(versionReads, 0);
-      final table = find.byKey(const ValueKey('home-network-table'));
+      final table = find.byKey(const ValueKey('network-instances-table'));
       expect(table, findsNothing);
       final active = InstanceRecord(url: devInstanceUrl, active: true);
       model.vault.instances.add(active);
       model.notifyListeners();
       await tester.pump();
       await tester.pump();
-      expect(table, findsOneWidget);
-      expect(deviceReads, 1);
-      final statistics = find.byKey(const ValueKey('home-network-statistics'));
-      final deviceChart = find.byType(NetworkDeviceHistory);
-      final versionChart = find.byType(NetworkVersionHistory);
-      expect(
-        tester.getTopLeft(statistics).dy,
-        lessThan(tester.getTopLeft(table).dy),
-      );
-      expect(
-        tester.getTopLeft(table).dy,
-        lessThan(tester.getTopLeft(deviceChart).dy),
-      );
-      expect(find.text('История версий инстансов'), findsNothing);
+      expect(dashboardReads, 0);
+      expect(deviceReads, 0);
       expect(versionReads, 1);
+      expect(table, findsNothing);
       versions.complete(
         http.Response(
           jsonEncode({
@@ -243,10 +236,21 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.byType(NetworkDeviceHistory), findsNothing);
+      expect(find.byType(NetworkVersionHistory), findsOneWidget);
+      final router = GoRouter.of(tester.element(find.byType(HomePage)));
+      router.go('/peers/search');
+      await tester.pumpAndSettle();
       expect(dashboardReads, 1);
+      expect(deviceReads, 0);
+      expect(table, findsOneWidget);
+      expect(find.byType(NetworkVersionHistory), findsNothing);
+      final statistics = find.byKey(
+        const ValueKey('network-overview-statistics'),
+      );
       expect(
-        tester.getTopLeft(deviceChart).dy,
-        lessThan(tester.getTopLeft(versionChart).dy),
+        tester.getTopLeft(statistics).dy,
+        lessThan(tester.getTopLeft(table).dy),
       );
       final statValues = {
         'active-instances': '2 шт.',
@@ -258,7 +262,7 @@ void main() {
       Offset? previous;
       final colors = <Color>{};
       for (final MapEntry(key: name, value: value) in statValues.entries) {
-        final tile = find.byKey(ValueKey('home-network-stat-$name'));
+        final tile = find.byKey(ValueKey('network-overview-stat-$name'));
         final position = tester.getTopLeft(tile);
         if (previous != null) {
           expect(position.dy, previous.dy);
@@ -283,7 +287,7 @@ void main() {
           'flags',
         ])
           find.descendant(
-            of: find.byKey(ValueKey('home-network-column:$column')),
+            of: find.byKey(ValueKey('network-column:$column')),
             matching: find.byType(Text),
           ),
       ];
@@ -303,7 +307,7 @@ void main() {
       );
       expect(horizontalPan, findsOneWidget);
       expect(
-        find.byKey(const ValueKey('home-network-vertical-scrollbar')),
+        find.byKey(const ValueKey('network-vertical-scrollbar')),
         findsNothing,
       );
       expect(headingLabels(), [
@@ -312,7 +316,7 @@ void main() {
         'Польз.',
         'Версия',
         'Репо',
-        'Апп.',
+        'Публ. апп.',
         'Проверка',
         'Добавлен',
         'Флаги',
@@ -322,10 +326,10 @@ void main() {
         expect(effectiveStyle(heading).fontSize, 16);
       }
       final currentRow = find.byKey(
-        const ValueKey('home-network-row:$devInstanceUrl'),
+        const ValueKey('network-row:$devInstanceUrl'),
       );
       final neighborRow = find.byKey(
-        const ValueKey('home-network-row:$neighborUrl'),
+        const ValueKey('network-row:$neighborUrl'),
       );
       expect(
         tester.getTopLeft(neighborRow).dy,
@@ -338,12 +342,8 @@ void main() {
           findsOneWidget,
         );
       }
-      final currentDomain = find.byKey(
-        const ValueKey('home-instance-site:$devInstanceUrl'),
-      );
-      final neighborDomain = find.byKey(
-        const ValueKey('home-instance-site:$neighborUrl'),
-      );
+      final currentDomain = find.byKey(const ValueKey('open:$devInstanceUrl'));
+      final neighborDomain = find.byKey(const ValueKey('open:$neighborUrl'));
       TextStyle? domainStyle(Finder finder) =>
           tester.widget<TextButton>(finder).style?.textStyle?.resolve({});
       expect(domainStyle(currentDomain)?.fontWeight, FontWeight.w700);
@@ -351,7 +351,17 @@ void main() {
       expect(domainStyle(currentDomain)?.fontSize, 16);
       List<Finder> values(Finder row) {
         final text = find.descendant(of: row, matching: find.byType(Text));
-        return [for (var index = 1; index <= 7; index++) text.at(index)];
+        final labelCount = find
+            .descendant(
+              of: find.descendant(of: row, matching: find.byType(TextButton)),
+              matching: find.byType(Text),
+            )
+            .evaluate()
+            .length;
+        return [
+          for (var index = labelCount; index < labelCount + 7; index++)
+            text.at(index),
+        ];
       }
 
       final currentValues = values(currentRow);
@@ -384,21 +394,26 @@ void main() {
       expect(flags.message!.split('\n'), hasLength(4));
       expect(find.text('T'), findsOneWidget);
       expect(find.text('F'), findsOneWidget);
-      expect(find.text('История версий инстансов'), findsOneWidget);
+      expect(find.text('История версий инстансов'), findsNothing);
       expect(find.byKey(const ValueKey('home-quick-start')), findsNothing);
       expect(find.text('Нагрузка инстанса за 7 дней'), findsNothing);
 
       await tester.tap(neighborDomain);
       await tester.pumpAndSettle();
-      expect(opened, [Uri.parse(neighborOrigin)]);
-      expect(find.byType(HomePage), findsOneWidget);
+      expect(find.byType(InstancePage), findsOneWidget);
+      expect(
+        tester.widget<InstancePage>(find.byType(InstancePage)).url,
+        neighborUrl,
+      );
+      router.pop();
+      await tester.pumpAndSettle();
 
-      tester.view.physicalSize = const Size(960, 844);
+      tester.view.physicalSize = const Size(1120, 844);
       await tester.pumpAndSettle();
       expect(horizontalPan, findsNothing);
-      expect(tester.getRect(table).right, lessThan(960));
+      expect(tester.getRect(table).right, lessThan(1120));
       expect(
-        find.byKey(const ValueKey('home-network-statistics-scrollbar')),
+        find.byKey(const ValueKey('network-overview-statistics-scrollbar')),
         findsNothing,
       );
 
@@ -410,7 +425,7 @@ void main() {
         'Пользователи',
         'Версия',
         'Репозитории',
-        'Аппараты',
+        'Публичные аппараты',
         'Последняя проверка',
         'Добавлен',
         'Флаги',
@@ -426,145 +441,156 @@ void main() {
       tester.view.physicalSize = const Size(320, 844);
       await tester.pumpAndSettle();
       expect(dashboardReads, 1);
-      expect(find.text('Настройки инстанса'), findsNothing);
+      expect(find.bySemanticsLabel('Модерация'), findsOneWidget);
       expect(table, findsOneWidget);
       expect(horizontalPan, findsOneWidget);
+      active.active = false;
+      model.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(statistics, findsNothing);
+      expect(table, findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('the Home table scrolls all instances and sorts the full list', (
-    tester,
-  ) async {
-    _size(tester, const Size(1440, 1080));
-    const count = 25;
-    String url(int index) => 'https://peer-$index.example$instancePath';
-    final model = AppModel(
-      store: MemoryVaultStore(),
-      client: MockClient((request) async {
-        final response = switch (request.url.path) {
-          '/api/v1/instance/dashboard/public' => {
-            'statistics': {
-              'active_instances': 25,
-              'repositories': 0,
-              'devices': 0,
-              'connections_percent': null,
-              'users': 300,
+  testWidgets(
+    'the Network table scrolls all instances and sorts the full list',
+    (tester) async {
+      _size(tester, const Size(1440, 1080));
+      const count = 25;
+      String url(int index) => 'https://peer-$index.example$instancePath';
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        client: MockClient((request) async {
+          final response = switch (request.url.path) {
+            '/api/v1/instance/dashboard/public' => {
+              'statistics': {
+                'active_instances': 25,
+                'repositories': 0,
+                'devices': 0,
+                'connections_percent': null,
+                'users': 300,
+              },
+              'instances': [
+                for (var index = 0; index < count; index++)
+                  {
+                    'url': url(index),
+                    'user_count': index,
+                    'repo_count': index == 1 ? 100 : index,
+                  },
+              ],
             },
-            'instances': [
-              for (var index = 0; index < count; index++)
-                {
-                  'url': url(index),
-                  'user_count': index,
-                  'repo_count': index == 1 ? 100 : index,
-                },
-            ],
-          },
-          '/api/v1/instance/dashboard/public/versions' => {
-            'version_history': [],
-          },
-          '/api/v1/instance/dashboard/public/devices' => {'device_history': []},
-          _ => throw StateError('Unexpected request to ${request.url.path}'),
-        };
-        return http.Response(jsonEncode(response), 200);
-      }),
-    );
-    addTearDown(model.dispose);
-    model.vault.instances.add(
-      InstanceRecord(url: devInstanceUrl, active: true),
-    );
-    await tester.pumpWidget(
-      AppScope(model: model, child: const PepeunitApp(background: false)),
-    );
-    await tester.pumpAndSettle();
+            '/api/v1/instance/dashboard/public/versions' => {
+              'version_history': [],
+            },
+            instancePath => {'version': '1.6.1'},
+            '/api/v1/error-codes' => <String, Object?>{},
+            '/api/v1/peers' => {'count': 0, 'peers': []},
+            '/api/v1/peers/addresses' => {'count': 0, 'urls': []},
+            _ => throw StateError('Unexpected request to ${request.url.path}'),
+          };
+          return http.Response(jsonEncode(response), 200);
+        }),
+      );
+      addTearDown(model.dispose);
+      model.vault.instances.add(
+        InstanceRecord(url: devInstanceUrl, active: true),
+      );
+      await tester.pumpWidget(
+        AppScope(model: model, child: const PepeunitApp(background: false)),
+      );
+      await tester.pumpAndSettle();
 
-    final table = find.byKey(const ValueKey('home-network-table'));
-    Finder domain(int index) =>
-        find.byKey(ValueKey('home-instance-site:${url(index)}'));
-    final scrollbar = find.byKey(
-      const ValueKey('home-network-vertical-scrollbar'),
-    );
-    expect(scrollbar, findsOneWidget);
-    final bar = tester.widget<RawScrollbar>(scrollbar);
-    expect(bar.thumbVisibility, isTrue);
-    expect(bar.interactive, isTrue);
-    final scroll = bar.controller!;
-    expect(scroll.position.axis, Axis.vertical);
-    expect(scroll.position.maxScrollExtent, greaterThan(0));
-    final firstRow = find.byKey(ValueKey('home-network-row:${url(count - 1)}'));
-    expect(
-      scroll.position.viewportDimension,
-      closeTo(20 * tester.getSize(firstRow).height, 1),
-    );
-    expect(domain(count - 1).hitTestable(), findsOneWidget);
-    expect(domain(0).hitTestable(), findsNothing);
+      final router = GoRouter.of(tester.element(find.byType(HomePage)));
+      router.go('/peers/search');
+      await tester.pumpAndSettle();
+      final table = find.byKey(const ValueKey('network-instances-table'));
+      Finder domain(int index) => find.byKey(ValueKey('open:${url(index)}'));
+      final scrollbar = find.byKey(
+        const ValueKey('network-vertical-scrollbar'),
+      );
+      expect(scrollbar, findsOneWidget);
+      final bar = tester.widget<RawScrollbar>(scrollbar);
+      expect(bar.thumbVisibility, isTrue);
+      expect(bar.interactive, isTrue);
+      final scroll = bar.controller!;
+      expect(scroll.position.axis, Axis.vertical);
+      expect(scroll.position.maxScrollExtent, greaterThan(0));
+      final firstRow = find.byKey(ValueKey('network-row:${url(count - 1)}'));
+      expect(
+        scroll.position.viewportDimension,
+        closeTo(20 * tester.getSize(firstRow).height, 1),
+      );
+      expect(domain(count - 1).hitTestable(), findsOneWidget);
+      expect(domain(0).hitTestable(), findsNothing);
 
-    final repositories = find.byKey(
-      const ValueKey('home-network-column:repositories'),
-    );
-    final headingPosition = tester.getTopLeft(repositories);
-    await tester.dragFrom(
-      tester.getTopRight(scrollbar) + const Offset(-5, 80),
-      const Offset(0, 100),
-      kind: PointerDeviceKind.mouse,
-    );
-    await tester.pumpAndSettle();
-    expect(scroll.position.pixels, greaterThan(0));
-    expect(tester.getTopLeft(repositories), headingPosition);
-    scroll.jumpTo(0);
-    await tester.pumpAndSettle();
+      final repositories = find.byKey(
+        const ValueKey('network-column:repositories'),
+      );
+      final headingPosition = tester.getTopLeft(repositories);
+      await tester.dragFrom(
+        tester.getTopRight(scrollbar) + const Offset(-5, 80),
+        const Offset(0, 100),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(scroll.position.pixels, greaterThan(0));
+      expect(tester.getTopLeft(repositories), headingPosition);
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
 
-    final list = find.descendant(
-      of: find.byKey(const ValueKey('home-network-rows')),
-      matching: find.byType(Scrollable),
-    );
-    expect(list, findsOneWidget);
-    await tester.drag(list, const Offset(0, -68));
-    await tester.pumpAndSettle();
-    expect(scroll.position.pixels, greaterThan(0));
-    scroll.jumpTo(0);
-    await tester.pumpAndSettle();
-    for (var index = count - 1; index >= 0; index--) {
-      await tester.scrollUntilVisible(domain(index), 54, scrollable: list);
-      expect(domain(index).hitTestable(), findsOneWidget, reason: url(index));
-    }
-    expect(scroll.position.pixels, greaterThan(0));
+      final list = find.descendant(
+        of: find.byKey(const ValueKey('network-instance-rows')),
+        matching: find.byType(Scrollable),
+      );
+      expect(list, findsOneWidget);
+      await tester.drag(list, const Offset(0, -68));
+      await tester.pumpAndSettle();
+      expect(scroll.position.pixels, greaterThan(0));
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
+      for (var index = count - 1; index >= 0; index--) {
+        await tester.scrollUntilVisible(domain(index), 54, scrollable: list);
+        expect(domain(index).hitTestable(), findsOneWidget, reason: url(index));
+      }
+      expect(scroll.position.pixels, greaterThan(0));
 
-    await tester.tap(repositories);
-    await tester.pumpAndSettle();
-    expect(domain(0).hitTestable(), findsOneWidget);
-    expect(domain(1).hitTestable(), findsNothing);
-    await tester.tap(repositories);
-    await tester.pumpAndSettle();
-    expect(domain(1).hitTestable(), findsOneWidget);
-    expect(
-      tester.getTopLeft(domain(1)).dy,
-      lessThan(tester.getTopLeft(domain(count - 1)).dy),
-    );
-    expect(
-      find.descendant(of: table, matching: find.byType(CatalogPagination)),
-      findsNothing,
-    );
+      await tester.tap(repositories);
+      await tester.pumpAndSettle();
+      expect(domain(0).hitTestable(), findsOneWidget);
+      expect(domain(1).hitTestable(), findsNothing);
+      await tester.tap(repositories);
+      await tester.pumpAndSettle();
+      expect(domain(1).hitTestable(), findsOneWidget);
+      expect(
+        tester.getTopLeft(domain(1)).dy,
+        lessThan(tester.getTopLeft(domain(count - 1)).dy),
+      );
+      expect(
+        find.descendant(of: table, matching: find.byType(CatalogPagination)),
+        findsNothing,
+      );
 
-    final horizontalPan = find.descendant(
-      of: table,
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is SingleChildScrollView &&
-            widget.scrollDirection == Axis.horizontal,
-      ),
-    );
-    tester.view.physicalSize = const Size(960, 960);
-    await tester.pumpAndSettle();
-    expect(horizontalPan, findsNothing);
+      final horizontalPan = find.descendant(
+        of: table,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is SingleChildScrollView &&
+              widget.scrollDirection == Axis.horizontal,
+        ),
+      );
+      tester.view.physicalSize = const Size(1120, 960);
+      await tester.pumpAndSettle();
+      expect(horizontalPan, findsNothing);
 
-    tester.view.physicalSize = const Size(390, 960);
-    await tester.pumpAndSettle();
-    expect(horizontalPan, findsOneWidget);
-    expect(tester.getRect(scrollbar).right, lessThanOrEqualTo(390));
-    expect(domain(1).hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      tester.view.physicalSize = const Size(390, 960);
+      await tester.pumpAndSettle();
+      expect(horizontalPan, findsOneWidget);
+      expect(tester.getRect(scrollbar).right, lessThanOrEqualTo(390));
+      expect(domain(1).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a phone opens search and selects an instance from the header', (
     tester,

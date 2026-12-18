@@ -10,10 +10,8 @@ import '../../dashboards/dashboard_control_values.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../instances/network_view.dart';
-import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
-import '../../navigation/pick.dart';
 import '../../registry/repo.dart';
 import '../../units/code_format.dart';
 import '../../units/unit.dart';
@@ -28,6 +26,7 @@ import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 import 'unit_access_page.dart';
+import 'unit_connection.dart';
 import 'unit_io_send_panel.dart';
 import 'unit_panels.dart';
 import 'unit_pipe_pages.dart';
@@ -155,7 +154,7 @@ class _UnitIoListPageState extends State<UnitIoListPage>
                 ? localized(language, 'Нет выходов', 'No outputs')
                 : localized(language, 'Ничего не найдено', 'No results found'),
           ),
-        for (final io in _ios) WorkspaceSurface(child: _row(io, language)),
+        for (final io in _ios) WorkspaceSurface(child: _row(io, model)),
       ],
     );
     if (widget.embedded) return content;
@@ -166,7 +165,8 @@ class _UnitIoListPageState extends State<UnitIoListPage>
     );
   }
 
-  Widget _row(UnitIo io, String language) {
+  Widget _row(UnitIo io, AppModel model) {
+    final language = model.vault.language;
     final metadata = [
       unitIoTypeLabel(language, io.type),
       unitVisibilityLabel(language, io.visibility),
@@ -179,7 +179,7 @@ class _UnitIoListPageState extends State<UnitIoListPage>
       }
     }
 
-    return HintTarget(
+    final topic = HintTarget(
       id: 'unit-io',
       title: io.topic,
       color: unitIoTone(io.input),
@@ -201,10 +201,60 @@ class _UnitIoListPageState extends State<UnitIoListPage>
           ),
           title: Text(io.topic),
           subtitle: Text(metadata),
-          trailing: const Icon(Icons.chevron_right, size: 20),
+          trailing: widget.pickOutput
+              ? const Icon(Icons.chevron_right, size: 20)
+              : null,
           onTap: open,
         ),
       ),
+    );
+    if (widget.pickOutput) return topic;
+    final canConfigure =
+        model.dataPipeEnabled &&
+        unitOwnedBy(io.creatorUuid, model.target?.userUuid);
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final compact = bounds.maxWidth < 610;
+        return Row(
+          children: [
+            Expanded(child: topic),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: Wrap(
+                spacing: 6,
+                children: [
+                  CatalogButton(
+                    label: localized(
+                      language,
+                      'Связать топик',
+                      'Connect topic',
+                    ),
+                    icon: Icons.link,
+                    iconOnly: compact,
+                    hint: 'connect-topic',
+                    onPressed: () => showUnitConnection(context, fixed: io),
+                  ),
+                  if (canConfigure)
+                    CatalogButton(
+                      label: 'DataPipe',
+                      icon: Icons.storage_outlined,
+                      iconOnly: compact,
+                      hint: 'topic-datapipe',
+                      selected: io.pipeActive,
+                      selectedColor: unitPipeColor,
+                      onPressed: () async {
+                        await context.push(
+                          '/units/${widget.uuid}/io/${io.uuid}?view=pipe',
+                        );
+                        if (mounted) await load();
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -265,6 +315,7 @@ class UnitIoPage extends StatefulWidget {
     required this.uuid,
     this.editorExit,
     this.editorRouteKey,
+    this.openPipe = false,
     super.key,
   });
 
@@ -272,6 +323,7 @@ class UnitIoPage extends StatefulWidget {
   final String uuid;
   final PipeEditorExit? editorExit;
   final ValueKey<String>? editorRouteKey;
+  final bool openPipe;
 
   @override
   State<UnitIoPage> createState() => _UnitIoPageState();
@@ -324,7 +376,11 @@ class _UnitIoPageState extends State<UnitIoPage> {
   @override
   void didUpdateWidget(UnitIoPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.uuid != oldWidget.uuid) _reset();
+    if (widget.uuid != oldWidget.uuid) {
+      _reset();
+    } else if (widget.openPipe != oldWidget.openPipe) {
+      _view = widget.openPipe ? _UnitIoView.pipe : _UnitIoView.overview;
+    }
   }
 
   void _reset() {
@@ -335,7 +391,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
     _links = null;
     _loading = true;
     _failure = null;
-    _view = _UnitIoView.overview;
+    _view = widget.openPipe ? _UnitIoView.pipe : _UnitIoView.overview;
     _settingsBusy = false;
     _schemaLoading = true;
     _schema = null;
@@ -525,6 +581,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
         key: ValueKey((_session, io.uuid)),
         unitUuid: widget.unitUuid,
         uuid: io.uuid,
+        input: io,
         embedded: true,
         onCountChanged: (value) => setState(() => _links = value),
       ),
@@ -1148,11 +1205,13 @@ class UnitLinksPage extends StatefulWidget {
     required this.uuid,
     this.embedded = false,
     this.onCountChanged,
+    this.input,
     super.key,
   });
 
   final String unitUuid;
   final String uuid;
+  final UnitIo? input;
 
   final bool embedded;
   final ValueChanged<int>? onCountChanged;
@@ -1311,76 +1370,23 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
 
   Future<void> _add() async {
     if (_adding) return;
-    final output = await openPick<String>(context, '/units/pick?outputs=1');
-    if (output == null || !mounted) return;
     final model = AppScope.of(context);
-    final language = model.vault.language;
-    final url = model.target?.url;
-    final token = model.target?.token;
     setState(() {
       _adding = true;
       _failure = null;
       _open = false;
     });
     try {
-      final result = await model.checkLinkCompatibility(
-        outputUuid: output,
-        inputUuid: widget.uuid,
-      );
+      final input = widget.input ?? await model.readUnitIo(widget.uuid);
       if (!mounted) return;
-      final path = result.path.isEmpty ? r'$' : result.path.join('.');
-      if (!result.compatible) {
-        final reason = _compatibilityIssue(result.issue);
-        throw LocalFailure(
-          'Выход и вход несовместимы. $path — ${reason.$1}.',
-          'Output and input are incompatible. $path — ${reason.$2}.',
-        );
-      }
-      if (result.dependsOnValue) {
-        setState(() => _adding = false);
-        final confirmed = await showCodeText(
-          context,
-          title: localized(
-            language,
-            'Условная совместимость',
-            'Conditional compatibility',
-          ),
-          color: unitLinkColor,
-          text: localized(
-            language,
-            'Вход примет только подходящие значения поля $path.',
-            'The input accepts only matching values at $path.',
-          ),
-          confirmLabel: localized(language, 'Связать', 'Link'),
-        );
-        if (!confirmed || !mounted) return;
-        setState(() => _adding = true);
-      }
-      if (model.target?.url != url || model.target?.token != token) return;
-      await model.createIoLink(outputUuid: output, inputUuid: widget.uuid);
-      if (mounted) await _load();
+      final added = await showUnitConnection(context, fixed: input);
+      if (added && mounted) await _load();
     } catch (error) {
       if (mounted) setState(() => _failure = '$error');
     } finally {
       if (mounted) setState(() => _adding = false);
     }
   }
-
-  (String, String) _compatibilityIssue(String? issue) => switch (issue) {
-    'type' => ('разные типы', 'different types'),
-    'nullable' => ('вход не принимает null', 'the input rejects null'),
-    'unit' => ('разные единицы измерения', 'different units of measurement'),
-    'range' => ('разные диапазоны', 'different ranges'),
-    'length' => ('разные ограничения длины', 'different length limits'),
-    'required_field' => (
-      'нет обязательного поля',
-      'a required field is missing',
-    ),
-    'extra_field' => ('лишнее поле', 'an extra field is present'),
-    'variant' => ('несовместимые варианты', 'incompatible variants'),
-    'enum' => ('разные наборы значений', 'different allowed values'),
-    _ => ('проверьте контракт поля', 'check the field contract'),
-  };
 
   /// A tap on a link asks the backend to remove it. A refusal is shown in the
   /// error cell and the link stays.

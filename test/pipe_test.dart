@@ -18,6 +18,7 @@ import 'package:pepeunit_client/features/units/unit_io_pages.dart';
 import 'package:pepeunit_client/features/workspace/app_shell.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/units/pipe.dart';
 import 'package:pepeunit_client/units/unit.dart';
 
@@ -164,6 +165,7 @@ list:
       Size size = const Size(1000, 800),
       bool shell = false,
       bool embedded = false,
+      bool topicList = false,
       bool appTypography = false,
     }) async {
       tester.view.physicalSize = size;
@@ -207,10 +209,18 @@ list:
         routes: [editor],
       );
       final router = GoRouter(
-        initialLocation: embedded
+        initialLocation: topicList
+            ? '/units/u1/io'
+            : embedded
             ? '/units/u1/io/io1'
             : '/units/u1/io/io1/pipe',
         routes: [
+          if (topicList)
+            GoRoute(
+              path: '/units/:uuid/io',
+              builder: (_, state) =>
+                  UnitIoListPage(uuid: state.pathParameters['uuid']!, scope: 5),
+            ),
           if (embedded)
             GoRoute(
               path: '/units/:uuid/io/:io',
@@ -218,6 +228,7 @@ list:
               builder: (_, state) => UnitIoPage(
                 unitUuid: state.pathParameters['uuid']!,
                 uuid: state.pathParameters['io']!,
+                openPipe: state.uri.queryParameters['view'] == 'pipe',
                 editorExit: exit,
                 editorRouteKey: state.pageKey,
               ),
@@ -333,6 +344,45 @@ list:
       expect(find.text('Временное окно'), findsOneWidget);
       expect(button('import'), findsOneWidget);
       expect(button('export'), findsOneWidget);
+    });
+
+    testWidgets('the topic list opens DataPipe directly for an owned I/O', (
+      tester,
+    ) async {
+      final (model, _, _) = await open(
+        tester,
+        _PipeApi(active: true),
+        embedded: true,
+        topicList: true,
+        size: const Size(390, 844),
+      );
+      final shortcut = find.byWidgetPredicate(
+        (widget) => widget is CatalogButton && widget.hint == 'topic-datapipe',
+      );
+      expect(find.byKey(const ValueKey('io:io1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('io:io2')), findsOneWidget);
+      expect(shortcut, findsOneWidget);
+      expect(tester.widget<CatalogButton>(shortcut).selected, isTrue);
+      final router = GoRouter.of(tester.element(find.byType(UnitIoListPage)));
+
+      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.toString(), '/units/u1/io/io1?view=pipe');
+      expect(find.byType(UnitIoPage), findsOneWidget);
+      expect(processing, findsOneWidget);
+      expect(find.byType(UnitPipeEditorPage), findsOneWidget);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      model.portraits[devInstanceUrl] = const InstancePortrait(
+        url: devInstanceUrl,
+        datapipe: false,
+      );
+      model.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.byType(UnitIoListPage), findsOneWidget);
+      expect(shortcut, findsNothing);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('LastValue has no upload and no download', (tester) async {
@@ -798,17 +848,17 @@ class _PipeApi extends PepeunitApi {
   String? set;
   String? csv;
 
-  UnitIo _io() => UnitIo(
-    uuid: 'io1',
+  UnitIo _io({bool owned = true}) => UnitIo(
+    uuid: owned ? 'io1' : 'io2',
     type: 'Input',
-    visibility: 'Private',
+    visibility: owned ? 'Private' : 'Public',
     rewritable: false,
-    topic: 'u/pepeunit',
+    topic: owned ? 'u/pepeunit' : 'u/shared',
     updated: '',
     pipeActive: active,
     created: '',
     unitUuid: 'u1',
-    creatorUuid: 'me',
+    creatorUuid: owned ? 'me' : 'other',
     pipeYml: yml,
   );
 
@@ -827,6 +877,18 @@ class _PipeApi extends PepeunitApi {
     bool includeIos = false,
     List<String>? ioTypes,
   }) async => (count: 0, units: const <Unit>[]);
+
+  @override
+  Future<({int count, List<UnitIo> ios})> unitIos({
+    required String token,
+    required int offset,
+    required int limit,
+    String? unitUuid,
+    String search = '',
+    List<String>? types,
+    String? outputUuid,
+    String order = 'asc',
+  }) async => (count: 2, ios: [_io(), _io(owned: false)]);
 
   @override
   Future<({int count, List<AccessGrant> grants})> accessGrants({

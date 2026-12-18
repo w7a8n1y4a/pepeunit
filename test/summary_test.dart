@@ -350,8 +350,8 @@ void main() {
     );
     Rect? previous;
     for (final (id, label, value) in [
-      ('repositories', 'Репозитории', '56 шт.'),
-      ('devices', 'Аппараты', '34 шт.'),
+      ('repositories', 'Публичные репозитории', '56 шт.'),
+      ('devices', 'Публичные аппараты', '34 шт.'),
       ('connections', 'Связи', '50 %'),
       ('users', 'Пользователи', '12 шт.'),
     ]) {

@@ -38,6 +38,7 @@ import 'registry/registry_view.dart';
 import 'registry/repo.dart';
 import 'units/manifest.dart';
 import 'units/unit.dart';
+import 'units/unit_overview.dart';
 import 'units/unit_view.dart';
 
 class SyncReport {
@@ -1004,6 +1005,11 @@ class AppModel extends ChangeNotifier {
     public: public,
     hasManifest: hasManifest,
   );
+
+  Future<UnitOverview> unitOverview() {
+    final current = _signedTarget();
+    return _clientFor(current.url).unitOverview(current.token!);
+  }
 
   Future<({int count, List<Unit> units})> listUnits({
     required int offset,
