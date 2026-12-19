@@ -2,7 +2,7 @@
 
 ## Что нужно на сервере
 
-Для [развёртывания Pepeunit](/deployment/docker/deploy) нужны Docker Engine, плагин Docker Compose с поддержкой `!override` и `!reset`, Python 3 и Git. Docker должен запускать образы для архитектуры сервера, в том числе [ClickHouse](/deployment/dependencies/clickhouse).
+Для [развёртывания Pepeunit](/deployment/docker/deploy) нужны Docker Engine, плагин Docker Compose с поддержкой `!override` и `!reset`, Git, Bash 4.3 или новее и стандартные утилиты Linux. Docker должен запускать образы для архитектуры сервера, в том числе [ClickHouse](/deployment/dependencies/clickhouse).
 
 ## Установка Docker
 
@@ -19,11 +19,11 @@ docker compose version
 
 [Установка Compose](https://docs.docker.com/compose/install/)
 
-## Установка Python и Git
+## Оболочка и Git
 
-Установите пакеты `python3` и `git` из репозитория дистрибутива. Python нужен для `make_env.py` из репозитория развёртывания.
+Для запуска `make_env.sh` нужны Bash 4.3 или новее и стандартные утилиты Linux, в том числе `sha256sum` из coreutils и `flock` из util-linux. Установите Git, чтобы клонировать и обновлять репозиторий развёртывания.
 
 ```bash
-python3 --version
+bash --version
 git --version
 ```

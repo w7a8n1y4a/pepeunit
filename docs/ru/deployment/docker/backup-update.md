@@ -30,10 +30,10 @@ bash backup.sh restore backups/ARCHIVE.tar
 
 Сначала создайте бэкап. Обновите файлы развёртывания и проверьте теги образов и шаблоны конфигурации. Сервер применит SQL-миграции при старте.
 
-Если в прежней конфигурации `api_proxy` нет диапазона динамических адресов `ip_range`, после загрузки образов и перед `docker compose up` пересоздайте только сеть прокси. Тогда Prometheus продолжит использовать свой том. [Разовая процедура в Pepeunit Deploy](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/readme.md#обновление-зависимостей)
+Если в прежней конфигурации `api_proxy` нет диапазона динамических адресов `ip_range`, после загрузки образов и перед `docker compose up` пересоздайте только сеть прокси. Тогда Prometheus продолжит использовать свой том. [Конфигурация сети прокси](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/docker-compose.yml#L236)
 
 ```bash
-python3 make_env.py
+bash make_env.sh
 docker compose pull
 docker compose up -d --remove-orphans
 docker compose restart nginx prometheus alloy

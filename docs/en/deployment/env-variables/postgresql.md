@@ -1,6 +1,6 @@
 # PostgreSQL environment
 
-`make_env.py` extracts the settings from the `PU_POSTGRES_DATABASE_URL` DSN in the [settings file](/deployment/docker/deploy#settings-file).
+`make_env.sh` extracts the settings from the `PU_POSTGRES_DATABASE_URL` DSN in the [settings file](/deployment/docker/deploy#settings-file).
 
 | Container variable | Purpose |
 | --- | --- |

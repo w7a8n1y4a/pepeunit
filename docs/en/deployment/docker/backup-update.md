@@ -30,10 +30,10 @@ After restoration, check the version and profile, account login, repository acce
 
 Create a backup first. Update the deployment files, then review the image tags and configuration templates. The server applies SQL migrations on startup.
 
-If the previous `api_proxy` configuration has no dynamic address range (`ip_range`), pull the images and recreate only the proxy network before running `docker compose up`. This keeps the existing Prometheus volume attached. [One-time procedure in Pepeunit Deploy](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/readme.md#обновление-зависимостей)
+If the previous `api_proxy` configuration has no dynamic address range (`ip_range`), pull the images and recreate only the proxy network before running `docker compose up`. This keeps the existing Prometheus volume attached. [Proxy network configuration](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/docker-compose.yml#L236)
 
 ```bash
-python3 make_env.py
+bash make_env.sh
 docker compose pull
 docker compose up -d --remove-orphans
 docker compose restart nginx prometheus alloy

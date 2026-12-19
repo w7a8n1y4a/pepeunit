@@ -30,7 +30,7 @@ API доступен по `/api/v1`, а Swagger — по `/docs`. Использ
 
 ## Генерация конфигов
 
-`make_env.py` создаёт `.env` для Compose и конфигурации Nginx и Prometheus из шаблонов. После изменения параметров повторно запускайте генератор. Сохраните исходный файл настроек вместе с [бэкапом](/deployment/docker/backup-update).
+`make_env.sh` создаёт `.env` для Compose и конфигурации Nginx и Prometheus из шаблонов. Чтобы проверить настройки перед генерацией файлов, выполните `bash make_env.sh --dry-run`. После изменения параметров повторно запускайте генератор. Сохраните исходный файл настроек вместе с [бэкапом](/deployment/docker/backup-update).
 
 ## Порты
 
@@ -47,7 +47,7 @@ API доступен по `/api/v1`, а Swagger — по `/docs`. Использ
 Выполните из каталога `pepeunit_deploy`.
 
 ```bash
-python3 make_env.py
+bash make_env.sh
 docker compose config --quiet
 docker compose up -d
 docker compose logs -f backend

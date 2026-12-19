@@ -10,7 +10,7 @@
 | --- | --- |
 | Server | `make lint`, `make test-module`, для работы с базами и API [интеграционные тесты и API E2E](/development-pepeunit/tests/integration-test) |
 | Client | `flutter analyze` и `flutter test`. Для встроенной документации `flutter test test/library_test.dart` |
-| Deploy | `python3 make_env.py` на копии файла примера и `docker compose config --quiet` |
+| Deploy | `bash make_env.sh` на копии файла примера и `docker compose config --quiet` |
 
 Сервер использует Rust из `rust-toolchain.toml`. Для локальной работы `make install` загружает зависимости, `make build` создаёт `bin/pepeunit`, а `make start` запускает сервер на порту 5000. Сначала настройте тестовую инфраструктуру и [окружение](/deployment/env-variables/backend).
 

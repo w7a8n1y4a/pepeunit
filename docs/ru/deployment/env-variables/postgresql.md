@@ -1,6 +1,6 @@
 # Переменные PostgreSQL
 
-`make_env.py` извлекает параметры из `PU_POSTGRES_DATABASE_URL` в [файле настроек](/deployment/docker/deploy#файл-настроек).
+`make_env.sh` извлекает параметры из `PU_POSTGRES_DATABASE_URL` в [файле настроек](/deployment/docker/deploy#файл-настроек).
 
 | Переменная контейнера | Назначение |
 | --- | --- |

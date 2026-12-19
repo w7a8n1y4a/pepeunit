@@ -30,7 +30,7 @@ The deployment serves the API at `/api/v1` and Swagger at `/docs`. See the [envi
 
 ## Generating configs
 
-`make_env.py` generates `.env` for Compose and the Nginx and Prometheus configuration from templates. Rerun it after editing settings. Keep the owner settings file with the [backup](/deployment/docker/backup-update).
+`make_env.sh` generates `.env` for Compose and the Nginx and Prometheus configuration from templates. Run `bash make_env.sh --dry-run` to check the settings before generating the files. Rerun the generator after editing settings. Keep the owner settings file with the [backup](/deployment/docker/backup-update).
 
 ## Ports
 
@@ -47,7 +47,7 @@ For hard disk caps, provision separate volumes or set filesystem quotas on the h
 Run these commands from `pepeunit_deploy`.
 
 ```bash
-python3 make_env.py
+bash make_env.sh
 docker compose config --quiet
 docker compose up -d
 docker compose logs -f backend

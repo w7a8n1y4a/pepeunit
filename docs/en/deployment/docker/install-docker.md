@@ -2,7 +2,7 @@
 
 ## Server requirements
 
-[Deploying Pepeunit](/deployment/docker/deploy) requires Docker Engine, a Docker Compose plugin that supports `!override` and `!reset`, Python 3, and Git. Docker must be able to run the images for the host architecture, including [ClickHouse](/deployment/dependencies/clickhouse).
+[Deploying Pepeunit](/deployment/docker/deploy) requires Docker Engine, a Docker Compose plugin that supports `!override` and `!reset`, Git, Bash 4.3 or later, and standard Linux utilities. Docker must be able to run the images for the host architecture, including [ClickHouse](/deployment/dependencies/clickhouse).
 
 ## Install Docker
 
@@ -19,11 +19,11 @@ docker compose version
 
 [Install Compose](https://docs.docker.com/compose/install/)
 
-## Install Python and Git
+## Shell and Git
 
-Install `python3` and `git` from your distribution's repositories. The deployment repository uses Python to run `make_env.py`.
+Run `make_env.sh` with Bash 4.3 or later and standard Linux utilities, including `sha256sum` from coreutils and `flock` from util-linux. Install Git to clone and update the deployment repository.
 
 ```bash
-python3 --version
+bash --version
 git --version
 ```

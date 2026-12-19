@@ -1,6 +1,6 @@
 # Backend environment
 
-The server reads environment variables at startup. For Compose, edit the [settings file](/deployment/docker/deploy#settings-file) and run `make_env.py`. For a source checkout, use the server's `.env_example` as a template. See [instance settings](/deployment/instance-settings) for flags and limits.
+The server reads environment variables at startup. For Compose, edit the [settings file](/deployment/docker/deploy#settings-file) and run `bash make_env.sh`. For a source checkout, use the server's `.env_example` as a template. See [instance settings](/deployment/instance-settings) for flags and limits.
 
 ## Address and startup
 
@@ -18,7 +18,7 @@ The server connects directly to Git hosts and federation peers at public address
 | `PU_SECRET_KEY` | Required token signing key. Changing it invalidates issued tokens |
 | `PU_ENCRYPT_KEY` | Base64 AES-GCM key for [stored secrets](/development-pepeunit/mechanics/cipher). Keep the existing key when updating so the server can read saved values |
 
-On a fresh installation, `make_env.py` replaces `<32-bit-key>` with 32 random bytes encoded in Base64 and saves it in the settings file.
+On a fresh installation, `make_env.sh` replaces `<32-bit-key>` with 32 random bytes encoded in Base64 and saves it in the settings file.
 
 ## Databases
 

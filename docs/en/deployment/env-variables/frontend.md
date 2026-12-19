@@ -1,6 +1,6 @@
 # Frontend environment
 
-`INSTANCE_URL` optionally selects an initial instance. Use the public server origin or the full `/api/v1/instance` profile URL. For a standard deployment, `make_env.py` derives the address from the settings file. [Deployment settings](/deployment/docker/deploy#settings-file).
+`INSTANCE_URL` optionally selects an initial instance. Use the public server origin or the full `/api/v1/instance` profile URL. For a standard deployment, `make_env.sh` derives the address from the settings file. [Deployment settings](/deployment/docker/deploy#settings-file).
 
 To select an initial instance for the published web image, set the address in `.env`.
 

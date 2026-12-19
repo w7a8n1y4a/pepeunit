@@ -10,7 +10,7 @@ See the [repository map](/development-pepeunit/maps) for sources and mirrors. Th
 | --- | --- |
 | Server | `make lint`, `make test-module`, and [integration and API E2E tests](/development-pepeunit/tests/integration-test) for storage or API work |
 | Client | `flutter analyze` and `flutter test`. For bundled documentation run `flutter test test/library_test.dart` |
-| Deploy | `python3 make_env.py` with a copy of the example settings file and `docker compose config --quiet` |
+| Deploy | `bash make_env.sh` with a copy of the example settings file and `docker compose config --quiet` |
 
 Use the server Rust version from `rust-toolchain.toml`. For local development, `make install` fetches dependencies, `make build` creates `bin/pepeunit`, and `make start` runs the server on port 5000. Configure test infrastructure and the [environment](/deployment/env-variables/backend) first.
 

@@ -8,7 +8,7 @@ docker compose logs --tail=100 -f backend
 docker compose images backend frontend
 ```
 
-Use `docker compose down` to stop the stack and `docker compose up -d` to start it. After changing the settings file, rerun `python3 make_env.py` and recreate the affected services [as during an update](/deployment/docker/backup-update#update).
+Use `docker compose down` to stop the stack and `docker compose up -d` to start it. After changing the settings file, rerun `bash make_env.sh` and recreate the affected services [as during an update](/deployment/docker/backup-update#update).
 
 Use `docker compose exec backend sh` for an interactive Backend shell. Run database queries inside their containers.
 
