@@ -11,6 +11,8 @@ make test-integration
 bash tests/run-isolated.sh api-e2e
 ```
 
+After the deployment stage, GitLab runs the module, integration, and isolated API E2E suites from the pipeline's existing server image. To reuse a local image, run `bash tests/run-isolated.sh ci --image IMAGE`. The launcher removes its Compose resources and retains the supplied image.
+
 To run API E2E against a separate, preconfigured test instance, use `make test-api-e2e` from matching server sources. The suite removes its prior test data. By default, the server CLI uses the active `Owner` from the configured database. To connect explicitly, provide both test tokens and the API URL through the variables below.
 
 The `Tests` command in instance management starts API E2E in the background. The result arrives as an `IntegrationTests` notification. `GET /instance` exposes the summary in `state.integration_tests_*`.
@@ -45,4 +47,4 @@ bash tests/run-isolated.sh api-e2e --case mqtt_to_data_pipe_storage
 make test-coverage
 ```
 
-`make test-coverage` combines module, integration, and API E2E coverage. It writes reports to `target/coverage/`.
+`make test-coverage` combines module, integration, and API E2E coverage. It builds an instrumented executable and writes reports to `target/coverage/`. The matching GitLab coverage job runs on demand.
