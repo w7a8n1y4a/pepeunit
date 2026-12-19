@@ -1376,6 +1376,21 @@ class AppModel extends ChangeNotifier {
     search: search,
   );
 
+  Future<({int count, List<UnitIo> ios})> listLinkedInputs(
+    String outputUuid, {
+    required int offset,
+    required int limit,
+  }) => _api.unitIos(
+    token: _token,
+    offset: offset,
+    limit: cappedLimit(limit),
+    outputUuid: outputUuid,
+    types: const ['Input'],
+  );
+
+  Future<Map<String, String>> visibleUnitNames(Set<String> uuids) =>
+      _api.unitNames(_token, uuids);
+
   Future<({int count, List<UnitIo> ios})> searchIos({
     required int offset,
     required int limit,

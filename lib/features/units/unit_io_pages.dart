@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -325,6 +325,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
   UnitIo? _io;
   int? _access;
   int? _links;
+  var _linksRevision = 0;
   String? _failure;
   var _loading = true;
   var _view = _UnitIoView.overview;
@@ -453,7 +454,6 @@ class _UnitIoPageState extends State<UnitIoPage> {
       _UnitIoView.send when !send => _UnitIoView.overview,
       _UnitIoView.settings when !owned => _UnitIoView.overview,
       _UnitIoView.pipe when !datapipe => _UnitIoView.overview,
-      _UnitIoView.links when !io.input => _UnitIoView.overview,
       _UnitIoView.access when !access => _UnitIoView.overview,
       _ => _view,
     };
@@ -490,13 +490,12 @@ class _UnitIoPageState extends State<UnitIoPage> {
           icon: Icons.hub_outlined,
           hint: 'pipe',
         ),
-      if (io.input)
-        (
-          view: _UnitIoView.links,
-          title: localized(language, 'Связи', 'Links'),
-          icon: Icons.link,
-          hint: 'links',
-        ),
+      (
+        view: _UnitIoView.links,
+        title: localized(language, 'Связи', 'Links'),
+        icon: Icons.link,
+        hint: 'links',
+      ),
       if (access)
         (
           view: _UnitIoView.access,
@@ -530,18 +529,15 @@ class _UnitIoPageState extends State<UnitIoPage> {
           )
         : null;
 
-    Widget content(double height, {required bool compact}) => switch (view) {
+    Widget content({Widget? overviewTopic}) => switch (view) {
       _UnitIoView.overview => _overview(
         language,
         io,
         showPipe: datapipe,
-        previewHeight: max(170, height * (compact ? .60 : 1) - 66),
+        topic: overviewTopic,
       ),
-      _UnitIoView.value => SizedBox(
-        height: max(240, height),
-        child: UnitIoValuePanel(io: io),
-      ),
-      _UnitIoView.typing => _typing(language, io, max(240, height)),
+      _UnitIoView.value => UnitIoValuePanel(io: io),
+      _UnitIoView.typing => _typing(language, io),
       _UnitIoView.send =>
         schema == null
             ? DetailSection(
@@ -552,13 +548,10 @@ class _UnitIoPageState extends State<UnitIoPage> {
                 ),
                 child: _schemaStatus(language),
               )
-            : SizedBox(
-                height: max(320, height),
-                child: UnitIoSendPanel(
-                  key: ValueKey((_session, io.uuid, schema.yaml)),
-                  io: io,
-                  schema: schema,
-                ),
+            : UnitIoSendPanel(
+                key: ValueKey((_session, io.uuid, schema.yaml)),
+                io: io,
+                schema: schema,
               ),
       _UnitIoView.pipe => UnitPipePage(
         key: ValueKey((_session, io.uuid)),
@@ -572,9 +565,12 @@ class _UnitIoPageState extends State<UnitIoPage> {
         key: ValueKey((_session, io.uuid)),
         unitUuid: widget.unitUuid,
         uuid: io.uuid,
-        input: io,
+        topic: io,
         embedded: true,
-        onCountChanged: (value) => setState(() => _links = value),
+        onCountChanged: (value) => setState(() {
+          _links = value;
+          _linksRevision++;
+        }),
       ),
       _UnitIoView.access => AccessPage(
         key: ValueKey((_session, io.uuid)),
@@ -629,10 +625,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxHeight < 70) {
-          return SingleChildScrollView(
-            controller: _scroll,
-            child: content(constraints.maxHeight, compact: true),
-          );
+          return _viewport(view, content());
         }
         if (constraints.maxWidth < detailSideMinWidth) {
           return Column(
@@ -657,28 +650,14 @@ class _UnitIoPageState extends State<UnitIoPage> {
                   onChanged: _settingsBusy ? null : _select,
                 ),
               ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, body) => SingleChildScrollView(
-                    controller: _scroll,
-                    child: Column(
-                      spacing: 12,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (view == _UnitIoView.overview) topic,
-                        content(body.maxHeight, compact: true),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              Expanded(child: _viewport(view, content(overviewTopic: topic))),
             ],
           );
         }
-        return SingleChildScrollView(
-          controller: _scroll,
-          child: DetailLayout(
-            side: Column(
+        return DetailLayout(
+          side: SingleChildScrollView(
+            primary: false,
+            child: Column(
               spacing: 12,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -705,12 +684,23 @@ class _UnitIoPageState extends State<UnitIoPage> {
                 ),
               ],
             ),
-            content: content(constraints.maxHeight, compact: false),
           ),
+          content: _viewport(view, content()),
         );
       },
     );
   }
+
+  Widget _viewport(_UnitIoView view, Widget child) => switch (view) {
+    _UnitIoView.overview ||
+    _UnitIoView.value ||
+    _UnitIoView.typing ||
+    _UnitIoView.send => Align(
+      alignment: AlignmentDirectional.topStart,
+      child: child,
+    ),
+    _ => SingleChildScrollView(controller: _scroll, child: child),
+  };
 
   Future<void> _select(_UnitIoView view) async {
     if (_view == view || _settingsBusy) return;
@@ -729,92 +719,138 @@ class _UnitIoPageState extends State<UnitIoPage> {
     String language,
     UnitIo io, {
     required bool showPipe,
-    required double previewHeight,
+    Widget? topic,
   }) {
     final rawValue = io.state ?? '';
     final json = prettyJson(rawValue);
     final value = DetailSection(
       title: localized(language, 'Последнее значение', 'Latest value'),
+      fit: true,
       child: rawValue.trim().isEmpty
           ? Text(localized(language, 'Значения пока нет', 'No value yet'))
           : _preview(
               json ?? rawValue,
               json == null ? CodeLanguage.plain : CodeLanguage.json,
-              previewHeight,
             ),
     );
     final schema = _schema;
-    final scheme = DetailSection(
+    final contract = DetailSection(
       title: localized(language, 'Контракт топика', 'Topic contract'),
+      fit: true,
       child: schema == null
           ? _schemaStatus(language)
-          : _preview(schema.yaml, CodeLanguage.yaml, previewHeight),
+          : _preview(schema.yaml, CodeLanguage.yaml),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        if (io.lastMessageError case final error? when error.isNotEmpty)
-          CatalogError(language: language, error: error),
-        if (io.pipeError case final error? when showPipe && error.isNotEmpty)
-          CatalogError(language: language, error: error),
-        LayoutBuilder(
-          builder: (context, constraints) => constraints.maxWidth < 520
-              ? Column(
-                  spacing: 12,
+    final details = [
+      ?topic,
+      if (io.lastMessageError case final error? when error.isNotEmpty)
+        CatalogError(language: language, error: error),
+      if (io.pipeError case final error? when showPipe && error.isNotEmpty)
+        CatalogError(language: language, error: error),
+    ];
+    const gap = 12.0;
+    return LayoutBuilder(
+      builder: (context, pane) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: min(gap, pane.maxHeight / 8),
+        children: [
+          if (details.isNotEmpty)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: pane.maxHeight * .42),
+              child: SingleChildScrollView(
+                primary: false,
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [scheme, value],
-                )
-              : Row(
-                  spacing: 12,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: scheme),
-                    Expanded(child: value),
-                  ],
+                  spacing: gap,
+                  children: details,
                 ),
-        ),
-      ],
+              ),
+            ),
+          Flexible(
+            child: LayoutBuilder(
+              builder: (context, cards) {
+                final height = cards.maxHeight;
+                final spacing = min(gap, height / 8);
+                final minimumCardHeight =
+                    44 + MediaQuery.textScalerOf(context).scale(45);
+                if (height < 2 * minimumCardHeight + spacing) {
+                  return SingleChildScrollView(
+                    primary: false,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: gap,
+                      children: [
+                        for (final panel in [value, contract])
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: minimumCardHeight + 20,
+                            ),
+                            child: panel,
+                          ),
+                      ],
+                    ),
+                  );
+                }
+                // Keep room for the contract when the latest value is long.
+                final contractRoom = min(
+                  max(120.0, minimumCardHeight),
+                  (height - spacing) / 2,
+                );
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: spacing,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: height - spacing - contractRoom,
+                      ),
+                      child: value,
+                    ),
+                    Flexible(child: contract),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _preview(String text, CodeLanguage language, double height) =>
-      LayoutBuilder(
-        builder: (context, bounds) {
-          final layout = CodeLayout.of(
-            context,
-            text: text,
-            fontSize: 15,
-            width: max(1, bounds.maxWidth - codeBarRoom),
-          );
-          return SizedBox(
-            height: layout.total
-                .clamp(layout.lineHeight, max(height, layout.lineHeight))
-                .toDouble(),
-            child: CodeView(layout: layout, language: language),
-          );
-        },
+  Widget _preview(String text, CodeLanguage language) => LayoutBuilder(
+    builder: (context, bounds) {
+      final layout = CodeLayout.of(
+        context,
+        text: text,
+        fontSize: 15,
+        width: max(1, bounds.maxWidth - codeBarRoom),
       );
+      return SizedBox(
+        height: min(bounds.maxHeight, layout.total.ceilToDouble()),
+        child: CodeView(layout: layout, language: language),
+      );
+    },
+  );
 
-  Widget _typing(String language, UnitIo io, double height) {
+  Widget _typing(String language, UnitIo io) {
     final title = localized(language, 'Тип данных', 'Data type');
     final yaml = _schema?.valueTypeYaml;
     if (yaml == null) {
       return DetailSection(title: title, child: _schemaStatus(language));
     }
-    return SizedBox(
-      height: height,
-      child: CodeModal(
-        embedded: true,
-        title: title,
-        color: unitIoTone(io.input),
-        minFont: 15,
-        minCodeFont: 14,
-        text: yaml,
-        copy: () => yaml,
-        body: (_, layout) =>
-            CodeView(layout: layout!, language: CodeLanguage.yaml),
-      ),
+    return CodeModal(
+      embedded: true,
+      fitText: true,
+      title: title,
+      color: unitIoTone(io.input),
+      minFont: 15,
+      minCodeFont: 14,
+      text: yaml,
+      copy: () => yaml,
+      body: (_, layout) =>
+          CodeView(layout: layout!, language: CodeLanguage.yaml),
     );
   }
 
@@ -862,7 +898,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
     final revision = ++_revision;
     final refreshCounts =
         _io?.visibility != io.visibility ||
-        (io.input && _links == null) ||
+        _links == null ||
         (io.visibility == 'Private' && _access == null);
     setState(() {
       _io = io;
@@ -908,12 +944,13 @@ class _UnitIoPageState extends State<UnitIoPage> {
   }
 
   Future<void> _loadCounts(AppModel model, UnitIo io, int revision) async {
-    final previousLinks = _links;
+    final linksRevision = _linksRevision;
     final previousAccess = _access;
     Future<int?> links() async {
-      if (!io.input) return null;
       try {
-        return (await loadUnitLinks(model, widget.uuid)).length;
+        if (io.input) return (await _loadIncomingLinks(model, io.uuid)).length;
+        final page = await model.listLinkedInputs(io.uuid, offset: 0, limit: 1);
+        return page.count;
       } catch (_) {
         return null;
       }
@@ -942,7 +979,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
       return;
     }
     setState(() {
-      if (_links == previousLinks) _links = counts[0];
+      if (_linksRevision == linksRevision) _links = counts[0];
       if (_access == previousAccess) _access = counts[1];
     });
   }
@@ -1173,12 +1210,14 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
   }
 }
 
-/// One link of an input: the unit it reads from and the output it reads.
-typedef UnitLink = ({Unit unit, UnitIo io});
+typedef _UnitLink = ({String unitName, UnitIo io});
 
 /// Every output linked to [inputUuid], with the unit that owns it.
-Future<List<UnitLink>> loadUnitLinks(AppModel model, String inputUuid) async {
-  final links = <UnitLink>[];
+Future<List<_UnitLink>> _loadIncomingLinks(
+  AppModel model,
+  String inputUuid,
+) async {
+  final links = <_UnitLink>[];
   var offset = 0;
   final limit = model.pageLimit;
   while (true) {
@@ -1191,11 +1230,47 @@ Future<List<UnitLink>> loadUnitLinks(AppModel model, String inputUuid) async {
     );
     for (final unit in page.units) {
       for (final io in unit.ios) {
-        links.add((unit: unit, io: io));
+        links.add((unitName: unit.name, io: io));
       }
     }
     offset += page.units.length;
     if (page.units.isEmpty || offset >= page.count) break;
+  }
+  return links;
+}
+
+Future<List<_UnitLink>> _loadOutgoingLinks(
+  AppModel model,
+  String outputUuid,
+) async {
+  final links = <_UnitLink>[];
+  final names = <String, String>{};
+  var offset = 0;
+  final limit = model.cappedLimit(100);
+  while (true) {
+    final page = await model.listLinkedInputs(
+      outputUuid,
+      offset: offset,
+      limit: limit,
+    );
+    final missing = {
+      for (final io in page.ios)
+        if (!names.containsKey(io.unitUuid) && io.unitUuid.isNotEmpty)
+          io.unitUuid,
+    };
+    if (missing.isNotEmpty) {
+      final visible = await model
+          .visibleUnitNames(missing)
+          .onError((_, _) => const {});
+      for (final uuid in missing) {
+        names[uuid] = visible[uuid] ?? uuid;
+      }
+    }
+    for (final io in page.ios) {
+      links.add((unitName: names[io.unitUuid] ?? io.unitUuid, io: io));
+    }
+    offset += page.ios.length;
+    if (page.ios.isEmpty || offset >= page.count) break;
   }
   return links;
 }
@@ -1206,13 +1281,13 @@ class UnitLinksPage extends StatefulWidget {
     required this.uuid,
     this.embedded = false,
     this.onCountChanged,
-    this.input,
+    this.topic,
     super.key,
   });
 
   final String unitUuid;
   final String uuid;
-  final UnitIo? input;
+  final UnitIo? topic;
 
   final bool embedded;
   final ValueChanged<int>? onCountChanged;
@@ -1222,20 +1297,23 @@ class UnitLinksPage extends StatefulWidget {
 }
 
 class _UnitLinksPageState extends State<UnitLinksPage> {
-  List<UnitLink> _links = const [];
+  late UnitIo? _topic = widget.topic;
+  List<_UnitLink> _links = const [];
   String? _failure;
   var _open = false;
   var _loading = true;
   var _adding = false;
   var _loadRequest = 0;
 
-  /// Output uuid of the link being deleted.
+  /// Remote endpoint of the link being deleted.
   String? _deleting;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_load());
+    });
   }
 
   @override
@@ -1243,9 +1321,13 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
     final language = AppScope.of(context).vault.language;
     if (widget.embedded) return _content(language);
     final wide = hexWide(MediaQuery.sizeOf(context));
-    final ids = ['add', for (final link in _links) 'link:${link.io.uuid}'];
+    final ids = [
+      if (_topic?.input == true) 'add',
+      for (final link in _links) 'link:${link.io.uuid}',
+    ];
     final placed = cardBoard(ids, wide: wide);
-    final mixed = Color.lerp(unitsColor, unitOutputColor, 0.5)!;
+    final remoteColor = unitIoTone(_topic?.input == false);
+    final mixed = Color.lerp(unitsColor, remoteColor, 0.5)!;
     final slots = <HexSlot>[
       for (final slot in placed)
         if (slot.id == 'back')
@@ -1275,6 +1357,7 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
 
   Widget _content(String language) {
     final busy = _loading || _adding || _deleting != null;
+    final input = _topic?.input == true;
     return Column(
       spacing: 12,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1282,36 +1365,48 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
         if (_failure case final failure?)
           CatalogError(language: language, error: failure, retry: _load),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
-        DetailSection(
-          title: localized(language, 'Связи входа', 'Input links'),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: CatalogButton(
-              label: localized(
-                language,
-                'Подключить выход',
-                'Connect an output',
+        if (input)
+          DetailSection(
+            title: localized(language, 'Связи входа', 'Input links'),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: CatalogButton(
+                label: localized(
+                  language,
+                  'Подключить выход',
+                  'Connect an output',
+                ),
+                icon: Icons.add,
+                hint: 'topic-link-add',
+                primary: true,
+                busy: _adding,
+                onPressed: _adding || _deleting != null ? null : _add,
               ),
-              icon: Icons.add,
-              hint: 'topic-link-add',
-              primary: true,
-              busy: _adding,
-              onPressed: _adding || _deleting != null ? null : _add,
             ),
-          ),
-        ),
-        if (!_loading && _links.isEmpty)
+          )
+        else
           Text(
-            localized(
-              language,
-              'Подключённых выходов нет',
-              'No connected outputs',
-            ),
+            localized(language, 'Связи выхода', 'Output links'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+        if (!_loading && _failure == null && _links.isEmpty)
+          Text(
+            input
+                ? localized(
+                    language,
+                    'Подключённых выходов нет',
+                    'No connected outputs',
+                  )
+                : localized(
+                    language,
+                    'Подключённых входов нет',
+                    'No connected inputs',
+                  ),
           ),
         for (final link in _links)
           WorkspaceSurface(
             child: ListTile(
-              title: Text(link.unit.name),
+              title: Text(link.unitName),
               subtitle: Text(link.io.topic),
               trailing: CatalogButton(
                 label: localized(language, 'Удалить связь', 'Remove link'),
@@ -1329,12 +1424,12 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
     );
   }
 
-  /// The unit name above, the output topic below, the borders of both colors.
+  /// The linked unit name above, its topic below, the borders of both colors.
   HexSlot _linkSlot(BoardSlot slot, Color mixed) {
     final link = _find(slot.id);
     return HexSlot(
       id: slot.id,
-      title: link?.unit.name ?? '',
+      title: link?.unitName ?? '',
       footer: link?.io.topic,
       color: mixed,
       rim: unitLinkRim(),
@@ -1345,7 +1440,7 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
     );
   }
 
-  UnitLink? _find(String id) {
+  _UnitLink? _find(String id) {
     final uuid = id.startsWith('link:') ? id.substring(5) : id;
     for (final link in _links) {
       if (link.io.uuid == uuid) return link;
@@ -1371,16 +1466,14 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
   }
 
   Future<void> _add() async {
-    if (_adding) return;
-    final model = AppScope.of(context);
+    final input = _topic;
+    if (_adding || input == null || !input.input) return;
     setState(() {
       _adding = true;
       _failure = null;
       _open = false;
     });
     try {
-      final input = widget.input ?? await model.readUnitIo(widget.uuid);
-      if (!mounted) return;
       final added = await showUnitConnection(context, fixed: input);
       if (added && mounted) await _load();
     } catch (error) {
@@ -1392,34 +1485,48 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
 
   /// A tap on a link asks the backend to remove it. A refusal is shown in the
   /// error cell and the link stays.
-  Future<void> _delete(UnitLink link) async {
-    if (_deleting != null || _adding) return;
+  Future<void> _delete(_UnitLink link) async {
+    final topic = _topic;
+    if (_deleting != null || _adding || topic == null) return;
     setState(() {
       _deleting = link.io.uuid;
       _failure = null;
       _open = false;
     });
     try {
-      await AppScope.of(context)
-          .deleteIoLink(outputUuid: link.io.uuid, inputUuid: widget.uuid);
+      await AppScope.of(context).deleteIoLink(
+        outputUuid: topic.input ? link.io.uuid : topic.uuid,
+        inputUuid: topic.input ? topic.uuid : link.io.uuid,
+      );
       if (!mounted) return;
-      setState(() => _deleting = null);
+      setState(() {
+        _links = [
+          for (final item in _links)
+            if (item.io.uuid != link.io.uuid) item,
+        ];
+      });
+      widget.onCountChanged?.call(_links.length);
       await _load();
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _deleting = null;
-        _failure = '$error';
-      });
+      setState(() => _failure = '$error');
+    } finally {
+      if (mounted) setState(() => _deleting = null);
     }
   }
 
   Future<void> _load() async {
     final request = ++_loadRequest;
+    final model = AppScope.of(context);
     try {
-      final links = await loadUnitLinks(AppScope.of(context), widget.uuid);
+      final topic = _topic ?? await model.readUnitIo(widget.uuid);
+      if (!mounted || request != _loadRequest) return;
+      final links = await (topic.input
+          ? _loadIncomingLinks(model, topic.uuid)
+          : _loadOutgoingLinks(model, topic.uuid));
       if (!mounted || request != _loadRequest) return;
       setState(() {
+        _topic = topic;
         _links = links;
         _loading = false;
         _failure = null;

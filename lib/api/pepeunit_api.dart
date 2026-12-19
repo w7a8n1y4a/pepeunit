@@ -815,6 +815,22 @@ class PepeunitApi {
     return Unit.fromJson(_object(response));
   }
 
+  Future<Map<String, String>> unitNames(String token, Set<String> uuids) async {
+    if (uuids.isEmpty) return const {};
+    final page = _units(
+      await _send(
+        'GET',
+        '/units',
+        token: token,
+        pairs: [
+          'limit=${uuids.length}',
+          for (final uuid in uuids) 'uuids=${Uri.encodeQueryComponent(uuid)}',
+        ],
+      ),
+    );
+    return {for (final unit in page.units) unit.uuid: unit.name};
+  }
+
   Future<UnitOverview> unitOverview(String token) async {
     final response = await _send('GET', '/units/overview', token: token);
     return UnitOverview.fromJson(_object(response));

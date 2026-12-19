@@ -43,18 +43,19 @@ class DetailSection extends StatelessWidget {
   const DetailSection({
     required this.title,
     required this.child,
-    this.expand = false,
+    this.fit = false,
     super.key,
   });
 
   final String title;
   final Widget child;
-  final bool expand;
+  final bool fit;
 
   @override
   Widget build(BuildContext context) => WorkspaceSurface(
     padding: const EdgeInsets.all(16),
     child: Column(
+      mainAxisSize: fit ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
@@ -62,7 +63,7 @@ class DetailSection extends StatelessWidget {
           header: true,
           child: Text(title, style: Theme.of(context).textTheme.titleLarge),
         ),
-        if (expand) Expanded(child: child) else child,
+        if (fit) Flexible(child: child) else child,
       ],
     ),
   );

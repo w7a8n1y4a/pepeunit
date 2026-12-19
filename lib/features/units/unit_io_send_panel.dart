@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 
@@ -26,6 +27,7 @@ class UnitIoSendPanel extends StatefulWidget {
 }
 
 class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
+  final _formKey = GlobalKey();
   late final _codec = dashboardControlCodec(widget.schema, widget.io.topic);
   late final _examples = dashboardControlExamples(
     widget.schema,
@@ -124,10 +126,18 @@ class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
       borderRadius: BorderRadius.all(Radius.circular(6)),
       borderSide: BorderSide(color: workspaceBorder),
     );
-    return DetailSection(
+    final textScale = max(1.0, MediaQuery.textScalerOf(context).scale(15) / 15);
+    final minimumHeight =
+        (200 +
+            (_examples.isEmpty ? 0 : 56) +
+            (_codec == 'raw' ? 56 : 0) +
+            (_failure == null ? 0 : 145)) *
+        textScale;
+    final section = DetailSection(
       title: t('Сообщение на вход', 'Input message'),
-      expand: true,
+      fit: true,
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
@@ -160,11 +170,11 @@ class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
               ],
               onChanged: _busy ? null : _setHex,
             ),
-          Expanded(
+          Flexible(
             child: EditorTextField(
               controller: _text,
               enabled: !_busy,
-              expands: true,
+              minLines: 1,
               textAlignVertical: TextAlignVertical.top,
               autocorrect: false,
               enableSuggestions: false,
@@ -199,7 +209,13 @@ class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
             ),
           ),
           if (_failure case final error?)
-            CatalogError(language: language, error: error),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: 130 * textScale),
+              child: SingleChildScrollView(
+                primary: false,
+                child: CatalogError(language: language, error: error),
+              ),
+            ),
           Wrap(
             spacing: 12,
             runSpacing: 8,
@@ -221,6 +237,21 @@ class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
           ),
         ],
       ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final available = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : max(minimumHeight, MediaQuery.sizeOf(context).height);
+        final form = ConstrainedBox(
+          key: _formKey,
+          constraints: BoxConstraints(maxHeight: max(available, minimumHeight)),
+          child: section,
+        );
+        if (available >= minimumHeight) return form;
+        // Keep the controls reachable when the keyboard leaves very little room.
+        return SingleChildScrollView(primary: false, child: form);
+      },
     );
   }
 }

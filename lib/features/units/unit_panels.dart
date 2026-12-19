@@ -513,14 +513,16 @@ class UnitIoValuePanel extends StatelessWidget {
     final language = AppScope.of(context).vault.language;
     final text = ioValueShown(io.state);
     return Column(
+      mainAxisSize: MainAxisSize.min,
       spacing: 12,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (io.lastMessageError case final error? when error.isNotEmpty)
           CatalogError(language: language, error: error),
-        Expanded(
+        Flexible(
           child: CodeModal(
             embedded: true,
+            fitText: true,
             title: localized(language, 'Последнее значение', 'Latest value'),
             color: unitIoTone(io.input),
             minFont: 15,

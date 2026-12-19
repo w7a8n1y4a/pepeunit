@@ -613,6 +613,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
                       GoRoute(
                         path: 'links',
                         builder: (context, state) => UnitLinksPage(
+                          key: ValueKey(state.pathParameters['io']),
                           unitUuid: state.pathParameters['uuid']!,
                           uuid: state.pathParameters['io']!,
                         ),

@@ -96,8 +96,10 @@ class CodeModal extends StatelessWidget {
     this.stackActions = false,
     this.fullPage = false,
     this.embedded = false,
+    this.fitText = false,
     super.key,
-  }) : assert(embedded || onClose != null);
+  }) : assert(embedded || onClose != null),
+       assert(!fitText || (embedded && text != null));
 
   final String title;
   final Color color;
@@ -154,6 +156,9 @@ class CodeModal extends StatelessWidget {
   /// Shows the panel inside an existing workspace with its own navigation.
   final bool embedded;
 
+  /// Grow an embedded reader to its measured text, up to the viewport height.
+  final bool fitText;
+
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
@@ -166,7 +171,10 @@ class CodeModal extends StatelessWidget {
             : fullPage
             ? (size.width < 600 ? 12.0 : 24.0)
             : min(size.width, size.height) * 0.06;
-        final font = max(minFont, size.shortestSide * 0.018);
+        final preferredFont = max(minFont, size.shortestSide * 0.018);
+        final font = fitText
+            ? min(preferredFont, size.height / 5)
+            : preferredFont;
         final codeFont = max(minCodeFont, font * 0.72);
         final shown = note?.trim() ?? '';
         final errorNotice =
@@ -174,9 +182,10 @@ class CodeModal extends StatelessWidget {
         final noticeAbove = errorNotice && !noteBelowBody;
         final rowH = font * 2.35;
         final gap = font * 0.35;
-        final noteH =
-            font * 1.25 * noteLines +
-            (errorNotice || embedded && noteBelowBody ? font : 0);
+        final noteH = fitText && shown.isEmpty
+            ? 0.0
+            : font * 1.25 * noteLines +
+                  (errorNotice || embedded && noteBelowBody ? font : 0);
         final noteStyle = TextStyle(
           color: errorNotice ? Colors.white : noteColor,
           fontFamily: 'OpenGost Type B',
@@ -237,7 +246,9 @@ class CodeModal extends StatelessWidget {
             ? max(4, rows!) * codeFont * 1.35 + font * 0.4
             : maxH - chrome;
         final bodyH = wanted.clamp(font * 4, maxH - chrome).toDouble();
-        final height = workspace
+        final height = fitText
+            ? min(size.height, chrome + layout!.total.ceilToDouble())
+            : workspace
             ? maxH
             : (chrome + bodyH).clamp(chrome + font * 4, maxH).toDouble();
         final tools = Row(
@@ -352,7 +363,7 @@ class CodeModal extends StatelessWidget {
                             width: double.infinity,
                             child: _scrolling(Row(children: footer!(font))),
                           ),
-                        if (!noticeAbove) notice,
+                        if (!noticeAbove && noteH > 0) notice,
                       ],
                     ),
                   ),
@@ -362,6 +373,7 @@ class CodeModal extends StatelessWidget {
           ],
         );
         final panel = WorkspaceSelection(content);
+        if (fitText) return SizedBox(height: height, child: panel);
         if (!fullPage || embedded) return panel;
         return PopScope(
           canPop: false,

@@ -38,7 +38,7 @@ Open `Links` on an input and tap `Add`. Select a Unit and its output. The server
 
 A link updates the forwarding route on the server. Devices continue subscribing to their own inputs and publishing to their own outputs. To refresh the map after the Unit's topics change, send the standard `io_topics_update` command from a dashboard control.
 
-The creator of a link or the input creator can remove the link. A link lets a device [find its linked inputs](/development-pepeunit/mechanics/permission#permission-from-link).
+Open `Links` on either the input or the output to see its linked topics. The link creator or the input creator can remove the link from either side. A link lets a device [find its linked inputs](/development-pepeunit/mechanics/permission#permission-from-link).
 
 ## Access
 

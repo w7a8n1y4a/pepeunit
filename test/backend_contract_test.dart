@@ -21,6 +21,7 @@ import 'package:pepeunit_client/features/units/unit_forms.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/detail_layout.dart';
 import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/instances/settings_catalog.dart';
 import 'package:pepeunit_client/locale/failure.dart';
 import 'package:pepeunit_client/registry/repo.dart';
@@ -788,16 +789,17 @@ void main() {
       expect(find.textContaining('2026.12.09 08:22'), findsOneWidget);
       final scheme = find.text('Контракт топика');
       final value = find.text('Последнее значение');
+      expect(tester.getTopLeft(value).dx, tester.getTopLeft(scheme).dx);
       expect(
-        tester.getTopLeft(scheme).dx,
-        lessThan(tester.getTopLeft(value).dx),
+        tester.getTopLeft(value).dy,
+        lessThan(tester.getTopLeft(scheme).dy),
       );
       expect(find.text('Ресурсы топика'), findsNothing);
       expect(find.textContaining('transform: kelvin'), findsNothing);
       final previews = tester.widgetList<CodeView>(find.byType(CodeView));
       expect(previews.map((view) => view.layout.text), [
-        topicYaml,
         '{\n    "kelvin": 300.15\n}',
+        topicYaml,
       ]);
 
       await tester.tap(find.text('Типизация'));
@@ -838,6 +840,154 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('an output lists connected inputs and removes the chosen link', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final inputs = {
+      'in-a': (unit: 'unit-a', name: 'Relay', topic: 'set_mode'),
+      'in-b': (unit: 'unit-b', name: 'Display', topic: 'set_label'),
+      'in-c': (unit: 'unit-a', name: 'Relay', topic: 'set_timeout'),
+    };
+    final pages = <(int offset, int limit)>[];
+    final unitLookups = <List<String>>[];
+    final deletions = <String>[];
+    var denyDeletion = true;
+    final api = _api((request) async {
+      expect(request.headers['x-auth-token'], 'token');
+      final query = request.url.queryParameters;
+      switch ((request.method, request.url.path)) {
+        case ('GET', '$_root/unit-io/out-a'):
+          return _json({
+            'uuid': 'out-a',
+            'creator_uuid': 'me',
+            'unit_uuid': 'source',
+            'type': 'Output',
+            'visibility_level': 'Public',
+            'topic_name': 'weather',
+          });
+        case ('GET', '$_root/unit-io/out-a/schema'):
+          return http.Response('', 404);
+        case ('GET', '$_root/units/source'):
+          return _json({'uuid': 'source', 'name': 'Weather station'});
+        case ('GET', '$_root/unit-io'):
+          expect(query['output_uuid'], 'out-a');
+          expect(request.url.queryParametersAll['type'], ['Input']);
+          final offset = int.parse(query['offset']!);
+          final limit = int.parse(query['limit']!);
+          pages.add((offset, limit));
+          return _json({
+            'count': inputs.length,
+            'unit_ios': [
+              for (final entry in inputs.entries.skip(offset).take(limit))
+                {
+                  'uuid': entry.key,
+                  'unit_uuid': entry.value.unit,
+                  'type': 'Input',
+                  'topic_name': entry.value.topic,
+                },
+            ],
+          });
+        case ('GET', '$_root/units'):
+          final uuids = request.url.queryParametersAll['uuids']!;
+          unitLookups.add(uuids);
+          return _json({
+            'count': uuids.length,
+            'units': [
+              for (final uuid in uuids)
+                {
+                  'uuid': uuid,
+                  'name': inputs.values
+                      .firstWhere((input) => input.unit == uuid)
+                      .name,
+                },
+            ],
+          });
+        case ('DELETE', '$_root/io-links'):
+          expect(query['output_uuid'], 'out-a');
+          final input = query['input_uuid']!;
+          deletions.add(input);
+          if (denyDeletion) return http.Response('', 403);
+          expect(inputs.remove(input), isNotNull);
+          return http.Response('', 204);
+        default:
+          fail('Unexpected ${request.method} ${request.url}');
+      }
+    });
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    addTearDown(model.dispose);
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 'token',
+        userUuid: 'me',
+        active: true,
+      ),
+    );
+    model.portraits[devInstanceUrl] = const InstancePortrait(
+      url: devInstanceUrl,
+      pagination: 2,
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(
+          home: UnitIoPage(unitUuid: 'source', uuid: 'out-a'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(pages, [(0, 1)]);
+    expect(unitLookups, isEmpty);
+    expect(find.text('3'), findsOneWidget);
+
+    await tester.tap(find.text('Связи'));
+    await tester.pumpAndSettle();
+    expect(find.text('Связи выхода'), findsOneWidget);
+    expect(pages, [(0, 1), (0, 2), (2, 2)]);
+    expect(unitLookups, [
+      unorderedEquals(['unit-a', 'unit-b']),
+    ]);
+    expect(find.text('Relay'), findsNWidgets(2));
+    expect(find.text('Display'), findsOneWidget);
+    expect(find.text('set_timeout'), findsOneWidget);
+    expect(find.text('Подключить выход'), findsNothing);
+
+    Future<void> remove(String topic) async {
+      final row = find.ancestor(
+        of: find.text(topic),
+        matching: find.byType(ListTile),
+      );
+      final button = find.descendant(
+        of: row,
+        matching: find.bySemanticsLabel('Удалить связь'),
+      );
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    await remove('set_label');
+    expect(deletions, ['in-b']);
+    expect(find.byType(CatalogError), findsOneWidget);
+    expect(find.text('set_label'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+
+    denyDeletion = false;
+    await remove('set_label');
+    expect(find.text('set_label'), findsNothing);
+    expect(find.text('2'), findsOneWidget);
+    await remove('set_mode');
+    await remove('set_timeout');
+    expect(deletions, ['in-b', 'in-b', 'in-a', 'in-c']);
+    expect(find.text('Подключённых входов нет'), findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final format in [
     (

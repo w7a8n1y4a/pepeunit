@@ -1,1 +1,1 @@
-Opens the links between the input and the outputs of other Units. The number on the cell is the number of links.
+Shows the topics linked to this input or output. The count shows the links you can see.

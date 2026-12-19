@@ -451,16 +451,17 @@ list:
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('topic values, contract and send editor use the viewport', (
+    testWidgets('a long topic contract scrolls inside its overview card', (
       tester,
     ) async {
       final lines = [
-        for (var index = 0; index < 60; index++) 'field$index: int',
+        for (var index = 0; index < 80; index++) 'field$index: int',
       ];
+      final shortValue = lines.take(20).join('\n');
       await open(
         tester,
         _PipeApi(
-          state: lines.join('\n'),
+          state: shortValue,
           schema: UnitIoSchema(
             yaml: lines.join('\n'),
             valueTypeYaml: lines.join('\n'),
@@ -472,21 +473,69 @@ list:
       );
       final code = find.byType(CodeView);
       expect(code, findsNWidgets(2));
-      expect(tester.getSize(code.first).height, greaterThan(350));
+      expect(tester.getTopLeft(code.first).dx, tester.getTopLeft(code.last).dx);
+      expect(
+        tester.getTopLeft(code.first).dy,
+        lessThan(tester.getTopLeft(code.last).dy),
+      );
+      final contract = tester.state<ScrollableState>(
+        find.descendant(of: code.last, matching: find.byType(Scrollable)),
+      );
+      expect(
+        tester
+            .stateList<ScrollableState>(find.byType(Scrollable))
+            .where(
+              (region) =>
+                  region.position.axisDirection == AxisDirection.down &&
+                  region.position.maxScrollExtent > 0.01,
+            ),
+        [contract],
+      );
 
       await tester.tap(find.text('Значение'));
       await tester.pumpAndSettle();
       expect(code, findsOneWidget);
-      expect(tester.getSize(code).height, greaterThan(500));
+      final valueLayout = tester.widget<CodeView>(code).layout;
+      expect(tester.getSize(code).height, closeTo(valueLayout.total, 1));
+      expect(tester.getSize(find.byType(CodeModal)).height, lessThan(580));
 
       await tester.tap(find.text('Типизация'));
       await tester.pumpAndSettle();
       expect(tester.getSize(code).height, greaterThan(500));
+      final type = tester.state<ScrollableState>(
+        find.descendant(of: code, matching: find.byType(Scrollable)),
+      );
+      expect(type.position.maxScrollExtent, greaterThan(0));
+      type.position.jumpTo(type.position.maxScrollExtent);
+      await tester.pump();
+      expect(find.text('field79: int'), findsOneWidget);
 
       await tester.tap(find.text('Отправка'));
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.byType(TextField)).height, greaterThan(500));
+      expect(tester.getSize(find.byType(TextField)).height, lessThan(160));
       expect(find.text('Отправить'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a short topic viewport keeps both overview cards reachable', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _PipeApi(
+          state: '{"ready": true}',
+          schema: const UnitIoSchema(
+            yaml: 'ready:\n  type: boolean',
+            valueTypeYaml: 'type: boolean',
+          ),
+        ),
+        embedded: true,
+        size: const Size(390, 320),
+      );
+      final contract = find.text('Контракт топика');
+      await tester.ensureVisible(contract);
+      await tester.pumpAndSettle();
+      expect(contract.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
