@@ -1,6 +1,6 @@
 # Managing a Unit
 
-Open the `Units` catalog and select a Unit. Search by name and filter your Units or all accessible Units by visibility and update mode.
+Open the `Units` catalog and select a Unit. Search by name and filter your Units or all accessible Units by status, visibility, and update mode. The summary shows how many of your Units need attention, have an update available, failed to update, or are offline. A Unit is offline after more than one hour without a state report, counted from creation until its first report.
 
 Section or action | What it does | Who can use it
 -- | -- | --
@@ -10,9 +10,12 @@ Section or action | What it does | Who can use it
 `Installation` | The guide for the selected version and downloads for the [release asset, environment, and topic map](/developer/files/struct-archive-update) | Creator
 `Environment variables` | [JSON editor for the device environment](/user/unit/create-physic-unit#environment-variables) | Creator
 `Inputs and outputs` | Lists [UnitIO](/user/unit/io). Topic search, direction filters, and page controls are above the list | Anyone who can see the Unit
+`Connect topics` | Chooses an [output and input to link](/user/unit/io#links) | Signed-in users with access to the topics
 `Commands` | Request an update to the selected tag, restart, sync logs, or refresh the environment and topics | Creator
+`Logs` | Filter and download log entries | Creator
+`Storage` | Read or download stored state | Creator
 `Settings` | Name, visibility, branch, update mode, version, and release asset | Creator
-`Control unit` | Logs, storage, and deletion | Creator
+`Create dashboard` | Generates an editable [dashboard](/user/dashboards) from the selected manifest | Creator, with DataPipe enabled on the instance
 `Access` | [Grants access](/development-pepeunit/mechanics/permission) to a private Unit | Creator
 
 ## Unit status

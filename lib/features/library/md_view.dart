@@ -150,6 +150,8 @@ class MdController {
   }
 }
 
+typedef MdImageResolver = ImageProvider<Object>? Function(String url);
+
 /// A markdown document drawn as a scrolling column. [font] is the size of
 /// the running text; code is a little smaller.
 ///
@@ -183,7 +185,7 @@ class MdView extends StatefulWidget {
   final Color accent;
   final bool Function(String url) canOpen;
   final void Function(String url) onOpen;
-  final String? Function(String url)? resolveImage;
+  final MdImageResolver? resolveImage;
   final MdController? controller;
 
   /// Heading the view scrolls to once it is drawn.
@@ -683,7 +685,7 @@ class _MdRow extends StatefulWidget {
   final Color accent;
   final bool Function(String url) canOpen;
   final void Function(String url) onOpen;
-  final String? Function(String url)? resolveImage;
+  final MdImageResolver? resolveImage;
   final bool remoteDiagrams;
   final bool bevelImages;
   final Map<String, GlobalKey> keys;
@@ -792,7 +794,7 @@ class _Blocks {
   final Color accent;
   final bool Function(String url) canOpen;
   final void Function(String url) onOpen;
-  final String? Function(String url)? resolveImage;
+  final MdImageResolver? resolveImage;
   final bool remoteDiagrams;
   final bool bevelImages;
   final Map<String, GlobalKey> keys;
@@ -937,12 +939,11 @@ class _Blocks {
       case MdTable():
         return _table(block);
       case MdImage():
-        final resolve = resolveImage;
-        final url = resolve == null ? block.url : resolve(block.url);
-        return url == null
+        final image = (resolveImage ?? markdownNetworkImage)(block.url);
+        return image == null
             ? const SizedBox.shrink()
             : _Picture(
-                url: url,
+                image: image,
                 alt: block.alt,
                 font: font,
                 bevel: bevelImages,
@@ -1784,32 +1785,33 @@ class _CodeBlockState extends State<_CodeBlock> {
   }
 }
 
-/// A picture by link. It opens full screen on a tap. A link that is not on
-/// the network draws nothing.
+ImageProvider<Object>? markdownNetworkImage(String url) =>
+    url.startsWith('http://') || url.startsWith('https://')
+    ? NetworkImage(url)
+    : null;
+
+/// A picture that opens full screen on a tap.
 class _Picture extends StatelessWidget {
   const _Picture({
-    required this.url,
+    required this.image,
     required this.alt,
     required this.font,
     required this.bevel,
   });
 
-  final String url;
+  final ImageProvider<Object> image;
   final String alt;
   final double font;
   final bool bevel;
 
   @override
   Widget build(BuildContext context) {
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      return const SizedBox.shrink();
-    }
     return _Zoomable(
-      url: url,
+      image: image,
       alt: alt,
       font: font,
-      child: Image.network(
-        url,
+      child: Image(
+        image: image,
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
         frameBuilder: bevel
@@ -1877,16 +1879,16 @@ class _Missing extends StatelessWidget {
   }
 }
 
-/// Opens [url] over the whole screen, where it can be pinched and dragged.
+/// Opens the image over the whole screen, where it can be pinched and dragged.
 class _Zoomable extends StatelessWidget {
   const _Zoomable({
-    required this.url,
+    required this.image,
     required this.alt,
     required this.font,
     required this.child,
   });
 
-  final String url;
+  final ImageProvider<Object> image;
   final String alt;
   final double font;
   final Widget child;
@@ -1917,8 +1919,8 @@ class _Zoomable extends StatelessWidget {
                 child: InteractiveViewer(
                   maxScale: 8,
                   child: Center(
-                    child: Image.network(
-                      url,
+                    child: Image(
+                      image: image,
                       fit: BoxFit.contain,
                       errorBuilder: (context, error, stack) =>
                           _Missing(label: alt, font: font),
@@ -1949,7 +1951,7 @@ class _Diagram extends StatelessWidget {
     final fallback = _CodeBlock(block: block, font: font, accent: accent);
     final url = mermaidUrl(block.code);
     return _Zoomable(
-      url: url,
+      image: NetworkImage(url),
       alt: 'mermaid',
       font: font,
       child: Container(

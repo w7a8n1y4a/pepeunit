@@ -63,10 +63,12 @@ Open the web client at `PU_DOMAIN`, register an [account](/user/account), and sa
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT uuid, login, role, create_datetime FROM users ORDER BY create_datetime DESC;"'
 ```
 
-For Backend 1.6 running from source, assign the instance owner from the `pepeunit_server` directory. Substitute the UUID for `USER_UUID`.
+Substitute the account UUID for `USER_UUID` and assign the instance owner from the Compose project directory.
 
 ```bash
-./bin/pepeunit set-owner USER_UUID
+docker compose exec backend /app/bin/pepeunit set-owner USER_UUID
 ```
+
+For a server running from source, run `./bin/pepeunit set-owner USER_UUID` in the `pepeunit_server` directory.
 
 Each instance has one `Owner`. When the owner changes, the previous owner receives the `User` role. Open the [instance settings](/deployment/instance-settings) with the assigned account.

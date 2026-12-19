@@ -86,6 +86,9 @@ class _FirmwareMarkdownState extends State<FirmwareMarkdown> {
     onOpen: (url) {
       if (_link(url) case final link?) AppScope.of(context).openExternal(link);
     },
-    resolveImage: (url) => _link(url)?.toString(),
+    resolveImage: (url) => switch (_link(url)) {
+      final link? => markdownNetworkImage(link.toString()),
+      null => null,
+    },
   );
 }

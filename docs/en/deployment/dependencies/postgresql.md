@@ -4,4 +4,4 @@ The `postgres` container stores its data in the `postgres_data` volume. [Postgre
 
 It stores accounts, repositories, Units, IOs, links, permissions, DataPipe configurations, `LastValue` samples, dashboards, notifications, and instance settings. Repository and device secrets are [encrypted at rest](/development-pepeunit/mechanics/cipher).
 
-The image creates the database from its container settings, and Backend 1.6 applies SQL migrations on startup. The checked Compose configuration uses PostgreSQL 18 with the volume mounted at `/var/lib/postgresql`. Major PostgreSQL upgrades require a compatible migration tool. [Backups and updating](/deployment/docker/backup-update).
+The image creates the database from its container settings, and Backend 1.6 applies SQL migrations on startup. Compose pins PostgreSQL 18.7 and mounts its volume at `/var/lib/postgresql`. Major PostgreSQL upgrades require a compatible migration tool. [Backups and updating](/deployment/docker/backup-update).

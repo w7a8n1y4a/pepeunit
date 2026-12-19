@@ -18,6 +18,13 @@ class _Read {
 
 final _reads = Expando<_Read>();
 
+ImageProvider<Object>? _docsImage(String url) => switch (url) {
+  'https://pepeunit.com/images/pepeunit-og.jpg' => const AssetImage(
+    'web/images/pepeunit-og.jpg',
+  ),
+  _ => markdownNetworkImage(url),
+};
+
 /// Size of the running text, from the size of code on the same screen.
 double docFontOf(double codeFont) => max(15.0, codeFont * 1.3);
 
@@ -201,6 +208,7 @@ class DocBody extends StatelessWidget {
       accent: accent,
       canOpen: reader.canOpen,
       onOpen: reader.open,
+      resolveImage: _docsImage,
       controller: reader.controller,
       anchor: page.anchor,
       linkOf: linkOf,

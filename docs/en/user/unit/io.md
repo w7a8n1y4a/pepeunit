@@ -4,20 +4,22 @@ A UnitIO is an `Input` or `Output` of a Unit. The server creates them from the `
 
 Open `Units` → the Unit card → `Inputs and outputs` and select a topic.
 
-Cell | What it shows or does
+Section | What it shows or does
 -- | --
-`Topic` | Name, direction, and visibility. Tap to refresh
-`Overview` | Previews of the topic declaration in `unit.yml` and the latest value, with JSON object and array formatting
+`Overview` | Latest value, then the topic contract from `unit.yml`. JSON objects and arrays are formatted for reading
 `Value` | The full latest value and any message processing error
 `Type` | The full YAML message type declaration with fields and constraints
+`Send` | Sends a message to an input you have permission to control
 `Settings` | Visibility and input write access. Available to the creator
 `DataPipe` | [Processing and storage](/user/datapipe/datapipe) for the creator when the instance enables it
-`Links` | Outputs linked to the input
+`Links` | Outputs linked to an input or inputs linked to an output
 `Access` | Grants on a private topic. The creator manages them
+
+The card shows the topic name, direction, and visibility. Use `Refresh` in the header to reload it.
 
 ## Commands
 
-Add a control tile to a dashboard and select the input, then enter a message or choose a command from the topic schema. [Dashboard controls](/user/dashboards).
+Open `Send` to enter a message in the topic's format. When the input has named `examples` in `unit.yml`, selecting one fills the message editor. You can also add a [dashboard control](/user/dashboards) for frequently used messages.
 
 ## Value
 
@@ -34,7 +36,9 @@ When MQTT message processing fails, the card marks the failure and the value win
 
 ## Links
 
-Open `Links` on an input and tap `Add`. Select a Unit and its output. The server checks compatible types, constraints, and units of measurement. If compatibility depends on the value, the client asks for confirmation. Both topics must be visible. [Link compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
+Use `Connect topics` in the Unit's navigation or beside `Inputs and outputs` on a narrow screen. Choose an output and an input, then select `Create link`. When you already have a topic open, choose `Links` → `Connect an output` on an input or `Connect to an input` on an output. The active topic is preselected.
+
+The server checks compatible types, constraints, and units of measurement. If compatibility depends on the value, the client asks for confirmation. Both topics must be visible. [Link compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
 
 A link updates the forwarding route on the server. Devices continue subscribing to their own inputs and publishing to their own outputs. To refresh the map after the Unit's topics change, send the standard `io_topics_update` command from a dashboard control.
 

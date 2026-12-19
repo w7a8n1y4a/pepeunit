@@ -57,4 +57,4 @@ The local logger can send new entries as it runs and publish buffered entries af
 
 DataPipe stores each log entry's valid device time in UTC. For a missing, invalid or pre-2020 date, it uses the MQTT batch's receipt time plus the entry's zero-based position in seconds. The journal orders entries by this event time. The batch's receipt time remains the basis for its retention and the dashboard's time range.
 
-The creator reads individual entries in `Control unit` → `Logs`. An entry with no timestamp uses the batch receipt time. The creator can change collection and retention in the [DataPipe settings for the `log` output](/user/datapipe/datapipe#unit-logs).
+The creator reads individual entries in `Logs` on the Unit card. The creator can change collection and retention in the [DataPipe settings for the `log` output](/user/datapipe/datapipe#unit-logs).

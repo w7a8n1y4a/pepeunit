@@ -1,6 +1,6 @@
 # REST API 1.6
 
-Open `/docs` on your instance for Swagger or request `GET /api/v1/openapi.json` for the schema. The REST API starts at `/api/v1`. The table below lists paths relative to it. [1.6.0 development instance OpenAPI](https://devunit.pepeunit.com/docs)
+Open `/docs` on your instance for Swagger or request `GET /api/v1/openapi.json` for the schema. The REST API starts at `/api/v1`. The table below lists paths relative to it. [Development instance Swagger](https://devunit.pepeunit.com/docs)
 
 ## Requests
 
@@ -10,11 +10,14 @@ Use `Content-Type: application/json` for JSON bodies. Lists with `offset` and `l
 
 ## Resources
 
-`/instance` covers the local server, and `/peers` covers its neighbors. `/units` covers the devices and their firmware, environment, state storage, and MQTT topic map. `/unit-io`, `/io-links`, `/data-pipes`, and `/unit-logs` give direct access to ports, links, telemetry, and logs. Repository and access operations live under `/repos` and `/permissions`.
+`/instance` covers the local server, and `/peers` covers its neighbors. `/units` covers the devices and their firmware, environment, state storage, and MQTT topic map. `/unit-io`, `/io-links`, `/data-pipes`, and `/unit-logs` cover inputs and outputs, links, telemetry, and logs. Dashboard, repository, and access operations live under `/dashboards`, `/repos`, and `/permissions`.
 
 | Methods | Purpose |
 | --- | --- |
 | `POST /manifests/validate`, `POST /manifests/readme` | Send `unit.yml` in the multipart `file` field. Validation returns an array of issues. README generation returns Markdown and requires a user token |
+| `GET /units`, `GET /units/overview` | List visible Units with an optional `status` filter, or read status counts for the signed-in user's Units |
+| `POST /units/{uuid}/dashboard` | Create an editable dashboard from an owned Unit's selected manifest when DataPipe is enabled |
+| `POST /dashboards/import` | Create a dashboard from an imported configuration |
 | `GET /units/{uuid}/topics` | Download the `io_topics.yml` map with addresses and QoS |
 | `GET /units/{uuid}/env`, `PATCH /units/{uuid}/env`, `GET /units/{uuid}/env/max-size` | Use the typed environment. The creator reads JSON and saves values. The Unit receives text in the `.env` format |
 | `POST /units/{uuid}/firmware/preview` | Preview a version change by branch and tag |

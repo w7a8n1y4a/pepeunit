@@ -63,10 +63,12 @@ docker compose logs -f backend
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT uuid, login, role, create_datetime FROM users ORDER BY create_datetime DESC;"'
 ```
 
-В Backend 1.6, запущенном из исходников, назначьте владельца из каталога `pepeunit_server`. Подставьте UUID вместо `USER_UUID`.
+Подставьте UUID аккаунта вместо `USER_UUID` и назначьте владельца из каталога проекта Compose.
 
 ```bash
-./bin/pepeunit set-owner USER_UUID
+docker compose exec backend /app/bin/pepeunit set-owner USER_UUID
 ```
+
+Если сервер запущен из исходников, выполните `./bin/pepeunit set-owner USER_UUID` из каталога `pepeunit_server`.
 
 Роль `Owner` одна на инстанс. При смене владельца прежний получает роль `User`. Откройте [настройки инстанса](/deployment/instance-settings) под назначенным аккаунтом.

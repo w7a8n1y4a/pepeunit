@@ -499,6 +499,30 @@ void main() {
     final docsArticle = find.byKey(const ValueKey('docs-article'));
     final docsOutline = find.byKey(const ValueKey('docs-outline'));
 
+    testWidgets('Library: the About header uses the bundled project image', (
+      tester,
+    ) async {
+      await openDocs(tester, const Size(1440, 900));
+      const artwork = AssetImage('web/images/pepeunit-og.jpg');
+      final body = find.byType(MdView);
+      expect(tester.widget<MdView>(body).doc.blocks.first, isA<MdImage>());
+      final context = tester.element(body);
+      await tester.runAsync(() => precacheImage(artwork, context));
+      await tester.pumpAndSettle();
+      final banner = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image == artwork,
+      );
+      expect(banner, findsOneWidget);
+      expect(tester.getSize(banner).width, greaterThan(240));
+      await tester.tap(banner);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byType(InteractiveViewer), matching: banner),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
       'Library: the section tree takes the place of the desktop navigation',
       (tester) async {

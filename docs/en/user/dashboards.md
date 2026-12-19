@@ -1,6 +1,6 @@
 # Dashboards
 
-A Pepeunit dashboard shows stored [DataPipe](/user/datapipe/datapipe) values. Open it after signing in. Each tile can show several I/Os. You can use another owner's source if they granted you access to that I/O and you can see the device.
+A Pepeunit dashboard shows stored [DataPipe](/user/datapipe/datapipe) values. Open it after signing in on an instance with DataPipe enabled. Each tile can show several I/Os. You can use another owner's source if they granted you access to that I/O and you can see the device.
 
 Open a Unit you created and choose `Create dashboard` to generate a separate, editable dashboard from its selected `unit.yml`. It starts with a six-hour range and a 30-second refresh. Standard commands sit next to the latest state, RAM usage and log history. Below them, buttons from named input `examples` come first, followed by the latest values of the Unit's outputs.
 
@@ -32,3 +32,12 @@ Choose `Add` → `Controls` and select an input on the Devices tab. You can cont
 Choose a color for each command button. On desktop you can assign a global keyboard shortcut to a button or option. Closing the window keeps the desktop client running in the background. The tile briefly highlights when the server accepts a command. Use a feedback source to show the device’s actual state.
 
 Choose `Add` → `Link` to link to a tile, an app screen or an HTTP(S) website. Website tiles display the site's icon when available. Choose `Add` → `Text block` for notes or labels you write yourself. The **Image** visualization displays the latest Base64 sample from DataPipe, including a selected string field in an object. Choose PNG or JPEG in the image settings. PNG is the default.
+
+## Import and export
+
+Open the dashboard settings menu and choose `Export` to download its full JSON file. Choose `Export panels` to select one or several tiles and save them in a separate JSON file. The file keeps the saved layout and panel settings.
+
+- To create a dashboard from a full JSON file, choose `Import` in the dashboard catalog or in an open dashboard's settings.
+- To add panels to an existing dashboard, choose `Import` in its settings and pick a panel file. You can also drop the file onto the dashboard.
+
+On the original instance, import tries to reuse each I/O that your current account can access. When an I/O needs to be selected again, the tile shows `Connect I/O` and the saved topic and repository details when available. Select a compatible input or output to activate that tile.

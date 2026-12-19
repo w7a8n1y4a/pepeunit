@@ -2,7 +2,7 @@
 
 ## Работа с бэкапами
 
-`backup.sh` из репозитория развёртывания сохраняет дамп PostgreSQL, архив ClickHouse и файл настроек с ключами. Записи DataPipe попадают в бэкап после записи в базы. Данные Redis, EMQX, Loki и Alloy в архив не входят. Храните архив вместе с ревизиями Compose, сервера и клиента, поскольку имя архива отражает версию только при доступном API.
+`backup.sh` из репозитория развёртывания сохраняет логический дамп PostgreSQL через `pg_dump`, архив ClickHouse и файл настроек с ключами. Записи DataPipe попадают в бэкап после записи в базы. Данные Redis, EMQX, Loki и Alloy по умолчанию остаются вне архива. Храните архив вместе с ревизиями Compose, сервера и клиента. Для имени архива скрипт берёт версию запущенного сервера из API, а при недоступном API — тег образа сервера из Compose.
 
 ### Создание бэкапа
 
@@ -30,9 +30,14 @@ bash backup.sh restore backups/ARCHIVE.tar
 
 Сначала создайте бэкап. Обновите файлы развёртывания и проверьте теги образов и шаблоны конфигурации. Сервер применит SQL-миграции при старте.
 
+Если в прежней конфигурации `api_proxy` нет диапазона динамических адресов `ip_range`, после загрузки образов и перед `docker compose up` пересоздайте только сеть прокси. Тогда Prometheus продолжит использовать свой том. [Разовая процедура в Pepeunit Deploy](https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy/-/blob/master/readme.md#обновление-зависимостей)
+
 ```bash
 python3 make_env.py
 docker compose pull
-docker compose up -d --force-recreate --remove-orphans backend frontend nginx prometheus alloy
+docker compose up -d --remove-orphans
+docker compose restart nginx prometheus alloy
 docker compose ps
 ```
+
+Compose применяет изменения образов ко всему стеку. Перезапуск позволяет Nginx, Prometheus и Alloy перечитать сгенерированные файлы конфигурации.
