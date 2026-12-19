@@ -20,16 +20,15 @@ One key works for all instances. More: [Account](/user/account).
 
 Section | What it is for | When it is available
 -- | -- | --
-`Account` | Key, profile, app settings | Always
-`Network` | Choosing an instance, users, management | Always
-`Home` | Overview and public dashboards of the favorite instance | When an instance is selected
+`Network` | Start page with instance search, public statistics, and version history | Always
+`Units` | [Unit](/user/unit/create-unit), their inputs, outputs, and data | After signing in on the favorite instance
+`Repositories` | [Repo](/user/repo) with programs for devices | After signing in on the favorite instance
+`Dashboards` | [DataPipe charts](/user/dashboards) | After signing in
+`Alerts` | [List of notifications](/user/alerts) | After signing in, if notifications are enabled on the instance
 `Tools` | Manifest validation, README generator | When an instance is selected
 `Documentation` | Usage and deployment guides | Always
 `About` | Version, updates, client downloads | Always
-`Repositories` | [Repo](/user/repo) with programs for devices | After signing in on the favorite instance
-`Units` | [Unit](/user/unit/create-unit), their inputs, outputs, and data | After signing in on the favorite instance
-`Dashboards` | [DataPipe charts](/user/dashboards) | After signing in
-`Alerts` | [List of notifications](/user/alerts) | After signing in, if notifications are enabled on the instance
+`Account` | Key, profile, app settings | Always
 
 ## First Unit
 

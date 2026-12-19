@@ -1,1 +1,1 @@
-Enter the `/api/v1/instance` address of an instance and tap Confirm. The favorite instance will register the neighbor.
+Enter the instance domain, for example `https://instance.example`, and tap Confirm. The favorite instance will register the neighbor.

@@ -67,7 +67,7 @@ const screenRoot = '/';
 /// change, and a new cell gets its row under its screen: a test compares the
 /// screens with the router, parents included.
 const screenTree = <ScreenNode>[
-  ScreenNode('/', ScreenKind.card, 'Главная', 'Home', open: true),
+  ScreenNode('/', ScreenKind.list, 'Сеть', 'Network', open: true),
   ScreenNode(
     '/background-only',
     ScreenKind.card,
@@ -648,8 +648,8 @@ const screenTree = <ScreenNode>[
   ScreenNode(
     '/units/:uuid#connect-topic',
     ScreenKind.cell,
-    'Связать топик',
-    'Connect topic',
+    'Связать топики',
+    'Connect topics',
     need: ScreenNeed.signedIn,
   ),
   ScreenNode(
@@ -887,8 +887,8 @@ const screenTree = <ScreenNode>[
   ScreenNode(
     '/peers/search#open',
     ScreenKind.cell,
-    'Открыть инстанс',
-    'Open instance',
+    'Открыть карточку',
+    'Open card',
   ),
   ScreenNode(
     '/peers/search#refresh-overview',
@@ -955,7 +955,12 @@ const screenTree = <ScreenNode>[
     'Add a peer',
     open: true,
   ),
-  ScreenNode('/peers/add#url', ScreenKind.cell, 'Ссылка', 'Link'),
+  ScreenNode(
+    '/peers/add#url',
+    ScreenKind.cell,
+    'Домен инстанса',
+    'Instance domain',
+  ),
   ScreenNode(
     '/peers/add#confirm',
     ScreenKind.cell,
@@ -974,8 +979,8 @@ const screenTree = <ScreenNode>[
   ScreenNode(
     '/peers/track#url',
     ScreenKind.cell,
-    'Адрес инстанса',
-    'Instance address',
+    'Домен инстанса',
+    'Instance domain',
   ),
   ScreenNode(
     '/peers/track#confirm',
@@ -996,6 +1001,12 @@ const screenTree = <ScreenNode>[
     ScreenKind.cell,
     'Обзор инстанса',
     'Instance overview',
+  ),
+  ScreenNode(
+    '/peers/instance#instance-site',
+    ScreenKind.cell,
+    'Открыть инстанс',
+    'Open instance',
   ),
   ScreenNode(
     '/peers/instance#button-copy',
@@ -1686,8 +1697,8 @@ const screenTree = <ScreenNode>[
   ScreenNode(
     '/library/docs#docs-home',
     ScreenKind.cell,
-    'В главное меню',
-    'Main menu',
+    'В сеть',
+    'Back to Network',
   ),
   ScreenNode(
     '/library/docs#doc-copy-title',

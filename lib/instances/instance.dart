@@ -116,8 +116,8 @@ String canonicalInstanceUrl(String raw) {
   }
   if (path.isNotEmpty && path != '/' && path != instancePath) {
     throw const LocalFailure(
-      'Нужна ссылка $instancePath',
-      'The $instancePath link is needed',
+      'Введите домен инстанса, например https://instance.example',
+      'Enter the instance domain, for example https://instance.example',
     );
   }
   return Uri(
@@ -135,6 +135,14 @@ String originOf(String currentUrl) {
     host: uri.host,
     port: uri.hasPort ? uri.port : null,
   ).toString();
+}
+
+Uri? instanceSite(String raw) {
+  try {
+    return Uri.parse(originOf(canonicalInstanceUrl(raw)));
+  } on Exception {
+    return null;
+  }
 }
 
 String instanceHost(String currentUrl) {

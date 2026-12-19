@@ -539,6 +539,12 @@ class AppModel extends ChangeNotifier {
     return changed;
   }
 
+  bool setUnitStatus(UnitStatus? value) {
+    final changed = unitQuery.setStatus(value);
+    if (changed) notifyListeners();
+    return changed;
+  }
+
   Future<bool> loadDirectory({required int offset, required int limit}) async {
     final current = _signedTarget();
     final ticket = ++_directoryTicket;
@@ -1035,6 +1041,7 @@ class AppModel extends ChangeNotifier {
       creatorUuid: creatorUuid ?? mine,
       visibility: current.visibilityFilter,
       auto: current.autoOnly,
+      status: current.status?.wire,
       inputUuid: inputUuid,
       includeIos: includeIos,
       ioTypes: ioTypes,

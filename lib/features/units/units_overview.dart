@@ -18,7 +18,6 @@ class UnitsOverview extends StatelessWidget {
     required this.loading,
     required this.failure,
     required this.onRefresh,
-    required this.onOpen,
     super.key,
   });
 
@@ -27,7 +26,6 @@ class UnitsOverview extends StatelessWidget {
   final bool loading;
   final String? failure;
   final VoidCallback onRefresh;
-  final ValueChanged<String> onOpen;
 
   String _t(String ru, String en) => localized(language, ru, en);
 
@@ -71,70 +69,6 @@ class UnitsOverview extends StatelessWidget {
           _metrics(status)
         else if (loading)
           const LinearProgressIndicator(minHeight: 2),
-        if (status?.attention case final attention? when attention.isNotEmpty)
-          WorkspaceSurface(
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (index, item) in attention.indexed) ...[
-                    if (index > 0)
-                      const Divider(height: 1, color: workspaceBorder),
-                    BrowserTabTarget(
-                      location: '/units/${Uri.encodeComponent(item.uuid)}',
-                      child: InkWell(
-                        onTap: () => onOpen(item.uuid),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            spacing: 8,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  item.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              Flexible(
-                                child: Wrap(
-                                  alignment: WrapAlignment.end,
-                                  spacing: 8,
-                                  runSpacing: 4,
-                                  children: [
-                                    if (item.updateFailed)
-                                      _StatusText(
-                                        UnitHealthStatus.updateFailed,
-                                        language,
-                                      ),
-                                    if (item.lowMemory)
-                                      _StatusText(
-                                        UnitHealthStatus.lowMemory,
-                                        language,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              const Icon(
-                                Icons.chevron_right,
-                                color: workspaceSecondary,
-                                size: 18,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -143,13 +77,13 @@ class UnitsOverview extends StatelessWidget {
     final cards = [
       _UnitMetric(
         label: _t('Требуют внимания', 'Need attention'),
-        count: status.needsAttention,
+        count: status.statusNeedsAttention,
         total: status.total,
         icon: Icons.warning_amber_rounded,
         tone: WorkspaceStatusTone.warning,
       ),
       _UnitMetric(
-        label: _statusLabel(UnitHealthStatus.updateAvailable, language),
+        label: unitStatusLabel(UnitStatus.updateAvailable, language),
         count: status.updatesAvailable,
         total: status.total,
         icon: Icons.system_update_alt,
@@ -163,17 +97,11 @@ class UnitsOverview extends StatelessWidget {
         tone: WorkspaceStatusTone.error,
       ),
       _UnitMetric(
-        label: _statusLabel(UnitHealthStatus.lowMemory, language),
-        count: status.memoryReporting == 0 ? null : status.lowMemory,
-        total: status.memoryReporting,
-        icon: Icons.memory_outlined,
+        label: unitStatusLabel(UnitStatus.offline, language),
+        count: status.offline,
+        total: status.total,
+        icon: Icons.cloud_off_outlined,
         tone: WorkspaceStatusTone.warning,
-        hint: status.memoryReporting == 0
-            ? _t('Нет данных о памяти', 'No memory reports')
-            : _t(
-                'Не более 10% свободно по последней телеметрии · Данные от ${status.memoryReporting} из ${status.total}',
-                '10% free or less in latest telemetry · ${status.memoryReporting} of ${status.total} reporting',
-              ),
       ),
     ];
     return LayoutBuilder(
@@ -181,7 +109,7 @@ class UnitsOverview extends StatelessWidget {
         const gap = 8.0;
         final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
         final columns = bounds.maxWidth >= 560 * scale
-            ? 4
+            ? cards.length
             : bounds.maxWidth >= 255 * scale
             ? 2
             : 1;
@@ -213,7 +141,6 @@ class _UnitMetric extends StatelessWidget {
     required this.total,
     required this.icon,
     required this.tone,
-    this.hint,
   });
 
   final String label;
@@ -221,13 +148,12 @@ class _UnitMetric extends StatelessWidget {
   final int total;
   final IconData icon;
   final WorkspaceStatusTone tone;
-  final String? hint;
 
   @override
   Widget build(BuildContext context) {
     final count = this.count;
     final color = count != null && count > 0 ? tone.color : workspaceSecondary;
-    final card = WorkspaceSurface(
+    return WorkspaceSurface(
       color: color.withValues(alpha: .42),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       child: Column(
@@ -261,7 +187,6 @@ class _UnitMetric extends StatelessWidget {
         ],
       ),
     );
-    return hint == null ? card : Tooltip(message: hint!, child: card);
   }
 }
 
@@ -389,7 +314,7 @@ class UnitResults extends StatelessWidget {
           value: [
             version,
             visibility,
-            ...health.map((item) => _statusLabel(item, language)),
+            ...health.map((item) => unitStatusLabel(item, language)),
           ].join(' · '),
           onTap: open,
           link: true,
@@ -467,52 +392,47 @@ class _UnitLine extends StatelessWidget {
   );
 }
 
-String _statusLabel(UnitHealthStatus status, String language) =>
-    switch (status) {
-      UnitHealthStatus.updateFailed => localized(
-        language,
-        'Ошибка обновления',
-        'Update failed',
-      ),
-      UnitHealthStatus.lowMemory => localized(
-        language,
-        'Мало памяти',
-        'Low memory',
-      ),
-      UnitHealthStatus.updating => localized(
-        language,
-        'Обновляется',
-        'Updating',
-      ),
-      UnitHealthStatus.updateAvailable => localized(
-        language,
-        'Доступно обновление',
-        'Update available',
-      ),
-      UnitHealthStatus.upToDate => localized(
-        language,
-        'Актуальная версия',
-        'Up to date',
-      ),
-    };
+String unitStatusLabel(UnitStatus status, String language) => switch (status) {
+  UnitStatus.updateFailed => localized(
+    language,
+    'Ошибка обновления',
+    'Update failed',
+  ),
+  UnitStatus.offline => localized(language, 'Офлайн', 'Offline'),
+  UnitStatus.needsAttention => localized(
+    language,
+    'Требуют внимания',
+    'Need attention',
+  ),
+  UnitStatus.unknown => localized(language, 'Нет данных', 'No status'),
+  UnitStatus.updating => localized(language, 'Обновляется', 'Updating'),
+  UnitStatus.updateAvailable => localized(
+    language,
+    'Доступно обновление',
+    'Update available',
+  ),
+  UnitStatus.upToDate => localized(language, 'Актуальная версия', 'Up to date'),
+};
 
 class _StatusText extends StatelessWidget {
   const _StatusText(this.status, this.language);
 
-  final UnitHealthStatus status;
+  final UnitStatus status;
   final String language;
 
   @override
   Widget build(BuildContext context) {
     final tone = switch (status) {
-      UnitHealthStatus.updateFailed => WorkspaceStatusTone.error,
-      UnitHealthStatus.lowMemory => WorkspaceStatusTone.warning,
-      UnitHealthStatus.updating ||
-      UnitHealthStatus.updateAvailable => WorkspaceStatusTone.pending,
-      UnitHealthStatus.upToDate => WorkspaceStatusTone.success,
+      UnitStatus.updateFailed => WorkspaceStatusTone.error,
+      UnitStatus.offline => WorkspaceStatusTone.warning,
+      UnitStatus.needsAttention => WorkspaceStatusTone.warning,
+      UnitStatus.unknown => WorkspaceStatusTone.neutral,
+      UnitStatus.updating ||
+      UnitStatus.updateAvailable => WorkspaceStatusTone.pending,
+      UnitStatus.upToDate => WorkspaceStatusTone.success,
     };
     return Text(
-      _statusLabel(status, language),
+      unitStatusLabel(status, language),
       style: TextStyle(color: tone.color),
     );
   }

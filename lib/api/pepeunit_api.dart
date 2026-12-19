@@ -638,7 +638,10 @@ class PepeunitApi {
       query: {
         'offset': offset,
         'limit': limit,
-        'order_by_repository_url': order,
+        if (order == 'units')
+          'order_by_child_unit_count': 'desc'
+        else
+          'order_by_repository_url': order,
         if (search.trim().isNotEmpty) 'search_string': search.trim(),
         'is_public_repository': ?public,
         'is_have_front_unit_yml': ?hasManifest,
@@ -774,6 +777,7 @@ class PepeunitApi {
     String? creatorUuid,
     List<String>? visibility,
     bool? auto,
+    String? status,
     String? repoUuid,
     String? inputUuid,
     bool includeIos = false,
@@ -790,6 +794,8 @@ class PepeunitApi {
       for (final level in visibility ?? const <String>[])
         'visibility_level=${Uri.encodeQueryComponent(level)}',
       if (auto != null) 'is_auto_update_unit=$auto',
+      if (status != null)
+        'status=${Uri.encodeQueryComponent(status)}',
       if (repoUuid != null && repoUuid.isNotEmpty)
         'repo_uuid=${Uri.encodeQueryComponent(repoUuid)}',
       if (inputUuid != null && inputUuid.isNotEmpty)

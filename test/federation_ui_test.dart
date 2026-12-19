@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -141,9 +142,24 @@ void main() {
     expect(pending, findsNothing);
     expect(moderationReads, 0);
 
+    await tester.tap(find.widgetWithText(CatalogButton, 'Модерация'));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.queryParameters['section'], 'moderation');
+    expect(moderation, findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const ValueKey('shell-instance')));
     await tester.pumpAndSettle();
     final instanceLocation = router.state.uri;
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(find.byKey(const ValueKey('instance-site'))),
+        scrollDelta: const Offset(0, 240),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(moderationButton.hitTestable(), findsOneWidget);
     await tester.tap(moderationButton);
     await tester.pumpAndSettle();
     expect(router.state.uri, instanceLocation);

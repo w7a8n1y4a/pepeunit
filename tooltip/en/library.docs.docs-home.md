@@ -1,1 +1,1 @@
-Closes the documentation and opens the app home page.
+Closes the documentation and opens Network.

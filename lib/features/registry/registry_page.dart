@@ -106,13 +106,18 @@ class _RegistryPageState extends State<RegistryPage>
               ),
           ],
         ),
-        CatalogSort(
-          language: language,
-          order: query.order,
-          labelOf: (value) => repoOrderLabel(language, value),
-          onChanged: (value) {
-            if (model.setRepoOrder(value)) retune();
-          },
+        CatalogFilterGroup(
+          label: localized(language, 'Порядок', 'Sort order'),
+          choices: [
+            for (final order in repoOrders)
+              (
+                label: repoOrderLabel(language, order),
+                selected: query.order == order,
+                onTap: () {
+                  if (model.setRepoOrder(order)) retune();
+                },
+              ),
+          ],
         ),
       ],
       pagination: CatalogPagination(

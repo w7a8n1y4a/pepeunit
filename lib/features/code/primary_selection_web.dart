@@ -4,6 +4,25 @@ import 'dart:ui';
 
 import 'package:web/web.dart' as web;
 
+web.HTMLDivElement? _primaryText;
+
+void publishBrowserPrimarySelection(String text) {
+  final body = web.document.body;
+  final selection = web.window.getSelection();
+  if (body == null || selection == null) return;
+  final proxy = _primaryText ??= web.HTMLDivElement()
+    ..setAttribute('aria-hidden', 'true')
+    ..style.cssText =
+        'position:fixed;left:-10000px;top:0;opacity:0;'
+        'pointer-events:none;user-select:text;white-space:pre';
+  if (!proxy.isConnected) body.append(proxy);
+  proxy.textContent = text;
+  final node = proxy.firstChild;
+  if (node == null) return;
+  // Canvas selections have no DOM range for the browser to publish to PRIMARY.
+  selection.setBaseAndExtent(node, 0, node, text.length);
+}
+
 void Function() allowBrowserPrimaryPaste({
   required bool Function(Offset) isEditing,
   required void Function(String)? Function(Offset) pasteAt,

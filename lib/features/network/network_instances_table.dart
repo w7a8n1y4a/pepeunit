@@ -2,12 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
-import '../../hive/hint.dart';
 import '../../instances/dashboard.dart';
 import '../../instances/instance.dart';
 import '../../library/updates.dart' show compareVersions;
 import '../../locale/languages.dart';
+import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'network_chrome.dart';
@@ -33,9 +34,10 @@ class NetworkInstancesTable extends StatefulWidget {
 }
 
 enum _Column {
-  domain(116, 170, ('Домен', 'Domain')),
+  domain(162, 206, ('Домен', 'Domain')),
   up(66, 78, ('Доступен', 'Is Up'), shortLabels: ('Онлайн', 'Is Up')),
-  users(61, 115, ('Пользователи', 'Users'), shortLabels: ('Польз.', 'Users')),
+  flags(64, 64, ('Флаги', 'Flags')),
+  users(66, 122, ('Пользователи', 'Users'), shortLabels: ('Люди', 'Users')),
   version(66, 78, ('Версия', 'Version')),
   repositories(
     53,
@@ -55,8 +57,7 @@ enum _Column {
     ('Последняя проверка', 'Last Checked'),
     shortLabels: ('Проверка', 'Checked'),
   ),
-  firstSeen(84, 95, ('Добавлен', 'First Seen')),
-  flags(64, 64, ('Флаги', 'Flags'));
+  firstSeen(84, 95, ('Добавлен', 'First Seen'));
 
   const _Column(
     this.compactWidth,
@@ -81,7 +82,7 @@ const _flagNames = [
 typedef _PeerRow = ({PublicDashboardPeer peer, Uri? site});
 
 class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
-  static const _visibleRows = 20;
+  static const _visibleRows = 15;
   static const _fontSize = 16.0;
   static const _lineHeight = 1.2;
   static const _verticalGutter = 10.0;
@@ -91,19 +92,9 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   var _ascending = false;
   late List<_PeerRow> _rows = _readRows();
 
-  List<_PeerRow> _readRows() {
-    Uri? siteOf(String url) {
-      try {
-        return Uri.parse(originOf(canonicalInstanceUrl(url)));
-      } on Exception {
-        return null;
-      }
-    }
-
-    return [
-      for (final peer in widget.peers) (peer: peer, site: siteOf(peer.url)),
-    ]..sort(_comparePeers);
-  }
+  List<_PeerRow> _readRows() => [
+    for (final peer in widget.peers) (peer: peer, site: instanceSite(peer.url)),
+  ]..sort(_comparePeers);
 
   @override
   void didUpdateWidget(NetworkInstancesTable oldWidget) {
@@ -285,7 +276,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
           child: Text(
             visible,
             textAlign: TextAlign.start,
-            maxLines: 2,
+            maxLines: column == _Column.users ? 1 : 2,
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -351,37 +342,27 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     );
     String t(String ru, String en) => localized(language, ru, en);
     final cells = [
-      HintTarget(
-        id: 'open',
-        title: domain,
-        color: hexMuted,
-        child: Semantics(
-          link: true,
-          child: TextButton(
-            key: ValueKey('open:${peer.url}'),
-            onPressed: site == null ? null : () => widget.open(peer.url),
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              alignment: AlignmentDirectional.centerStart,
-              textStyle: TextStyle(
-                fontSize: _fontSize,
-                height: _lineHeight,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                decoration: TextDecoration.underline,
-              ),
+      Row(
+        spacing: 6,
+        children: [
+          SizedBox.square(
+            dimension: 32,
+            child: CatalogButton(
+              key: ValueKey('open:${peer.url}'),
+              label: t('Открыть карточку', 'Open card'),
+              semanticLabel: t('Карточка $domain', '$domain card'),
+              hint: 'open',
+              icon: Icons.badge_outlined,
+              iconOnly: true,
+              onPressed: site == null ? null : () => widget.open(peer.url),
             ),
+          ),
+          Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  domain,
-                  textAlign: TextAlign.start,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                _domainLink(peer.url, domain, site, selected: selected),
                 if (selected || trust != null && trust != 'Trust')
                   Text(
                     selected
@@ -395,27 +376,25 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
                           : trustStatusTone(trust!).color,
                       fontSize: 12,
                       height: 1.0,
-                      fontWeight: FontWeight.w400,
-                      decoration: TextDecoration.none,
                     ),
                   ),
               ],
             ),
           ),
-        ),
+        ],
       ),
       switch (peer.isUp) {
         true => value(t('Да', 'Yes'), color: addColor),
         false => value(t('Нет', 'No'), color: errorColor),
         null => value(null, color: workspaceSecondary),
       },
+      _flags(peer.flags, language),
       value(peer.users),
       value(peer.version),
       value(peer.repositories),
       value(peer.devices),
       value(_date(peer.lastCheckedAt, withTime: true), lines: 2),
       value(_date(peer.firstSeenAt)),
-      _flags(peer.flags, language),
     ];
     return SizedBox(
       key: ValueKey('network-row:${peer.url}'),
@@ -427,6 +406,39 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
             for (final (index, cell) in cells.indexed)
               _cell(widths[index], cell),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _domainLink(
+    String url,
+    String domain,
+    Uri? site, {
+    required bool selected,
+  }) {
+    final text = Text(
+      domain,
+      key: ValueKey('network-domain:$url'),
+      textAlign: TextAlign.start,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: const Color(0xFFE7E7EB),
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+        decoration: TextDecoration.none,
+      ),
+    );
+    if (site == null) return text;
+    return Tooltip(
+      message: site.toString(),
+      excludeFromSemantics: true,
+      child: Semantics(
+        link: true,
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          onTap: () => AppScope.of(context).openExternal(site),
+          child: text,
         ),
       ),
     );

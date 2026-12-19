@@ -51,6 +51,7 @@ class InstancePage extends StatefulWidget {
 class _InstancePageState extends State<InstancePage> {
   late String _section = widget.initialSection;
   final _contentScroll = ScrollController(keepScrollOffset: false);
+  final _sideScroll = ScrollController(keepScrollOffset: false);
   final _dashboardRegion = GlobalKey();
   WorkspaceScrollTargets? _scrollTargets;
   String? _pending;
@@ -85,6 +86,7 @@ class _InstancePageState extends State<InstancePage> {
       _resetScroll();
     }
     if (oldWidget.url != widget.url) {
+      if (_sideScroll.hasClients) _sideScroll.jumpTo(0);
       _pending = null;
       _failure = null;
       _message = null;
@@ -98,6 +100,7 @@ class _InstancePageState extends State<InstancePage> {
   void dispose() {
     _scrollTargets?.unregister(_contentScroll);
     _contentScroll.dispose();
+    _sideScroll.dispose();
     super.dispose();
   }
 
@@ -304,17 +307,26 @@ class _InstancePageState extends State<InstancePage> {
                     }
                     return DetailLayout(
                       side: WorkspaceWheelRegion(
-                        onWheel: (event) =>
-                            forwardWorkspaceWheel(_contentScroll, event),
-                        child: SingleChildScrollView(
-                          primary: false,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 12,
-                            children: [
-                              ?image,
-                              _sideNavigation(options, navigationActive),
-                            ],
+                        onWheel: (event) {
+                          if (!dashboard) {
+                            forwardWorkspaceWheel(_sideScroll, event);
+                          }
+                          forwardWorkspaceWheel(_contentScroll, event);
+                        },
+                        child: Scrollbar(
+                          controller: _sideScroll,
+                          thumbVisibility: true,
+                          child: SingleChildScrollView(
+                            controller: _sideScroll,
+                            primary: false,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 12,
+                              children: [
+                                ?image,
+                                _sideNavigation(options, navigationActive),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -390,14 +402,20 @@ class _InstancePageState extends State<InstancePage> {
     onPressed: _pending == null ? () => _telegram(language, model) : null,
   );
 
-  Widget _address(String url, String language) => Row(
-    key: const ValueKey('instance-overview-address'),
+  Widget _siteActions(Uri site, AppModel model, String language) => Row(
     spacing: 8,
     children: [
       Expanded(
-        child: SelectableText(
-          url,
-          style: const TextStyle(color: workspaceSecondary),
+        child: CatalogButton(
+          key: const ValueKey('instance-site'),
+          label: localized(language, 'Открыть инстанс', 'Open instance'),
+          hint: 'instance-site',
+          icon: Icons.open_in_new,
+          fullWidth: true,
+          busy: _pending == 'open-site',
+          onPressed: _pending == null
+              ? () => _run('open-site', () => model.openExternal(site))
+              : null,
         ),
       ),
       CatalogButton(
@@ -410,7 +428,7 @@ class _InstancePageState extends State<InstancePage> {
         onPressed: _pending == null
             ? () => _run(
                 'copy-address',
-                () => Clipboard.setData(ClipboardData(text: url)),
+                () => Clipboard.setData(ClipboardData(text: site.toString())),
                 message: localized(
                   language,
                   'Адрес скопирован',
@@ -432,6 +450,7 @@ class _InstancePageState extends State<InstancePage> {
     required bool owner,
   }) {
     final version = portrait?.version;
+    final site = instanceSite(widget.url);
     final tag = current
         ? localized(language, 'Избранный инстанс', 'Favorite instance')
         : peer == null
@@ -440,6 +459,7 @@ class _InstancePageState extends State<InstancePage> {
     return DetailPortrait(
       key: const ValueKey('instance-portrait'),
       portrait: _avatar(model, language, owner),
+      footer: site == null ? null : _siteActions(site, model, language),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 6,
@@ -688,6 +708,9 @@ class _InstancePageState extends State<InstancePage> {
         ),
       );
     }
+    final flags = portrait == null
+        ? null
+        : _instanceFeatures(language, portrait);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
@@ -700,7 +723,15 @@ class _InstancePageState extends State<InstancePage> {
           connectionsPercent: portrait?.connectionsPercent,
           users: portrait?.users,
         ),
-        _overviewDetails(language, url, portrait),
+        if (flags != null)
+          WorkspaceSurface(
+            key: const ValueKey('instance-overview-flags-card'),
+            padding: const EdgeInsets.all(16),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: flags,
+            ),
+          ),
         _overviewChecks(language, portrait, peer),
         if (portrait != null &&
             (portrait.email.isNotEmpty || portrait.telegramContact.isNotEmpty))
@@ -868,57 +899,6 @@ class _InstancePageState extends State<InstancePage> {
       fontWeight: FontWeight.w600,
     ),
   );
-
-  Widget _overviewDetails(
-    String language,
-    String url,
-    InstancePortrait? portrait,
-  ) {
-    final flags = portrait == null
-        ? null
-        : _instanceFeatures(language, portrait);
-    final flagsCard = flags == null
-        ? null
-        : WorkspaceSurface(
-            key: const ValueKey('instance-overview-flags-card'),
-            padding: const EdgeInsets.all(16),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: flags,
-            ),
-          );
-    final addressCard = WorkspaceSurface(
-      key: const ValueKey('instance-overview-address-card'),
-      padding: const EdgeInsets.all(16),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: _address(url, language),
-      ),
-    );
-    return LayoutBuilder(
-      key: const ValueKey('instance-overview-details'),
-      builder: (context, constraints) {
-        if (flagsCard == null) return addressCard;
-        if (constraints.maxWidth < 520) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
-            children: [flagsCard, addressCard],
-          );
-        }
-        return IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 14,
-            children: [
-              Expanded(child: flagsCard),
-              Expanded(child: addressCard),
-            ],
-          ),
-        );
-      },
-    );
-  }
 
   Widget? _instanceFeatures(String language, InstancePortrait portrait) {
     final features = <(String, bool?)>[

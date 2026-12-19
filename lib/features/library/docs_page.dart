@@ -473,7 +473,7 @@ class _DocsPageState extends State<DocsPage> {
   }
 
   Widget _exitDocs(String language) => CatalogButton(
-    label: localized(language, 'В главное меню', 'Main menu'),
+    label: localized(language, 'В сеть', 'Back to Network'),
     hint: 'docs-home',
     leading: SvgPicture.asset(
       'assets/icons/actions/close.svg',

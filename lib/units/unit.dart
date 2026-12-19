@@ -31,6 +31,7 @@ class Unit {
     this.selectedTagUuid,
     this.currentTagUuid,
     this.selectedAssetAvailable = false,
+    this.isOffline = false,
     this.firmwareStatus,
     this.firmwareError,
     this.firmwareAt,
@@ -52,6 +53,7 @@ class Unit {
   final String? selectedTagUuid;
   final String? currentTagUuid;
   final bool selectedAssetAvailable;
+  final bool isOffline;
   final String updated;
   final String creatorUuid;
   final String repoUuid;
@@ -79,6 +81,7 @@ class Unit {
       selectedTagUuid: _text(json['selected_repository_tag_uuid']),
       currentTagUuid: _text(json['current_repository_tag_uuid']),
       selectedAssetAvailable: json['selected_asset_available'] == true,
+      isOffline: json['is_offline'] == true,
       updated: json['last_update_datetime'] as String? ?? '',
       creatorUuid: json['creator_uuid'] as String? ?? '',
       repoUuid: json['repo_uuid'] as String? ?? '',

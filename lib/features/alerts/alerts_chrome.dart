@@ -34,8 +34,8 @@ String noticeTypeLabel(String language, String type) => switch (type) {
   ),
   'UnitDailySummary' => localized(
     language,
-    'Суточная сводка аппарата',
-    'Daily unit summary',
+    'Суточная сводка аппаратов',
+    'Daily device summary',
   ),
   'DataPipeAlert' => localized(
     language,

@@ -63,9 +63,28 @@ void main() {
     );
     await tester.pumpAndSettle();
     final router = GoRouter.of(tester.element(find.byType(NetworkSearchPage)));
+    expect(router.state.uri.path, '/peers/search');
+    expect(find.text('Главная'), findsNothing);
+    final sectionOrder = [
+      'Сеть',
+      'Аппараты',
+      'Репозитории',
+      'Панели',
+      'Уведомления',
+      'Инструменты',
+      'Документация',
+      'О приложении',
+    ];
+    Finder sectionButton(String label) =>
+        find.widgetWithText(TextButton, label);
+    for (final (index, label) in sectionOrder.indexed.skip(1)) {
+      expect(
+        tester.getCenter(sectionButton(sectionOrder[index - 1])).dy,
+        lessThan(tester.getCenter(sectionButton(label)).dy),
+      );
+    }
 
     for (final section in [
-      'Главная',
       'Аппараты',
       'Репозитории',
       'Уведомления',
@@ -118,15 +137,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(model.vault.hasKey, isTrue);
-    for (final section in ['Главная', 'Инструменты']) {
-      final button = tester.widget<TextButton>(
-        find.ancestor(
-          of: find.text(section),
-          matching: find.byType(TextButton),
-        ),
-      );
-      expect(button.onPressed, isNull);
-    }
+    expect(
+      tester.widget<TextButton>(sectionButton('Инструменты')).onPressed,
+      isNull,
+    );
   });
 
   test('secret key file round-trips and the public key is derived', () {

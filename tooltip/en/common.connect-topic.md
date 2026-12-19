@@ -1,1 +1,1 @@
-Connect this topic to another device. Data goes from an output to an input.
+Choose an output or input on this device to connect it to another topic.

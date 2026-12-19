@@ -518,8 +518,7 @@ class UnitIoValuePanel extends StatelessWidget {
       children: [
         if (io.lastMessageError case final error? when error.isNotEmpty)
           CatalogError(language: language, error: error),
-        SizedBox(
-          height: 360,
+        Expanded(
           child: CodeModal(
             embedded: true,
             title: localized(language, 'Последнее значение', 'Latest value'),

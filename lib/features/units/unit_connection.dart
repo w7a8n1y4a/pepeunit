@@ -13,6 +13,7 @@ Future<bool> showUnitConnection(
   BuildContext context, {
   UnitIo? fixed,
   String? unitName,
+  Unit? startingUnit,
 }) async {
   final model = AppScope.of(context);
   if (!model.signedIn) return false;
@@ -23,6 +24,7 @@ Future<bool> showUnitConnection(
           model: model,
           fixed: fixed,
           unitName: unitName,
+          startingUnit: startingUnit,
         ),
       ) ??
       false;
@@ -31,11 +33,17 @@ Future<bool> showUnitConnection(
 typedef _Endpoint = ({UnitIo io, String? unitName});
 
 class _UnitConnectionDialog extends StatefulWidget {
-  const _UnitConnectionDialog({required this.model, this.fixed, this.unitName});
+  const _UnitConnectionDialog({
+    required this.model,
+    this.fixed,
+    this.unitName,
+    this.startingUnit,
+  });
 
   final AppModel model;
   final UnitIo? fixed;
   final String? unitName;
+  final Unit? startingUnit;
 
   @override
   State<_UnitConnectionDialog> createState() => _UnitConnectionDialogState();
@@ -163,6 +171,9 @@ class _UnitConnectionDialogState extends State<_UnitConnectionDialog> {
                       _EndpointPicker(
                         key: ValueKey(input),
                         input: input,
+                        initialUnit: _output == null && _input == null
+                            ? widget.startingUnit
+                            : null,
                         language: _language,
                         onSelected: (unit, io) => _select(input, unit, io),
                       ),
@@ -239,11 +250,13 @@ class _EndpointPicker extends StatefulWidget {
     required this.input,
     required this.language,
     required this.onSelected,
+    this.initialUnit,
     super.key,
   });
 
   final bool input;
   final String language;
+  final Unit? initialUnit;
   final void Function(Unit, UnitIo) onSelected;
 
   @override
@@ -252,7 +265,7 @@ class _EndpointPicker extends StatefulWidget {
 
 class _EndpointPickerState extends State<_EndpointPicker>
     with PagedSearch<_EndpointPicker> {
-  Unit? _unit;
+  late Unit? _unit = widget.initialUnit;
   String _query = '';
   bool _mine = true;
   int _count = 0;

@@ -15,12 +15,11 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_tile_editor.dart';
-import 'package:pepeunit_client/features/home/home_page.dart';
 import 'package:pepeunit_client/features/home/network_device_history.dart';
-import 'package:pepeunit_client/features/home/network_version_history.dart';
 import 'package:pepeunit_client/features/library/docs_page.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/features/network/network_search_page.dart';
+import 'package:pepeunit_client/features/network/network_version_history.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/entity_search_page.dart';
 import 'package:pepeunit_client/hive/background.dart';
@@ -54,14 +53,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final home = find.byType(HomePage);
+    final network = find.byType(NetworkSearchPage);
     RenderParagraph paragraph(String text) => tester.renderObject(
       find.descendant(
-        of: find.descendant(of: home, matching: find.text(text)),
+        of: find.descendant(of: network, matching: find.text(text)),
         matching: find.byType(RichText),
       ),
     );
-    const heading = 'Главная';
+    const heading = 'Инстансы';
     final title = paragraph(heading);
     final bounds = title
         .getBoxesForSelection(
@@ -123,7 +122,7 @@ void main() {
   });
 
   testWidgets(
-    'home retains version history while Network shows sortable public counts',
+    'Network opens first with sortable public counts above version history',
     (tester) async {
       _size(tester, const Size(390, 844));
       const neighborOrigin = 'http://neighbor.example:8080';
@@ -202,7 +201,12 @@ void main() {
         }),
       );
       addTearDown(api.close);
-      final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+      final visited = <Uri>[];
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (_) => api,
+        openLink: (uri) async => visited.add(uri),
+      );
       addTearDown(model.dispose);
       await tester.pumpWidget(
         AppScope(model: model, child: const PepeunitApp(background: false)),
@@ -212,16 +216,20 @@ void main() {
       expect(deviceReads, 0);
       expect(versionReads, 0);
       final table = find.byKey(const ValueKey('network-instances-table'));
-      expect(table, findsNothing);
+      expect(table, findsOneWidget);
+      final router = GoRouter.of(
+        tester.element(find.byType(NetworkSearchPage)),
+      );
+      expect(router.state.uri.path, '/peers/search');
       final active = InstanceRecord(url: devInstanceUrl, active: true);
       model.vault.instances.add(active);
       model.notifyListeners();
       await tester.pump();
       await tester.pump();
-      expect(dashboardReads, 0);
+      expect(dashboardReads, 1);
       expect(deviceReads, 0);
       expect(versionReads, 1);
-      expect(table, findsNothing);
+      expect(table, findsOneWidget);
       versions.complete(
         http.Response(
           jsonEncode({
@@ -237,14 +245,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(NetworkDeviceHistory), findsNothing);
-      expect(find.byType(NetworkVersionHistory), findsOneWidget);
-      final router = GoRouter.of(tester.element(find.byType(HomePage)));
-      router.go('/peers/search');
-      await tester.pumpAndSettle();
-      expect(dashboardReads, 1);
-      expect(deviceReads, 0);
-      expect(table, findsOneWidget);
-      expect(find.byType(NetworkVersionHistory), findsNothing);
+      final history = find.byType(NetworkVersionHistory);
+      expect(history, findsOneWidget);
+      expect(
+        tester.getTopLeft(history).dy,
+        greaterThan(tester.getBottomLeft(table).dy),
+      );
       final statistics = find.byKey(
         const ValueKey('network-overview-statistics'),
       );
@@ -278,13 +284,13 @@ void main() {
         for (final column in [
           'domain',
           'up',
+          'flags',
           'users',
           'version',
           'repositories',
           'devices',
           'lastChecked',
           'firstSeen',
-          'flags',
         ])
           find.descendant(
             of: find.byKey(ValueKey('network-column:$column')),
@@ -313,13 +319,13 @@ void main() {
       expect(headingLabels(), [
         'Домен',
         'Онлайн',
-        'Польз.',
+        'Флаги',
+        'Люди',
         'Версия',
         'Репо',
         'Публ. апп.',
         'Проверка',
         'Добавлен',
-        'Флаги',
       ]);
       for (final heading in headings) {
         expect(tester.widget<Text>(heading).textAlign, TextAlign.start);
@@ -342,31 +348,24 @@ void main() {
           findsOneWidget,
         );
       }
-      final currentDomain = find.byKey(const ValueKey('open:$devInstanceUrl'));
-      final neighborDomain = find.byKey(const ValueKey('open:$neighborUrl'));
-      TextStyle? domainStyle(Finder finder) =>
-          tester.widget<TextButton>(finder).style?.textStyle?.resolve({});
-      expect(domainStyle(currentDomain)?.fontWeight, FontWeight.w700);
-      expect(domainStyle(neighborDomain)?.fontWeight, FontWeight.w400);
-      expect(domainStyle(currentDomain)?.fontSize, 16);
-      List<Finder> values(Finder row) {
-        final text = find.descendant(of: row, matching: find.byType(Text));
-        final labelCount = find
-            .descendant(
-              of: find.descendant(of: row, matching: find.byType(TextButton)),
-              matching: find.byType(Text),
-            )
-            .evaluate()
-            .length;
-        return [
-          for (var index = labelCount; index < labelCount + 7; index++)
-            text.at(index),
-        ];
-      }
-
-      final currentValues = values(currentRow);
-      final neighborValues = values(neighborRow);
-      for (final cell in [...currentValues, ...neighborValues]) {
+      final currentDomain = find.byKey(
+        const ValueKey('network-domain:$devInstanceUrl'),
+      );
+      final neighborDomain = find.byKey(
+        const ValueKey('network-domain:$neighborUrl'),
+      );
+      expect(effectiveStyle(currentDomain).fontWeight, FontWeight.w700);
+      expect(effectiveStyle(neighborDomain).fontWeight, FontWeight.w400);
+      expect(effectiveStyle(currentDomain).fontSize, 16);
+      expect(effectiveStyle(neighborDomain).decoration, TextDecoration.none);
+      final currentValues = find.descendant(
+        of: currentRow,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Text && widget.data?.contains('.2026') == true,
+        ),
+      );
+      expect(currentValues, findsNWidgets(2));
+      for (final cell in [currentValues.first, currentValues.last]) {
         final text = tester.widget<Text>(cell);
         final style = effectiveStyle(cell);
         expect(style.fontWeight, anyOf(isNull, FontWeight.w400));
@@ -375,17 +374,23 @@ void main() {
         expect(text.textAlign, TextAlign.start);
       }
       expect(
-        tester.widget<Text>(currentValues[5]).data,
+        tester.widget<Text>(currentValues.first).data,
         matches(r'^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$'),
       );
-      expect(tester.widget<Text>(currentValues[5]).maxLines, 2);
+      expect(tester.widget<Text>(currentValues.first).maxLines, 2);
       expect(
-        tester.widget<Text>(currentValues[6]).data,
+        tester.widget<Text>(currentValues.last).data,
         matches(r'^\d{2}\.\d{2}\.\d{4}$'),
       );
-      expect(tester.widget<Text>(neighborValues[6]).data, '—');
       final flags = tester.widget<Tooltip>(
-        find.descendant(of: currentRow, matching: find.byType(Tooltip)),
+        find.descendant(
+          of: currentRow,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Tooltip &&
+                widget.message?.startsWith('DataPipe · ') == true,
+          ),
+        ),
       );
       expect(flags.message, contains('DataPipe · включён'));
       expect(flags.message, contains('Федерация · выключен'));
@@ -394,11 +399,15 @@ void main() {
       expect(flags.message!.split('\n'), hasLength(4));
       expect(find.text('T'), findsOneWidget);
       expect(find.text('F'), findsOneWidget);
-      expect(find.text('История версий инстансов'), findsNothing);
+      expect(find.text('История версий инстансов'), findsOneWidget);
       expect(find.byKey(const ValueKey('home-quick-start')), findsNothing);
       expect(find.text('Нагрузка инстанса за 7 дней'), findsNothing);
 
       await tester.tap(neighborDomain);
+      await tester.pumpAndSettle();
+      expect(visited, [Uri.parse(neighborOrigin)]);
+      expect(find.byType(InstancePage), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('open:$neighborUrl')));
       await tester.pumpAndSettle();
       expect(find.byType(InstancePage), findsOneWidget);
       expect(
@@ -422,13 +431,13 @@ void main() {
       expect(headingLabels(), [
         'Домен',
         'Доступен',
+        'Флаги',
         'Пользователи',
         'Версия',
         'Репозитории',
         'Публичные аппараты',
         'Последняя проверка',
         'Добавлен',
-        'Флаги',
       ]);
       expect(tester.getSize(neighborRow).height, closeTo(36, 1));
       expect(tester.getSize(currentRow).height, closeTo(36, 1));
@@ -449,6 +458,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(statistics, findsNothing);
       expect(table, findsOneWidget);
+      expect(history, findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -501,9 +511,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final router = GoRouter.of(tester.element(find.byType(HomePage)));
-      router.go('/peers/search');
-      await tester.pumpAndSettle();
       final table = find.byKey(const ValueKey('network-instances-table'));
       Finder domain(int index) => find.byKey(ValueKey('open:${url(index)}'));
       final scrollbar = find.byKey(
@@ -519,7 +526,7 @@ void main() {
       final firstRow = find.byKey(ValueKey('network-row:${url(count - 1)}'));
       expect(
         scroll.position.viewportDimension,
-        closeTo(20 * tester.getSize(firstRow).height, 1),
+        closeTo(15 * tester.getSize(firstRow).height, 1),
       );
       expect(domain(count - 1).hitTestable(), findsOneWidget);
       expect(domain(0).hitTestable(), findsNothing);
@@ -790,7 +797,9 @@ void main() {
 
       final sidebarEntry = find.widgetWithText(TextButton, 'Панели');
       expect(sidebarEntry, findsOneWidget);
-      final router = GoRouter.of(tester.element(find.byType(HomePage)));
+      final router = GoRouter.of(
+        tester.element(find.byType(NetworkSearchPage)),
+      );
       unawaited(router.push('/dashboards/greenhouse'));
       await tester.pumpAndSettle();
       expect(find.byType(DashboardPage), findsOneWidget);
@@ -826,8 +835,8 @@ void main() {
       ]) {
         router.go(path);
         await tester.pumpAndSettle();
-        expect(router.state.uri.path, '/');
-        expect(find.byType(HomePage), findsOneWidget);
+        expect(router.state.uri.path, '/peers/search');
+        expect(find.byType(NetworkSearchPage), findsOneWidget);
       }
 
       router.go('/search');

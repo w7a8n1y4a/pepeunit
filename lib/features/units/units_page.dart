@@ -51,6 +51,8 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
   bool _overviewLoading = false;
   String? _overviewFailure;
   int _overviewRequest = 0;
+  Timer? _refresh;
+  int get _pageSize => widget.pick ? catalogPageSize : 15;
 
   @override
   int scopeOf(UnitsPage widget) => widget.scope;
@@ -60,6 +62,29 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
   (String?, String?, String?) _scope(AppModel model) {
     final target = model.target;
     return (target?.url, target?.userUuid, target?.token);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.pick) {
+      _refresh = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (ModalRoute.isCurrentOf(context) == false ||
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed ||
+            !AppScope.of(context).signedIn) {
+          return;
+        }
+        if (!loading) unawaited(load());
+        unawaited(_loadOverview());
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    super.dispose();
   }
 
   @override
@@ -110,7 +135,7 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
     final model = AppScope.of(context);
     final language = model.vault.language;
     final query = _query(model);
-    final limit = model.cappedLimit(catalogPageSize);
+    final limit = model.cappedLimit(_pageSize);
     final catalog = CatalogPage(
       language: language,
       title: widget.pick
@@ -180,6 +205,22 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
               ),
           ],
         ),
+        if (!widget.pick)
+          CatalogFilterGroup(
+            label: localized(language, 'Состояние', 'Status'),
+            choices: [
+              for (final state in [null, ...UnitStatus.values])
+                (
+                  label: state == null
+                      ? localized(language, 'Все состояния', 'All statuses')
+                      : unitStatusLabel(state, language),
+                  selected: query.status == state,
+                  onTap: () {
+                    if (model.setUnitStatus(state)) retune();
+                  },
+                ),
+            ],
+          ),
         CatalogSort(
           language: language,
           order: query.order,
@@ -262,7 +303,6 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
               loading: _overviewLoading,
               failure: _overviewFailure,
               onRefresh: _loadOverview,
-              onOpen: _open,
             ),
           catalog,
         ],
@@ -291,7 +331,7 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
     final scope = _scope(model);
     final page = await model.listUnits(
       offset: offset,
-      limit: model.cappedLimit(catalogPageSize),
+      limit: model.cappedLimit(_pageSize),
       query: _query(model),
       ioTypes: widget._nodeTypes,
     );

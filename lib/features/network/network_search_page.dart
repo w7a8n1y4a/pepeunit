@@ -13,6 +13,7 @@ import '../workspace/workspace_page.dart';
 import 'network_chrome.dart';
 import 'network_instances_table.dart';
 import 'network_lists_page.dart';
+import 'network_version_history.dart';
 
 class NetworkSearchPage extends StatefulWidget {
   const NetworkSearchPage({
@@ -32,6 +33,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
   late var _showSettings = _opensSettings;
   String? _dashboardUrl;
   Future<PublicInstanceDashboard>? _dashboard;
+  Future<List<NetworkVersionDay>?>? _versions;
 
   bool get _opensSettings => switch (widget.initialSettings) {
     '1' || 'allow' || 'deny' => true,
@@ -45,7 +47,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
     final url = model.target?.url;
     if (_dashboardUrl != url) {
       _dashboardUrl = url;
-      _dashboard = url == null ? null : model.publicInstanceDashboard(url);
+      _loadOverview(model);
     }
   }
 
@@ -87,10 +89,13 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
   }
 
   void _refresh(AppModel model) {
+    if (_dashboardUrl != null) setState(() => _loadOverview(model));
+  }
+
+  void _loadOverview(AppModel model) {
     final url = _dashboardUrl;
-    if (url != null) {
-      setState(() => _dashboard = model.publicInstanceDashboard(url));
-    }
+    _dashboard = url == null ? null : model.publicInstanceDashboard(url);
+    _versions = url == null ? null : model.publicInstanceVersions(url);
   }
 
   @override
@@ -212,6 +217,17 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
                   ),
                 ),
               ),
+              if (_versions case final future?)
+                FutureBuilder(
+                  future: future,
+                  builder: (context, snapshot) =>
+                      snapshot.connectionState == ConnectionState.done
+                      ? NetworkVersionHistory(
+                          language: language,
+                          history: snapshot.data,
+                        )
+                      : const LinearProgressIndicator(minHeight: 2),
+                ),
             ],
           ),
         );

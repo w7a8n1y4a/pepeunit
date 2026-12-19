@@ -794,8 +794,11 @@ void main() {
       );
       expect(find.text('Ресурсы топика'), findsNothing);
       expect(find.textContaining('transform: kelvin'), findsNothing);
-      expect(find.text(topicYaml), findsOneWidget);
-      expect(find.text('{\n    "kelvin": 300.15\n}'), findsOneWidget);
+      final previews = tester.widgetList<CodeView>(find.byType(CodeView));
+      expect(previews.map((view) => view.layout.text), [
+        topicYaml,
+        '{\n    "kelvin": 300.15\n}',
+      ]);
 
       await tester.tap(find.text('Типизация'));
       await tester.pumpAndSettle();

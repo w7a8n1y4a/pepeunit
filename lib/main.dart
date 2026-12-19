@@ -19,7 +19,6 @@ import 'features/alerts/alerts_page.dart';
 import 'features/dashboards/dashboard_page.dart';
 import 'features/dashboards/dashboards_menu_page.dart';
 import 'features/dashboards/dashboards_page.dart';
-import 'features/home/home_page.dart';
 import 'features/library/about_page.dart';
 import 'features/library/docs_page.dart';
 import 'features/library/tip_modal.dart';
@@ -179,11 +178,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
     routes: [
       GoRoute(
         path: '/',
-        redirect: (context, state) {
-          final model = AppScope.of(context);
-          return model.ready && model.target == null ? '/peers/search' : null;
-        },
-        builder: (context, state) => const HomePage(),
+        redirect: (_, _) => workspaceSectionPath('peers'),
       ),
       GoRoute(
         path: '/search',

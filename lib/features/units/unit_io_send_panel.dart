@@ -126,6 +126,7 @@ class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
     );
     return DetailSection(
       title: t('Сообщение на вход', 'Input message'),
+      expand: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -159,37 +160,42 @@ class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
               ],
               onChanged: _busy ? null : _setHex,
             ),
-          EditorTextField(
-            controller: _text,
-            enabled: !_busy,
-            minLines: 4,
-            maxLines: 12,
-            autocorrect: false,
-            enableSuggestions: false,
-            smartDashesType: SmartDashesType.disabled,
-            smartQuotesType: SmartQuotesType.disabled,
-            onChanged: (_) => _clearResult(),
-            style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 15),
-            decoration: InputDecoration(
-              border: border,
-              enabledBorder: border,
-              disabledBorder: border,
-              focusedBorder: border.copyWith(
-                borderSide: BorderSide(color: unitIoTone(true)),
+          Expanded(
+            child: EditorTextField(
+              controller: _text,
+              enabled: !_busy,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              autocorrect: false,
+              enableSuggestions: false,
+              smartDashesType: SmartDashesType.disabled,
+              smartQuotesType: SmartQuotesType.disabled,
+              onChanged: (_) => _clearResult(),
+              style: const TextStyle(
+                fontFamily: 'JetBrains Mono',
+                fontSize: 15,
               ),
-              labelText: label,
-              floatingLabelBehavior: FloatingLabelBehavior.always,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
+              decoration: InputDecoration(
+                border: border,
+                enabledBorder: border,
+                disabledBorder: border,
+                focusedBorder: border.copyWith(
+                  borderSide: BorderSide(color: unitIoTone(true)),
+                ),
+                labelText: label,
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                hintText: _codec == 'raw' && _hex ? '00 FF' : null,
+                errorText: _invalid
+                    ? t(
+                        'Проверьте формат сообщения.',
+                        'Check the message format.',
+                      )
+                    : null,
               ),
-              hintText: _codec == 'raw' && _hex ? '00 FF' : null,
-              errorText: _invalid
-                  ? t(
-                      'Проверьте формат сообщения.',
-                      'Check the message format.',
-                    )
-                  : null,
             ),
           ),
           if (_failure case final error?)

@@ -17,11 +17,13 @@ import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 import 'firmware_markdown.dart';
+import 'unit_connection.dart';
 import 'unit_facts.dart';
 import 'unit_forms.dart';
 import 'unit_io_pages.dart';
 import 'unit_panels.dart';
 import 'unit_work_pages.dart';
+import 'units_chrome.dart';
 
 enum UnitView {
   overview('Обзор', 'Overview', Icons.dashboard_outlined, 'overview'),
@@ -211,7 +213,15 @@ class _UnitPageState extends State<UnitPage> {
             onPressed: () => context.push('$path/work/delete'),
           )
         : null;
-    Widget sectionBody(double height) => Column(
+    final connectLabel = localized(
+      language,
+      'Связать топики',
+      'Connect topics',
+    );
+    final connect = unit == null || !model.signedIn
+        ? null
+        : () => showUnitConnection(context, startingUnit: unit);
+    Widget sectionBody(double height, {required bool compact}) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
       children: [
@@ -220,7 +230,8 @@ class _UnitPageState extends State<UnitPage> {
           CatalogError(language: language, error: failure, retry: _load),
         if ((canCreateDashboard, _dashboardFailure) case (true, final failure?))
           CatalogError(language: language, error: failure),
-        if (unit != null) _content(active, unit, language, height),
+        if (unit != null)
+          _content(active, unit, language, height, compact ? connect : null),
       ],
     );
     CatalogButton refresh({bool iconOnly = false}) => CatalogButton(
@@ -285,6 +296,7 @@ class _UnitPageState extends State<UnitPage> {
                 constraints.maxWidth < detailSideMinWidth + _scrollGutter;
             final body = sectionBody(
               constraints.maxHeight - (compact ? 56 : 0),
+              compact: compact,
             );
             if (unit == null || constraints.maxHeight < 70) return _body(body);
             if (compact) {
@@ -347,7 +359,7 @@ class _UnitPageState extends State<UnitPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final view in options)
+                          for (final view in options) ...[
                             DetailLink(
                               label: view.label(language),
                               icon: view.icon,
@@ -359,6 +371,15 @@ class _UnitPageState extends State<UnitPage> {
                                   : null,
                               onPressed: () => _select(view),
                             ),
+                            if (view == UnitView.io && connect != null)
+                              DetailLink(
+                                label: connectLabel,
+                                icon: Icons.link,
+                                hint: 'connect-topic',
+                                accent: unitLinkColor,
+                                onPressed: connect,
+                              ),
+                          ],
                           ?access,
                         ],
                       ),
@@ -416,7 +437,13 @@ class _UnitPageState extends State<UnitPage> {
     ),
   );
 
-  Widget _content(UnitView view, Unit unit, String language, double height) {
+  Widget _content(
+    UnitView view,
+    Unit unit,
+    String language,
+    double height,
+    VoidCallback? connect,
+  ) {
     final paneHeight = height.clamp(300.0, 740.0).toDouble();
     final documentation = _documentation?.tagUuid == unit.selectedTagUuid
         ? _documentation
@@ -438,7 +465,26 @@ class _UnitPageState extends State<UnitPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          _heading(view.label(language)),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              _heading(view.label(language)),
+              if (connect != null)
+                CatalogButton(
+                  label: localized(
+                    language,
+                    'Связать топики',
+                    'Connect topics',
+                  ),
+                  icon: Icons.link,
+                  hint: 'connect-topic',
+                  onPressed: connect,
+                ),
+            ],
+          ),
           UnitIoListPage(uuid: unit.uuid, scope: scaleTickMax, embedded: true),
         ],
       ),

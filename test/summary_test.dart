@@ -339,7 +339,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Обзор инстанса'), findsNothing);
-    expect(find.text(devInstanceUrl), findsOneWidget);
+    expect(find.text(devInstanceUrl), findsNothing);
     expect(find.textContaining('v1.6.0'), findsOneWidget);
     expect(find.text('Контактная информация'), findsOneWidget);
     expect(find.text('contact@example.com'), findsOneWidget);
@@ -405,22 +405,24 @@ void main() {
     expect(charts.resources.deviceActivity.single.dataPipeBytes, 1800);
 
     final copy = find.bySemanticsLabel('Скопировать адрес');
-    final address = find.widgetWithText(SelectableText, devInstanceUrl);
+    final site = find.byKey(const ValueKey('instance-site'));
     expect(copy, findsOneWidget);
-    expect(
-      tester.getRect(copy).left,
-      greaterThan(tester.getRect(address).right),
-    );
+    expect(site, findsOneWidget);
+    expect(find.text(devInstanceUrl), findsNothing);
+    expect(tester.getRect(copy).left, greaterThan(tester.getRect(site).right));
     expect(
       tester.getRect(copy).center.dy,
-      closeTo(tester.getRect(address).center.dy, 1),
+      closeTo(tester.getRect(site).center.dy, 1),
     );
     await tester.ensureVisible(copy);
     await tester.tap(copy);
     await tester.pumpAndSettle();
-    expect(clipboard, devInstanceUrl);
+    expect(clipboard, originOf(devInstanceUrl));
     expect(find.text('Адрес скопирован'), findsOneWidget);
     expect(launches, isEmpty);
+    await tester.tap(site);
+    await tester.pumpAndSettle();
+    expect(launches.single.arguments['url'], originOf(devInstanceUrl));
 
     final bot = find.bySemanticsLabel('Телеграм бот');
     final favorite = find.byKey(const ValueKey('instance-favorite'));
@@ -429,7 +431,7 @@ void main() {
     await tester.ensureVisible(bot);
     await tester.tap(bot);
     await tester.pumpAndSettle();
-    expect(launches.single.arguments['url'], botUrl);
+    expect(launches.last.arguments['url'], botUrl);
     expect(tester.takeException(), isNull);
   });
 }

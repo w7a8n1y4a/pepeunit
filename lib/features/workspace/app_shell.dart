@@ -389,7 +389,6 @@ class _WorkspaceSidebar extends StatelessWidget {
     final language = model.vault.language;
     final path = location.path;
     final section = location.pathSegments.firstOrNull;
-    final home = localized(language, 'Главная', 'Home');
     final search = localized(language, 'Поиск по приложению', 'Search the app');
     final close = localized(language, 'Закрыть навигацию', 'Close navigation');
     final versionLabel = localized(
@@ -492,17 +491,6 @@ class _WorkspaceSidebar extends StatelessWidget {
                 child: ListView(
                   padding: EdgeInsets.zero,
                   children: [
-                    _NavButton(
-                      title: home,
-                      hint: 'shell-section',
-                      leading: const Icon(
-                        Icons.home_outlined,
-                        size: _navigationIconSize,
-                      ),
-                      selected: path == '/',
-                      location: '/',
-                      onPressed: target == null ? null : () => onOpen('/'),
-                    ),
                     for (final item in menuSections)
                       if (item.id != 'people' &&
                           item.id != 'library' &&

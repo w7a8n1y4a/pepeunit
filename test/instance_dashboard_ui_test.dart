@@ -223,6 +223,7 @@ void main() {
     await tester.pumpAndSettle();
     final scrollbar = find.byKey(const ValueKey('instance-content-scrollbar'));
     final bar = tester.getRect(scrollbar);
+    // The outer scrollbar paints over the page and its nested side scrollbar.
     final scrollbarPaint = find.descendant(
       of: scrollbar,
       matching: find.byWidgetPredicate(
@@ -230,7 +231,7 @@ void main() {
             widget is CustomPaint &&
             widget.foregroundPainter is ScrollbarPainter,
       ),
-    );
+    ).first;
     final painter =
         tester.widget<CustomPaint>(scrollbarPaint).foregroundPainter!
             as ScrollbarPainter;

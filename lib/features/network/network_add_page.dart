@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_order.dart';
 import '../../hive/hex_scene.dart';
-import '../../instances/instance.dart';
 import '../../locale/languages.dart';
 import '../hex_page.dart';
 import '../line_input.dart';
@@ -44,13 +43,13 @@ class _NetworkAddPageState extends State<NetworkAddPage> {
     final slots = <HexSlot>[
       HexSlot(
         id: 'url',
-        title: localized(language, 'Адрес инстанса', 'Instance address'),
+        title: localized(language, 'Домен инстанса', 'Instance domain'),
         color: color,
         q: url.$1,
         r: url.$2,
         body: LineInput(
           controller: _address,
-          hint: instancePath,
+          hint: 'https://instance.example',
           color: color,
           issue: '',
           onChanged: (_) => setState(() {}),

@@ -13,6 +13,7 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/code/code_highlight.dart';
 import 'package:pepeunit_client/features/code/code_modal.dart';
+import 'package:pepeunit_client/features/code/code_view.dart' show CodeView;
 import 'package:pepeunit_client/features/units/unit_pipe_pages.dart';
 import 'package:pepeunit_client/features/units/unit_io_pages.dart';
 import 'package:pepeunit_client/features/workspace/app_shell.dart';
@@ -450,6 +451,45 @@ list:
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('topic values, contract and send editor use the viewport', (
+      tester,
+    ) async {
+      final lines = [
+        for (var index = 0; index < 60; index++) 'field$index: int',
+      ];
+      await open(
+        tester,
+        _PipeApi(
+          state: lines.join('\n'),
+          schema: UnitIoSchema(
+            yaml: lines.join('\n'),
+            valueTypeYaml: lines.join('\n'),
+            valueType: 'int',
+          ),
+        ),
+        embedded: true,
+        size: const Size(1200, 1000),
+      );
+      final code = find.byType(CodeView);
+      expect(code, findsNWidgets(2));
+      expect(tester.getSize(code.first).height, greaterThan(350));
+
+      await tester.tap(find.text('Значение'));
+      await tester.pumpAndSettle();
+      expect(code, findsOneWidget);
+      expect(tester.getSize(code).height, greaterThan(500));
+
+      await tester.tap(find.text('Типизация'));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(code).height, greaterThan(500));
+
+      await tester.tap(find.text('Отправка'));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(TextField)).height, greaterThan(500));
+      expect(find.text('Отправить'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
       'the embedded editor protects drafts when leaving or disabling',
       (tester) async {
@@ -836,6 +876,8 @@ class _PipeApi extends PepeunitApi {
     this.config,
     this.issues = const [],
     this.saveBarrier,
+    this.state,
+    this.schema,
   }) : super('https://devunit.pepeunit.com');
 
   bool active;
@@ -843,6 +885,8 @@ class _PipeApi extends PepeunitApi {
   final String? config;
   final List<PipeIssue> issues;
   final Future<void>? saveBarrier;
+  final String? state;
+  final UnitIoSchema? schema;
   final calls = <String>[];
   Map<String, Object?>? patch;
   String? set;
@@ -860,6 +904,7 @@ class _PipeApi extends PepeunitApi {
     unitUuid: 'u1',
     creatorUuid: owned ? 'me' : 'other',
     pipeYml: yml,
+    state: state,
   );
 
   @override
@@ -872,6 +917,7 @@ class _PipeApi extends PepeunitApi {
     String? creatorUuid,
     List<String>? visibility,
     bool? auto,
+    String? status,
     String? repoUuid,
     String? inputUuid,
     bool includeIos = false,
@@ -904,7 +950,7 @@ class _PipeApi extends PepeunitApi {
 
   @override
   Future<UnitIoSchema?> readUnitIoSchema(String token, String uuid) async =>
-      null;
+      schema;
 
   @override
   Future<UnitIo> updateUnitIo(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -201,60 +202,39 @@ class _UnitIoListPageState extends State<UnitIoListPage>
           ),
           title: Text(io.topic),
           subtitle: Text(metadata),
-          trailing: widget.pickOutput
-              ? const Icon(Icons.chevron_right, size: 20)
-              : null,
+          trailing: const Icon(Icons.chevron_right, size: 20),
           onTap: open,
         ),
       ),
     );
-    if (widget.pickOutput) return topic;
-    final canConfigure =
-        model.dataPipeEnabled &&
-        unitOwnedBy(io.creatorUuid, model.target?.userUuid);
+    if (widget.pickOutput ||
+        !model.dataPipeEnabled ||
+        !unitOwnedBy(io.creatorUuid, model.target?.userUuid)) {
+      return topic;
+    }
     return LayoutBuilder(
-      builder: (context, bounds) {
-        final compact = bounds.maxWidth < 610;
-        return Row(
-          children: [
-            Expanded(child: topic),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
-              child: Wrap(
-                spacing: 6,
-                children: [
-                  CatalogButton(
-                    label: localized(
-                      language,
-                      'Связать топик',
-                      'Connect topic',
-                    ),
-                    icon: Icons.link,
-                    iconOnly: compact,
-                    hint: 'connect-topic',
-                    onPressed: () => showUnitConnection(context, fixed: io),
-                  ),
-                  if (canConfigure)
-                    CatalogButton(
-                      label: 'DataPipe',
-                      icon: Icons.storage_outlined,
-                      iconOnly: compact,
-                      hint: 'topic-datapipe',
-                      selected: io.pipeActive,
-                      selectedColor: unitPipeColor,
-                      onPressed: () async {
-                        await context.push(
-                          '/units/${widget.uuid}/io/${io.uuid}?view=pipe',
-                        );
-                        if (mounted) await load();
-                      },
-                    ),
-                ],
-              ),
+      builder: (context, bounds) => Row(
+        children: [
+          Expanded(child: topic),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: CatalogButton(
+              label: 'DataPipe',
+              icon: Icons.storage_outlined,
+              iconOnly: bounds.maxWidth < 355,
+              hint: 'topic-datapipe',
+              selected: io.pipeActive,
+              selectedColor: unitPipeColor,
+              onPressed: () async {
+                await context.push(
+                  '/units/${widget.uuid}/io/${io.uuid}?view=pipe',
+                );
+                if (mounted) await load();
+              },
             ),
-          ],
-        );
-      },
+          ),
+        ],
+      ),
     );
   }
 
@@ -550,10 +530,18 @@ class _UnitIoPageState extends State<UnitIoPage> {
           )
         : null;
 
-    final content = switch (view) {
-      _UnitIoView.overview => _overview(language, io, showPipe: datapipe),
-      _UnitIoView.value => UnitIoValuePanel(io: io),
-      _UnitIoView.typing => _typing(language, io),
+    Widget content(double height, {required bool compact}) => switch (view) {
+      _UnitIoView.overview => _overview(
+        language,
+        io,
+        showPipe: datapipe,
+        previewHeight: max(170, height * (compact ? .60 : 1) - 66),
+      ),
+      _UnitIoView.value => SizedBox(
+        height: max(240, height),
+        child: UnitIoValuePanel(io: io),
+      ),
+      _UnitIoView.typing => _typing(language, io, max(240, height)),
       _UnitIoView.send =>
         schema == null
             ? DetailSection(
@@ -564,10 +552,13 @@ class _UnitIoPageState extends State<UnitIoPage> {
                 ),
                 child: _schemaStatus(language),
               )
-            : UnitIoSendPanel(
-                key: ValueKey((_session, io.uuid, schema.yaml)),
-                io: io,
-                schema: schema,
+            : SizedBox(
+                height: max(320, height),
+                child: UnitIoSendPanel(
+                  key: ValueKey((_session, io.uuid, schema.yaml)),
+                  io: io,
+                  schema: schema,
+                ),
               ),
       _UnitIoView.pipe => UnitPipePage(
         key: ValueKey((_session, io.uuid)),
@@ -638,7 +629,10 @@ class _UnitIoPageState extends State<UnitIoPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxHeight < 70) {
-          return SingleChildScrollView(controller: _scroll, child: content);
+          return SingleChildScrollView(
+            controller: _scroll,
+            child: content(constraints.maxHeight, compact: true),
+          );
         }
         if (constraints.maxWidth < detailSideMinWidth) {
           return Column(
@@ -664,15 +658,17 @@ class _UnitIoPageState extends State<UnitIoPage> {
                 ),
               ),
               Expanded(
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  child: Column(
-                    spacing: 12,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (view == _UnitIoView.overview) topic,
-                      content,
-                    ],
+                child: LayoutBuilder(
+                  builder: (context, body) => SingleChildScrollView(
+                    controller: _scroll,
+                    child: Column(
+                      spacing: 12,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (view == _UnitIoView.overview) topic,
+                        content(body.maxHeight, compact: true),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -709,7 +705,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
                 ),
               ],
             ),
-            content: content,
+            content: content(constraints.maxHeight, compact: false),
           ),
         );
       },
@@ -729,7 +725,12 @@ class _UnitIoPageState extends State<UnitIoPage> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
-  Widget _overview(String language, UnitIo io, {required bool showPipe}) {
+  Widget _overview(
+    String language,
+    UnitIo io, {
+    required bool showPipe,
+    required double previewHeight,
+  }) {
     final rawValue = io.state ?? '';
     final json = prettyJson(rawValue);
     final value = DetailSection(
@@ -739,6 +740,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
           : _preview(
               json ?? rawValue,
               json == null ? CodeLanguage.plain : CodeLanguage.json,
+              previewHeight,
             ),
     );
     final schema = _schema;
@@ -746,7 +748,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
       title: localized(language, 'Контракт топика', 'Topic contract'),
       child: schema == null
           ? _schemaStatus(language)
-          : _preview(schema.yaml, CodeLanguage.yaml),
+          : _preview(schema.yaml, CodeLanguage.yaml, previewHeight),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -763,48 +765,45 @@ class _UnitIoPageState extends State<UnitIoPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [scheme, value],
                 )
-              : IntrinsicHeight(
-                  child: Row(
-                    spacing: 12,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: scheme),
-                      Expanded(child: value),
-                    ],
-                  ),
+              : Row(
+                  spacing: 12,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: scheme),
+                    Expanded(child: value),
+                  ],
                 ),
         ),
       ],
     );
   }
 
-  Widget _preview(String text, CodeLanguage language) {
-    final style = codeMono(15);
-    final snippet = String.fromCharCodes(text.runes.take(600));
-    final limited = snippet.length < text.length;
-    return SelectionArea(
-      child: Text.rich(
-        TextSpan(
-          style: style,
-          children: [
-            ...codeSpans(snippet, language, style),
-            if (limited) const TextSpan(text: '…'),
-          ],
-        ),
-        maxLines: 8,
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
-  }
+  Widget _preview(String text, CodeLanguage language, double height) =>
+      LayoutBuilder(
+        builder: (context, bounds) {
+          final layout = CodeLayout.of(
+            context,
+            text: text,
+            fontSize: 15,
+            width: max(1, bounds.maxWidth - codeBarRoom),
+          );
+          return SizedBox(
+            height: layout.total
+                .clamp(layout.lineHeight, max(height, layout.lineHeight))
+                .toDouble(),
+            child: CodeView(layout: layout, language: language),
+          );
+        },
+      );
 
-  Widget _typing(String language, UnitIo io) {
+  Widget _typing(String language, UnitIo io, double height) {
     final title = localized(language, 'Тип данных', 'Data type');
     final yaml = _schema?.valueTypeYaml;
     if (yaml == null) {
       return DetailSection(title: title, child: _schemaStatus(language));
     }
     return SizedBox(
-      height: 360,
+      height: height,
       child: CodeModal(
         embedded: true,
         title: title,
@@ -1021,11 +1020,13 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
         model.signedIn &&
         (io.creatorUuid.isEmpty ||
             unitOwnedBy(io.creatorUuid, model.target?.userUuid));
-    final title = localized(language, 'Настройки узла', 'Node settings');
+    final title = localized(language, 'Настройки топика', 'Topic settings');
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
+        if (widget.initialIo != null)
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
         if (_failure case final failure?)
           CatalogError(
             language: language,
@@ -1226,6 +1227,7 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
   var _open = false;
   var _loading = true;
   var _adding = false;
+  var _loadRequest = 0;
 
   /// Output uuid of the link being deleted.
   String? _deleting;
@@ -1294,7 +1296,7 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
               hint: 'topic-link-add',
               primary: true,
               busy: _adding,
-              onPressed: busy ? null : _add,
+              onPressed: _adding || _deleting != null ? null : _add,
             ),
           ),
         ),
@@ -1413,9 +1415,10 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
   }
 
   Future<void> _load() async {
+    final request = ++_loadRequest;
     try {
       final links = await loadUnitLinks(AppScope.of(context), widget.uuid);
-      if (!mounted) return;
+      if (!mounted || request != _loadRequest) return;
       setState(() {
         _links = links;
         _loading = false;
@@ -1423,7 +1426,7 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
       });
       widget.onCountChanged?.call(links.length);
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || request != _loadRequest) return;
       setState(() {
         _loading = false;
         _failure = '$error';

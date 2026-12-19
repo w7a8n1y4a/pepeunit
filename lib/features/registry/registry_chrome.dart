@@ -19,6 +19,9 @@ String repoKindLabel(String language, String kind) {
 }
 
 String repoOrderLabel(String language, String order) {
+  if (order == 'units') {
+    return localized(language, 'По числу аппаратов', 'Most units');
+  }
   if (order == 'desc') return localized(language, 'Я-А', 'Z-A');
   return localized(language, 'А-Я', 'A-Z');
 }

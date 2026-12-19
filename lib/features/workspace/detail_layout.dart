@@ -40,10 +40,16 @@ class DetailLayout extends StatelessWidget {
 }
 
 class DetailSection extends StatelessWidget {
-  const DetailSection({required this.title, required this.child, super.key});
+  const DetailSection({
+    required this.title,
+    required this.child,
+    this.expand = false,
+    super.key,
+  });
 
   final String title;
   final Widget child;
+  final bool expand;
 
   @override
   Widget build(BuildContext context) => WorkspaceSurface(
@@ -56,7 +62,7 @@ class DetailSection extends StatelessWidget {
           header: true,
           child: Text(title, style: Theme.of(context).textTheme.titleLarge),
         ),
-        child,
+        if (expand) Expanded(child: child) else child,
       ],
     ),
   );

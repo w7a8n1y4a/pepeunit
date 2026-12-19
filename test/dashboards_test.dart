@@ -1172,6 +1172,7 @@ class _DashboardControlApi extends _DashboardRefreshApi {
     String? creatorUuid,
     List<String>? visibility,
     bool? auto,
+    String? status,
     String? repoUuid,
     String? inputUuid,
     bool includeIos = false,

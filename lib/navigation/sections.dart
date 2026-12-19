@@ -24,12 +24,12 @@ class MenuSection {
 
 const menuSections = <MenuSection>[
   MenuSection(
-    id: 'people',
-    titles: {'ru': 'Аккаунт', 'en': 'Account'},
-    color: Color(0xFFFF3333),
+    id: 'peers',
+    titles: {'ru': 'Сеть', 'en': 'Network'},
+    color: Color(0xFFFF9800),
     q: 0,
-    r: 0,
-    icon: 'assets/icons/sections/account.svg',
+    r: -1,
+    icon: 'assets/icons/sections/instances.svg',
   ),
   MenuSection(
     id: 'units',
@@ -38,14 +38,6 @@ const menuSections = <MenuSection>[
     q: 1,
     r: -1,
     icon: 'assets/icons/sections/micro.svg',
-  ),
-  MenuSection(
-    id: 'peers',
-    titles: {'ru': 'Сеть', 'en': 'Network'},
-    color: Color(0xFFFF9800),
-    q: 0,
-    r: -1,
-    icon: 'assets/icons/sections/instances.svg',
   ),
   MenuSection(
     id: 'registry',
@@ -78,6 +70,14 @@ const menuSections = <MenuSection>[
     q: 0,
     r: 1,
     icon: 'assets/icons/sections/library.svg',
+  ),
+  MenuSection(
+    id: 'people',
+    titles: {'ru': 'Аккаунт', 'en': 'Account'},
+    color: Color(0xFFFF3333),
+    q: 0,
+    r: 0,
+    icon: 'assets/icons/sections/account.svg',
   ),
 ];
 

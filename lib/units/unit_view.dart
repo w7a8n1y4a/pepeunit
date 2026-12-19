@@ -1,5 +1,6 @@
 import '../instances/network_view.dart';
 import 'unit.dart';
+import 'unit_overview.dart';
 
 /// Search of `GET /units`. Own units stay on until the person switches to all.
 class UnitQuery {
@@ -10,6 +11,7 @@ class UnitQuery {
   /// `mine` sends `creator_uuid`. `all` leaves it off.
   String owner = 'mine';
   String order = 'asc';
+  UnitStatus? status;
 
   /// Null when every visibility stays on.
   List<String>? get visibilityFilter {
@@ -49,6 +51,12 @@ class UnitQuery {
   bool setOrder(String value) {
     if (!takeSort(order, value)) return false;
     order = value;
+    return true;
+  }
+
+  bool setStatus(UnitStatus? value) {
+    if (value == status) return false;
+    status = value;
     return true;
   }
 }

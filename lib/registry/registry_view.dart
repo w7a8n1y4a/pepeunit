@@ -3,11 +3,13 @@ import '../instances/network_view.dart';
 /// `is_public_repository` is one flag. Both kinds on means the filter is off.
 const repoKinds = ['public', 'private'];
 
-/// Search of `GET /repos`. Only `order_by_repository_url` is sent, ascending first.
+const repoOrders = ['units', 'asc', 'desc'];
+
+/// Search of `GET /repos`.
 class RepoQuery {
   String text = '';
   final Set<String> kinds = {'public', 'private'};
-  String order = 'asc';
+  String order = 'units';
   bool? hasManifest;
 
   /// `true` public, `false` private, `null` when both kinds stay on.
@@ -25,7 +27,7 @@ class RepoQuery {
   }
 
   bool setOrder(String value) {
-    if (!takeSort(order, value)) return false;
+    if (order == value || !repoOrders.contains(value)) return false;
     order = value;
     return true;
   }

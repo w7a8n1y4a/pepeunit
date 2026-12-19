@@ -134,6 +134,18 @@ void main() {
     await tester.tap(find.text('Фильтры'));
     await tester.pumpAndSettle();
     expect(find.text('Свои'), findsOneWidget);
+    final updateFailed = find.text('Ошибка обновления');
+    await tester.ensureVisible(updateFailed);
+    await tester.tap(updateFailed);
+    await tester.pumpAndSettle();
+    expect(api.statusLast, 'update_failed');
+    expect(api.requests.last.offset, 0);
+    expect(api.requests.last.limit, 15);
+    final offline = find.text('Офлайн').last;
+    await tester.ensureVisible(offline);
+    await tester.tap(offline);
+    await tester.pumpAndSettle();
+    expect(api.statusLast, 'offline');
     expect(api.creator, 'me');
     expect(find.bySemanticsLabel('pump'), findsOneWidget);
   });
@@ -193,19 +205,21 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Всего 6'), findsOneWidget);
       expect(find.text('Требуют внимания'), findsOneWidget);
+      expect(find.text('Мало памяти'), findsNothing);
+      expect(find.text('Офлайн'), findsOneWidget);
       expect(find.text('Связать топики'), findsOneWidget);
       expect(
         tester.getBottomLeft(find.byType(CatalogPagination)).dy,
         lessThan(tester.getTopLeft(card).dy),
       );
     }
-    expect(api.requests, [(offset: 0, limit: 12)]);
+    expect(api.requests, [(offset: 0, limit: 15)]);
     expect(api.overviewRequests, 1);
   });
 
   for (final page in [
-    (path: '/units/search?scope=1', count: 13, limit: 12),
-    (path: '/units/search', count: 17, limit: 12),
+    (path: '/units/search?scope=1', count: 16, limit: 15),
+    (path: '/units/search', count: 17, limit: 15),
   ]) {
     testWidgets('unit search pages the results at ${page.path}', (
       tester,
@@ -776,6 +790,7 @@ class _UnitsApi extends PepeunitApi {
   ApiException? envError;
   int envWrites = 0;
   int overviewRequests = 0;
+  String? statusLast;
 
   @override
   Future<UnitOverview> unitOverview(String token) async {
@@ -784,17 +799,8 @@ class _UnitsApi extends PepeunitApi {
       total: unitCount,
       updatesAvailable: 1,
       updateFailed: 1,
-      lowMemory: 1,
-      memoryReporting: 1,
-      needsAttention: 1,
-      attention: const [
-        UnitAttention(
-          uuid: 'u1',
-          name: 'pump',
-          updateFailed: true,
-          lowMemory: true,
-        ),
-      ],
+      offline: 0,
+      statusNeedsAttention: 1,
     );
   }
 
@@ -827,12 +833,14 @@ class _UnitsApi extends PepeunitApi {
     String? creatorUuid,
     List<String>? visibility,
     bool? auto,
+    String? status,
     String? repoUuid,
     String? inputUuid,
     bool includeIos = false,
     List<String>? ioTypes,
   }) async {
     creator = creatorUuid;
+    statusLast = status;
     requests.add((offset: offset, limit: limit));
     return (
       count: unitCount,

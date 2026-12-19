@@ -24,6 +24,7 @@ class EditorTextField extends StatefulWidget {
     this.minLines,
     this.maxLines,
     this.maxLength,
+    this.expands = false,
     this.enabled = true,
     this.readOnly = false,
     this.autocorrect = false,
@@ -44,6 +45,7 @@ class EditorTextField extends StatefulWidget {
   final int? minLines;
   final int? maxLines;
   final int? maxLength;
+  final bool expands;
   final bool enabled;
   final bool readOnly;
   final bool autocorrect;
@@ -439,6 +441,7 @@ class EditorTextFieldState extends State<EditorTextField> {
           readOnly: widget.readOnly,
           minLines: widget.minLines,
           maxLines: widget.maxLines,
+          expands: widget.expands,
           maxLength: widget.maxLength,
           autocorrect: widget.autocorrect,
           enableSuggestions: widget.enableSuggestions,

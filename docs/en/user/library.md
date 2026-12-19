@@ -6,7 +6,7 @@ Open the relevant section from the sidebar. Documentation and client information
 
 The documentation opens at [About Pepeunit](/introduction). A direct link opens the article it points to.
 
-The section tree is on the left. Select an arrow to reveal the articles in a section. On a phone, use the Sections button above the article to open the tree. On a very wide screen, the outline of the current article appears on the right. The close button returns to the home page.
+The section tree is on the left. Select an arrow to reveal the articles in a section. On a phone, use the Sections button above the article to open the tree. On a very wide screen, the outline of the current article appears on the right. The close button opens Network.
 
 The link icon next to the article title copies the article address. The icons by headings copy links to their sections.
 

@@ -1200,10 +1200,7 @@ void main() {
     await tester.ensureVisible(current);
     await tester.tap(current);
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('instance-overview-details')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('instance-site')), findsOneWidget);
     expect(usersDirectory, findsOneWidget);
     expect(
       find.byKey(const ValueKey('instance-section-moderation')),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pepeunit_client/features/home/network_version_history.dart';
+import 'package:pepeunit_client/features/network/network_version_history.dart';
 import 'package:pepeunit_client/instances/dashboard.dart';
 
 void main() {

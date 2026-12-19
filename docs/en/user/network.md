@@ -9,7 +9,7 @@ The favorite instance is the one the app works with. It holds your account, `Uni
 The button above your account in the menu shows the favorite instance's address and opens its card. If you haven't chosen one yet, `Choose instance` opens the search.
 
 1. Open `Network` and search by address. The card shows the version and trust status when available
-1. Open the card of the instance you need
+1. Use the card button beside the domain. The domain opens the instance website
 1. `Make favorite`. If you have no account on it, the client registers one with the same key
 
 `Make favorite` and `Remove from favorites` appear next to the instance name. Use the latter to clear the instance choice.
@@ -19,7 +19,8 @@ The button above your account in the menu shows the favorite instance's address 
 Section or action | Purpose
 -- | --
 `Overview` | Repositories, units, connection percentage, users, feature flags, and seven days of hourly load history. The version and role appear below the avatar
-`Copy address` | The button next to the full API address in the overview
+`Open instance` | Opens the instance website
+`Copy address` | Copies the instance address for adding it elsewhere
 `Telegram Bot` | The favorite instance’s header button for linking [notifications](/user/alerts#settings)
 `Instance users` | User directory and cards in the right pane
 `Settings` | Configuration groups available to the [Owner](/development-pepeunit/mechanics/roles#owner)
@@ -33,7 +34,7 @@ Open `Search settings` in `Network`. The lists expand above the results and are 
 - `Allow list` shows only the listed instances when the list has entries
 - `Deny list` hides the listed instances
 
-Open a list and select an address to add or remove it. Select `Add instance` in the upper right to save an address the app doesn't know yet. Enter its origin or its full `/api/v1/instance` link.
+Open a list and select an address to add or remove it. Select `Add instance` in the upper right and enter its domain, for example `https://instance.example`.
 
 ## Instance federation
 

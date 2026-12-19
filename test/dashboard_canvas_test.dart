@@ -1200,6 +1200,7 @@ class _DashboardCanvasApi extends PepeunitApi {
     String? creatorUuid,
     List<String>? visibility,
     bool? auto,
+    String? status,
     String? repoUuid,
     String? inputUuid,
     bool includeIos = false,

@@ -80,7 +80,7 @@ void main() {
 
   test('registry search uses url order and a public or private flag', () {
     final query = RepoQuery();
-    expect(query.order, 'asc');
+    expect(query.order, 'units');
     expect(query.publicOnly, isNull);
     expect(query.toggleKind('public'), isTrue);
     expect(query.publicOnly, isFalse);
@@ -212,6 +212,18 @@ void main() {
     expect(query.containsKey('order_by_create_date'), isFalse);
     expect(query.containsKey('order_by_last_update'), isFalse);
     expect(capture.uri!.path, '/api/v1/repos');
+    await api.repos(
+      token: 't',
+      offset: 0,
+      limit: 16,
+      search: '',
+      order: RepoQuery().order,
+    );
+    expect(capture.uri!.queryParameters['order_by_child_unit_count'], 'desc');
+    expect(
+      capture.uri!.queryParameters,
+      isNot(contains('order_by_repository_url')),
+    );
   });
 
   test('a repository link is http(s) and ends with .git', () {

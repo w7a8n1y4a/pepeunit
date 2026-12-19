@@ -5,84 +5,59 @@ class UnitOverview {
     required this.total,
     required this.updatesAvailable,
     required this.updateFailed,
-    required this.lowMemory,
-    required this.memoryReporting,
-    required this.needsAttention,
-    this.attention = const [],
+    this.offline,
+    required this.statusNeedsAttention,
   });
 
   final int total;
   final int updatesAvailable;
   final int updateFailed;
-  final int lowMemory;
-  final int memoryReporting;
-  final int needsAttention;
-  final List<UnitAttention> attention;
+  final int? offline;
+  final int? statusNeedsAttention;
 
-  factory UnitOverview.fromJson(Map<String, Object?> json) => UnitOverview(
-    total: json['total'] as int,
-    updatesAvailable: json['updates_available'] as int,
-    updateFailed: json['update_failed'] as int,
-    lowMemory: json['low_memory'] as int,
-    memoryReporting: json['memory_reporting'] as int,
-    needsAttention: json['needs_attention'] as int,
-    attention: [
-      for (final item in json['attention'] as List<Object?>)
-        UnitAttention.fromJson((item as Map).cast<String, Object?>()),
-    ],
-  );
+  factory UnitOverview.fromJson(Map<String, Object?> json) {
+    final available = json['updates_available'] as int;
+    final failed = json['update_failed'] as int;
+    return UnitOverview(
+      total: json['total'] as int,
+      updatesAvailable: available,
+      updateFailed: failed,
+      offline: json['offline'] as int?,
+      statusNeedsAttention:
+          json['status_needs_attention'] as int? ??
+          (available == 0 || failed == 0 ? available + failed : null),
+    );
+  }
 }
 
-class UnitAttention {
-  const UnitAttention({
-    required this.uuid,
-    required this.name,
-    required this.updateFailed,
-    required this.lowMemory,
-  });
+enum UnitStatus {
+  needsAttention('needs_attention'),
+  updateAvailable('update_available'),
+  updateFailed('update_failed'),
+  offline('offline'),
+  updating('updating'),
+  upToDate('up_to_date'),
+  unknown('unknown');
 
-  final String uuid;
-  final String name;
-  final bool updateFailed;
-  final bool lowMemory;
+  const UnitStatus(this.wire);
 
-  factory UnitAttention.fromJson(Map<String, Object?> json) => UnitAttention(
-    uuid: json['uuid'] as String,
-    name: json['name'] as String,
-    updateFailed: json['update_failed'] as bool,
-    lowMemory: json['low_memory'] as bool,
-  );
+  final String wire;
 }
 
-enum UnitHealthStatus {
-  updateFailed,
-  lowMemory,
-  updating,
-  updateAvailable,
-  upToDate,
-}
-
-Iterable<UnitHealthStatus> unitHealth(Unit unit) sync* {
+Iterable<UnitStatus> unitHealth(Unit unit) sync* {
   final failed = unit.firmwareStatus == 'Error';
   final updating = unit.firmwareStatus == 'RequestSent';
   final selected = unit.selectedTagUuid;
   final installed = unit.currentTagUuid;
-  final memory = unit.state;
-  if (failed) yield UnitHealthStatus.updateFailed;
-  if (_lowMemory(memory?.ramFree, memory?.ramSize) ||
-      _lowMemory(memory?.flashFree, memory?.flashSize)) {
-    yield UnitHealthStatus.lowMemory;
-  }
+  if (unit.isOffline) yield UnitStatus.offline;
+  if (failed) yield UnitStatus.updateFailed;
   if (updating) {
-    yield UnitHealthStatus.updating;
+    yield UnitStatus.updating;
   } else if (installed != null && selected != null) {
     if (selected == installed && !failed) {
-      yield UnitHealthStatus.upToDate;
+      yield UnitStatus.upToDate;
     } else if (selected != installed && unit.selectedAssetAvailable) {
-      yield UnitHealthStatus.updateAvailable;
+      yield UnitStatus.updateAvailable;
     }
   }
 }
-
-bool _lowMemory(num? free, num? size) =>
-    free != null && size != null && size > 0 && free <= size / 10;
