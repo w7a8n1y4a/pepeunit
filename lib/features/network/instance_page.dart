@@ -28,11 +28,10 @@ import 'instance_dashboard.dart';
 import 'instance_operations.dart';
 import 'instance_overview_charts.dart';
 import 'instance_peers_page.dart';
+import 'instance_sections.dart';
 import 'instance_settings_content.dart';
 import 'network_chrome.dart';
 import 'users_page.dart';
-
-typedef _Section = ({String id, String label, String icon});
 
 class InstancePage extends StatefulWidget {
   const InstancePage({
@@ -146,72 +145,61 @@ class _InstancePageState extends State<InstancePage> {
     final current = url.isNotEmpty && target?.url == url;
     final signedIn = current && target?.signedIn == true;
     final owner = signedIn && target?.ownsInstance == true;
-    final commands = signedIn && target?.managesPeers == true;
+    final staff = target?.signedIn == true && target?.managesPeers == true;
     final peer = model.peers[url];
     final canModeratePeer =
-        widget.initialSection == 'peer-moderation' &&
-        target?.signedIn == true &&
-        target?.managesPeers == true &&
+        widget.initialSection == InstanceSection.peerModeration.id &&
+        staff &&
         peer != null;
     final portrait = model.portraitOf(url);
     final showTelegram = current && portrait?.telegram == true;
     final showSignIn = current && !signedIn && !model.vault.hasKey;
     final federation = model.portraitOf(target?.url ?? '')?.federation != false;
-    final active = switch (_section) {
-      'overview' || 'icon' => 'overview',
-      'dashboard' when commands => 'dashboard',
-      'resources' when owner => 'dashboard-history',
-      'users-directory' when signedIn => 'users-directory',
-      'ops' when commands => 'ops',
-      'settings' when owner => 'instance',
-      'settings' when commands => 'ops',
-      'moderation' when commands => 'moderation',
-      'peer-moderation' when canModeratePeer => 'peer-moderation',
-      final category when owner && settingCategory(category) != null =>
-        category,
-      _ => 'overview',
-    };
-    final settingsCategory = settingCategory(active);
-    final navigationActive =
-        active == 'resource-limits' || active == 'dashboard-history'
-        ? 'dashboard'
-        : settingsCategory == null
-        ? active
-        : 'settings';
-    final options = _navigation(
-      language,
+    final (
+      :menu,
+      :active,
+      :settingsCategory,
+      :resourceHistory,
+    ) = selectInstanceSection(
+      _section,
       signedIn: signedIn,
       owner: owner,
-      commands: commands,
+      staff: current && staff,
       canModeratePeer: canModeratePeer,
     );
     final session = (target?.url, target?.userUuid);
+    final dashboard =
+        active == InstanceSection.dashboard && settingsCategory == null;
     final content = switch (active) {
-      'users-directory' => UsersPage(
+      InstanceSection.users => UsersPage(
         key: ValueKey(session),
         scope: scaleTickMax,
         embedded: true,
         onDirectoryNavigation: _resetScroll,
       ),
-      'dashboard' || 'dashboard-history' => KeyedSubtree(
+      InstanceSection.dashboard when dashboard => KeyedSubtree(
         key: _dashboardRegion,
         child: InstanceDashboardContent(
-          key: ValueKey((session, active, target?.role)),
+          key: ValueKey((session, resourceHistory, target?.role)),
           owner: owner,
           scrollController: _contentScroll,
-          showLimits: active == 'dashboard-history',
+          showLimits: resourceHistory,
           onLimits: () => _select('resource-limits'),
         ),
       ),
-      'ops' => InstanceOperations(key: ValueKey(session)),
-      'moderation' => InstancePeersPage(key: ValueKey(session)),
-      'peer-moderation' when canModeratePeer => _moderation(
+      InstanceSection.commands => InstanceOperations(key: ValueKey(session)),
+      InstanceSection.moderation => InstancePeersPage(key: ValueKey(session)),
+      InstanceSection.peerModeration => _moderation(
         language,
-        peer,
+        peer!,
         federation,
       ),
-      'overview' => _overview(model, language, portrait, peer),
-      _ => _settingsPanel(language, active, session),
+      InstanceSection.overview => _overview(model, language, portrait, peer),
+      InstanceSection.dashboard || InstanceSection.settings => _settingsPanel(
+        language,
+        settingsCategory!,
+        session,
+      ),
     };
     final image = url.isEmpty
         ? null
@@ -225,7 +213,6 @@ class _InstancePageState extends State<InstancePage> {
             owner: owner,
           );
     final feedback = _feedback(language);
-    final dashboard = active == 'dashboard' || active == 'dashboard-history';
 
     Widget pageContent({Widget? portrait}) {
       if (dashboard) {
@@ -285,11 +272,7 @@ class _InstancePageState extends State<InstancePage> {
                   controller: _contentScroll,
                   scrollContent: !dashboard,
                   scrollSidebar: false,
-                  compactNavigation: _compactNavigation(
-                    language,
-                    options,
-                    navigationActive,
-                  ),
+                  compactNavigation: _compactNavigation(language, menu, active),
                   side: WorkspaceWheelRegion(
                     onWheel: (event) {
                       if (!dashboard) forwardWorkspaceWheel(_sideScroll, event);
@@ -306,7 +289,7 @@ class _InstancePageState extends State<InstancePage> {
                           spacing: 12,
                           children: [
                             ?image,
-                            _sideNavigation(options, navigationActive),
+                            _sideNavigation(language, menu, active),
                           ],
                         ),
                       ),
@@ -316,7 +299,7 @@ class _InstancePageState extends State<InstancePage> {
                     portrait:
                         compact &&
                             bounds.maxHeight >= 70 &&
-                            active == 'overview'
+                            active == InstanceSection.overview
                         ? image
                         : null,
                   ),
@@ -483,50 +466,6 @@ class _InstancePageState extends State<InstancePage> {
     );
   }
 
-  List<_Section> _navigation(
-    String language, {
-    required bool signedIn,
-    required bool owner,
-    required bool commands,
-    required bool canModeratePeer,
-  }) => [
-    (
-      id: 'overview',
-      label: localized(language, 'Обзор', 'Overview'),
-      icon: 'assets/icons/objects/instance.svg',
-    ),
-    if (signedIn)
-      (
-        id: 'users-directory',
-        label: localized(language, 'Пользователи инстанса', 'Instance users'),
-        icon: 'assets/icons/objects/users.svg',
-      ),
-    if (commands)
-      (
-        id: 'ops',
-        label: localized(language, 'Команды', 'Commands'),
-        icon: 'assets/icons/objects/terminal.svg',
-      ),
-    if (commands)
-      (
-        id: 'dashboard',
-        label: localized(language, 'Панель мониторинга', 'Dashboard'),
-        icon: 'assets/icons/sections/panel.svg',
-      ),
-    if (commands || canModeratePeer)
-      (
-        id: canModeratePeer ? 'peer-moderation' : 'moderation',
-        label: localized(language, 'Модерация', 'Moderation'),
-        icon: 'assets/icons/actions/admin.svg',
-      ),
-    if (owner)
-      (
-        id: 'settings',
-        label: localized(language, 'Настройки', 'Settings'),
-        icon: 'assets/icons/actions/settings.svg',
-      ),
-  ];
-
   Widget _settingsPanel(
     String language,
     String active,
@@ -607,8 +546,8 @@ class _InstancePageState extends State<InstancePage> {
 
   Widget _compactNavigation(
     String language,
-    List<_Section> options,
-    String active,
+    List<InstanceSection> options,
+    InstanceSection active,
   ) {
     final label = localized(language, 'Раздел инстанса', 'Instance section');
     return HintTarget(
@@ -618,74 +557,73 @@ class _InstancePageState extends State<InstancePage> {
       child: WorkspaceSelect<String>(
         key: const ValueKey('instance-sections'),
         label: label,
-        value: active,
+        value: active.id,
         options: [
           for (final option in options)
-            WorkspaceSelectOption(option.id, option.label),
+            WorkspaceSelectOption(option.id, option.label(language)),
         ],
         onChanged: _select,
       ),
     );
   }
 
-  Widget _sideNavigation(List<_Section> options, String active) =>
-      WorkspaceSurface(
-        padding: const EdgeInsets.all(6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 3,
-          children: [
-            for (final option in options)
-              HintTarget(
-                id: switch (option.id) {
-                  'dashboard' || 'moderation' => option.id,
-                  'peer-moderation' => 'peer',
-                  _ => 'instance-sections',
-                },
-                title: option.label,
-                color: networkColor,
-                child: Semantics(
-                  selected: active == option.id,
-                  child: TextButton(
-                    key: ValueKey('instance-section-${option.id}'),
-                    onPressed: () => _select(option.id),
-                    style: TextButton.styleFrom(
-                      alignment: AlignmentDirectional.centerStart,
-                      foregroundColor: active == option.id
-                          ? networkColor
-                          : workspaceSecondary,
-                      backgroundColor: active == option.id
-                          ? networkColor.withValues(alpha: .13)
-                          : null,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      shape: const BeveledRectangleBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(5)),
-                      ),
-                    ),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        SvgPicture.asset(
-                          option.icon,
-                          width: 22,
-                          height: 22,
-                          colorFilter: ColorFilter.mode(
-                            active == option.id ? networkColor : hexMuted,
-                            BlendMode.srcIn,
-                          ),
-                        ),
-                        Expanded(child: Text(option.label)),
-                      ],
-                    ),
+  Widget _sideNavigation(
+    String language,
+    List<InstanceSection> options,
+    InstanceSection active,
+  ) => WorkspaceSurface(
+    padding: const EdgeInsets.all(6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 3,
+      children: [
+        for (final option in options)
+          HintTarget(
+            id: option.hint,
+            title: option.label(language),
+            color: networkColor,
+            child: Semantics(
+              selected: active == option,
+              child: TextButton(
+                key: ValueKey('instance-section-${option.id}'),
+                onPressed: () => _select(option.id),
+                style: TextButton.styleFrom(
+                  alignment: AlignmentDirectional.centerStart,
+                  foregroundColor: active == option
+                      ? networkColor
+                      : workspaceSecondary,
+                  backgroundColor: active == option
+                      ? networkColor.withValues(alpha: .13)
+                      : null,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  shape: const BeveledRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(5)),
                   ),
                 ),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    SvgPicture.asset(
+                      option.icon,
+                      width: 22,
+                      height: 22,
+                      colorFilter: ColorFilter.mode(
+                        active == option ? networkColor : hexMuted,
+                        BlendMode.srcIn,
+                      ),
+                    ),
+                    Expanded(child: Text(option.label(language))),
+                  ],
+                ),
               ),
-          ],
-        ),
-      );
+            ),
+          ),
+      ],
+    ),
+  );
 
   Widget _overview(
     AppModel model,

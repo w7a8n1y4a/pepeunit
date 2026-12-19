@@ -25,7 +25,6 @@ class DashboardTransferBinding {
 /// A dashboard or panel selection with local, file-scoped I/O references.
 class DashboardTransfer {
   static const maxFileBytes = 2 * 1024 * 1024;
-  static const maxPanels = 32;
   static const _format = 'pepeunit.dashboard';
   static const _version = 1;
 
@@ -54,7 +53,8 @@ class DashboardTransfer {
     Map<String, DashboardBindingHint> hints = const {},
   }) {
     final selected = panels ?? dashboard.tiles;
-    if (selected.length > maxPanels || panels != null && panels.isEmpty) {
+    if (selected.length > Dashboard.maxPanels ||
+        panels != null && panels.isEmpty) {
       throw _invalidFile;
     }
     final selectedIds = selected.map((tile) => tile.uuid).toSet();
@@ -141,7 +141,7 @@ class DashboardTransfer {
       final tileIds = <String>{};
       final references = <String, bool>{};
       final records = json['tiles'] as List;
-      if (records.length > maxPanels || !full && records.isEmpty) {
+      if (records.length > Dashboard.maxPanels || !full && records.isEmpty) {
         throw _invalidFile;
       }
       for (final object in records) {
@@ -151,7 +151,7 @@ class DashboardTransfer {
         final tile = DashboardPanel.fromJson(parsed);
         if (!_isUuid(tile.uuid) ||
             !tileIds.add(tile.uuid) ||
-            !_fitsGrid(tile) ||
+            !tile.fitsGrid ||
             !_isText(tile.title, 120) ||
             tile.sources.map((source) => source.unitIoUuid).toSet().length !=
                 tile.sources.length) {
@@ -314,7 +314,6 @@ final _reservedFileNames = RegExp(
   r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)',
   caseSensitive: false,
 );
-const _coordinateLimit = 1024;
 
 bool _isUuid(String value) =>
     _canonicalUuid.hasMatch(value) && value != _nilUuid;
@@ -359,14 +358,6 @@ void _checkCollections(Map<String, Object?> panel) {
   }
 }
 
-bool _fitsGrid(DashboardPanel tile) =>
-    tile.x.abs() <= _coordinateLimit &&
-    tile.y.abs() <= _coordinateLimit &&
-    tile.w >= 1 &&
-    tile.h >= 1 &&
-    tile.w <= 24 &&
-    tile.h <= 24;
-
 DashboardLink? _localLink(
   DashboardLink? link,
   String boardUuid,
@@ -408,22 +399,19 @@ List<DashboardPanel> appendDashboardPanels(
   List<DashboardPanel> existing,
   List<DashboardPanel> imported,
 ) {
-  if (existing.length + imported.length > DashboardTransfer.maxPanels) {
+  if (existing.length + imported.length > Dashboard.maxPanels) {
     throw const LocalFailure(
-      'Дашборд вмещает до 32 плиток.',
-      'A dashboard can hold up to 32 panels.',
+      'Дашборд вмещает до ${Dashboard.maxPanels} плиток.',
+      'A dashboard can hold up to ${Dashboard.maxPanels} panels.',
     );
   }
   if (existing.isEmpty || imported.isEmpty) return [...existing, ...imported];
 
-  final minX =
-      -_coordinateLimit - imported.map((tile) => tile.x).reduce(math.min);
-  final maxX =
-      _coordinateLimit - imported.map((tile) => tile.x).reduce(math.max);
-  final minY =
-      -_coordinateLimit - imported.map((tile) => tile.y).reduce(math.min);
-  final maxY =
-      _coordinateLimit - imported.map((tile) => tile.y).reduce(math.max);
+  const limit = DashboardPanel.gridCoordinateLimit;
+  final minX = -limit - imported.map((tile) => tile.x).reduce(math.min);
+  final maxX = limit - imported.map((tile) => tile.x).reduce(math.max);
+  final minY = -limit - imported.map((tile) => tile.y).reduce(math.min);
+  final maxY = limit - imported.map((tile) => tile.y).reduce(math.max);
   final overlaps = [
     for (final fixed in existing)
       for (final moving in imported)

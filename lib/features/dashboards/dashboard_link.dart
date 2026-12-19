@@ -8,7 +8,6 @@ import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
-import 'dashboard_canvas.dart';
 import 'dashboard_editor_chrome.dart';
 import 'dashboard_tile_editor.dart';
 

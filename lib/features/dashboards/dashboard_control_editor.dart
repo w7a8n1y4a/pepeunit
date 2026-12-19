@@ -16,7 +16,6 @@ import '../code/editor_text_field.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
-import 'dashboard_canvas.dart';
 import 'dashboard_control_tile.dart';
 import 'dashboard_editor_chrome.dart';
 import 'dashboard_source_picker.dart';

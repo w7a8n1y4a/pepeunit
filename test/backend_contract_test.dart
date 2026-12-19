@@ -16,7 +16,9 @@ import 'package:pepeunit_client/features/code/code_highlight.dart';
 import 'package:pepeunit_client/features/code/code_modal.dart';
 import 'package:pepeunit_client/features/code/code_view.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
-import 'package:pepeunit_client/features/units/unit_io_pages.dart';
+import 'package:pepeunit_client/features/units/unit_io_links.dart';
+import 'package:pepeunit_client/features/units/unit_io_page.dart';
+import 'package:pepeunit_client/features/units/unit_io_settings_page.dart';
 import 'package:pepeunit_client/features/units/unit_forms.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/detail_layout.dart';
@@ -840,6 +842,60 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('input links count topics across device pages', () async {
+    final offsets = <int>[];
+    final api = _api((request) async {
+      expect(request.headers['x-auth-token'], 'token');
+      final query = request.url.queryParameters;
+      if (request.method == 'DELETE') {
+        expect(request.url.path, '$_root/io-links');
+        expect(query, {'input_uuid': 'in-a', 'output_uuid': 'out-1-0'});
+        return http.Response('', 204);
+      }
+      expect(request.url.path, '$_root/units');
+      expect(query['unit_io_input_uuid'], 'in-a');
+      expect(query['is_include_output_unit_ios'], 'true');
+      final offset = int.parse(query['offset']!);
+      offsets.add(offset);
+      final end = offset == 0 ? 2 : 3;
+      return _json({
+        'count': 3,
+        'units': [
+          for (var index = offset; index < end; index++)
+            {
+              'uuid': 'unit-$index',
+              'name': 'Unit $index',
+              'unit_ios': [
+                for (var item = 0; item <= index; item++)
+                  {'uuid': 'out-$index-$item', 'type': 'Output'},
+              ],
+            },
+        ],
+      });
+    });
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    addTearDown(model.dispose);
+    model.vault.instances.add(
+      InstanceRecord(url: devInstanceUrl, token: 'token', active: true),
+    );
+    final links = UnitIoLinks(
+      model,
+      UnitIo.fromJson({'uuid': 'in-a', 'type': 'Input'}),
+    );
+    expect(await links.count(), 6);
+    final rows = await links.load();
+    expect(rows.map((row) => row.unitName), [
+      'Unit 0',
+      'Unit 1',
+      'Unit 1',
+      'Unit 2',
+      'Unit 2',
+      'Unit 2',
+    ]);
+    expect(offsets, [0, 2, 0, 2]);
+    await links.remove(rows[1].io);
+  });
 
   testWidgets('an output lists connected inputs and removes the chosen link', (
     tester,

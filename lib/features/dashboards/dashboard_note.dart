@@ -7,7 +7,6 @@ import '../code/editor_text_field.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_selection.dart';
-import 'dashboard_canvas.dart';
 import 'dashboard_editor_chrome.dart';
 import 'dashboard_tile_editor.dart' show DashboardTileEdit;
 

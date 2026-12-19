@@ -2,6 +2,7 @@ import '../hive/hex_order.dart';
 import 'instance.dart';
 import 'portrait.dart';
 
+export '../api/page_reads.dart' show collectPages;
 export '../hive/hex_order.dart'
     show
         HexBack,
@@ -268,7 +269,7 @@ List<String> memberActions({
   required String role,
   required String status,
 }) {
-  final actions = <String>['card'];
+  final actions = <String>[];
   if (owner && role != 'Owner') {
     actions.add(role == 'Admin' ? 'revoke' : 'grant');
   }
@@ -487,18 +488,4 @@ List<BoardSlot> cardBoard(List<String> ids, {bool wide = false}) {
       BoardSlot(ids[i], frame.cells[i].$1, frame.cells[i].$2),
     BoardSlot('back', back.$1, back.$2),
   ];
-}
-
-Future<List<T>> collectPages<T>({
-  required Future<({int total, List<T> items})> Function(int offset) fetch,
-}) async {
-  final all = <T>[];
-  var offset = 0;
-  while (offset < 100000) {
-    final page = await fetch(offset);
-    all.addAll(page.items);
-    offset += page.items.length;
-    if (page.items.isEmpty || offset >= page.total) break;
-  }
-  return all;
 }

@@ -484,9 +484,7 @@ class _DashboardPageState extends State<DashboardPage>
   ]) async {
     final board = _visible;
     final type = existing?.type ?? kind;
-    if (board == null ||
-        _busy ||
-        (existing == null && board.tiles.length >= 32)) {
+    if (board == null || _busy || (existing == null && !board.canAddPanel)) {
       return;
     }
     if (existing != null && existing.pendingBindings.isNotEmpty) {
@@ -500,7 +498,7 @@ class _DashboardPageState extends State<DashboardPage>
             board.tiles,
             viewportAspectRatio: _canvas.currentState?.aspectRatio,
           )
-        : (x: existing.x, y: existing.y, w: existing.w, h: existing.h);
+        : existing.geometry;
     Map<DashboardShortcutTarget, String>? hotkeys;
     final result = await showDialog<DashboardTileEdit>(
       context: context,
@@ -971,7 +969,7 @@ class _DashboardPageState extends State<DashboardPage>
     final compact =
         width < (language == 'ru' ? 870 : 800) ||
         (width >= 940 && width < 1060);
-    final canAdd = !_busy && board.tiles.length < 32;
+    final canAdd = !_busy && board.canAddPanel;
     return [
       if (draft != null) ...[
         CatalogButton(

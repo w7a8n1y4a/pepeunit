@@ -15,8 +15,8 @@ import '../units/repository_tags_page.dart';
 import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
+import '../workspace/detail_tabs.dart';
 import '../workspace/workspace_page.dart';
-import '../workspace/workspace_select.dart';
 import 'credentials_page.dart';
 
 class RepoPage extends StatefulWidget {
@@ -111,6 +111,25 @@ class _RepoPageState extends State<RepoPage> {
       setState(() => _credentials = value);
     }
 
+    final navigation = DetailTabs(
+      label: localized(language, 'Раздел репозитория', 'Repository section'),
+      value: credentials,
+      tabs: [
+        DetailTab(
+          value: false,
+          label: versionsTitle,
+          icon: Icons.sell_outlined,
+          hint: 'versions',
+        ),
+        DetailTab(
+          value: true,
+          label: credentialsTitle,
+          icon: Icons.key_outlined,
+          hint: 'credentials',
+        ),
+      ],
+      onChanged: showCredentials,
+    );
     return WorkspacePage(
       title: title,
       onBack: () => popOrHome(context),
@@ -155,44 +174,9 @@ class _RepoPageState extends State<RepoPage> {
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 12,
-                children: [
-                  ?portrait,
-                  if (private)
-                    DetailNavigation(
-                      links: [
-                        DetailLink(
-                          label: versionsTitle,
-                          icon: Icons.sell_outlined,
-                          hint: 'versions',
-                          selected: !credentials,
-                          onPressed: () => showCredentials(false),
-                        ),
-                        DetailLink(
-                          label: credentialsTitle,
-                          icon: Icons.key_outlined,
-                          hint: 'credentials',
-                          selected: credentials,
-                          onPressed: () => showCredentials(true),
-                        ),
-                      ],
-                    ),
-                ],
+                children: [?portrait, if (private) navigation.sidebar()],
               ),
-        compactNavigation: !private
-            ? null
-            : WorkspaceSelect<bool>(
-                label: localized(
-                  language,
-                  'Раздел репозитория',
-                  'Repository section',
-                ),
-                value: credentials,
-                options: [
-                  WorkspaceSelectOption(false, versionsTitle),
-                  WorkspaceSelectOption(true, credentialsTitle),
-                ],
-                onChanged: showCredentials,
-              ),
+        compactNavigation: private ? navigation.selector() : null,
         content: (context, _, compact) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 16,

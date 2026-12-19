@@ -280,7 +280,7 @@ void main() {
           role: 'User',
           status: 'Active',
         ),
-        ['card'],
+        isEmpty,
       );
       expect(
         memberActions(
@@ -289,11 +289,11 @@ void main() {
           role: 'User',
           status: 'Active',
         ),
-        ['card', 'block'],
+        ['block'],
       );
       expect(
         memberActions(owner: true, staff: true, role: 'User', status: 'Active'),
-        ['card', 'grant', 'block'],
+        ['grant', 'block'],
       );
       expect(
         memberActions(
@@ -302,7 +302,7 @@ void main() {
           role: 'Admin',
           status: 'Blocked',
         ),
-        ['card', 'revoke', 'unblock'],
+        ['revoke', 'unblock'],
       );
       expect(
         memberActions(
@@ -311,7 +311,7 @@ void main() {
           role: 'Owner',
           status: 'Active',
         ),
-        ['card'],
+        isEmpty,
       );
       expect(
         memberActions(
@@ -320,7 +320,7 @@ void main() {
           role: 'Owner',
           status: 'Active',
         ),
-        ['card'],
+        isEmpty,
       );
       expect(
         memberActions(
@@ -329,7 +329,7 @@ void main() {
           role: 'Owner',
           status: 'Blocked',
         ),
-        ['card', 'unblock'],
+        ['unblock'],
       );
       final people = UserQuery();
       expect(people.roles, {'User', 'Admin', 'Owner'});
@@ -1325,6 +1325,45 @@ void main() {
     expect(tester.widget<CatalogButton>(make).primary, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('member links open the same user details and actions', (
+    tester,
+  ) async {
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      api: _DirectoryApi.new,
+      hostedUrl: () async => devInstanceUrl,
+    );
+    addTearDown(model.dispose);
+    await model.load();
+    model.target!
+      ..token = 'session'
+      ..role = 'Owner';
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+
+    final search = find.byKey(const ValueKey('network-search'));
+    final router = GoRouter.of(tester.element(search));
+    router.push('/peers/users/member?uuid=member-1');
+    await tester.pumpAndSettle();
+    expect(find.text('operator'), findsOneWidget);
+    expect(
+      find.widgetWithText(WorkspaceStatusText, 'Активный'),
+      findsOneWidget,
+    );
+    final grant = find.widgetWithText(CatalogButton, 'Назначить админом');
+    expect(tester.widget<CatalogButton>(grant).hint, 'grant');
+    await tester.tap(grant);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(WorkspaceStatusText, 'Админ'), findsOneWidget);
+    expect(find.widgetWithText(CatalogButton, 'Снять админа'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('workspace-back')));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/peers/search');
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _DirectoryApi extends PepeunitApi {
@@ -1393,6 +1432,16 @@ class _DirectoryApi extends PepeunitApi {
   @override
   Future<DirectoryUser> readDirectoryUser(String token, String uuid) async =>
       _member;
+
+  @override
+  Future<DirectoryUser> grantAdmin(String token, String uuid) async =>
+      DirectoryUser(
+        uuid: uuid,
+        role: 'Admin',
+        status: _member.status,
+        publicKey: _member.publicKey,
+        login: _member.login,
+      );
 
   @override
   Future<InstancePortrait> portrait() async {

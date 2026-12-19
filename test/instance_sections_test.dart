@@ -1,0 +1,109 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pepeunit_client/features/network/instance_sections.dart';
+
+void main() {
+  test('the menu and direct section requests share the same role access', () {
+    const overview = InstanceSection.overview;
+    const users = InstanceSection.users;
+    const commands = InstanceSection.commands;
+    const dashboard = InstanceSection.dashboard;
+    const moderation = InstanceSection.moderation;
+    const settings = InstanceSection.settings;
+    for (final (signedIn, staff, owner, menu) in const [
+      (false, false, false, [overview]),
+      (true, false, false, [overview, users]),
+      (true, true, false, [overview, users, commands, dashboard, moderation]),
+      (
+        true,
+        true,
+        true,
+        [overview, users, commands, dashboard, moderation, settings],
+      ),
+    ]) {
+      for (final section in InstanceSection.values) {
+        final selection = selectInstanceSection(
+          section.id,
+          signedIn: signedIn,
+          staff: staff,
+          owner: owner,
+          canModeratePeer: false,
+        );
+        expect(selection.menu, menu);
+        expect(
+          selection.active,
+          menu.contains(section)
+              ? section
+              : section == settings && staff
+              ? commands
+              : overview,
+          reason:
+              '${section.id} for signedIn=$signedIn staff=$staff owner=$owner',
+        );
+      }
+    }
+  });
+
+  test('settings and resource links keep their owner pages under the correct section', () {
+    InstanceSectionSelection open(String requested, {bool owner = true}) =>
+        selectInstanceSection(
+          requested,
+          signedIn: true,
+          staff: true,
+          owner: owner,
+          canModeratePeer: false,
+        );
+
+    expect(open('settings').settingsCategory, 'instance');
+    final settings = open('datapipe-basic');
+    expect(settings.active, InstanceSection.settings);
+    expect(settings.settingsCategory, 'datapipe-basic');
+    final resources = open('resources');
+    expect(resources.active, InstanceSection.dashboard);
+    expect(resources.resourceHistory, isTrue);
+    expect(resources.settingsCategory, isNull);
+    final limits = open('resource-limits');
+    expect(limits.active, InstanceSection.dashboard);
+    expect(limits.resourceHistory, isFalse);
+    expect(limits.settingsCategory, 'resource-limits');
+
+    for (final request in ['datapipe-basic', 'resources', 'resource-limits']) {
+      final admin = open(request, owner: false);
+      expect(admin.active, InstanceSection.overview);
+      expect(admin.resourceHistory, isFalse);
+      expect(admin.settingsCategory, isNull);
+    }
+    expect(open('icon').active, InstanceSection.overview);
+    expect(open('dashboard-history').active, InstanceSection.overview);
+  });
+
+  test(
+    'peer moderation replaces the moderation menu entry for the peer route',
+    () {
+      InstanceSectionSelection peer({required bool current}) =>
+          selectInstanceSection(
+            'peer-moderation',
+            signedIn: current,
+            staff: current,
+            owner: false,
+            canModeratePeer: true,
+          );
+
+      final remote = peer(current: false);
+      expect(remote.menu, [
+        InstanceSection.overview,
+        InstanceSection.peerModeration,
+      ]);
+      expect(remote.active, InstanceSection.peerModeration);
+
+      final local = peer(current: true);
+      expect(local.menu, [
+        InstanceSection.overview,
+        InstanceSection.users,
+        InstanceSection.commands,
+        InstanceSection.dashboard,
+        InstanceSection.peerModeration,
+      ]);
+      expect(local.active, InstanceSection.peerModeration);
+    },
+  );
+}

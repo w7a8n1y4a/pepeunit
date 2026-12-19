@@ -62,6 +62,7 @@ String newDashboardTileId() {
 
 class Dashboard {
   static const defaultTimeRangeSeconds = 6 * 60 * 60;
+  static const maxPanels = 32;
 
   const Dashboard({
     required this.uuid,
@@ -82,6 +83,8 @@ class Dashboard {
   final int refreshSeconds;
   final List<DashboardPanel> tiles;
   final List<DashboardPreviewTile> preview;
+
+  bool get canAddPanel => tiles.length < maxPanels;
 
   Dashboard copyWith({
     String? name,
@@ -124,6 +127,8 @@ class Dashboard {
   };
 }
 
+typedef DashboardTileGeometry = ({int x, int y, int w, int h});
+
 class DashboardPreviewTile {
   const DashboardPreviewTile({
     required this.type,
@@ -140,6 +145,8 @@ class DashboardPreviewTile {
   final int w;
   final int h;
   final DashboardColors? colors;
+
+  DashboardTileGeometry get geometry => (x: x, y: y, w: w, h: h);
 
   static DashboardPreviewTile? fromJson(Map<String, Object?> json) =>
       switch (json) {
@@ -381,6 +388,8 @@ class DashboardValueTransform {
 
 class DashboardPanel {
   static const noteMaxLength = 4096;
+  static const gridCoordinateLimit = 1024;
+  static const gridSizeLimit = 24;
 
   const DashboardPanel({
     required this.uuid,
@@ -432,6 +441,16 @@ class DashboardPanel {
   final List<DashboardSource> sources;
   final List<DashboardBindingHint> pendingBindings;
   static const _unchanged = Object();
+
+  DashboardTileGeometry get geometry => (x: x, y: y, w: w, h: h);
+
+  bool get fitsGrid =>
+      x.abs() <= gridCoordinateLimit &&
+      y.abs() <= gridCoordinateLimit &&
+      w >= 1 &&
+      h >= 1 &&
+      w <= gridSizeLimit &&
+      h <= gridSizeLimit;
 
   /// Each referenced I/O and whether it needs permission to publish commands.
   Map<String, bool> get ioReferences => {

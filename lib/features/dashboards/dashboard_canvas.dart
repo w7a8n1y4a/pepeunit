@@ -15,16 +15,12 @@ const _tileGap = 8.0;
 const _fitInset = 4.0;
 const _minimumScale = .12;
 const _maximumScale = 8.0;
-const _coordinateLimit = 1024;
-const _sizeLimit = 24;
 const _minimumTileWidth = 5;
 const _minimumTileHeight = 3;
 const _minimumPanelWidth = 160.0;
 const _minimumPanelHeight = 108.0;
 const _resizeMargin = 10.0;
 const _zoomSettleDelay = Duration(milliseconds: 120);
-
-typedef DashboardTileGeometry = ({int x, int y, int w, int h});
 
 class DashboardTileContent {
   const DashboardTileContent(this.body, {this.notice});
@@ -40,9 +36,6 @@ Rect dashboardTileRect(DashboardTileGeometry tile) => Rect.fromLTWH(
   tile.h * _gridStep - _tileGap,
 );
 
-DashboardTileGeometry _geometry(DashboardPanel tile) =>
-    (x: tile.x, y: tile.y, w: tile.w, h: tile.h);
-
 bool _isCompactValue(DashboardPanel tile) =>
     tile.type == 'stat' && tile.sources.length == 1;
 
@@ -53,7 +46,7 @@ DashboardTileGeometry nextDashboardTile(
   const width = 8;
   const height = 5;
   final aspectRatio = viewportAspectRatio ?? 16 / 9;
-  final spots = tiles.map(_geometry).map(dashboardTileRect).toList();
+  final spots = [for (final tile in tiles) dashboardTileRect(tile.geometry)];
   final extent = spots.isEmpty
       ? null
       : spots.reduce((a, b) => a.expandToInclude(b));
@@ -133,8 +126,7 @@ class DashboardCanvasState extends State<DashboardCanvas> {
       : _viewport.width / _chartHeight;
 
   Rect get _tileExtent => widget.tiles
-      .map(_geometry)
-      .map(dashboardTileRect)
+      .map((tile) => dashboardTileRect(tile.geometry))
       .reduce((a, b) => a.expandToInclude(b));
 
   @override
@@ -181,7 +173,7 @@ class DashboardCanvasState extends State<DashboardCanvas> {
   bool focusTile(String uuid) {
     final tile = widget.tiles.where((tile) => tile.uuid == uuid).firstOrNull;
     if (tile == null || _viewport.isEmpty || _chartHeight == 0) return false;
-    final rect = dashboardTileRect(_geometry(tile));
+    final rect = dashboardTileRect(tile.geometry);
     final scale =
         math.min(_viewport.width / rect.width, _chartHeight / rect.height) *
         .86;
@@ -323,7 +315,7 @@ class DashboardCanvasState extends State<DashboardCanvas> {
     DragStartDetails details, {
     _TileResize? resize,
   }) {
-    final geometry = _geometry(tile);
+    final geometry = tile.geometry;
     setState(() {
       _fit = false;
       _dragged = geometry;
@@ -350,9 +342,10 @@ class DashboardCanvasState extends State<DashboardCanvas> {
     final resize = gesture.resize;
     final DashboardTileGeometry candidate;
     if (resize == null) {
+      const limit = DashboardPanel.gridCoordinateLimit;
       candidate = (
-        x: (source.x + dx).clamp(-_coordinateLimit, _coordinateLimit),
-        y: (source.y + dy).clamp(-_coordinateLimit, _coordinateLimit),
+        x: (source.x + dx).clamp(-limit, limit),
+        y: (source.y + dy).clamp(-limit, limit),
         w: source.w,
         h: source.h,
       );
@@ -386,12 +379,14 @@ class DashboardCanvasState extends State<DashboardCanvas> {
   ) {
     if (edge == 0) return (start, extent);
     final smallest = math.min(minimum, extent);
-    if (edge > 0) return (start, (extent + delta).clamp(smallest, _sizeLimit));
+    const sizeLimit = DashboardPanel.gridSizeLimit;
+    if (edge > 0) return (start, (extent + delta).clamp(smallest, sizeLimit));
     final anchor = start + extent;
+    const coordinateLimit = DashboardPanel.gridCoordinateLimit;
     final next = (start + delta)
         .clamp(
-          math.max(-_coordinateLimit, anchor - _sizeLimit),
-          math.min(_coordinateLimit, anchor - smallest),
+          math.max(-coordinateLimit, anchor - sizeLimit),
+          math.min(coordinateLimit, anchor - smallest),
         )
         .toInt();
     return (next, anchor - next);
@@ -455,7 +450,7 @@ class DashboardCanvasState extends State<DashboardCanvas> {
 
   Widget? _placeTile(DashboardPanel tile) {
     final moving = tile.uuid == _gesture?.uuid;
-    final pose = moving ? _dragged ?? _geometry(tile) : _geometry(tile);
+    final pose = (moving ? _dragged : null) ?? tile.geometry;
     final rect = dashboardTileRect(pose);
     final position = _origin + rect.topLeft * _zoom;
     final paint = Rect.fromLTWH(

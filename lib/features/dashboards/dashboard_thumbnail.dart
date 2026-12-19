@@ -26,10 +26,7 @@ List<Rect> dashboardThumbnailRects(
   Size viewport,
 ) {
   if (tiles.isEmpty || viewport.isEmpty) return const [];
-  final rects = [
-    for (final tile in tiles)
-      dashboardTileRect((x: tile.x, y: tile.y, w: tile.w, h: tile.h)),
-  ];
+  final rects = [for (final tile in tiles) dashboardTileRect(tile.geometry)];
   final extent = rects.reduce((a, b) => a.expandToInclude(b));
   final inset = math.min(10.0, viewport.shortestSide * .08);
   final factor = math.min(

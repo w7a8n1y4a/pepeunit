@@ -7,20 +7,19 @@ import '../../account/icon_file.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_order.dart';
 import '../../hive/hex_scene.dart';
-import '../../hive/hint.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../registry/repo.dart';
 import '../../units/unit.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
+import '../workspace/detail_tabs.dart';
 import '../workspace/workspace_page.dart';
-import '../workspace/workspace_select.dart';
 import 'firmware_markdown.dart';
 import 'unit_connection.dart';
 import 'unit_facts.dart';
 import 'unit_forms.dart';
-import 'unit_io_pages.dart';
+import 'unit_io_list_page.dart';
 import 'unit_panels.dart';
 import 'unit_work_pages.dart';
 import 'units_chrome.dart';
@@ -222,6 +221,31 @@ class _UnitPageState extends State<UnitPage> {
     final connect = unit == null || !model.signedIn
         ? null
         : () => showUnitConnection(context, startingUnit: unit);
+    final navigation = DetailTabs(
+      label: localized(language, 'Раздел аппарата', 'Unit section'),
+      value: active,
+      tabs: [
+        for (final view in options)
+          DetailTab(
+            value: view,
+            label: view.label(language),
+            icon: view.icon,
+            hint: view.hint,
+            location: '$path?view=${view.name}',
+            accent: view == UnitView.installation ? addColor : null,
+            following: view == UnitView.io && connect != null
+                ? DetailLink(
+                    label: connectLabel,
+                    icon: Icons.link,
+                    hint: 'connect-topic',
+                    accent: unitLinkColor,
+                    onPressed: connect,
+                  )
+                : null,
+          ),
+      ],
+      onChanged: _select,
+    );
     Widget sectionBody(double height, {required bool compact}) {
       final content = unit == null
           ? null
@@ -308,24 +332,7 @@ class _UnitPageState extends State<UnitPage> {
           contentPadding: const EdgeInsets.only(right: _scrollGutter),
           compactNavigation: unit == null
               ? null
-              : HintTarget(
-                  id: active.hint,
-                  color: active == UnitView.installation ? addColor : hexMuted,
-                  title: active.label(language),
-                  child: WorkspaceSelect<UnitView>(
-                    label: localized(
-                      language,
-                      'Раздел аппарата',
-                      'Unit section',
-                    ),
-                    value: active,
-                    options: [
-                      for (final view in options)
-                        WorkspaceSelectOption(view, view.label(language)),
-                    ],
-                    onChanged: _select,
-                  ),
-                ),
+              : navigation.selector(hintColor: hexMuted),
           side: unit == null
               ? null
               : Column(
@@ -334,32 +341,7 @@ class _UnitPageState extends State<UnitPage> {
                   children: [
                     ?portrait,
                     ?repository,
-                    DetailNavigation(
-                      links: [
-                        for (final view in options) ...[
-                          DetailLink(
-                            label: view.label(language),
-                            icon: view.icon,
-                            hint: view.hint,
-                            location: '$path?view=${view.name}',
-                            selected: active == view,
-                            accent: view == UnitView.installation
-                                ? addColor
-                                : null,
-                            onPressed: () => _select(view),
-                          ),
-                          if (view == UnitView.io && connect != null)
-                            DetailLink(
-                              label: connectLabel,
-                              icon: Icons.link,
-                              hint: 'connect-topic',
-                              accent: unitLinkColor,
-                              onPressed: connect,
-                            ),
-                        ],
-                        ?access,
-                      ],
-                    ),
+                    navigation.sidebar(trailing: [?access]),
                     ?delete,
                   ],
                 ),

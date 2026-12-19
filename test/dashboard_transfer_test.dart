@@ -199,4 +199,37 @@ void main() {
       throwsA(isA<LocalFailure>()),
     );
   });
+
+  test(
+    'transfer accepts the grid boundaries and rejects out-of-range tiles',
+    () {
+      final edge = _chart.copyWith(x: -1024, y: 1024, w: 24, h: 1);
+      final file = DashboardTransfer.export(
+        dashboard: _board.copyWith(tiles: [edge]),
+        origin: _origin,
+      );
+      expect(DashboardTransfer.decode(file.encode()).tiles.single.geometry, (
+        x: -1024,
+        y: 1024,
+        w: 24,
+        h: 1,
+      ));
+
+      for (final tile in [
+        edge.copyWith(x: -1025),
+        edge.copyWith(y: 1025),
+        edge.copyWith(w: 25),
+        edge.copyWith(h: 0),
+      ]) {
+        final invalid = DashboardTransfer.export(
+          dashboard: _board.copyWith(tiles: [tile]),
+          origin: _origin,
+        );
+        expect(
+          () => DashboardTransfer.decode(invalid.encode()),
+          throwsA(isA<LocalFailure>()),
+        );
+      }
+    },
+  );
 }
