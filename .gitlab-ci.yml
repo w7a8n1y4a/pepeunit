@@ -180,7 +180,7 @@ build:image:master:
   before_script:
     - printf '%s\n' "$CI_ACCESS_TOKEN" | docker login --username "$CI_REGISTRY_USER_MAIN" --password-stdin "$CI_REGISTRY"
   script:
-    - docker build --platform linux/amd64 --force-rm -t "$DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG" .
+    - docker build --pull --platform linux/amd64 --force-rm -t "$DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG" .
     - docker push "$DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG"
   after_script:
     - docker image rm "$DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG" || true
@@ -238,7 +238,7 @@ tag:web:
     HUB_IMAGE: w7a8n1y4a/pepeunit-client
   script:
     - >-
-      docker build --platform linux/amd64 --force-rm
+      docker build --pull --platform linux/amd64 --force-rm
       --build-arg "CLIENT_VERSION=$CI_COMMIT_TAG" -t "$HUB_IMAGE:$CI_COMMIT_TAG" .
     - docker push "$HUB_IMAGE:$CI_COMMIT_TAG"
   after_script:
