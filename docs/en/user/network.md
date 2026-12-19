@@ -9,7 +9,7 @@ The favorite instance is the one the app works with. It holds your account, `Uni
 The button above your account in the menu shows the favorite instance's address and opens its card. If you haven't chosen one yet, `Choose instance` opens the search.
 
 1. Open `Network` and search by address. The card shows the version and trust status when available
-1. Use the card button beside the domain. The domain opens the instance website
+1. Select the domain and avatar button to open the instance card
 1. `Make favorite`. If you have no account on it, the client registers one with the same key
 
 `Make favorite` and `Remove from favorites` appear next to the instance name. Use the latter to clear the instance choice.
@@ -22,7 +22,7 @@ Section or action | Purpose
 `Open instance` | Opens the instance website
 `Copy address` | Copies the instance address for adding it elsewhere
 `Telegram Bot` | The favorite instance’s header button for linking [notifications](/user/alerts#settings)
-`Instance users` | User directory and cards in the right pane
+`Instance users` | Searchable rows with avatars, roles and account status
 `Settings` | Configuration groups available to the [Owner](/development-pepeunit/mechanics/roles#owner)
 `Commands` | Operations available to administrators and owners
 `Moderation` | The favorite instance’s server-side peer list. Available to [Admin](/development-pepeunit/mechanics/roles#admin) and `Owner`

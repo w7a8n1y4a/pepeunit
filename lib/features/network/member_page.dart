@@ -144,7 +144,10 @@ class _MemberPageState extends State<MemberPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           spacing: 4,
                           children: [
-                            Text(roleLabel(language, user.role)),
+                            WorkspaceStatus(
+                              label: roleLabel(language, user.role),
+                              tone: memberRoleTone(user.role),
+                            ),
                             WorkspaceStatus(
                               label: memberStatusLabel(language, user.status),
                               tone: user.status == 'Blocked'

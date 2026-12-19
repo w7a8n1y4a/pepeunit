@@ -259,6 +259,8 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
                 if ((unit.currentTag ?? unit.tag ?? unit.branch).isNotEmpty)
                   unit.currentTag ?? unit.tag ?? unit.branch,
               ].join(' · '),
+              detailColor: WorkspaceStatusTone.fromVisibility(unit.visibility)
+                  .color,
               icon: 'assets/icons/sections/micro.svg',
               hint: 'unit',
               image: model.cachedIcon(unit.iconUuid),
@@ -269,14 +271,23 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
     if (widget.pick) return catalog;
     return WorkspacePage(
       title: localized(language, 'Аппараты', 'Units'),
+      preferActionWidth: true,
       actions: [
-        if (model.signedIn)
+        if (model.signedIn) ...[
           CatalogButton(
             label: localized(language, 'Связать топики', 'Connect topics'),
             icon: Icons.link,
             hint: 'connect-topics',
             onPressed: () => showUnitConnection(context),
           ),
+          CatalogButton(
+            label: localized(language, 'Обновить сводку', 'Refresh overview'),
+            icon: Icons.refresh,
+            hint: 'refresh-unit-overview',
+            busy: _overviewLoading,
+            onPressed: _overviewLoading ? null : _loadOverview,
+          ),
+        ],
       ],
       primaryAction: model.signedIn
           ? CatalogButton(

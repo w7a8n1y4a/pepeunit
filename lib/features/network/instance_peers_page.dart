@@ -8,6 +8,7 @@ import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import 'network_chrome.dart';
+import 'network_directory_table.dart';
 
 class InstancePeersPage extends StatefulWidget {
   const InstancePeersPage({super.key});
@@ -144,24 +145,37 @@ class _InstancePeersPageState extends State<InstancePeersPage> {
               _offset = offset + direction * catalogPageSize;
             }),
           ),
-          items: [
-            for (final peer in peers.skip(offset).take(catalogPageSize))
-              CatalogCard(
-                key: ValueKey('open:${peer.url}'),
-                title: instanceHost(peer.url),
-                status: WorkspaceStatus(
-                  label: trustLabel(language, peer.trust),
-                  tone: trustStatusTone(peer.trust),
-                  compact: true,
+          results: peers.isEmpty
+              ? null
+              : NetworkDirectoryTable(
+                  key: const ValueKey('instance-moderation-table'),
+                  headings: (
+                    localized(language, 'Домен', 'Domain'),
+                    localized(language, 'Версия', 'Version'),
+                    localized(language, 'Статус доверия', 'Trust status'),
+                  ),
+                  icon: 'assets/icons/objects/instance.svg',
+                  hint: 'moderation-peer',
+                  entries: [
+                    for (final peer in peers.skip(offset).take(catalogPageSize))
+                      (
+                        key: 'open:${peer.url}',
+                        title:
+                            instanceSite(peer.url)?.authority ??
+                            instanceHost(peer.url),
+                        image: model.iconOf(peer.url),
+                        location: peerLocation(peer.url),
+                        open: () => context.push(peerLocation(peer.url)),
+                        detail: switch (model.portraitOf(peer.url)?.version) {
+                          final version? when version.isNotEmpty => version,
+                          _ => '—',
+                        },
+                        detailTone: null,
+                        status: trustLabel(language, peer.trust),
+                        statusTone: trustStatusTone(peer.trust),
+                      ),
+                  ],
                 ),
-                icon: 'assets/icons/objects/instance.svg',
-                hint: 'moderation-peer',
-                location: peerLocation(peer.url),
-                portraitInset: true,
-                image: model.iconOf(peer.url),
-                onTap: () => context.push(peerLocation(peer.url)),
-              ),
-          ],
         ),
       ],
     );

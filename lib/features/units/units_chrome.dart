@@ -79,6 +79,7 @@ HexSlot unitMark({
     hint: hint,
     title: unit.name,
     footer: unitVisibilityLabel(language, unit.visibility),
+    footerColor: WorkspaceStatusTone.fromVisibility(unit.visibility).color,
     footerLeft: corner.isEmpty ? null : corner,
     color: color ?? unitsColor,
     q: q,

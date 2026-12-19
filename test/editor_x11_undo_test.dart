@@ -5,8 +5,58 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pepeunit_client/desktop/desktop_channel.dart';
 import 'package:pepeunit_client/features/code/code_highlight.dart';
 import 'package:pepeunit_client/features/code/code_view.dart';
+import 'package:pepeunit_client/features/code/primary_text_selection.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 
 void main() {
+  testWidgets('catalog search copies and pastes through Linux PRIMARY', (
+    tester,
+  ) async {
+    final changes = <String>[];
+    final published = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(desktopChannel, (call) async {
+      if (call.method == 'setPrimarySelection') {
+        published.add(call.arguments as String);
+      }
+      return call.method == 'getPrimarySelection' ? 'sensor' : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(desktopChannel, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => PrimaryTextSelection(child: child!),
+        home: Scaffold(
+          body: CatalogSearchField(
+            label: 'Search',
+            value: '',
+            onChanged: changes.add,
+          ),
+        ),
+      ),
+    );
+    final field = tester.state<EditableTextState>(find.byType(EditableText));
+    expect(field.widget.focusNode.hasFocus, isFalse);
+    final render = field.renderEditable;
+    final caret = render.getLocalRectForCaret(const TextPosition(offset: 0));
+    await tester.tapAt(
+      render.localToGlobal(caret.center),
+      kind: PointerDeviceKind.mouse,
+      buttons: kMiddleMouseButton,
+    );
+    await tester.pump();
+    expect(changes, ['sensor']);
+    expect(field.widget.focusNode.hasFocus, isTrue);
+
+    field.userUpdateTextEditingValue(
+      field.textEditingValue.copyWith(
+        selection: const TextSelection(baseOffset: 0, extentOffset: 6),
+      ),
+      SelectionChangedCause.drag,
+    );
+    await tester.pump();
+    expect(published, ['sensor']);
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
+
   testWidgets('the first X11 primary paste can be undone and redone', (
     tester,
   ) async {

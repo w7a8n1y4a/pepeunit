@@ -168,10 +168,9 @@ class _UnitIoListPageState extends State<UnitIoListPage>
 
   Widget _row(UnitIo io, AppModel model) {
     final language = model.vault.language;
-    final metadata = [
-      unitIoTypeLabel(language, io.type),
-      unitVisibilityLabel(language, io.visibility),
-    ].join(' · ');
+    final type = unitIoTypeLabel(language, io.type);
+    final visibility = unitVisibilityLabel(language, io.visibility);
+    final tone = WorkspaceStatusTone.fromVisibility(io.visibility);
     void open() {
       if (widget.pickOutput) {
         _chooseOutput(io.uuid);
@@ -186,7 +185,7 @@ class _UnitIoListPageState extends State<UnitIoListPage>
       color: unitIoTone(io.input),
       child: Semantics(
         label: io.topic,
-        value: metadata,
+        value: '$type · $visibility',
         button: true,
         onTap: open,
         excludeSemantics: true,
@@ -201,7 +200,17 @@ class _UnitIoListPageState extends State<UnitIoListPage>
             ),
           ),
           title: Text(io.topic),
-          subtitle: Text(metadata),
+          subtitle: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: '$type · '),
+                TextSpan(
+                  text: visibility,
+                  style: TextStyle(color: tone.color),
+                ),
+              ],
+            ),
+          ),
           trailing: const Icon(Icons.chevron_right, size: 20),
           onTap: open,
         ),
@@ -608,9 +617,10 @@ class _UnitIoPageState extends State<UnitIoPage> {
             io.topic,
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          Text(
-            unitVisibilityLabel(language, io.visibility),
-            style: const TextStyle(color: workspaceSecondary),
+          WorkspaceStatus(
+            label: unitVisibilityLabel(language, io.visibility),
+            tone: WorkspaceStatusTone.fromVisibility(io.visibility),
+            compact: true,
           ),
           if (io.updated.isNotEmpty)
             Text(
@@ -1091,6 +1101,8 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
                                   : io.visibility)) ==
                           level,
                       label: unitVisibilityLabel(language, level),
+                      selectedColor: WorkspaceStatusTone.fromVisibility(level)
+                          .color,
                       busy: _pendingVisibility == level,
                       onPressed: canEdit && !_busy
                           ? () => _save(visibility: level)
@@ -1322,7 +1334,7 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
     if (widget.embedded) return _content(language);
     final wide = hexWide(MediaQuery.sizeOf(context));
     final ids = [
-      if (_topic?.input == true) 'add',
+      if (_topic != null) 'add',
       for (final link in _links) 'link:${link.io.uuid}',
     ];
     final placed = cardBoard(ids, wide: wide);
@@ -1365,29 +1377,31 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
         if (_failure case final failure?)
           CatalogError(language: language, error: failure, retry: _load),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
-        if (input)
+        if (_topic != null)
           DetailSection(
-            title: localized(language, 'Связи входа', 'Input links'),
+            title: input
+                ? localized(language, 'Связи входа', 'Input links')
+                : localized(language, 'Связи выхода', 'Output links'),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: CatalogButton(
-                label: localized(
-                  language,
-                  'Подключить выход',
-                  'Connect an output',
-                ),
+                label: input
+                    ? localized(
+                        language,
+                        'Подключить выход',
+                        'Connect an output',
+                      )
+                    : localized(
+                        language,
+                        'Подключить к входу',
+                        'Connect to an input',
+                      ),
                 icon: Icons.add,
                 hint: 'topic-link-add',
                 primary: true,
-                busy: _adding,
                 onPressed: _adding || _deleting != null ? null : _add,
               ),
             ),
-          )
-        else
-          Text(
-            localized(language, 'Связи выхода', 'Output links'),
-            style: Theme.of(context).textTheme.titleLarge,
           ),
         if (!_loading && _failure == null && _links.isEmpty)
           Text(
@@ -1466,15 +1480,15 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
   }
 
   Future<void> _add() async {
-    final input = _topic;
-    if (_adding || input == null || !input.input) return;
+    final topic = _topic;
+    if (_adding || _deleting != null || topic == null) return;
     setState(() {
       _adding = true;
       _failure = null;
       _open = false;
     });
     try {
-      final added = await showUnitConnection(context, fixed: input);
+      final added = await showUnitConnection(context, fixed: topic);
       if (added && mounted) await _load();
     } catch (error) {
       if (mounted) setState(() => _failure = '$error');

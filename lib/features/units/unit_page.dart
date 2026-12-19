@@ -174,6 +174,7 @@ class _UnitPageState extends State<UnitPage> {
     final canCreateDashboard = owned && model.signedIn && model.dataPipeEnabled;
     final path = '/units/${widget.uuid}';
     final active = _view.ownerOnly && !owned ? UnitView.overview : _view;
+    final bounded = active == UnitView.logs || active == UnitView.storage;
     final options = UnitView.values
         .where((view) => owned || !view.ownerOnly)
         .toList();
@@ -221,19 +222,29 @@ class _UnitPageState extends State<UnitPage> {
     final connect = unit == null || !model.signedIn
         ? null
         : () => showUnitConnection(context, startingUnit: unit);
-    Widget sectionBody(double height, {required bool compact}) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 16,
-      children: [
-        if (_loading) const LinearProgressIndicator(minHeight: 2),
-        if (_failure case final failure?)
-          CatalogError(language: language, error: failure, retry: _load),
-        if ((canCreateDashboard, _dashboardFailure) case (true, final failure?))
-          CatalogError(language: language, error: failure),
-        if (unit != null)
-          _content(active, unit, language, height, compact ? connect : null),
-      ],
-    );
+    Widget sectionBody(double height, {required bool compact}) {
+      final content = unit == null
+          ? null
+          : _content(active, unit, language, height, compact ? connect : null);
+      return Column(
+        mainAxisSize: bounded ? MainAxisSize.min : MainAxisSize.max,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          if (_loading) const LinearProgressIndicator(minHeight: 2),
+          if (_failure case final failure?)
+            CatalogError(language: language, error: failure, retry: _load),
+          if ((canCreateDashboard, _dashboardFailure) case (
+            true,
+            final failure?,
+          ))
+            CatalogError(language: language, error: failure),
+          if (content != null)
+            if (bounded) Flexible(child: content) else content,
+        ],
+      );
+    }
+
     CatalogButton refresh({bool iconOnly = false}) => CatalogButton(
       label: localized(language, 'Обновить', 'Refresh'),
       icon: Icons.refresh,
@@ -298,7 +309,9 @@ class _UnitPageState extends State<UnitPage> {
               constraints.maxHeight - (compact ? 56 : 0),
               compact: compact,
             );
-            if (unit == null || constraints.maxHeight < 70) return _body(body);
+            if (unit == null || constraints.maxHeight < 70) {
+              return bounded ? body : _body(body);
+            }
             if (compact) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -325,30 +338,33 @@ class _UnitPageState extends State<UnitPage> {
                     ),
                   ),
                   Expanded(
-                    child: _body(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 12,
-                        children: [
-                          if (active == UnitView.overview) ...[
-                            ?portrait,
-                            ?repository,
-                          ],
-                          body,
-                          if (active == UnitView.settings) ...[
-                            ?access,
-                            ?delete,
-                          ],
-                        ],
-                      ),
-                    ),
+                    child: bounded
+                        ? body
+                        : _body(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 12,
+                              children: [
+                                if (active == UnitView.overview) ...[
+                                  ?portrait,
+                                  ?repository,
+                                ],
+                                body,
+                                if (active == UnitView.settings) ...[
+                                  ?access,
+                                  ?delete,
+                                ],
+                              ],
+                            ),
+                          ),
                   ),
                 ],
               );
             }
-            return _body(
-              DetailLayout(
-                side: Column(
+            return DetailLayout(
+              side: SingleChildScrollView(
+                primary: false,
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
                   children: [
@@ -387,8 +403,8 @@ class _UnitPageState extends State<UnitPage> {
                     ?delete,
                   ],
                 ),
-                content: body,
               ),
+              content: bounded ? body : _body(body),
             );
           },
         ),
@@ -426,7 +442,14 @@ class _UnitPageState extends State<UnitPage> {
               child: Wrap(
                 spacing: 6,
                 children: [
-                  Text(repoAccessLabel(language, repo.public)),
+                  Text(
+                    repoAccessLabel(language, repo.public),
+                    style: TextStyle(
+                      color: WorkspaceStatusTone.fromVisibility(
+                        repo.public ? 'Public' : 'Private',
+                      ).color,
+                    ),
+                  ),
                   const Text('·'),
                   Text(pieceCount(language, repo.childUnitCount)),
                 ],
@@ -505,18 +528,11 @@ class _UnitPageState extends State<UnitPage> {
         failure: _commandFailure,
         onSend: (topic) => _sendCommand(unit, topic),
       ),
-      UnitView.logs => UnitLogPanel(
+      UnitView.logs => UnitLogPanel(key: ValueKey(unit.uuid), uuid: unit.uuid),
+      UnitView.storage => UnitStoragePanel(
         key: ValueKey(unit.uuid),
         uuid: unit.uuid,
-        heightLimit: paneHeight,
-      ),
-      UnitView.storage => SizedBox(
-        height: paneHeight,
-        child: UnitStoragePanel(
-          key: ValueKey(unit.uuid),
-          uuid: unit.uuid,
-          embedded: true,
-        ),
+        embedded: true,
       ),
       UnitView.installation => UnitInstallationContent(
         key: ValueKey(unit.uuid),
@@ -572,7 +588,11 @@ class _UnitPageState extends State<UnitPage> {
           'PNG · $iconSide × $iconSide',
           style: TextStyle(color: workspaceSecondary),
         ),
-      Text(unitVisibilityLabel(language, unit.visibility)),
+      WorkspaceStatus(
+        label: unitVisibilityLabel(language, unit.visibility),
+        tone: WorkspaceStatusTone.fromVisibility(unit.visibility),
+        compact: true,
+      ),
       if (unit.currentTag ?? unit.branch case final tag when tag.isNotEmpty)
         Text(tag, style: const TextStyle(color: workspaceSecondary)),
     ],

@@ -182,6 +182,7 @@ class _CodeLineList extends ListView {
     required super.itemBuilder,
     super.itemExtentBuilder,
     super.reverse,
+    super.shrinkWrap,
   }) : super.builder();
 
   @override
@@ -405,6 +406,7 @@ class LogView extends StatefulWidget {
     required this.fontSize,
     required this.canLoadOlder,
     required this.onOlder,
+    this.shrinkWrap = false,
     super.key,
   });
 
@@ -412,6 +414,7 @@ class LogView extends StatefulWidget {
   final int count;
   final IndexedWidgetBuilder itemBuilder;
   final double fontSize;
+  final bool shrinkWrap;
 
   /// An older page exists and none is on its way.
   final bool canLoadOlder;
@@ -468,9 +471,10 @@ class _LogViewState extends State<LogView> {
         _CodeLineList(
           controller: _scroll,
           reverse: true,
+          shrinkWrap: widget.shrinkWrap,
           padding: EdgeInsets.only(
             right: widget.fontSize * 1.4,
-            bottom: widget.fontSize,
+            bottom: widget.shrinkWrap ? 0 : widget.fontSize,
           ),
           itemCount: widget.count,
           itemBuilder: widget.itemBuilder,

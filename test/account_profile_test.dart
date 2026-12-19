@@ -518,11 +518,19 @@ void main() {
       expect(picture.top - frame.top, frame.right - picture.right);
       final identityPanel = find.byKey(const ValueKey('profile-identity'));
       final transferPanel = find.byKey(const ValueKey('profile-transfer'));
-      expect(tester.getRect(portrait).top, tester.getRect(identityPanel).top);
-      expect(
-        tester.getRect(portrait).bottom,
-        tester.getRect(transferPanel).bottom,
-      );
+      final identityRect = tester.getRect(identityPanel);
+      final transferRect = tester.getRect(transferPanel);
+      final notificationsRect = tester.getRect(notifications);
+      final preferencesRect = tester.getRect(preferences);
+      expect(frame.top, identityRect.top);
+      expect(frame.right, lessThan(identityRect.left));
+      expect(transferRect.left, identityRect.left);
+      expect(transferRect.right, identityRect.right);
+      expect(notificationsRect.left, identityRect.left);
+      expect(preferencesRect.right, identityRect.right);
+      expect(notificationsRect.width, preferencesRect.width);
+      expect(notificationsRect.top, preferencesRect.top);
+      expect(notificationsRect.top, greaterThan(transferRect.bottom));
       expect(
         find.descendant(of: transferPanel, matching: find.text('Отправить')),
         findsOneWidget,
@@ -716,6 +724,17 @@ void main() {
       expect(tester.getCenter(title).dy, tester.getCenter(back).dy);
       expect(tester.getCenter(download).dy, tester.getCenter(back).dy);
       expect(tester.getCenter(signOut).dy, tester.getCenter(back).dy);
+      final portrait = tester.getRect(
+        find.byKey(const ValueKey('profile-portrait')),
+      );
+      final identity = tester.getRect(
+        find.byKey(const ValueKey('profile-identity')),
+      );
+      final notifications = tester.getRect(find.byType(ProfileNotifications));
+      final application = tester.getRect(find.byType(ProfileApplication));
+      expect(portrait.bottom, lessThan(identity.top));
+      expect(notifications.left, identity.left);
+      expect(notifications.bottom, lessThan(application.top));
       expect(tester.takeException(), isNull);
     },
   );

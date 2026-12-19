@@ -52,7 +52,7 @@ Iterable<UnitStatus> unitHealth(Unit unit) sync* {
   if (unit.isOffline) yield UnitStatus.offline;
   if (failed) yield UnitStatus.updateFailed;
   if (updating) {
-    yield UnitStatus.updating;
+    if (!unit.isOffline) yield UnitStatus.updating;
   } else if (installed != null && selected != null) {
     if (selected == installed && !failed) {
       yield UnitStatus.upToDate;

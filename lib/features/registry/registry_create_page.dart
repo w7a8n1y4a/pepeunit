@@ -110,6 +110,7 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
                         (
                           label: repoPlatformLabel(language, platform),
                           selected: _platform == platform,
+                          tone: null,
                           change: () => setState(() => _platform = platform),
                         ),
                     ],
@@ -122,6 +123,9 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
                         (
                           label: repoAccessLabel(language, isPublic),
                           selected: _public == isPublic,
+                          tone: WorkspaceStatusTone.fromVisibility(
+                            isPublic ? 'Public' : 'Private',
+                          ),
                           change: () => setState(() => _public = isPublic),
                         ),
                     ],
@@ -234,7 +238,15 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
   Widget _choose({
     required String id,
     required String title,
-    required List<({String label, bool selected, VoidCallback change})> options,
+    required List<
+      ({
+        String label,
+        bool selected,
+        WorkspaceStatusTone? tone,
+        VoidCallback change,
+      })
+    >
+    options,
   }) => HintTarget(
     id: id,
     title: title,
@@ -258,12 +270,12 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
                         ? Colors.white.withValues(alpha: .12)
                         : Colors.transparent,
                     foregroundColor: option.selected
-                        ? Colors.white
+                        ? option.tone?.color ?? Colors.white
                         : workspaceSecondary,
                     disabledForegroundColor: workspaceSecondary,
                     side: BorderSide(
                       color: option.selected
-                          ? workspaceSecondary
+                          ? option.tone?.color ?? workspaceSecondary
                           : workspaceBorder,
                     ),
                     minimumSize: const Size(0, 44),

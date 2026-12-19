@@ -145,7 +145,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
             builder: (context, constraints) {
               const gap = 16.0;
               final width = constraints.maxWidth;
-              final stacked = width < 590;
+              final stacked = width < detailPortraitWidth + gap + 490;
               final panelWidth = stacked
                   ? width
                   : width - detailPortraitWidth - gap;
@@ -166,10 +166,25 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                 host,
                 compact: panelWidth < 356,
               );
+              final settings = stacked
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: gap,
+                      children: [notifications, preferences],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: gap,
+                      children: [
+                        Expanded(child: notifications),
+                        Expanded(child: preferences),
+                      ],
+                    );
+              final panels = [identity, transfer, settings];
               if (stacked) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
+                  spacing: gap,
                   children: [
                     if (horizontal)
                       account
@@ -181,47 +196,22 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                           child: account,
                         ),
                       ),
-                    identity,
-                    transfer,
+                    ...panels,
                   ],
-                );
-              }
-              return IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: gap,
-                  children: [
-                    SizedBox(width: detailPortraitWidth, child: account),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 12,
-                        children: [
-                          identity,
-                          Expanded(child: transfer),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 680) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 16,
-                  children: [notifications, preferences],
                 );
               }
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 16,
+                spacing: gap,
                 children: [
-                  Expanded(child: notifications),
-                  Expanded(child: preferences),
+                  SizedBox(width: detailPortraitWidth, child: account),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: gap,
+                      children: panels,
+                    ),
+                  ),
                 ],
               );
             },

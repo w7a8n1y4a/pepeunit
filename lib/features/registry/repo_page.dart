@@ -258,7 +258,13 @@ class _RepoPageState extends State<RepoPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 5,
         children: [
-          Text(repoAccessLabel(language, repo.public)),
+          WorkspaceStatus(
+            label: repoAccessLabel(language, repo.public),
+            tone: WorkspaceStatusTone.fromVisibility(
+              repo.public ? 'Public' : 'Private',
+            ),
+            compact: true,
+          ),
           Text(
             localized(
               language,

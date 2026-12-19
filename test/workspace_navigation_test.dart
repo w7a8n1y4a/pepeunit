@@ -18,6 +18,7 @@ import 'package:pepeunit_client/features/dashboards/dashboard_tile_editor.dart';
 import 'package:pepeunit_client/features/home/network_device_history.dart';
 import 'package:pepeunit_client/features/library/docs_page.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
+import 'package:pepeunit_client/features/network/network_row_avatar.dart';
 import 'package:pepeunit_client/features/network/network_search_page.dart';
 import 'package:pepeunit_client/features/network/network_version_history.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
@@ -127,6 +128,10 @@ void main() {
       _size(tester, const Size(390, 844));
       const neighborOrigin = 'http://neighbor.example:8080';
       const neighborUrl = '$neighborOrigin$instancePath';
+      final avatar = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAQ'
+        'ottjwAAAAASUVORK5CYII=',
+      );
       var dashboardReads = 0;
       var deviceReads = 0;
       var versionReads = 0;
@@ -153,7 +158,13 @@ void main() {
             return versions.future;
           }
           if (request.url.path == instancePath) {
-            return http.Response('{"version":"1.6.1"}', 200);
+            return http.Response(
+              '{"version":"1.6.1","icon_uuid":"network-avatar"}',
+              200,
+            );
+          }
+          if (request.url.path == '/api/v1/icons/network-avatar') {
+            return http.Response.bytes(avatar, 200);
           }
           if (request.url.path == '/api/v1/error-codes') {
             return http.Response('{}', 200);
@@ -348,16 +359,15 @@ void main() {
           findsOneWidget,
         );
       }
-      final currentDomain = find.byKey(
-        const ValueKey('network-domain:$devInstanceUrl'),
-      );
-      final neighborDomain = find.byKey(
-        const ValueKey('network-domain:$neighborUrl'),
-      );
-      expect(effectiveStyle(currentDomain).fontWeight, FontWeight.w700);
-      expect(effectiveStyle(neighborDomain).fontWeight, FontWeight.w400);
-      expect(effectiveStyle(currentDomain).fontSize, 16);
-      expect(effectiveStyle(neighborDomain).decoration, TextDecoration.none);
+      final currentDomain = find.byKey(const ValueKey('open:$devInstanceUrl'));
+      final neighborDomain = find.byKey(const ValueKey('open:$neighborUrl'));
+      final activeButton = tester.widget<CatalogButton>(currentDomain);
+      final neighborButton = tester.widget<CatalogButton>(neighborDomain);
+      expect(activeButton.primary, isTrue);
+      expect(neighborButton.primary, isFalse);
+      expect(neighborButton.label, 'neighbor.example:8080');
+      expect((neighborButton.leading as NetworkRowAvatar).image, avatar);
+      expect((activeButton.leading as NetworkRowAvatar).image, avatar);
       final currentValues = find.descendant(
         of: currentRow,
         matching: find.byWidgetPredicate(
@@ -405,15 +415,15 @@ void main() {
 
       await tester.tap(neighborDomain);
       await tester.pumpAndSettle();
-      expect(visited, [Uri.parse(neighborOrigin)]);
-      expect(find.byType(InstancePage), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('open:$neighborUrl')));
-      await tester.pumpAndSettle();
+      expect(visited, isEmpty);
       expect(find.byType(InstancePage), findsOneWidget);
       expect(
         tester.widget<InstancePage>(find.byType(InstancePage)).url,
         neighborUrl,
       );
+      await tester.tap(find.byKey(const ValueKey('instance-site')));
+      await tester.pumpAndSettle();
+      expect(visited, [Uri.parse(neighborOrigin)]);
       router.pop();
       await tester.pumpAndSettle();
 
@@ -439,8 +449,8 @@ void main() {
         'Последняя проверка',
         'Добавлен',
       ]);
-      expect(tester.getSize(neighborRow).height, closeTo(36, 1));
-      expect(tester.getSize(currentRow).height, closeTo(36, 1));
+      expect(tester.getSize(neighborRow).height, closeTo(44, 1));
+      expect(tester.getSize(currentRow).height, closeTo(44, 1));
 
       active
         ..token = 'session'

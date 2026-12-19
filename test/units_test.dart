@@ -158,7 +158,7 @@ void main() {
     addTearDown(platform.clearDefaultRouteNameTestValue);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    final api = _UnitsApi(unitCount: 6);
+    final api = _UnitsApi(unitCount: 6, offlineUpdating: true);
     final png = (await rootBundle.load('web/icons/Icon-192.png')).buffer
         .asUint8List();
     final model = _CatalogUnitsModel(api, png);
@@ -203,11 +203,32 @@ void main() {
       );
       expect(painted.destination.width * density, lessThanOrEqualTo(192));
       expect(tester.takeException(), isNull);
-      expect(find.text('Всего 6'), findsOneWidget);
+      expect(find.text('Всего 6'), findsNothing);
+      expect(find.text('Мои аппараты'), findsNothing);
+      expect(find.text('Обновить сводку'), findsOneWidget);
       expect(find.text('Требуют внимания'), findsOneWidget);
       expect(find.text('Мало памяти'), findsNothing);
-      expect(find.text('Офлайн'), findsOneWidget);
+      expect(find.text('Офлайн'), findsNWidgets(2));
+      expect(find.text('Обновляется'), findsNothing);
       expect(find.text('Связать топики'), findsOneWidget);
+      final actions = [
+        for (final label in [
+          'Связать топики',
+          'Обновить сводку',
+          'Создать аппарат',
+        ])
+          tester.getTopLeft(find.widgetWithText(CatalogButton, label)),
+      ];
+      for (var index = 1; index < actions.length; index++) {
+        final previous = actions[index - 1];
+        final current = actions[index];
+        expect(
+          current.dy > previous.dy ||
+              (current.dy == previous.dy && current.dx > previous.dx),
+          isTrue,
+          reason: 'Header actions follow reading order at width $width',
+        );
+      }
       expect(
         tester.getBottomLeft(find.byType(CatalogPagination)).dy,
         lessThan(tester.getTopLeft(card).dy),
@@ -780,9 +801,11 @@ class _CatalogUnitsModel extends AppModel {
 }
 
 class _UnitsApi extends PepeunitApi {
-  _UnitsApi({this.unitCount = 1}) : super('https://devunit.pepeunit.com');
+  _UnitsApi({this.unitCount = 1, this.offlineUpdating = false})
+    : super('https://devunit.pepeunit.com');
 
   final int unitCount;
+  final bool offlineUpdating;
   final requests = <({int offset, int limit})>[];
   String? creator;
   Map<String, Object?>? env;
@@ -857,6 +880,8 @@ class _UnitsApi extends PepeunitApi {
             updated: '',
             creatorUuid: 'me',
             repoUuid: 'r1',
+            isOffline: i == 0 && offlineUpdating,
+            firmwareStatus: i == 0 && offlineUpdating ? 'RequestSent' : null,
           ),
       ],
     );

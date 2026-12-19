@@ -97,9 +97,11 @@ class CodeModal extends StatelessWidget {
     this.fullPage = false,
     this.embedded = false,
     this.fitText = false,
+    this.fitBody = false,
     super.key,
   }) : assert(embedded || onClose != null),
-       assert(!fitText || (embedded && text != null));
+       assert(!fitText || (embedded && text != null && !fitBody)),
+       assert(!fitBody || embedded);
 
   final String title;
   final Color color;
@@ -159,6 +161,9 @@ class CodeModal extends StatelessWidget {
   /// Grow an embedded reader to its measured text, up to the viewport height.
   final bool fitText;
 
+  /// Let an embedded body size itself up to the available viewport height.
+  final bool fitBody;
+
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
@@ -171,21 +176,34 @@ class CodeModal extends StatelessWidget {
             : fullPage
             ? (size.width < 600 ? 12.0 : 24.0)
             : min(size.width, size.height) * 0.06;
-        final preferredFont = max(minFont, size.shortestSide * 0.018);
-        final font = fitText
-            ? min(preferredFont, size.height / 5)
-            : preferredFont;
-        final codeFont = max(minCodeFont, font * 0.72);
+        final fitted = fitText || fitBody;
         final shown = note?.trim() ?? '';
         final errorNotice =
             embedded && shown.isNotEmpty && noteColor == errorColor;
         final noticeAbove = errorNotice && !noteBelowBody;
-        final rowH = font * 2.35;
-        final gap = font * 0.35;
-        final noteH = fitText && shown.isEmpty
+        final stacked = stackActions && size.width < 640;
+        final noteRows = fitted && shown.isEmpty
             ? 0.0
-            : font * 1.25 * noteLines +
-                  (errorNotice || embedded && noteBelowBody ? font : 0);
+            : 1.25 * noteLines +
+                  (errorNotice || embedded && noteBelowBody ? 1 : 0);
+        final barRows =
+            (stacked ? 2 : 1) +
+            (intro == null ? 0 : 1) +
+            (strip == null ? 0 : 0.8) +
+            (footer == null ? 0 : 1);
+        const rowScale = 2.35;
+        const gapScale = 0.35;
+        const topInset = 0.6;
+        final chromeScale =
+            topInset + barRows * rowScale + 2 * gapScale + noteRows + 1;
+        final preferredFont = max(minFont, size.shortestSide * 0.018);
+        final font = fitted
+            ? min(preferredFont, size.height / (chromeScale + 1))
+            : preferredFont;
+        final codeFont = max(minCodeFont, font * 0.72);
+        final rowH = font * rowScale;
+        final gap = font * gapScale;
+        final noteH = font * noteRows;
         final noteStyle = TextStyle(
           color: errorNotice ? Colors.white : noteColor,
           fontFamily: 'OpenGost Type B',
@@ -216,20 +234,9 @@ class CodeModal extends StatelessWidget {
                 )
               : noticeBody,
         );
-        final stacked = stackActions && size.width < 640;
         final introH = intro == null ? 0.0 : rowH;
         final stripH = strip == null ? 0.0 : rowH * 0.8;
-        final footerH = footer == null ? 0.0 : rowH;
-        final chrome =
-            font * 0.6 +
-            rowH * (stacked ? 2 : 1) +
-            introH +
-            stripH +
-            footerH +
-            gap +
-            gap +
-            noteH +
-            font;
+        final chrome = font * chromeScale;
         final maxH = max(chrome + font * 4, size.height - margin * 2);
         final bodyWidth = size.width - margin * 2 - font * 1.4;
         final layout = text == null
@@ -279,6 +286,79 @@ class CodeModal extends StatelessWidget {
             ],
           ],
         );
+        final padding = EdgeInsets.fromLTRB(
+          font,
+          font * topInset,
+          font * 0.4,
+          font,
+        );
+        final pane = Column(
+          mainAxisSize: fitBody ? MainAxisSize.min : MainAxisSize.max,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: rowH,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: const Color(0xFFFFFFFF),
+                        fontFamily: 'OpenGost Type B',
+                        fontSize: font * 1.55,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                  if (!stacked) _scrolling(tools),
+                ],
+              ),
+            ),
+            if (stacked)
+              SizedBox(
+                height: rowH,
+                width: double.infinity,
+                child: _scrolling(tools),
+              ),
+            if (noticeAbove) notice,
+            if (intro != null)
+              SizedBox(
+                height: introH,
+                width: double.infinity,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: intro!(font),
+                ),
+              ),
+            if (strip != null)
+              SizedBox(
+                height: stripH,
+                width: double.infinity,
+                child: _scrolling(Row(children: strip!(font))),
+              ),
+            SizedBox(height: gap),
+            Flexible(
+              fit: fitBody ? FlexFit.loose : FlexFit.tight,
+              child: body(codeFont, layout),
+            ),
+            SizedBox(height: gap),
+            if (footer != null)
+              SizedBox(
+                height: rowH,
+                width: double.infinity,
+                child: _scrolling(Row(children: footer!(font))),
+              ),
+            if (!noticeAbove && noteH > 0) notice,
+          ],
+        );
+        if (fitBody) {
+          return WorkspaceSelection(
+            WorkspaceSurface(padding: padding, child: pane),
+          );
+        }
         final content = Stack(
           children: [
             if (!workspace)
@@ -302,71 +382,7 @@ class CodeModal extends StatelessWidget {
                 child: GrainBox(
                   tile: cellGrain,
                   opacity: workspace ? 0.84 : modalFillOpacity,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      font,
-                      font * 0.6,
-                      font * 0.4,
-                      font,
-                    ),
-                    child: Column(
-                      children: [
-                        SizedBox(
-                          height: rowH,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: const Color(0xFFFFFFFF),
-                                    fontFamily: 'OpenGost Type B',
-                                    fontSize: font * 1.55,
-                                    decoration: TextDecoration.none,
-                                  ),
-                                ),
-                              ),
-                              if (!stacked) _scrolling(tools),
-                            ],
-                          ),
-                        ),
-                        if (stacked)
-                          SizedBox(
-                            height: rowH,
-                            width: double.infinity,
-                            child: _scrolling(tools),
-                          ),
-                        if (noticeAbove) notice,
-                        if (intro != null)
-                          SizedBox(
-                            height: introH,
-                            width: double.infinity,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: intro!(font),
-                            ),
-                          ),
-                        if (strip != null)
-                          SizedBox(
-                            height: stripH,
-                            width: double.infinity,
-                            child: _scrolling(Row(children: strip!(font))),
-                          ),
-                        SizedBox(height: gap),
-                        Expanded(child: body(codeFont, layout)),
-                        SizedBox(height: gap),
-                        if (footer != null)
-                          SizedBox(
-                            height: rowH,
-                            width: double.infinity,
-                            child: _scrolling(Row(children: footer!(font))),
-                          ),
-                        if (!noticeAbove && noteH > 0) notice,
-                      ],
-                    ),
-                  ),
+                  child: Padding(padding: padding, child: pane),
                 ),
               ),
             ),

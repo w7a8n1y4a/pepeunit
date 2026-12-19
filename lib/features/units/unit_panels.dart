@@ -39,14 +39,9 @@ String _logRow(UnitLog log) =>
 /// Console of one unit. The newest line is in view. Scrolling up asks for
 /// the older page. Line numbers stay off.
 class UnitLogPanel extends StatefulWidget {
-  const UnitLogPanel({
-    required this.uuid,
-    required this.heightLimit,
-    super.key,
-  });
+  const UnitLogPanel({required this.uuid, super.key});
 
   final String uuid;
-  final double heightLimit;
 
   @override
   State<UnitLogPanel> createState() => _UnitLogPanelState();
@@ -72,8 +67,9 @@ class _UnitLogPanelState extends State<UnitLogPanel> with CodePanelState {
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    final panel = CodeModal(
+    return CodeModal(
       embedded: true,
+      fitBody: true,
       stackActions: true,
       title: localized(language, 'Логи', 'Logs'),
       color: unitsColor,
@@ -94,17 +90,13 @@ class _UnitLogPanelState extends State<UnitLogPanel> with CodePanelState {
         SizedBox(width: font * 0.3),
       ],
       body: (codeFont, _) => loading && _logs.isEmpty
-          ? const SizedBox.expand()
+          ? const SizedBox.shrink()
           : _logs.isEmpty && _offset >= _count && failure == null
-          ? Align(
-              alignment: AlignmentDirectional.topStart,
-              child: Text(
-                localized(language, 'Записей пока нет', 'No log entries yet'),
-              ),
-            )
+          ? Text(localized(language, 'Записей пока нет', 'No log entries yet'))
           : LogView(
               count: _logs.length,
               fontSize: codeFont,
+              shrinkWrap: true,
               canLoadOlder: !loading && !_loadingOlder && _offset < _count,
               onOlder: _older,
               itemBuilder: (context, index) {
@@ -128,12 +120,6 @@ class _UnitLogPanelState extends State<UnitLogPanel> with CodePanelState {
                 );
               },
             ),
-    );
-    return SizedBox(
-      height: (112.0 + _logs.length * 26)
-          .clamp(220.0, widget.heightLimit)
-          .toDouble(),
-      child: panel,
     );
   }
 
@@ -263,6 +249,7 @@ class _UnitStoragePanelState extends State<UnitStoragePanel>
     return CodeModal(
       fullPage: true,
       embedded: widget.embedded,
+      fitText: widget.embedded,
       title: localized(language, 'Хранилище аппарата', 'Unit storage'),
       color: unitsColor,
       onClose: widget.onClose,

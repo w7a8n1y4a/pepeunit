@@ -2275,6 +2275,9 @@ class AppModel extends ChangeNotifier {
     }
   }
 
+  Future<void> loadNetworkAvatars(Iterable<String> urls) =>
+      _loadPortraits(urls, () => !_disposed, onlyMissing: true);
+
   Future<void> refreshModerationPeers() async {
     final current = target;
     if (_disposed ||

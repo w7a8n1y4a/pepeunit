@@ -44,6 +44,7 @@ typedef _Hit = ({
   String title,
   String path,
   String? detail,
+  Color? detailColor,
   String? icon,
   Uint8List? Function()? image,
   List<DashboardPreviewTile>? dashboardPreview,
@@ -60,6 +61,7 @@ _Hit _hit(
   String title,
   String path, {
   String? detail,
+  Color? detailColor,
   String? icon,
   Uint8List? Function()? image,
   List<DashboardPreviewTile>? dashboardPreview,
@@ -67,6 +69,7 @@ _Hit _hit(
   title: title,
   path: path,
   detail: detail,
+  detailColor: detailColor,
   icon: icon,
   image: image,
   dashboardPreview: dashboardPreview,
@@ -405,6 +408,7 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
           key: ValueKey(hit.path),
           title: hit.title,
           detail: hit.detail,
+          detailColor: hit.detailColor,
           image: hit.image?.call(),
           icon: hit.icon ?? kind.asset,
           artwork: switch (hit.dashboardPreview) {
@@ -513,6 +517,8 @@ Future<_Results> _remoteResults(
                 unit.name,
                 '/units/${Uri.encodeComponent(unit.uuid)}',
                 detail: unitVisibilityLabel(language, unit.visibility),
+                detailColor: WorkspaceStatusTone.fromVisibility(unit.visibility)
+                    .color,
                 image: () => model.cachedIcon(unit.iconUuid),
               ),
           ],
@@ -564,6 +570,9 @@ Future<_Results> _remoteResults(
                   repoAccessLabel(language, repo.public),
                   pieceCount(language, repo.childUnitCount),
                 ].join(' · '),
+                detailColor: WorkspaceStatusTone.fromVisibility(
+                  repo.public ? 'Public' : 'Private',
+                ).color,
                 image: () => model.cachedIcon(repo.iconUuid),
               ),
           ],

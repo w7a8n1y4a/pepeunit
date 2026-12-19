@@ -16,6 +16,7 @@ import 'features/account/account_settings_page.dart';
 import 'features/account/desktop_settings_page.dart';
 import 'features/alerts/alert_types_page.dart';
 import 'features/alerts/alerts_page.dart';
+import 'features/code/primary_text_selection.dart';
 import 'features/dashboards/dashboard_page.dart';
 import 'features/dashboards/dashboards_menu_page.dart';
 import 'features/dashboards/dashboards_page.dart';
@@ -176,10 +177,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
 
   late final GoRouter _router = GoRouter(
     routes: [
-      GoRoute(
-        path: '/',
-        redirect: (_, _) => workspaceSectionPath('peers'),
-      ),
+      GoRoute(path: '/', redirect: (_, _) => workspaceSectionPath('peers')),
       GoRoute(
         path: '/search',
         builder: (context, state) => const EntitySearchPage(),
@@ -857,16 +855,18 @@ class _PepeunitAppState extends State<PepeunitApp> {
       builder: (context, child) => HintHost(
         has: (cell, id) => _tipKey(cell, id) != null,
         open: _openTip,
-        child: GrainBox(
-          tile: sceneGrain,
-          child: child == null
-              ? null
-              : WorkspaceShell(
-                  router: _router,
-                  background: widget.background,
-                  replaceSearch: () => _pipeEditorExit.isOpen,
-                  child: child,
-                ),
+        child: PrimaryTextSelection(
+          child: GrainBox(
+            tile: sceneGrain,
+            child: child == null
+                ? null
+                : WorkspaceShell(
+                    router: _router,
+                    background: widget.background,
+                    replaceSearch: () => _pipeEditorExit.isOpen,
+                    child: child,
+                  ),
+          ),
         ),
       ),
     );

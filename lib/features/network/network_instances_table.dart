@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
 import '../../instances/dashboard.dart';
@@ -12,6 +14,7 @@ import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'network_chrome.dart';
+import 'network_row_avatar.dart';
 
 class NetworkInstancesTable extends StatefulWidget {
   const NetworkInstancesTable({
@@ -34,7 +37,7 @@ class NetworkInstancesTable extends StatefulWidget {
 }
 
 enum _Column {
-  domain(162, 206, ('Домен', 'Domain')),
+  domain(186, 218, ('Домен', 'Domain')),
   up(66, 78, ('Доступен', 'Is Up'), shortLabels: ('Онлайн', 'Is Up')),
   flags(64, 64, ('Флаги', 'Flags')),
   users(66, 122, ('Пользователи', 'Users'), shortLabels: ('Люди', 'Users')),
@@ -90,6 +93,9 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   final _vertical = ScrollController();
   var _sort = _Column.users;
   var _ascending = false;
+  final _requestedAvatars = <String>{};
+  final _pendingAvatars = <String>{};
+  bool _avatarLoadScheduled = false;
   late List<_PeerRow> _rows = _readRows();
 
   List<_PeerRow> _readRows() => [
@@ -107,6 +113,25 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     _horizontal.dispose();
     _vertical.dispose();
     super.dispose();
+  }
+
+  void _queueAvatar(AppModel model, String url) {
+    if (model.iconOf(url) != null || !_requestedAvatars.add(url)) return;
+    _pendingAvatars.add(url);
+    if (_avatarLoadScheduled) return;
+    _avatarLoadScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_loadAvatars(model));
+    });
+  }
+
+  Future<void> _loadAvatars(AppModel model) async {
+    while (mounted && _pendingAvatars.isNotEmpty) {
+      final urls = _pendingAvatars.toList();
+      _pendingAvatars.clear();
+      await model.loadNetworkAvatars(urls);
+    }
+    _avatarLoadScheduled = false;
   }
 
   @override
@@ -152,7 +177,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
                 _ => 0,
               };
           final rowHeight = math.max(
-            36.0,
+            44.0,
             scaledFontSize * _lineHeight * (compact ? 2 : 1) + 6,
           );
           final headingHeight = math.max(
@@ -331,8 +356,11 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     final language = widget.language;
     final (:peer, :site) = row;
     final domain = site?.authority ?? peer.url;
-    final selected = peer.url == current;
-    final trust = widget.trustByUrl[peer.url];
+    final url = site == null ? peer.url : canonicalInstanceUrl(peer.url);
+    final selected = url == current;
+    final trust = widget.trustByUrl[url];
+    final model = AppScope.of(context);
+    if (site != null) _queueAvatar(model, url);
     Text value(Object? value, {Color? color, int lines = 1}) => Text(
       value?.toString() ?? '—',
       textAlign: TextAlign.start,
@@ -342,46 +370,27 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     );
     String t(String ru, String en) => localized(language, ru, en);
     final cells = [
-      Row(
-        spacing: 6,
-        children: [
-          SizedBox.square(
-            dimension: 32,
-            child: CatalogButton(
-              key: ValueKey('open:${peer.url}'),
-              label: t('Открыть карточку', 'Open card'),
-              semanticLabel: t('Карточка $domain', '$domain card'),
-              hint: 'open',
-              icon: Icons.badge_outlined,
-              iconOnly: true,
-              onPressed: site == null ? null : () => widget.open(peer.url),
-            ),
+      SizedBox(
+        height: height - 4,
+        width: double.infinity,
+        child: CatalogButton(
+          key: ValueKey('open:${peer.url}'),
+          label: domain,
+          semanticLabel: [
+            t('Карточка $domain', '$domain card'),
+            if (selected) t('Текущий инстанс', 'Current instance'),
+            if (trust != null && trust != 'Trust') trustLabel(language, trust),
+          ].join(' · '),
+          hint: 'open',
+          fullWidth: true,
+          primary: selected,
+          leading: NetworkRowAvatar(
+            image: model.iconOf(url),
+            icon: 'assets/icons/objects/instance.svg',
+            size: 24,
           ),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _domainLink(peer.url, domain, site, selected: selected),
-                if (selected || trust != null && trust != 'Trust')
-                  Text(
-                    selected
-                        ? t('Текущий', 'Current')
-                        : trustLabel(language, trust!),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: selected
-                          ? addColor
-                          : trustStatusTone(trust!).color,
-                      fontSize: 12,
-                      height: 1.0,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
+          onPressed: site == null ? null : () => widget.open(url),
+        ),
       ),
       switch (peer.isUp) {
         true => value(t('Да', 'Yes'), color: addColor),
@@ -406,39 +415,6 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
             for (final (index, cell) in cells.indexed)
               _cell(widths[index], cell),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _domainLink(
-    String url,
-    String domain,
-    Uri? site, {
-    required bool selected,
-  }) {
-    final text = Text(
-      domain,
-      key: ValueKey('network-domain:$url'),
-      textAlign: TextAlign.start,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        color: const Color(0xFFE7E7EB),
-        fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-        decoration: TextDecoration.none,
-      ),
-    );
-    if (site == null) return text;
-    return Tooltip(
-      message: site.toString(),
-      excludeFromSemantics: true,
-      child: Semantics(
-        link: true,
-        child: InkWell(
-          mouseCursor: SystemMouseCursors.click,
-          onTap: () => AppScope.of(context).openExternal(site),
-          child: text,
         ),
       ),
     );

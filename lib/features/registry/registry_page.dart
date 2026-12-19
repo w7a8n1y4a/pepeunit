@@ -247,12 +247,11 @@ class _RepositoryTable extends StatelessWidget {
     final title = repo.gitPage?.pathSegments.lastOrNull ?? address;
     final platform = repoPlatformLabel(language, repo.platform);
     final visibility = repoAccessLabel(language, repo.public);
+    final visibilityColor = WorkspaceStatusTone.fromVisibility(
+      repo.public ? 'Public' : 'Private',
+    ).color;
     final count = repo.childUnitCount.toString();
     final release = repo.latestRelease?.tag;
-    final secondary = [
-      if (title != address) address,
-      if (!wide) ...[if (platform.isNotEmpty) platform, visibility, ?release],
-    ].join(' · ');
     final fallback = SvgPicture.asset(
       'assets/icons/objects/repo.svg',
       colorFilter: const ColorFilter.mode(hexMuted, BlendMode.srcIn),
@@ -287,7 +286,7 @@ class _RepositoryTable extends StatelessWidget {
                 spacing: 10,
                 children: [
                   SizedBox.square(
-                    dimension: 26,
+                    dimension: 36,
                     child: bytes == null
                         ? fallback
                         : Image.memory(
@@ -308,9 +307,25 @@ class _RepositoryTable extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        if (secondary.isNotEmpty)
-                          Text(
-                            secondary,
+                        if (title != address || !wide)
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                if (title != address) TextSpan(text: address),
+                                if (!wide) ...[
+                                  if (title != address)
+                                    const TextSpan(text: ' · '),
+                                  if (platform.isNotEmpty)
+                                    TextSpan(text: '$platform · '),
+                                  TextSpan(
+                                    text: visibility,
+                                    style: TextStyle(color: visibilityColor),
+                                  ),
+                                  if (release != null)
+                                    TextSpan(text: ' · $release'),
+                                ],
+                              ],
+                            ),
                             maxLines: wide ? 1 : 2,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodySmall
@@ -323,7 +338,7 @@ class _RepositoryTable extends StatelessWidget {
               ),
               if (wide) ...[
                 Text(platform.isEmpty ? '—' : platform),
-                Text(visibility),
+                Text(visibility, style: TextStyle(color: visibilityColor)),
               ],
               Text(count),
               if (wide)

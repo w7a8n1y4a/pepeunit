@@ -36,33 +36,6 @@ class UnitsOverview extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        Row(
-          spacing: 8,
-          children: [
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  _t('Мои аппараты', 'My units'),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-            ),
-            if (status != null)
-              Text(
-                _t('Всего ${status.total}', '${status.total} total'),
-                style: const TextStyle(color: workspaceSecondary),
-              ),
-            CatalogButton(
-              hint: 'refresh-unit-overview',
-              label: _t('Обновить сводку', 'Refresh overview'),
-              icon: Icons.refresh,
-              iconOnly: true,
-              busy: loading,
-              onPressed: loading ? null : onRefresh,
-            ),
-          ],
-        ),
         if (failure case final error?)
           CatalogError(language: language, error: error, retry: onRefresh),
         if (status != null)
@@ -249,6 +222,8 @@ class UnitResults extends StatelessWidget {
   Widget _row(BuildContext context, Unit unit, bool wide, String language) {
     final health = unitHealth(unit).toList();
     final visibility = unitVisibilityLabel(language, unit.visibility);
+    final visibilityColor = WorkspaceStatusTone.fromVisibility(unit.visibility)
+        .color;
     final version = unit.currentTag ?? unit.state?.tagName ?? '—';
     final location = '/units/${Uri.encodeComponent(unit.uuid)}';
     final fallback = SvgPicture.asset(
@@ -261,7 +236,7 @@ class UnitResults extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         SizedBox.square(
-          dimension: 28,
+          dimension: 36,
           child: bytes == null
               ? fallback
               : Image.memory(
@@ -281,8 +256,16 @@ class UnitResults extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               if (!wide)
-                Text(
-                  '$version · $visibility',
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: '$version · '),
+                      TextSpan(
+                        text: visibility,
+                        style: TextStyle(color: visibilityColor),
+                      ),
+                    ],
+                  ),
                   style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(color: workspaceSecondary),
                 ),
@@ -325,7 +308,10 @@ class UnitResults extends StatelessWidget {
                 ? _UnitLine(
                     name: name,
                     version: Text(version),
-                    visibility: Text(visibility),
+                    visibility: Text(
+                      visibility,
+                      style: TextStyle(color: visibilityColor),
+                    ),
                     status: status,
                   )
                 : Padding(
@@ -350,7 +336,7 @@ class UnitResults extends StatelessWidget {
                         if (health.isNotEmpty)
                           Padding(
                             padding: const EdgeInsetsDirectional.only(
-                              start: 36,
+                              start: 44,
                             ),
                             child: status,
                           ),

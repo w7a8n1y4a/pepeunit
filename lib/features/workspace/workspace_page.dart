@@ -143,6 +143,14 @@ enum WorkspaceStatusTone {
     'Error' => error,
     _ => neutral,
   };
+
+  static WorkspaceStatusTone fromVisibility(String visibility) =>
+      switch (visibility) {
+        'Public' => success,
+        'Internal' => pending,
+        'Private' => error,
+        _ => neutral,
+      };
 }
 
 class WorkspaceStatus extends StatelessWidget {

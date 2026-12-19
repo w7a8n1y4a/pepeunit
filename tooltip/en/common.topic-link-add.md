@@ -1,1 +1,1 @@
-Selects an output of another unit and checks whether this input can accept its values.
+Selects the other topic and checks whether the input can accept values from the output.

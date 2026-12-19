@@ -13,6 +13,7 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/code/code_view.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
 import 'package:pepeunit_client/features/units/unit_forms.dart';
 import 'package:pepeunit_client/features/units/unit_page.dart';
@@ -313,13 +314,14 @@ void main() {
     }
 
     await section('Логи');
-    expect(tester.getSize(find.byType(UnitLogPanel)).height, lessThan(260));
+    expect(tester.getSize(find.byType(UnitLogPanel)).height, lessThan(90));
     expect(
       find.textContaining('Test log message', findRichText: true),
       findsOne,
     );
     await section('Хранилище');
     expect(find.text('Хранилище аппарата'), findsOneWidget);
+    expect(tester.getSize(find.byType(UnitStoragePanel)).height, lessThan(90));
     await section('Переменные окружения');
     expect(find.text('Максимум 256 симв. в окружении'), findsOneWidget);
     expect(find.text('unit.yml · env'), findsNothing);
@@ -378,6 +380,57 @@ void main() {
     router.go('/units/u1/work/files');
     await tester.pumpAndSettle();
     expect(find.text('io_topics.yml'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('long logs and storage scroll inside their own panels', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(520, 510);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final requests = await openInfo(
+      tester,
+      route: '/units/u1?view=logs',
+      logs: List.generate(45, (i) => '$i ${'long message ' * 10}'),
+      logPageSize: 30,
+      storage: jsonEncode({for (var i = 0; i < 80; i++) 'entry $i': i}),
+    );
+    final page = find.byType(UnitPage);
+    final logs = find.byType(UnitLogPanel);
+    final storage = find.byType(UnitStoragePanel);
+    ScrollPosition panelPosition(Finder viewer) => tester
+        .state<ScrollableState>(
+          find.descendant(of: viewer, matching: find.byType(Scrollable)),
+        )
+        .position;
+    void expectBounded(Finder panel) {
+      expect(tester.getRect(panel).bottom, lessThanOrEqualTo(510));
+      expect(
+        find.ancestor(of: panel, matching: find.byType(Scrollable)),
+        findsNothing,
+      );
+    }
+
+    expectBounded(logs);
+    final logPosition = panelPosition(find.byType(LogView));
+    expect(logPosition.maxScrollExtent, greaterThan(0));
+    logPosition.jumpTo(logPosition.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(requests.where((path) => path == '/api/v1/unit-logs'), hasLength(2));
+
+    GoRouter.of(tester.element(page)).go('/units/u1?view=storage');
+    await tester.pumpAndSettle();
+    expectBounded(storage);
+    final storagePosition = panelPosition(find.byType(CodeView));
+    expect(storagePosition.maxScrollExtent, greaterThan(0));
+    storagePosition.jumpTo(storagePosition.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('entry 79', findRichText: true).hitTestable(),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -496,6 +549,9 @@ Future<List<String>> openInfo(
   bool pendingUpdate = false,
   bool? dataPipeEnabled,
   String name = '',
+  List<String> logs = const ['Test log message'],
+  int? logPageSize,
+  String storage = '{}',
 }) async {
   final requests = <String>[];
   var firmwareRequested = false;
@@ -616,13 +672,26 @@ Future<List<String>> openInfo(
         }
         return http.Response('{"count":0,"unit_ios":[]}', 200);
       case '/api/v1/unit-logs':
+        final offset = int.parse(request.url.queryParameters['offset']!);
+        final limit = int.parse(request.url.queryParameters['limit']!);
+        final page = logs.skip(offset).take(limit).indexed;
         return http.Response(
-          '{"count":1,"unit_logs":[{"uuid":"l1","level":"info",'
-          '"text":"Test log message","create_datetime":"2026-01-15T12:00:00Z"}]}',
+          jsonEncode({
+            'count': logs.length,
+            'unit_logs': [
+              for (final (index, message) in page)
+                {
+                  'uuid': 'l${offset + index}',
+                  'level': 'info',
+                  'text': message,
+                  'create_datetime': '2026-01-15T12:00:00Z',
+                },
+            ],
+          }),
           200,
         );
       case '/api/v1/units/u1/storage':
-        return http.Response('"{}"', 200);
+        return http.Response(jsonEncode(storage), 200);
       case '/api/v1/units/u1/env':
         if (request.headers['accept'] == 'text/plain') {
           return http.Response('MODE=test\n', 200);
@@ -643,10 +712,11 @@ Future<List<String>> openInfo(
   addTearDown(model.dispose);
   addTearDown(client.close);
   await model.load();
-  if (dataPipeEnabled != null) {
+  if (dataPipeEnabled != null || logPageSize != null) {
     model.portraits[devInstanceUrl] = InstancePortrait(
       url: devInstanceUrl,
       datapipe: dataPipeEnabled,
+      pagination: logPageSize ?? 100,
     );
   }
   model.vault.instances.add(

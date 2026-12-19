@@ -11,6 +11,7 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/network/instance_peers_page.dart';
+import 'package:pepeunit_client/features/network/network_row_avatar.dart';
 import 'package:pepeunit_client/features/network/network_search_page.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
@@ -205,8 +206,19 @@ void main() {
     expect(moderation, findsOneWidget);
     expect(tracked, findsOneWidget);
     expect(status(tracked).tone, WorkspaceStatusTone.success);
-    expect(tester.widget<CatalogCard>(tracked).image, png);
+    final avatar = tester.widget<NetworkRowAvatar>(
+      find.descendant(of: tracked, matching: find.byType(NetworkRowAvatar)),
+    );
+    expect(avatar.image, png);
+    expect(avatar.size, 48);
     expect(model.vault.pinned, isEmpty);
+    final search = find.byKey(const ValueKey('instance-peers-search'));
+    await tester.enterText(search, 'tracked');
+    await tester.pumpAndSettle();
+    expect(tracked, findsOneWidget);
+    expect(self, findsNothing);
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
 
     model.target!.role = 'Admin';
     model.notifyListeners();

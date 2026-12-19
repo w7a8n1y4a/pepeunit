@@ -15,6 +15,7 @@ import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import 'member_page.dart';
 import 'network_chrome.dart';
+import 'network_directory_table.dart';
 
 class UsersPage extends StatefulWidget {
   const UsersPage({
@@ -46,6 +47,7 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
     final language = model.vault.language;
     final query = model.userQuery;
     final page = model.directory;
+    final users = page?.users ?? const <DirectoryUser>[];
     final count = page?.count ?? 0;
     final limit = model.cappedLimit(catalogPageSize);
     if (_member case final uuid?) {
@@ -129,27 +131,53 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
       busy: loading,
       failure: failure,
       retry: load,
+      results: widget.pick || users.isEmpty
+          ? null
+          : NetworkDirectoryTable(
+              key: const ValueKey('instance-users-table'),
+              headings: (
+                localized(language, 'Логин', 'Username'),
+                localized(language, 'Роль', 'Role'),
+                localized(language, 'Статус', 'Status'),
+              ),
+              icon: 'assets/icons/sections/account.svg',
+              hint: 'user',
+              entries: [
+                for (final user in users)
+                  (
+                    key: 'user:${user.uuid}',
+                    title: _login(user),
+                    image: model.cachedIcon(user.iconUuid),
+                    location: _location(user.uuid),
+                    open: () => _open(user.uuid),
+                    detail: roleLabel(language, user.role),
+                    detailTone: memberRoleTone(user.role),
+                    status: memberStatusLabel(language, user.status),
+                    statusTone: user.status == 'Blocked'
+                        ? WorkspaceStatusTone.error
+                        : WorkspaceStatusTone.success,
+                  ),
+              ],
+            ),
       items: [
-        for (final user in page?.users ?? const <DirectoryUser>[])
-          CatalogCard(
-            key: ValueKey('user:${user.uuid}'),
-            title: user.login ?? keyMarkFromBase64(user.publicKey) ?? user.uuid,
-            detail: roleLabel(language, user.role),
-            status: user.status == 'Blocked'
-                ? WorkspaceStatus(
-                    label: memberStatusLabel(language, user.status),
-                    tone: WorkspaceStatusTone.error,
-                    compact: true,
-                  )
-                : null,
-            icon: 'assets/icons/sections/account.svg',
-            hint: 'user',
-            location: widget.pick
-                ? null
-                : '/peers/users/member?uuid=${Uri.encodeQueryComponent(user.uuid)}',
-            image: model.cachedIcon(user.iconUuid),
-            onTap: () => _open(user.uuid),
-          ),
+        if (widget.pick)
+          for (final user in users)
+            CatalogCard(
+              key: ValueKey('user:${user.uuid}'),
+              title: _login(user),
+              detail: roleLabel(language, user.role),
+              status: user.status == 'Blocked'
+                  ? WorkspaceStatus(
+                      label: memberStatusLabel(language, user.status),
+                      tone: WorkspaceStatusTone.error,
+                      compact: true,
+                    )
+                  : null,
+              icon: 'assets/icons/sections/account.svg',
+              hint: 'user',
+              image: model.cachedIcon(user.iconUuid),
+              onTap: () => _open(user.uuid),
+            ),
       ],
     );
     if (!widget.embedded) return catalog;
@@ -166,6 +194,12 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
     );
   }
 
+  String _login(DirectoryUser user) =>
+      user.login ?? keyMarkFromBase64(user.publicKey) ?? user.uuid;
+
+  String _location(String uuid) =>
+      '/peers/users/member?uuid=${Uri.encodeQueryComponent(uuid)}';
+
   Future<void> _open(String uuid) async {
     if (widget.pick) {
       givePick(context, uuid);
@@ -176,9 +210,7 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
       widget.onDirectoryNavigation?.call();
       return;
     }
-    await context.push(
-      '/peers/users/member?uuid=${Uri.encodeQueryComponent(uuid)}',
-    );
+    await context.push(_location(uuid));
     if (mounted) load();
   }
 

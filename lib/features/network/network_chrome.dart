@@ -46,6 +46,13 @@ WorkspaceStatusTone trustStatusTone(String trust) => switch (trust) {
   _ => WorkspaceStatusTone.neutral,
 };
 
+WorkspaceStatusTone memberRoleTone(String role) => switch (role) {
+  'User' => WorkspaceStatusTone.success,
+  'Admin' => WorkspaceStatusTone.pending,
+  'Owner' => WorkspaceStatusTone.error,
+  _ => WorkspaceStatusTone.neutral,
+};
+
 String memberStatusLabel(String language, String status) {
   switch (status) {
     case 'Blocked':

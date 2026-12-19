@@ -12,8 +12,10 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
+import 'package:pepeunit_client/features/network/network_lists_page.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/directory_user.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
@@ -1072,8 +1074,8 @@ void main() {
     final dcRow = find.byKey(const ValueKey('network-row:$_dc'));
     expect(tester.getSize(unitRow), tester.getSize(dcRow));
     expect(
-      find.descendant(of: unitRow, matching: find.text('Ожидает')),
-      findsOneWidget,
+      tester.widget<CatalogButton>(unitCard).semanticLabel,
+      contains('Ожидает'),
     );
     expect(find.text('Фильтры'), findsOneWidget);
     expect(find.byKey(const ValueKey('network-column:users')), findsOneWidget);
@@ -1123,7 +1125,10 @@ void main() {
     await tester.tap(allow);
     await tester.pumpAndSettle();
 
-    final unitInList = find.widgetWithText(CatalogButton, 'unit.pepeunit.com');
+    final unitInList = find.descendant(
+      of: find.byType(NetworkSearchSettings),
+      matching: find.widgetWithText(CatalogButton, 'unit.pepeunit.com'),
+    );
     await tester.tap(unitInList);
     await tester.pumpAndSettle();
     expect(model.vault.allow, [_unit]);
@@ -1224,13 +1229,31 @@ void main() {
     expect(picture.top - portrait.top, portrait.right - picture.right);
     final memberSearch = find.byKey(const ValueKey('member-search'));
     expect(memberSearch, findsOneWidget);
+    for (final (id, label, tone) in [
+      ('member-1', 'Пользователь', WorkspaceStatusTone.success),
+      ('member-2', 'Админ', WorkspaceStatusTone.pending),
+      ('member-3', 'Владелец', WorkspaceStatusTone.error),
+    ]) {
+      final role = find.descendant(
+        of: find.byKey(ValueKey('user:$id')),
+        matching: find.widgetWithText(WorkspaceStatus, label),
+      );
+      expect(tester.widget<WorkspaceStatus>(role).tone, tone);
+    }
     final scrollbar = tester.getRect(
       find.byKey(const ValueKey('instance-content-scrollbar')),
     );
     expect(
-      scrollbar.right - tester.getRect(find.byType(CatalogGrid)).right,
+      scrollbar.right -
+          tester
+              .getRect(find.byKey(const ValueKey('instance-users-table')))
+              .right,
       greaterThanOrEqualTo(28),
     );
+    await tester.enterText(memberSearch, 'operator');
+    await tester.pumpAndSettle(const Duration(milliseconds: 350));
+    expect(find.byKey(const ValueKey('user:member-2')), findsNothing);
+    expect(find.byKey(const ValueKey('user:member-3')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('user:member-1')));
     await tester.pumpAndSettle();
     expect(router.state.uri, lastLocation);
@@ -1294,6 +1317,22 @@ class _DirectoryApi extends PepeunitApi {
     publicKey: 'AQIDBA==',
     login: 'operator',
   );
+  static const _admins = [
+    DirectoryUser(
+      uuid: 'member-2',
+      role: 'Admin',
+      status: 'Active',
+      publicKey: 'AQIDBA==',
+      login: 'administrator',
+    ),
+    DirectoryUser(
+      uuid: 'member-3',
+      role: 'Owner',
+      status: 'Active',
+      publicKey: 'AQIDBA==',
+      login: 'instance-owner',
+    ),
+  ];
 
   @override
   Future<({int count, List<DirectoryUser> users})> directoryUsers({
@@ -1304,7 +1343,18 @@ class _DirectoryApi extends PepeunitApi {
     required List<String> roles,
     required List<String> statuses,
     required String order,
-  }) async => (count: 1, users: [_member]);
+  }) async {
+    final users = [_member, ..._admins].where(
+      (user) =>
+          user.login!.contains(search.toLowerCase()) &&
+          roles.contains(user.role) &&
+          statuses.contains(user.status),
+    );
+    return (
+      count: users.length,
+      users: users.skip(offset).take(limit).toList(),
+    );
+  }
 
   @override
   Future<DirectoryUser> readDirectoryUser(String token, String uuid) async =>

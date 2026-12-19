@@ -146,6 +146,7 @@ class UnitVisibilityField extends StatelessWidget {
               label: unitVisibilityLabel(language, level),
               icon: visibility == level ? Icons.check : Icons.circle_outlined,
               selected: visibility == level,
+              selectedColor: WorkspaceStatusTone.fromVisibility(level).color,
               onPressed: onChanged == null ? null : () => onChanged!(level),
             ),
         ],
