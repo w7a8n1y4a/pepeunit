@@ -301,122 +301,85 @@ class _UnitPageState extends State<UnitPage> {
           if (owned) firmwareUpdate(unit, iconOnly: true),
         ],
         scrollable: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final compact =
-                constraints.maxWidth < detailSideMinWidth + _scrollGutter;
-            final body = sectionBody(
-              constraints.maxHeight - (compact ? 56 : 0),
-              compact: compact,
-            );
-            if (unit == null || constraints.maxHeight < 70) {
-              return bounded ? body : _body(body);
-            }
-            if (compact) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
-                children: [
-                  HintTarget(
-                    id: active.hint,
-                    color: active == UnitView.installation
-                        ? addColor
-                        : hexMuted,
-                    title: active.label(language),
-                    child: WorkspaceSelect<UnitView>(
-                      label: localized(
-                        language,
-                        'Раздел аппарата',
-                        'Unit section',
-                      ),
-                      value: active,
-                      options: [
-                        for (final view in options)
-                          WorkspaceSelectOption(view, view.label(language)),
-                      ],
-                      onChanged: _select,
+        child: DetailViewport(
+          controller: _scroll,
+          minimumWidth: detailSideMinWidth + _scrollGutter,
+          scrollContent: !bounded,
+          contentPadding: const EdgeInsets.only(right: _scrollGutter),
+          compactNavigation: unit == null
+              ? null
+              : HintTarget(
+                  id: active.hint,
+                  color: active == UnitView.installation ? addColor : hexMuted,
+                  title: active.label(language),
+                  child: WorkspaceSelect<UnitView>(
+                    label: localized(
+                      language,
+                      'Раздел аппарата',
+                      'Unit section',
                     ),
+                    value: active,
+                    options: [
+                      for (final view in options)
+                        WorkspaceSelectOption(view, view.label(language)),
+                    ],
+                    onChanged: _select,
                   ),
-                  Expanded(
-                    child: bounded
-                        ? body
-                        : _body(
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: 12,
-                              children: [
-                                if (active == UnitView.overview) ...[
-                                  ?portrait,
-                                  ?repository,
-                                ],
-                                body,
-                                if (active == UnitView.settings) ...[
-                                  ?access,
-                                  ?delete,
-                                ],
-                              ],
-                            ),
-                          ),
-                  ),
-                ],
-              );
-            }
-            return DetailLayout(
-              side: SingleChildScrollView(
-                primary: false,
-                child: Column(
+                ),
+          side: unit == null
+              ? null
+              : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
                   children: [
                     ?portrait,
                     ?repository,
-                    WorkspaceSurface(
-                      padding: const EdgeInsets.all(6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final view in options) ...[
+                    DetailNavigation(
+                      links: [
+                        for (final view in options) ...[
+                          DetailLink(
+                            label: view.label(language),
+                            icon: view.icon,
+                            hint: view.hint,
+                            location: '$path?view=${view.name}',
+                            selected: active == view,
+                            accent: view == UnitView.installation
+                                ? addColor
+                                : null,
+                            onPressed: () => _select(view),
+                          ),
+                          if (view == UnitView.io && connect != null)
                             DetailLink(
-                              label: view.label(language),
-                              icon: view.icon,
-                              hint: view.hint,
-                              location: '$path?view=${view.name}',
-                              selected: active == view,
-                              accent: view == UnitView.installation
-                                  ? addColor
-                                  : null,
-                              onPressed: () => _select(view),
+                              label: connectLabel,
+                              icon: Icons.link,
+                              hint: 'connect-topic',
+                              accent: unitLinkColor,
+                              onPressed: connect,
                             ),
-                            if (view == UnitView.io && connect != null)
-                              DetailLink(
-                                label: connectLabel,
-                                icon: Icons.link,
-                                hint: 'connect-topic',
-                                accent: unitLinkColor,
-                                onPressed: connect,
-                              ),
-                          ],
-                          ?access,
                         ],
-                      ),
+                        ?access,
+                      ],
                     ),
                     ?delete,
                   ],
                 ),
-              ),
-              content: bounded ? body : _body(body),
+          content: (context, bounds, compact) {
+            final body = sectionBody(bounds.maxHeight, compact: compact);
+            if (!compact || bounded || bounds.maxHeight < 70) return body;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                if (active == UnitView.overview) ...[?portrait, ?repository],
+                body,
+                if (active == UnitView.settings) ...[?access, ?delete],
+              ],
             );
           },
         ),
       ),
     );
   }
-
-  Widget _body(Widget child) => SingleChildScrollView(
-    controller: _scroll,
-    padding: const EdgeInsets.only(right: _scrollGutter),
-    child: child,
-  );
 
   Widget _repository(Unit unit, String language) => WorkspaceSurface(
     padding: const EdgeInsets.all(6),
@@ -588,7 +551,7 @@ class _UnitPageState extends State<UnitPage> {
           'PNG · $iconSide × $iconSide',
           style: TextStyle(color: workspaceSecondary),
         ),
-      WorkspaceStatus(
+      WorkspaceStatusText(
         label: unitVisibilityLabel(language, unit.visibility),
         tone: WorkspaceStatusTone.fromVisibility(unit.visibility),
         compact: true,

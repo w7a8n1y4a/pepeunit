@@ -5,8 +5,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pepeunit_client/desktop/desktop_channel.dart';
 import 'package:pepeunit_client/features/code/code_highlight.dart';
 import 'package:pepeunit_client/features/code/code_view.dart';
+import 'package:pepeunit_client/features/code/editor_text_field.dart';
 import 'package:pepeunit_client/features/code/primary_text_selection.dart';
+import 'package:pepeunit_client/features/library/search_panel.dart';
+import 'package:pepeunit_client/features/line_input.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+
+Future<void> _selectAll(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pump();
+}
 
 void main() {
   testWidgets('catalog search copies and pastes through Linux PRIMARY', (
@@ -47,14 +57,107 @@ void main() {
     expect(changes, ['sensor']);
     expect(field.widget.focusNode.hasFocus, isTrue);
 
-    field.userUpdateTextEditingValue(
-      field.textEditingValue.copyWith(
-        selection: const TextSelection(baseOffset: 0, extentOffset: 6),
-      ),
-      SelectionChangedCause.drag,
+    await _selectAll(tester);
+    expect(
+      field.textEditingValue.selection,
+      const TextSelection(baseOffset: 0, extentOffset: 6),
     );
-    await tester.pump();
     expect(published, ['sensor']);
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
+
+  testWidgets('Ctrl+A selects only the focused field and keeps it editable', (
+    tester,
+  ) async {
+    final search = TextEditingController(text: 'about a device');
+    final editor = TextEditingController(text: 'first line\nsecond line');
+    final dialog = TextEditingController(text: 'dialog query');
+    final dialogFocus = FocusNode();
+    addTearDown(search.dispose);
+    addTearDown(editor.dispose);
+    addTearDown(dialog.dispose);
+    addTearDown(dialogFocus.dispose);
+    final published = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(desktopChannel, (call) async {
+      if (call.method == 'setPrimarySelection') {
+        published.add(call.arguments as String);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(desktopChannel, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => PrimaryTextSelection(child: child!),
+        home: Scaffold(
+          body: Column(
+            children: [
+              SizedBox(
+                height: 200,
+                width: 300,
+                child: LineInput(
+                  color: Colors.white,
+                  controller: search,
+                  leading: 'assets/icons/actions/search.svg',
+                ),
+              ),
+              EditorTextField(
+                controller: editor,
+                onChanged: (_) {},
+                minLines: 2,
+                maxLines: 3,
+              ),
+              Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => AlertDialog(
+                      content: QuietField(
+                        controller: dialog,
+                        focusNode: dialogFocus,
+                        hint: 'Search',
+                        size: 15,
+                        onChanged: (_) {},
+                        onSubmitted: (_) {},
+                      ),
+                    ),
+                  ),
+                  child: const Text('Open search'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    Finder input(TextEditingController controller) => find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.controller == controller,
+    );
+    Future<void> check(TextEditingController controller) async {
+      await tester.tap(input(controller));
+      await tester.pump();
+      final before = controller.text;
+      await _selectAll(tester);
+      expect(
+        controller.selection,
+        TextSelection(baseOffset: 0, extentOffset: before.length),
+      );
+      expect(published.last, before);
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pump();
+      expect(controller.text, isEmpty);
+    }
+
+    await check(search);
+    await check(editor);
+    await tester.tap(find.text('Open search'));
+    await tester.pumpAndSettle();
+    await check(dialog);
+    expect(published, [
+      'about a device',
+      'first line\nsecond line',
+      'dialog query',
+    ]);
   }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 
   testWidgets('the first X11 primary paste can be undone and redone', (

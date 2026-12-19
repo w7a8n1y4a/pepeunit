@@ -127,158 +127,83 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
       actions: [downloadKey()],
       primaryAction: signOut(),
       compactActions: [downloadKey(compact: true), signOut(compact: true)],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
-        children: [
-          if (_feedbackFor(language, const {
-                _ProfileAction.download,
-                _ProfileAction.signOut,
-                _ProfileAction.avatar,
-              })
-              case final feedback?)
-            WorkspaceSurface(
-              padding: const EdgeInsets.all(14),
-              child: feedback,
-            ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              const gap = 16.0;
-              final width = constraints.maxWidth;
-              final stacked = width < detailPortraitWidth + gap + 490;
-              final panelWidth = stacked
-                  ? width
-                  : width - detailPortraitWidth - gap;
-              final horizontal =
-                  stacked && width >= detailPortraitHorizontalMinWidth;
-              final account = _avatar(
-                language,
-                png,
-                key,
-                horizontal: horizontal,
-              );
-              final identity = _identityPanel(
-                language,
-                inlineSave: panelWidth >= 396,
-              );
-              final transfer = _transferPanel(
-                language,
-                host,
-                compact: panelWidth < 356,
-              );
-              final settings = stacked
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: gap,
-                      children: [notifications, preferences],
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: gap,
-                      children: [
-                        Expanded(child: notifications),
-                        Expanded(child: preferences),
-                      ],
-                    );
-              final panels = [identity, transfer, settings];
-              if (stacked) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: gap,
-                  children: [
-                    if (horizontal)
-                      account
-                    else
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: SizedBox(
-                          width: detailPortraitWidth,
-                          child: account,
-                        ),
-                      ),
-                    ...panels,
-                  ],
-                );
-              }
-              return Row(
+      scrollable: false,
+      child: DetailViewport(
+        minimumWidth: detailPortraitWidth + 16 + 490,
+        gap: 16,
+        side: _avatar(language, png, key),
+        content: (context, bounds, compact) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
+          children: [
+            if (_feedbackFor(language, const {
+                  _ProfileAction.download,
+                  _ProfileAction.signOut,
+                  _ProfileAction.avatar,
+                })
+                case final feedback?)
+              WorkspaceSurface(
+                padding: const EdgeInsets.all(14),
+                child: feedback,
+              ),
+            if (compact) _avatar(language, png, key),
+            _identityPanel(language, inlineSave: bounds.maxWidth >= 396),
+            _transferPanel(language, host, compact: bounds.maxWidth < 356),
+            if (compact) ...[
+              notifications,
+              preferences,
+            ] else
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: gap,
+                spacing: 16,
                 children: [
-                  SizedBox(width: detailPortraitWidth, child: account),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: gap,
-                      children: panels,
-                    ),
-                  ),
+                  Expanded(child: notifications),
+                  Expanded(child: preferences),
                 ],
-              );
-            },
-          ),
-        ],
+              ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _avatar(
-    String language,
-    Uint8List? bytes,
-    String? key, {
-    required bool horizontal,
-  }) {
-    final picture = AvatarEditor(
-      image: bytes,
-      icon: 'assets/icons/sections/account.svg',
-      language: language,
-      hint: 'profile-avatar',
-      busy: _pending == _ProfileAction.avatar,
-      onPick: !_busy ? _pickAvatar : null,
-      onDrop: !_busy ? _changeAvatar : null,
-    );
-    final details = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
-      children: [
-        Text(
-          'PNG · $iconSide × $iconSide',
-          style: const TextStyle(color: workspaceSecondary),
+  Widget _avatar(String language, Uint8List? bytes, String? fingerprint) =>
+      DetailPortrait(
+        key: const ValueKey('profile-portrait'),
+        portrait: AvatarEditor(
+          image: bytes,
+          icon: 'assets/icons/sections/account.svg',
+          language: language,
+          hint: 'profile-avatar',
+          busy: _pending == _ProfileAction.avatar,
+          onPick: !_busy ? _pickAvatar : null,
+          onDrop: !_busy ? _changeAvatar : null,
         ),
-        if (key != null)
-          SelectableText(
-            key,
-            style: const TextStyle(
-              color: workspaceSecondary,
-              fontFamily: 'JetBrains Mono',
-              fontSize: 12,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            const Text(
+              'PNG · $iconSide × $iconSide',
+              style: TextStyle(color: workspaceSecondary),
             ),
-          ),
-        if (iconProblemText(_avatarProblem, language) case final problem?)
-          Semantics(
-            liveRegion: true,
-            child: Text(problem, style: const TextStyle(color: errorColor)),
-          ),
-      ],
-    );
-    return WorkspaceSurface(
-      key: const ValueKey('profile-portrait'),
-      padding: const EdgeInsets.all(detailPortraitInset),
-      child: horizontal
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: detailPortraitInset,
-              children: [
-                SizedBox(width: iconSide * 1.0, child: picture),
-                Expanded(child: details),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: [picture, details],
-            ),
-    );
-  }
+            if (fingerprint != null)
+              SelectableText(
+                fingerprint,
+                style: const TextStyle(
+                  color: workspaceSecondary,
+                  fontFamily: 'JetBrains Mono',
+                  fontSize: 12,
+                ),
+              ),
+            if (iconProblemText(_avatarProblem, language) case final problem?)
+              Semantics(
+                liveRegion: true,
+                child: Text(problem, style: const TextStyle(color: errorColor)),
+              ),
+          ],
+        ),
+      );
 
   Widget _identityPanel(String language, {required bool inlineSave}) {
     final title = localized(language, 'Логин', 'Login');

@@ -237,13 +237,10 @@ class _InstancePageState extends State<InstancePage> {
           ],
         );
       }
-      return SingleChildScrollView(
-        controller: _contentScroll,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
-          children: [...feedback, ?portrait, content],
-        ),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [...feedback, ?portrait, content],
       );
     }
 
@@ -284,55 +281,45 @@ class _InstancePageState extends State<InstancePage> {
                 ],
                 onBack: short ? null : () => popOrHome(context),
                 scrollable: false,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (constraints.maxHeight < 70) return pageContent();
-                    if (constraints.maxWidth < detailSideMinWidth) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 12,
-                        children: [
-                          _compactNavigation(
-                            language,
-                            options,
-                            navigationActive,
-                          ),
-                          Expanded(
-                            child: pageContent(
-                              portrait: active == 'overview' ? image : null,
-                            ),
-                          ),
-                        ],
-                      );
-                    }
-                    return DetailLayout(
-                      side: WorkspaceWheelRegion(
-                        onWheel: (event) {
-                          if (!dashboard) {
-                            forwardWorkspaceWheel(_sideScroll, event);
-                          }
-                          forwardWorkspaceWheel(_contentScroll, event);
-                        },
-                        child: Scrollbar(
-                          controller: _sideScroll,
-                          thumbVisibility: true,
-                          child: SingleChildScrollView(
-                            controller: _sideScroll,
-                            primary: false,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: 12,
-                              children: [
-                                ?image,
-                                _sideNavigation(options, navigationActive),
-                              ],
-                            ),
-                          ),
+                child: DetailViewport(
+                  controller: _contentScroll,
+                  scrollContent: !dashboard,
+                  scrollSidebar: false,
+                  compactNavigation: _compactNavigation(
+                    language,
+                    options,
+                    navigationActive,
+                  ),
+                  side: WorkspaceWheelRegion(
+                    onWheel: (event) {
+                      if (!dashboard) forwardWorkspaceWheel(_sideScroll, event);
+                      forwardWorkspaceWheel(_contentScroll, event);
+                    },
+                    child: Scrollbar(
+                      controller: _sideScroll,
+                      thumbVisibility: true,
+                      child: SingleChildScrollView(
+                        controller: _sideScroll,
+                        primary: false,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [
+                            ?image,
+                            _sideNavigation(options, navigationActive),
+                          ],
                         ),
                       ),
-                      content: pageContent(),
-                    );
-                  },
+                    ),
+                  ),
+                  content: (context, bounds, compact) => pageContent(
+                    portrait:
+                        compact &&
+                            bounds.maxHeight >= 70 &&
+                            active == 'overview'
+                        ? image
+                        : null,
+                  ),
                 ),
               );
             },
@@ -470,18 +457,25 @@ class _InstancePageState extends State<InstancePage> {
               style: TextStyle(color: workspaceSecondary),
             ),
           if (tag != null)
-            WorkspaceStatus(
+            WorkspaceStatusText(
               label: tag,
               tone: current
                   ? WorkspaceStatusTone.success
                   : trustStatusTone(peer!.trust),
             ),
           if (role != null || version != null)
-            Text(
-              [
-                if (role != null) roleLabel(language, role),
-                if (version != null) 'v$version',
-              ].join(' · '),
+            Text.rich(
+              TextSpan(
+                children: [
+                  if (role != null)
+                    TextSpan(
+                      text: roleLabel(language, role),
+                      style: TextStyle(color: memberRoleTone(role).color),
+                    ),
+                  if (version != null)
+                    TextSpan(text: role == null ? 'v$version' : ' · v$version'),
+                ],
+              ),
               style: const TextStyle(color: workspaceSecondary),
             ),
         ],
@@ -798,7 +792,7 @@ class _InstancePageState extends State<InstancePage> {
           children: [
             if (testPercent != null) _checkValue('${testPercent.round()}%'),
             if (testStatus != null)
-              WorkspaceStatus(
+              WorkspaceStatusText(
                 label: integrationTestStatusLabel(language, testStatus),
                 tone: WorkspaceStatusTone.fromResult(testStatus),
                 compact: true,
@@ -822,7 +816,7 @@ class _InstancePageState extends State<InstancePage> {
         t('Статус опроса', 'Polling status'),
         pollingStatus == null
             ? _checkValue('—')
-            : WorkspaceStatus(
+            : WorkspaceStatusText(
                 label: switch (pollingStatus) {
                   'Success' => t('Успешно', 'Succeeded'),
                   'Timeout' => t('Время ожидания истекло', 'Timed out'),
@@ -975,10 +969,12 @@ class _InstancePageState extends State<InstancePage> {
     if (_failure case final failure?)
       CatalogError(language: language, error: failure),
     if (_message case final message?)
-      WorkspaceStatus(
-        label: message,
-        tone: WorkspaceStatusTone.success,
-        live: true,
+      Semantics(
+        liveRegion: true,
+        child: WorkspaceStatusText(
+          label: message,
+          tone: WorkspaceStatusTone.success,
+        ),
       ),
   ];
 
@@ -1001,7 +997,7 @@ class _InstancePageState extends State<InstancePage> {
                 ),
               ),
               const SizedBox(height: 6),
-              WorkspaceStatus(
+              WorkspaceStatusText(
                 label: trustLabel(language, peer.trust),
                 tone: trustStatusTone(peer.trust),
               ),

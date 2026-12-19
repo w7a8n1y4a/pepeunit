@@ -617,7 +617,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
             io.topic,
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          WorkspaceStatus(
+          WorkspaceStatusText(
             label: unitVisibilityLabel(language, io.visibility),
             tone: WorkspaceStatusTone.fromVisibility(io.visibility),
             compact: true,
@@ -632,85 +632,65 @@ class _UnitIoPageState extends State<UnitIoPage> {
       ),
     );
     final activePage = pages.firstWhere((page) => page.view == view);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxHeight < 70) {
-          return _viewport(view, content());
-        }
-        if (constraints.maxWidth < detailSideMinWidth) {
-          return Column(
-            spacing: 12,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              HintTarget(
-                id: activePage.hint,
-                title: activePage.title,
-                color: workspaceSecondary,
-                child: WorkspaceSelect<_UnitIoView>(
-                  key: const ValueKey('topic-section-select'),
-                  label: localized(language, 'Раздел топика', 'Topic section'),
-                  value: view,
-                  options: [
-                    for (final page in pages)
-                      WorkspaceSelectOption(
-                        page.view,
-                        [page.title, ?count(page.view)].join(' · '),
-                      ),
-                  ],
-                  onChanged: _settingsBusy ? null : _select,
-                ),
+    final nestedScroll = switch (view) {
+      _UnitIoView.overview ||
+      _UnitIoView.value ||
+      _UnitIoView.typing ||
+      _UnitIoView.send => true,
+      _ => false,
+    };
+    return DetailViewport(
+      controller: _scroll,
+      scrollContent: !nestedScroll,
+      compactNavigation: HintTarget(
+        id: activePage.hint,
+        title: activePage.title,
+        color: workspaceSecondary,
+        child: WorkspaceSelect<_UnitIoView>(
+          key: const ValueKey('topic-section-select'),
+          label: localized(language, 'Раздел топика', 'Topic section'),
+          value: view,
+          options: [
+            for (final page in pages)
+              WorkspaceSelectOption(
+                page.view,
+                [page.title, ?count(page.view)].join(' · '),
               ),
-              Expanded(child: _viewport(view, content(overviewTopic: topic))),
-            ],
-          );
-        }
-        return DetailLayout(
-          side: SingleChildScrollView(
-            primary: false,
-            child: Column(
-              spacing: 12,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                topic,
-                WorkspaceSurface(
-                  padding: const EdgeInsets.all(6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final page in pages)
-                        DetailLink(
-                          label: page.title,
-                          icon: page.icon,
-                          leading: leading(page.view, 22),
-                          hint: page.hint,
-                          selected: view == page.view,
-                          trailing: count(page.view),
-                          onPressed: _settingsBusy
-                              ? null
-                              : () => _select(page.view),
-                        ),
-                    ],
-                  ),
+          ],
+          onChanged: _settingsBusy ? null : _select,
+        ),
+      ),
+      side: Column(
+        spacing: 12,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          topic,
+          DetailNavigation(
+            links: [
+              for (final page in pages)
+                DetailLink(
+                  label: page.title,
+                  icon: page.icon,
+                  leading: leading(page.view, 22),
+                  hint: page.hint,
+                  selected: view == page.view,
+                  trailing: count(page.view),
+                  onPressed: _settingsBusy ? null : () => _select(page.view),
                 ),
-              ],
-            ),
+            ],
           ),
-          content: _viewport(view, content()),
+        ],
+      ),
+      content: (context, bounds, compact) {
+        final body = content(
+          overviewTopic: compact && bounds.maxHeight >= 70 ? topic : null,
         );
+        return nestedScroll
+            ? Align(alignment: AlignmentDirectional.topStart, child: body)
+            : body;
       },
     );
   }
-
-  Widget _viewport(_UnitIoView view, Widget child) => switch (view) {
-    _UnitIoView.overview ||
-    _UnitIoView.value ||
-    _UnitIoView.typing ||
-    _UnitIoView.send => Align(
-      alignment: AlignmentDirectional.topStart,
-      child: child,
-    ),
-    _ => SingleChildScrollView(controller: _scroll, child: child),
-  };
 
   Future<void> _select(_UnitIoView view) async {
     if (_view == view || _settingsBusy) return;

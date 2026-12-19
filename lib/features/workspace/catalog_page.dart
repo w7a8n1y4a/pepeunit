@@ -277,7 +277,7 @@ class CatalogGrid extends StatelessWidget {
             (detail ? _cardCaptionGap + detailHeight : 0) +
             (description ? 2 * detailHeight + _cardCaptionGap : 0) +
             (status
-                ? WorkspaceStatus.compactHeight(scaler) + _cardCaptionGap
+                ? WorkspaceStatusText.compactHeight(scaler) + _cardCaptionGap
                 : 0) +
             2,
         primary: false,
@@ -320,7 +320,7 @@ class CatalogCard extends StatelessWidget {
   final String? detail;
   final String? description;
   final Color? detailColor;
-  final WorkspaceStatus? status;
+  final WorkspaceStatusText? status;
   final Uint8List? image;
   final Widget? artwork;
   final double artworkAspectRatio;

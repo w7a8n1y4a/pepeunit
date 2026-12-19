@@ -1040,9 +1040,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    var integrationTests = 0;
     final model = AppModel(
       store: MemoryVaultStore(),
-      api: (origin) => _DirectoryApi(origin),
+      api: (origin) => _DirectoryApi(origin, onTests: () => integrationTests++),
       hostedUrl: () async => devInstanceUrl,
     );
     await model.load();
@@ -1074,7 +1075,7 @@ void main() {
     final dcRow = find.byKey(const ValueKey('network-row:$_dc'));
     expect(tester.getSize(unitRow), tester.getSize(dcRow));
     expect(
-      tester.widget<CatalogButton>(unitCard).semanticLabel,
+      tester.widget<Semantics>(unitCard).properties.label,
       contains('Ожидает'),
     );
     expect(find.text('Фильтры'), findsOneWidget);
@@ -1229,16 +1230,23 @@ void main() {
     expect(picture.top - portrait.top, portrait.right - picture.right);
     final memberSearch = find.byKey(const ValueKey('member-search'));
     expect(memberSearch, findsOneWidget);
-    for (final (id, label, tone) in [
-      ('member-1', 'Пользователь', WorkspaceStatusTone.success),
-      ('member-2', 'Админ', WorkspaceStatusTone.pending),
-      ('member-3', 'Владелец', WorkspaceStatusTone.error),
+    for (final (id, login, label, tone) in [
+      ('member-1', 'operator', 'Пользователь', WorkspaceStatusTone.success),
+      ('member-2', 'administrator', 'Админ', WorkspaceStatusTone.pending),
+      ('member-3', 'instance-owner', 'Владелец', WorkspaceStatusTone.error),
     ]) {
+      final row = find.byKey(ValueKey('user:$id'));
       final role = find.descendant(
-        of: find.byKey(ValueKey('user:$id')),
-        matching: find.widgetWithText(WorkspaceStatus, label),
+        of: row,
+        matching: find.widgetWithText(WorkspaceStatusText, label),
       );
-      expect(tester.widget<WorkspaceStatus>(role).tone, tone);
+      final loginText = find.descendant(of: row, matching: find.text(login));
+      expect(tester.widget<Text>(loginText).style?.color, tone.color);
+      expect(tester.widget<WorkspaceStatusText>(role).tone, tone);
+      expect(
+        find.descendant(of: row, matching: find.byType(WorkspaceStatus)),
+        findsNothing,
+      );
     }
     final scrollbar = tester.getRect(
       find.byKey(const ValueKey('instance-content-scrollbar')),
@@ -1276,6 +1284,27 @@ void main() {
       expect(find.text(command), findsOneWidget);
     }
     expect(find.text('Добавить инстанс'), findsNothing);
+    final restart = find.widgetWithText(CatalogButton, 'Перезапустить');
+    expect(tester.widget<CatalogButton>(restart).primary, isTrue);
+    expect(tester.widget<CatalogButton>(restart).danger, isTrue);
+    expect(find.text('Пройдены'), findsNothing);
+    expect(find.text('Команда отправлена'), findsNothing);
+
+    final runTests = find.bySemanticsLabel('Запустить: Тесты');
+    await tester.ensureVisible(runTests);
+    await tester.tap(runTests);
+    await tester.pumpAndSettle();
+    final submitted = find.widgetWithText(
+      WorkspaceStatusText,
+      'Команда отправлена',
+    );
+    expect(integrationTests, 1);
+    expect(submitted, findsOneWidget);
+    expect(
+      tester.getTopLeft(submitted).dy,
+      greaterThan(tester.getBottomLeft(restart).dy),
+    );
+    expect(find.text('Пройдены'), findsNothing);
 
     final overview = find.byKey(const ValueKey('instance-section-overview'));
     await tester.ensureVisible(overview);
@@ -1299,7 +1328,12 @@ void main() {
 }
 
 class _DirectoryApi extends PepeunitApi {
-  _DirectoryApi(super.origin);
+  _DirectoryApi(super.origin, {this.onTests});
+
+  final VoidCallback? onTests;
+
+  @override
+  Future<void> integrationTests(String token) async => onTests?.call();
 
   @override
   Future<InstanceOverviewResources> publicInstanceResources() async =>
@@ -1365,6 +1399,7 @@ class _DirectoryApi extends PepeunitApi {
     return InstancePortrait(
       url: '$origin$instancePath',
       version: '1.6.0',
+      testsStatus: 'Success',
       notifications: origin != 'https://devunit.pepeunit.com',
       telegram: origin == 'https://unit.pepeunit.com',
       federation: true,

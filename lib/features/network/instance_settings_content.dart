@@ -71,14 +71,16 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
         if (_saved)
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
-            child: WorkspaceStatus(
-              label: localized(
-                language,
-                'Изменения сохранены',
-                'Changes saved',
+            child: Semantics(
+              liveRegion: true,
+              child: WorkspaceStatusText(
+                label: localized(
+                  language,
+                  'Изменения сохранены',
+                  'Changes saved',
+                ),
+                tone: WorkspaceStatusTone.success,
               ),
-              tone: WorkspaceStatusTone.success,
-              live: true,
             ),
           ),
         if (values == null)

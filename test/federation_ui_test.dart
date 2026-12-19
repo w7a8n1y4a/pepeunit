@@ -168,9 +168,10 @@ void main() {
     expect(moderationReads, greaterThan(0));
     expect(pending, findsOneWidget);
     expect(blocked, findsOneWidget);
-    WorkspaceStatus status(Finder card) => tester.widget<WorkspaceStatus>(
-      find.descendant(of: card, matching: find.byType(WorkspaceStatus)),
-    );
+    WorkspaceStatusText status(Finder card) =>
+        tester.widget<WorkspaceStatusText>(
+          find.descendant(of: card, matching: find.byType(WorkspaceStatusText)),
+        );
     expect(status(self).label, 'Доверенный');
     expect(status(self).tone, WorkspaceStatusTone.success);
     expect(status(pending).tone, WorkspaceStatusTone.pending);

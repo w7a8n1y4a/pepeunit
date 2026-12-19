@@ -54,58 +54,57 @@ class _AboutPageState extends State<AboutPage> {
     final model = AppScope.of(context);
     final language = model.vault.language;
     final theme = Theme.of(context).textTheme;
+    final portrait = DetailPortrait(
+      portrait: WorkspaceSurface(
+        opacity: .6,
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: Image.asset('web/icons/Icon-192.png', fit: BoxFit.contain),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          Text('Pepeunit', style: theme.titleLarge),
+          Text(
+            localized(language, 'Версия клиента', 'Client version'),
+            style: const TextStyle(color: workspaceSecondary),
+          ),
+          const SelectableText(clientVersion),
+          Semantics(
+            link: true,
+            child: TextButton(
+              onPressed: () => model.openExternal(
+                Uri.parse('${githubSource.repository}/blob/master/LICENSE'),
+              ),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: theme.bodyMedium?.copyWith(
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+              child: Text(
+                localized(language, 'Лицензия AGPL-3.0', 'AGPL-3.0 license'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
     return WorkspacePage(
       title: localized(language, 'О приложении', 'About'),
       maxWidth: 1000,
-      child: DetailLayout(
-        side: DetailPortrait(
-          portrait: WorkspaceSurface(
-            opacity: .6,
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: Image.asset('web/icons/Icon-192.png', fit: BoxFit.contain),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 4,
-            children: [
-              Text('Pepeunit', style: theme.titleLarge),
-              Text(
-                localized(language, 'Версия клиента', 'Client version'),
-                style: const TextStyle(color: workspaceSecondary),
-              ),
-              const SelectableText(clientVersion),
-              Semantics(
-                link: true,
-                child: TextButton(
-                  onPressed: () => model.openExternal(
-                    Uri.parse('${githubSource.repository}/blob/master/LICENSE'),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(0, 32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    textStyle: theme.bodyMedium?.copyWith(
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
-                  child: Text(
-                    localized(
-                      language,
-                      'Лицензия AGPL-3.0',
-                      'AGPL-3.0 license',
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        content: Column(
+      scrollable: false,
+      child: DetailViewport(
+        side: portrait,
+        content: (context, _, compact) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 16,
           children: [
+            if (compact) portrait,
             _updates(language),
             DetailSection(
               title: localized(language, 'Нативные приложения', 'Native apps'),

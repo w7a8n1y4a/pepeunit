@@ -356,18 +356,27 @@ void main() {
       for (final row in [currentRow, neighborRow]) {
         expect(
           find.descendant(of: row, matching: find.byType(TextButton)),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: row, matching: find.byType(InkWell)),
           findsOneWidget,
         );
+        final rowAvatar = tester.widget<NetworkRowAvatar>(
+          find.descendant(of: row, matching: find.byType(NetworkRowAvatar)),
+        );
+        expect(rowAvatar.image, avatar);
       }
-      final currentDomain = find.byKey(const ValueKey('open:$devInstanceUrl'));
-      final neighborDomain = find.byKey(const ValueKey('open:$neighborUrl'));
-      final activeButton = tester.widget<CatalogButton>(currentDomain);
-      final neighborButton = tester.widget<CatalogButton>(neighborDomain);
-      expect(activeButton.primary, isTrue);
-      expect(neighborButton.primary, isFalse);
-      expect(neighborButton.label, 'neighbor.example:8080');
-      expect((neighborButton.leading as NetworkRowAvatar).image, avatar);
-      expect((activeButton.leading as NetworkRowAvatar).image, avatar);
+      final currentDomain = find.descendant(
+        of: currentRow,
+        matching: find.text(Uri.parse(devInstanceUrl).authority),
+      );
+      final neighborDomain = find.descendant(
+        of: neighborRow,
+        matching: find.text('neighbor.example:8080'),
+      );
+      expect(effectiveStyle(currentDomain).color, addColor);
+      expect(effectiveStyle(neighborDomain).color, isNot(addColor));
       final currentValues = find.descendant(
         of: currentRow,
         matching: find.byWidgetPredicate(
@@ -413,7 +422,11 @@ void main() {
       expect(find.byKey(const ValueKey('home-quick-start')), findsNothing);
       expect(find.text('Нагрузка инстанса за 7 дней'), findsNothing);
 
-      await tester.tap(neighborDomain);
+      final neighborOnline = find.descendant(
+        of: neighborRow,
+        matching: find.text('Нет'),
+      );
+      await tester.tap(neighborOnline);
       await tester.pumpAndSettle();
       expect(visited, isEmpty);
       expect(find.byType(InstancePage), findsOneWidget);

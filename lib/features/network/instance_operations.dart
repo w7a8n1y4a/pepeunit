@@ -5,10 +5,9 @@ import '../../instances/network_view.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../account/error_reader.dart';
-import '../workspace/detail_layout.dart';
 import '../workspace/catalog_page.dart';
+import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
-import 'network_chrome.dart';
 
 class InstanceOperations extends StatefulWidget {
   const InstanceOperations({super.key});
@@ -19,7 +18,7 @@ class InstanceOperations extends StatefulWidget {
 
 class _InstanceOperationsState extends State<InstanceOperations> {
   String? _pending;
-  String? _submitted;
+  var _submitted = false;
   String? _failure;
   var _confirmReboot = false;
 
@@ -93,6 +92,25 @@ class _InstanceOperationsState extends State<InstanceOperations> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
+        DetailSection(
+          title: localized(language, 'Команды инстанса', 'Instance commands'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (id, label, description, invoke) in commands)
+                if (permitted.contains(id))
+                  _command(id, label, description, invoke, language),
+            ],
+          ),
+        ),
+        if (_submitted)
+          Semantics(
+            liveRegion: true,
+            child: WorkspaceStatusText(
+              label: localized(language, 'Команда отправлена', 'Command sent'),
+              tone: WorkspaceStatusTone.success,
+            ),
+          ),
         if (_failure case final failure?)
           WorkspaceSurface(
             isError: true,
@@ -103,24 +121,6 @@ class _InstanceOperationsState extends State<InstanceOperations> {
               copyLabel: localized(language, 'Скопировать', 'Copy'),
             ),
           ),
-        DetailSection(
-          title: localized(language, 'Команды инстанса', 'Instance commands'),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (id, label, description, invoke) in commands)
-                if (permitted.contains(id))
-                  _command(
-                    id,
-                    label,
-                    description,
-                    invoke,
-                    language,
-                    status: id == 'tests' ? portrait?.testsStatus : null,
-                  ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -130,27 +130,15 @@ class _InstanceOperationsState extends State<InstanceOperations> {
     String label,
     String description,
     Future<void> Function() invoke,
-    String language, {
-    String? status,
-  }) {
+    String language,
+  ) {
     final dangerous = id == 'reboot';
-    final submitted = _submitted == id;
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 3,
       children: [
         Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
         Text(description, style: const TextStyle(color: workspaceSecondary)),
-        if (submitted || status != null)
-          WorkspaceStatus(
-            label: submitted
-                ? localized(language, 'Команда отправлена', 'Command sent')
-                : integrationTestStatusLabel(language, status!),
-            tone: submitted
-                ? WorkspaceStatusTone.success
-                : WorkspaceStatusTone.fromResult(status),
-            live: submitted,
-          ),
       ],
     );
     final action = InstanceAction(
@@ -162,6 +150,7 @@ class _InstanceOperationsState extends State<InstanceOperations> {
           ? null
           : localized(language, 'Запустить: $label', 'Run: $label'),
       busy: _pending == id,
+      primary: dangerous,
       danger: dangerous,
       onPressed: _pending != null
           ? null
@@ -213,6 +202,7 @@ class _InstanceOperationsState extends State<InstanceOperations> {
               InstanceAction(
                 hint: 'reboot',
                 label: localized(language, 'Подтвердить', 'Confirm'),
+                primary: true,
                 danger: true,
                 onPressed: () {
                   setState(() => _confirmReboot = false);
@@ -230,13 +220,13 @@ class _InstanceOperationsState extends State<InstanceOperations> {
     if (_pending != null) return;
     setState(() {
       _pending = id;
-      _submitted = null;
+      _submitted = false;
       _failure = null;
       _confirmReboot = false;
     });
     try {
       await invoke();
-      if (mounted) setState(() => _submitted = id);
+      if (mounted) setState(() => _submitted = true);
     } catch (error) {
       if (mounted) setState(() => _failure = '$error');
     } finally {

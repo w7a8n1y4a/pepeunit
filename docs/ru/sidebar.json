@@ -160,7 +160,6 @@
     "text": "Roadmap",
     "collapsed": true,
     "items": [
-      { "text": "Подготовка релиза 1.6.0", "link": "/roadmap/preparation" },
       { "text": "Федерация", "link": "/roadmap/federation" },
       { "text": "Монетизация для держателей инстансов", "link": "/roadmap/monetisation" },
       { "text": "Систем дизайн", "link": "/roadmap/system-design" },

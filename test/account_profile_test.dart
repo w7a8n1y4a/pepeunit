@@ -531,6 +531,18 @@ void main() {
       expect(notificationsRect.width, preferencesRect.width);
       expect(notificationsRect.top, preferencesRect.top);
       expect(notificationsRect.top, greaterThan(transferRect.bottom));
+      tester.view.physicalSize = const Size(1440, 560);
+      await tester.pumpAndSettle();
+      final pinnedPortrait = tester.getRect(portrait);
+      final identityTop = tester.getTopLeft(identityPanel).dy;
+      await tester.ensureVisible(preferences);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(portrait), pinnedPortrait);
+      expect(tester.getTopLeft(identityPanel).dy, lessThan(identityTop));
+      tester.view.physicalSize = const Size(1440, 900);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(identityPanel);
+      await tester.pumpAndSettle();
       expect(
         find.descendant(of: transferPanel, matching: find.text('Отправить')),
         findsOneWidget,

@@ -160,7 +160,6 @@
     "text": "Roadmap",
     "collapsed": true,
     "items": [
-      { "text": "1.6.0 release preparation", "link": "/roadmap/preparation" },
       { "text": "Federation", "link": "/roadmap/federation" },
       { "text": "Monetization for instance holders", "link": "/roadmap/monetisation" },
       { "text": "System design", "link": "/roadmap/system-design" },

@@ -393,8 +393,12 @@ void main() {
         findsOneWidget,
       );
     }
-    expect(find.widgetWithText(WorkspaceStatus, 'Пройдены'), findsOneWidget);
-    expect(find.widgetWithText(WorkspaceStatus, 'Успешно'), findsOneWidget);
+    expect(
+      find.widgetWithText(WorkspaceStatusText, 'Пройдены'),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(WorkspaceStatusText, 'Успешно'), findsOneWidget);
+    expect(find.byType(WorkspaceStatus), findsNothing);
     expect(resourceReads, 1);
     final charts = tester.widget<InstanceOverviewCharts>(
       find.byType(InstanceOverviewCharts),

@@ -7,6 +7,7 @@ import '../../units/unit.dart';
 import '../../units/unit_view.dart';
 import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
+import '../workspace/workspace_dialog.dart';
 import '../workspace/workspace_page.dart';
 
 Future<bool> showUnitConnection(
@@ -143,82 +144,53 @@ class _UnitConnectionDialogState extends State<_UnitConnectionDialog> {
   Widget build(BuildContext context) =>
       PopScope(canPop: !_submitting, child: _dialog());
 
-  Widget _dialog() => Dialog(
-    backgroundColor: Colors.transparent,
-    insetPadding: const EdgeInsets.all(14),
-    child: WorkspaceSurface(
-      padding: const EdgeInsets.all(16),
-      child: SizedBox(
-        width: 620,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            Text(
-              _t('Связать топики', 'Connect topics'),
-              style: Theme.of(context).textTheme.titleLarge,
+  Widget _dialog() => WorkspaceDialog(
+    title: _t('Связать топики', 'Connect topics'),
+    width: 620,
+    content: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        _section(false, _output),
+        _section(true, _input),
+        if (_selectInput case final input?)
+          _EndpointPicker(
+            key: ValueKey(input),
+            input: input,
+            initialUnit: _output == null && _input == null
+                ? widget.startingUnit
+                : null,
+            language: _language,
+            onSelected: (unit, io) => _select(input, unit, io),
+          ),
+        if (_failure case final failure?)
+          CatalogError(language: _language, error: failure),
+        if (_conditionalPath case final path?)
+          Text(
+            _t(
+              'Вход получит только подходящие значения поля $path.',
+              'The input will receive only matching values at $path.',
             ),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 10,
-                  children: [
-                    _section(false, _output),
-                    _section(true, _input),
-                    if (_selectInput case final input?)
-                      _EndpointPicker(
-                        key: ValueKey(input),
-                        input: input,
-                        initialUnit: _output == null && _input == null
-                            ? widget.startingUnit
-                            : null,
-                        language: _language,
-                        onSelected: (unit, io) => _select(input, unit, io),
-                      ),
-                    if (_failure case final failure?)
-                      CatalogError(language: _language, error: failure),
-                    if (_conditionalPath case final path?)
-                      Text(
-                        _t(
-                          'Вход получит только подходящие значения поля $path.',
-                          'The input will receive only matching values at $path.',
-                        ),
-                      ),
-                    if (_submitting)
-                      const LinearProgressIndicator(minHeight: 2),
-                  ],
-                ),
-              ),
-            ),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                CatalogButton(
-                  label: _t('Отмена', 'Cancel'),
-                  hint: 'button-close',
-                  onPressed: _submitting
-                      ? null
-                      : () => Navigator.of(context).pop(),
-                ),
-                CatalogButton(
-                  label: _t('Создать связь', 'Create link'),
-                  icon: Icons.link,
-                  hint: 'topic-link-add',
-                  primary: true,
-                  onPressed: _submitting || _output == null || _input == null
-                      ? null
-                      : _submit,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+          ),
+        if (_submitting) const LinearProgressIndicator(minHeight: 2),
+      ],
     ),
+    actions: [
+      CatalogButton(
+        label: _t('Отмена', 'Cancel'),
+        hint: 'button-close',
+        onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+      ),
+      CatalogButton(
+        label: _t('Создать связь', 'Create link'),
+        icon: Icons.link,
+        hint: 'topic-link-add',
+        primary: true,
+        onPressed: _submitting || _output == null || _input == null
+            ? null
+            : _submit,
+      ),
+    ],
   );
 
   Widget _section(bool input, _Endpoint? endpoint) {

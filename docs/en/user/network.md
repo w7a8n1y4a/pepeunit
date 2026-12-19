@@ -9,7 +9,7 @@ The favorite instance is the one the app works with. It holds your account, `Uni
 The button above your account in the menu shows the favorite instance's address and opens its card. If you haven't chosen one yet, `Choose instance` opens the search.
 
 1. Open `Network` and search by address. The card shows the version and trust status when available
-1. Select the domain and avatar button to open the instance card
+1. Select the instance's row to open its card. The favorite instance's domain is green
 1. `Make favorite`. If you have no account on it, the client registers one with the same key
 
 `Make favorite` and `Remove from favorites` appear next to the instance name. Use the latter to clear the instance choice.

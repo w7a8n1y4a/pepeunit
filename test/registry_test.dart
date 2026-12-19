@@ -677,7 +677,7 @@ void main() {
     expect(find.byKey(const ValueKey('repo-sync-status')), findsOneWidget);
     expect(
       tester
-          .widget<WorkspaceStatus>(
+          .widget<WorkspaceStatusText>(
             find.byKey(const ValueKey('repo-sync-status')),
           )
           .label,
@@ -702,7 +702,7 @@ void main() {
     expect(find.text('v1.3'), findsOneWidget);
     expect(
       tester
-          .widget<WorkspaceStatus>(
+          .widget<WorkspaceStatusText>(
             find.byKey(const ValueKey('repo-sync-status')),
           )
           .label,

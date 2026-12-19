@@ -166,8 +166,9 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
               key: ValueKey('user:${user.uuid}'),
               title: _login(user),
               detail: roleLabel(language, user.role),
+              detailColor: memberRoleTone(user.role).color,
               status: user.status == 'Blocked'
-                  ? WorkspaceStatus(
+                  ? WorkspaceStatusText(
                       label: memberStatusLabel(language, user.status),
                       tone: WorkspaceStatusTone.error,
                       compact: true,

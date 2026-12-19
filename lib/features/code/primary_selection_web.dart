@@ -23,6 +23,31 @@ void publishBrowserPrimarySelection(String text) {
   selection.setBaseAndExtent(node, 0, node, text.length);
 }
 
+void publishBrowserEditableSelection(
+  String value,
+  int start,
+  int end, {
+  required bool backward,
+}) {
+  final active = web.document.activeElement;
+  final direction = backward ? 'backward' : 'forward';
+  // Selecting the canvas proxy would take the selection away from the editor,
+  // even when the browser has just selected the input itself for Ctrl+A.
+  if (active.isA<web.HTMLInputElement>()) {
+    final input = active as web.HTMLInputElement;
+    if (input.value == value && input.selectionStart != null) {
+      input.setSelectionRange(start, end, direction);
+    }
+    return;
+  }
+  if (active.isA<web.HTMLTextAreaElement>()) {
+    final input = active as web.HTMLTextAreaElement;
+    if (input.value == value) input.setSelectionRange(start, end, direction);
+    return;
+  }
+  publishBrowserPrimarySelection(value.substring(start, end));
+}
+
 void Function() allowBrowserPrimaryPaste({
   required bool Function(Offset) isEditing,
   required void Function(String)? Function(Offset) pasteAt,

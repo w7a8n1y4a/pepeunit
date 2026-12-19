@@ -78,16 +78,19 @@ class NetworkDirectoryTable extends StatelessWidget {
     final avatar = NetworkRowAvatar(size: 48, image: entry.image, icon: icon);
     final title = Text(
       entry.title,
-      style: const TextStyle(fontWeight: FontWeight.w700),
+      style: TextStyle(
+        color: entry.detailTone?.color,
+        fontWeight: FontWeight.w700,
+      ),
     );
     final detail = entry.detailTone == null
         ? Text(entry.detail, style: const TextStyle(color: workspaceSecondary))
-        : WorkspaceStatus(
+        : WorkspaceStatusText(
             label: entry.detail,
             tone: entry.detailTone!,
             compact: true,
           );
-    final status = WorkspaceStatus(
+    final status = WorkspaceStatusText(
       label: entry.status,
       tone: entry.statusTone,
       compact: true,

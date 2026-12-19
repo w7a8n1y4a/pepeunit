@@ -314,12 +314,13 @@ class _InstanceDashboardContentState extends State<InstanceDashboardContent> {
   Widget _metricsFor(InstanceDashboard data, String language, _Tab tab) {
     if (!data.prometheus) {
       return SliverToBoxAdapter(
-        child: WorkspaceStatus(
+        child: WorkspaceStatusText(
           label: localized(
             language,
             'Prometheus недоступен',
             'Prometheus is unavailable',
           ),
+          tone: WorkspaceStatusTone.neutral,
         ),
       );
     }
@@ -329,12 +330,13 @@ class _InstanceDashboardContentState extends State<InstanceDashboardContent> {
     };
     if (metrics.isEmpty) {
       return SliverToBoxAdapter(
-        child: WorkspaceStatus(
+        child: WorkspaceStatusText(
           label: localized(
             language,
             'Нет метрик за период',
             'No metrics in this range',
           ),
+          tone: WorkspaceStatusTone.neutral,
         ),
       );
     }

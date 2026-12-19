@@ -27,15 +27,113 @@ class DetailLayout extends StatelessWidget {
           children: [side, content],
         );
       }
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 20,
+      return _DetailColumns(side: side, content: content);
+    },
+  );
+}
+
+/// Gives detail cards a fixed sidebar and a bounded content viewport.
+class DetailViewport extends StatelessWidget {
+  const DetailViewport({
+    required this.content,
+    this.side,
+    this.compactNavigation,
+    this.controller,
+    this.scrollContent = true,
+    this.scrollSidebar = true,
+    this.minimumWidth = detailSideMinWidth,
+    this.gap = 20,
+    this.contentPadding,
+    super.key,
+  });
+
+  final Widget Function(BuildContext, BoxConstraints, bool compact) content;
+  final Widget? side;
+  final Widget? compactNavigation;
+  final ScrollController? controller;
+  final bool scrollContent;
+  final bool scrollSidebar;
+  final double minimumWidth;
+  final double gap;
+  final EdgeInsetsGeometry? contentPadding;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, viewport) {
+      final sidebar = side;
+      final short = viewport.maxHeight < 70;
+      final compact =
+          sidebar == null || short || viewport.maxWidth < minimumWidth;
+      final body = LayoutBuilder(
+        builder: (context, bounds) {
+          final child = content(context, bounds, compact);
+          return scrollContent
+              ? SingleChildScrollView(
+                  primary: false,
+                  controller: controller,
+                  padding: contentPadding,
+                  child: child,
+                )
+              : child;
+        },
+      );
+      if (!compact) {
+        return _DetailColumns(
+          gap: gap,
+          side: scrollSidebar
+              ? SingleChildScrollView(primary: false, child: sidebar)
+              : sidebar,
+          content: body,
+        );
+      }
+      final navigation = compactNavigation;
+      if (navigation == null || short) return body;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
         children: [
-          SizedBox(width: detailPortraitWidth, child: side),
-          Expanded(child: content),
+          navigation,
+          Expanded(child: body),
         ],
       );
     },
+  );
+}
+
+class _DetailColumns extends StatelessWidget {
+  const _DetailColumns({
+    required this.side,
+    required this.content,
+    this.gap = 20,
+  });
+
+  final Widget side;
+  final Widget content;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: gap,
+    children: [
+      SizedBox(width: detailPortraitWidth, child: side),
+      Expanded(child: content),
+    ],
+  );
+}
+
+class DetailNavigation extends StatelessWidget {
+  const DetailNavigation({required this.links, super.key});
+
+  final List<Widget> links;
+
+  @override
+  Widget build(BuildContext context) => WorkspaceSurface(
+    padding: const EdgeInsets.all(6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: links,
+    ),
   );
 }
 

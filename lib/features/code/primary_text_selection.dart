@@ -109,7 +109,12 @@ class _PrimaryTextSelectionState extends State<PrimaryTextSelection> {
     _selected = text;
     if (text == null) return;
     if (kIsWeb) {
-      publishBrowserPrimarySelection(text);
+      publishBrowserEditableSelection(
+        value.text,
+        selection.start,
+        selection.end,
+        backward: selection.baseOffset > selection.extentOffset,
+      );
     } else {
       await _primary<void>('setPrimarySelection', text);
     }

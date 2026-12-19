@@ -9,7 +9,7 @@ import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../units/unit.dart';
 import '../workspace/catalog_page.dart';
-import '../workspace/workspace_page.dart';
+import '../workspace/workspace_dialog.dart';
 import 'dashboard_editor_chrome.dart';
 import 'dashboard_source_picker.dart';
 import 'dashboard_tile_editor.dart' show DashboardTileEdit;
@@ -592,40 +592,17 @@ class _TransferDialog extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => Dialog(
-    backgroundColor: Colors.transparent,
-    insetPadding: const EdgeInsets.all(14),
-    child: Theme(
-      data: dashboardEditorTheme(context),
-      child: WorkspaceSurface(
-        padding: const EdgeInsets.all(16),
-        child: SizedBox(
-          width: 580,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleLarge),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 8,
-                    children: content,
-                  ),
-                ),
-              ),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: actions,
-              ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => Theme(
+    data: dashboardEditorTheme(context),
+    child: WorkspaceDialog(
+      title: title,
+      width: 580,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: content,
       ),
+      actions: actions,
     ),
   );
 }

@@ -16,6 +16,7 @@ import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_select.dart';
 import 'credentials_page.dart';
 
 class RepoPage extends StatefulWidget {
@@ -35,6 +36,7 @@ class RepoPage extends StatefulWidget {
 }
 
 class _RepoPageState extends State<RepoPage> {
+  final _contentScroll = ScrollController(keepScrollOffset: false);
   RegistryRepo? _repo;
   String? _failure;
   late var _credentials = widget.showCredentials;
@@ -69,6 +71,7 @@ class _RepoPageState extends State<RepoPage> {
   @override
   void dispose() {
     _stopWatch();
+    _contentScroll.dispose();
     super.dispose();
   }
 
@@ -101,6 +104,13 @@ class _RepoPageState extends State<RepoPage> {
     final status = _syncFooter(language, repo);
     final syncError = repo?.syncError?.trim() ?? '';
     final syncFailed = repo?.syncStatus == 'Error' || syncError.isNotEmpty;
+    final portrait = repo == null ? null : _portrait(repo, language);
+    void showCredentials(bool value) {
+      if (_credentials == value) return;
+      if (_contentScroll.hasClients) _contentScroll.jumpTo(0);
+      setState(() => _credentials = value);
+    }
+
     return WorkspacePage(
       title: title,
       onBack: () => popOrHome(context),
@@ -137,98 +147,106 @@ class _RepoPageState extends State<RepoPage> {
                     ),
             )
           : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
-        children: [
-          if (_loading || _pending != null)
-            const LinearProgressIndicator(minHeight: 2),
-          if (_failure case final failure?)
-            CatalogError(language: language, error: failure),
-          if (repo != null) ...[
-            _syncTile(
-              language,
-              status,
-              syncError,
-              lastSync: repo.syncLast,
-              tone: syncFailed
-                  ? WorkspaceStatusTone.error
-                  : _syncUntil != null || repo.syncStatus == 'Updating'
-                  ? WorkspaceStatusTone.pending
-                  : repo.syncStatus == 'Updated'
-                  ? WorkspaceStatusTone.success
-                  : WorkspaceStatusTone.neutral,
-            ),
-            DetailLayout(
-              side: Column(
+      scrollable: false,
+      child: DetailViewport(
+        controller: _contentScroll,
+        side: repo == null
+            ? null
+            : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 12,
                 children: [
-                  _portrait(repo, language),
+                  ?portrait,
                   if (private)
-                    WorkspaceSurface(
-                      padding: const EdgeInsets.all(6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          DetailLink(
-                            label: versionsTitle,
-                            icon: Icons.sell_outlined,
-                            hint: 'versions',
-                            selected: !credentials,
-                            onPressed: () =>
-                                setState(() => _credentials = false),
-                          ),
-                          DetailLink(
-                            label: credentialsTitle,
-                            icon: Icons.key_outlined,
-                            hint: 'credentials',
-                            selected: credentials,
-                            onPressed: () =>
-                                setState(() => _credentials = true),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-              content: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 16,
-                children: [
-                  if (credentials)
-                    DetailSection(
-                      title: credentialsTitle,
-                      child: CredentialsPage(uuid: widget.uuid, embedded: true),
-                    )
-                  else ...[
-                    _manifestDetails(repo, language),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 12,
-                      children: [
-                        _heading(context, versionsTitle),
-                        RepositoryTagsPage(
-                          key: ValueKey(widget.uuid),
-                          repoUuid: widget.uuid,
-                          repository: repo,
-                          branch: widget.initialBranch,
-                          branches: repo.branches,
-                          pick: false,
-                          scope: scaleTickMax,
-                          path: '/registry/repo/${widget.uuid}/versions',
-                          embedded: true,
-                          refreshRevision: _versionsRevision,
+                    DetailNavigation(
+                      links: [
+                        DetailLink(
+                          label: versionsTitle,
+                          icon: Icons.sell_outlined,
+                          hint: 'versions',
+                          selected: !credentials,
+                          onPressed: () => showCredentials(false),
+                        ),
+                        DetailLink(
+                          label: credentialsTitle,
+                          icon: Icons.key_outlined,
+                          hint: 'credentials',
+                          selected: credentials,
+                          onPressed: () => showCredentials(true),
                         ),
                       ],
                     ),
-                  ],
-                  if (owned && repo.childUnitCount == 0) _deletion(language),
                 ],
               ),
-            ),
+        compactNavigation: !private
+            ? null
+            : WorkspaceSelect<bool>(
+                label: localized(
+                  language,
+                  'Раздел репозитория',
+                  'Repository section',
+                ),
+                value: credentials,
+                options: [
+                  WorkspaceSelectOption(false, versionsTitle),
+                  WorkspaceSelectOption(true, credentialsTitle),
+                ],
+                onChanged: showCredentials,
+              ),
+        content: (context, _, compact) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
+          children: [
+            if (_loading || _pending != null)
+              const LinearProgressIndicator(minHeight: 2),
+            if (_failure case final failure?)
+              CatalogError(language: language, error: failure),
+            if (repo != null) ...[
+              _syncTile(
+                language,
+                status,
+                syncError,
+                lastSync: repo.syncLast,
+                tone: syncFailed
+                    ? WorkspaceStatusTone.error
+                    : _syncUntil != null || repo.syncStatus == 'Updating'
+                    ? WorkspaceStatusTone.pending
+                    : repo.syncStatus == 'Updated'
+                    ? WorkspaceStatusTone.success
+                    : WorkspaceStatusTone.neutral,
+              ),
+              if (compact) ?portrait,
+              if (credentials)
+                DetailSection(
+                  title: credentialsTitle,
+                  child: CredentialsPage(uuid: widget.uuid, embedded: true),
+                )
+              else ...[
+                _manifestDetails(repo, language),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    _heading(context, versionsTitle),
+                    RepositoryTagsPage(
+                      key: ValueKey(widget.uuid),
+                      repoUuid: widget.uuid,
+                      repository: repo,
+                      branch: widget.initialBranch,
+                      branches: repo.branches,
+                      pick: false,
+                      scope: scaleTickMax,
+                      path: '/registry/repo/${widget.uuid}/versions',
+                      embedded: true,
+                      refreshRevision: _versionsRevision,
+                    ),
+                  ],
+                ),
+              ],
+              if (owned && repo.childUnitCount == 0) _deletion(language),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -258,7 +276,7 @@ class _RepoPageState extends State<RepoPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 5,
         children: [
-          WorkspaceStatus(
+          WorkspaceStatusText(
             label: repoAccessLabel(language, repo.public),
             tone: WorkspaceStatusTone.fromVisibility(
               repo.public ? 'Public' : 'Private',
@@ -340,7 +358,7 @@ class _RepoPageState extends State<RepoPage> {
                     runSpacing: 6,
                     children: [
                       for (final platform in manifest.platforms)
-                        WorkspaceStatus(label: platform, compact: true),
+                        WorkspaceStatusText(label: platform, compact: true),
                     ],
                   ),
                 ],
@@ -384,7 +402,7 @@ class _RepoPageState extends State<RepoPage> {
               context,
               localized(language, 'Синхронизация', 'Synchronization'),
             ),
-            WorkspaceStatus(
+            WorkspaceStatusText(
               key: const ValueKey('repo-sync-status'),
               label: status == null || status.isEmpty ? '—' : status,
               tone: tone,

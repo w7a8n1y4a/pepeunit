@@ -10,6 +10,7 @@ import '../../locale/languages.dart';
 import '../code/code_modal.dart';
 import '../dashboards/dashboard_editor_chrome.dart';
 import '../workspace/catalog_page.dart';
+import '../workspace/workspace_dialog.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 
@@ -355,39 +356,16 @@ class _LogFilterDialog extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = dashboardEditorTheme(context);
-    return Theme(
-      data: theme,
-      child: Dialog(
-        insetPadding: const EdgeInsets.all(16),
-        constraints: const BoxConstraints(maxWidth: 480),
-        backgroundColor: Colors.transparent,
-        child: WorkspaceSurface(
-          opacity: modalFillOpacity,
-          padding: const EdgeInsets.all(16),
-          child: SingleChildScrollView(
-            primary: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 14,
-              children: [
-                Text(title, style: theme.textTheme.titleLarge),
-                content,
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: actions,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Theme(
+    data: dashboardEditorTheme(context),
+    child: WorkspaceDialog(
+      title: title,
+      width: 448,
+      opacity: modalFillOpacity,
+      content: content,
+      actions: actions,
+    ),
+  );
 }
 
 class _LogConsole extends StatelessWidget {

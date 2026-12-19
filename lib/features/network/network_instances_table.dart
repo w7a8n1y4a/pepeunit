@@ -6,11 +6,11 @@ import 'package:flutter/material.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
+import '../../hive/hint.dart';
 import '../../instances/dashboard.dart';
 import '../../instances/instance.dart';
 import '../../library/updates.dart' show compareVersions;
 import '../../locale/languages.dart';
-import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'network_chrome.dart';
@@ -272,7 +272,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
           return ScrollConfiguration(
             behavior: ScrollConfiguration.of(context)
                 .copyWith(scrollbars: false),
-            child: table,
+            child: Material(type: MaterialType.transparency, child: table),
           );
         },
       );
@@ -370,26 +370,24 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     );
     String t(String ru, String en) => localized(language, ru, en);
     final cells = [
-      SizedBox(
-        height: height - 4,
-        width: double.infinity,
-        child: CatalogButton(
-          key: ValueKey('open:${peer.url}'),
-          label: domain,
-          semanticLabel: [
-            t('Карточка $domain', '$domain card'),
-            if (selected) t('Текущий инстанс', 'Current instance'),
-            if (trust != null && trust != 'Trust') trustLabel(language, trust),
-          ].join(' · '),
-          hint: 'open',
-          fullWidth: true,
-          primary: selected,
-          leading: NetworkRowAvatar(
-            image: model.iconOf(url),
-            icon: 'assets/icons/objects/instance.svg',
-            size: 24,
-          ),
-          onPressed: site == null ? null : () => widget.open(url),
+      Semantics(
+        key: ValueKey('open:${peer.url}'),
+        label: [
+          domain,
+          if (selected) t('Избранный инстанс', 'Favorite instance'),
+          if (trust != null && trust != 'Trust') trustLabel(language, trust),
+        ].join(' · '),
+        excludeSemantics: true,
+        child: Row(
+          spacing: 8,
+          children: [
+            NetworkRowAvatar(
+              image: model.iconOf(url),
+              icon: 'assets/icons/objects/instance.svg',
+              size: 24,
+            ),
+            Expanded(child: value(domain, color: selected ? addColor : null)),
+          ],
         ),
       ),
       switch (peer.isUp) {
@@ -405,17 +403,34 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
       value(_date(peer.lastCheckedAt, withTime: true), lines: 2),
       value(_date(peer.firstSeenAt)),
     ];
+    final open = site == null ? null : () => widget.open(url);
+    final values = Row(
+      children: [
+        for (final (index, cell) in cells.indexed) _cell(widths[index], cell),
+      ],
+    );
     return SizedBox(
       key: ValueKey('network-row:${peer.url}'),
       height: height,
       child: DecoratedBox(
         decoration: _rowDivider,
-        child: Row(
-          children: [
-            for (final (index, cell) in cells.indexed)
-              _cell(widths[index], cell),
-          ],
-        ),
+        child: open == null
+            ? values
+            : HintTarget(
+                id: 'open',
+                title: domain,
+                color: selected ? addColor : hexMuted,
+                preferHintOnText: true,
+                child: Semantics(
+                  link: true,
+                  onTap: open,
+                  child: InkWell(
+                    onTap: open,
+                    excludeFromSemantics: true,
+                    child: values,
+                  ),
+                ),
+              ),
       ),
     );
   }

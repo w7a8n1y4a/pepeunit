@@ -193,9 +193,9 @@ void main() {
     expect(desktop[3].right, closeTo(flagsBounds.right, 1));
     final tab = find.byKey(const ValueKey('instance-sections'));
     final back = find.byKey(const ValueKey('workspace-back'));
-    final passed = find.widgetWithText(WorkspaceStatus, 'Пройдены');
+    final passed = find.widgetWithText(WorkspaceStatusText, 'Пройдены');
     expect(
-      tester.widget<WorkspaceStatus>(passed).tone,
+      tester.widget<WorkspaceStatusText>(passed).tone,
       WorkspaceStatusTone.success,
     );
     expect(

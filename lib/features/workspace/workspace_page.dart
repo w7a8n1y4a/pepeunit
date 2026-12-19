@@ -13,6 +13,7 @@ import 'workspace_selection.dart';
 
 const workspaceBorder = Color(0xFF414149);
 const workspaceSecondary = Color(0xFFC0C0C9);
+const workspaceFillOpacity = .84;
 
 void forwardWorkspaceWheel(
   ScrollController controller,
@@ -83,7 +84,7 @@ class WorkspaceSurface extends StatelessWidget {
     required this.child,
     this.padding = EdgeInsets.zero,
     this.color,
-    this.opacity = 0.84,
+    this.opacity = workspaceFillOpacity,
     this.grain,
     this.isolateGrainPaint = true,
     this.isError = false,
@@ -167,34 +168,58 @@ class WorkspaceStatus extends StatelessWidget {
   final bool live;
   final bool compact;
 
-  static const _compactSize = 14.0;
   static const _compactInset = 3.0;
+
+  @override
+  Widget build(BuildContext context) => WorkspaceSurface(
+    color: tone == WorkspaceStatusTone.neutral
+        ? workspaceBorder
+        : tone.color.withValues(alpha: .5),
+    padding: EdgeInsets.symmetric(
+      horizontal: compact ? 8 : 12,
+      vertical: compact ? _compactInset : 7,
+    ),
+    child: WorkspaceStatusText(
+      label: label,
+      tone: tone,
+      compact: compact,
+      live: live,
+    ),
+  );
+}
+
+class WorkspaceStatusText extends StatelessWidget {
+  const WorkspaceStatusText({
+    required this.label,
+    this.tone = WorkspaceStatusTone.neutral,
+    this.compact = false,
+    this.live = false,
+    super.key,
+  });
+
+  final String label;
+  final WorkspaceStatusTone tone;
+  final bool compact;
+  final bool live;
+
+  static const _compactSize = 14.0;
   static const _lineHeight = 1.2;
 
   static double compactHeight(TextScaler scaler) =>
-      scaler.scale(_compactSize) * _lineHeight + 2 * _compactInset;
+      scaler.scale(_compactSize) * _lineHeight;
 
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: live,
-    child: WorkspaceSurface(
-      color: tone == WorkspaceStatusTone.neutral
-          ? workspaceBorder
-          : tone.color.withValues(alpha: .5),
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 8 : 12,
-        vertical: compact ? _compactInset : 7,
-      ),
-      child: Text(
-        label,
-        maxLines: compact ? 1 : null,
-        overflow: compact ? TextOverflow.ellipsis : null,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-          color: tone.color,
-          fontSize: compact ? _compactSize : 16,
-          height: _lineHeight,
-          fontWeight: FontWeight.w600,
-        ),
+    child: Text(
+      label,
+      maxLines: compact ? 1 : null,
+      overflow: compact ? TextOverflow.ellipsis : null,
+      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+        color: tone.color,
+        fontSize: compact ? _compactSize : 16,
+        height: _lineHeight,
+        fontWeight: FontWeight.w600,
       ),
     ),
   );
