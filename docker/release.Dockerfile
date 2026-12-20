@@ -66,6 +66,7 @@ COPY --chown=flutter:flutter assets/ assets/
 COPY --chown=flutter:flutter docs/ docs/
 COPY --chown=flutter:flutter tooltip/ tooltip/
 COPY --chown=flutter:flutter linux/ linux/
+COPY --chown=flutter:flutter web/ web/
 COPY docker/package-native.sh docker/package-native.sh
 
 ENTRYPOINT ["bash", "docker/package-native.sh"]
