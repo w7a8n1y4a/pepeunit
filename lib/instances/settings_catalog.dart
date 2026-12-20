@@ -43,7 +43,7 @@ class SettingCategory {
     this.links = const [],
     this.icon = 'assets/icons/actions/settings.svg',
     this.requires = const [],
-    this.flagNeedsFields = false,
+    this.flagRequiredFields = const {},
   });
 
   final String id;
@@ -59,8 +59,8 @@ class SettingCategory {
   /// Flag keys that must be true before this screen can be opened.
   final List<String> requires;
 
-  /// Bool cells stay disabled until every other field on this screen is valid.
-  final bool flagNeedsFields;
+  /// Input keys that must be filled in and valid to toggle a bool cell.
+  final Set<String> flagRequiredFields;
 }
 
 const _bool = 'bool';
@@ -585,7 +585,11 @@ final settingCategories = <SettingCategory>[
     id: 'telegram-link',
     titles: {'ru': 'Подключение', 'en': 'Connection'},
     icon: 'assets/icons/objects/key.svg',
-    flagNeedsFields: true,
+    flagRequiredFields: {
+      'pu_telegram_token',
+      'pu_telegram_bot_mode',
+      'pu_telegram_bot_link',
+    },
     fields: [
       _flag('pu_ff_telegram_bot_enable', 'Бот Вкл ?', 'Bot on?'),
       _line(
@@ -700,17 +704,12 @@ bool settingSectionOpen(SettingCategory category, Map<String, Object?> values) {
 
 /// True when a bool cell on [category] may be toggled.
 ///
-/// Screens without [SettingCategory.flagNeedsFields] are always ready.
-/// Otherwise every non-bool field must already hold a valid value.
+/// Each field required by the flag must already hold a valid value.
 bool settingFieldsReady(SettingCategory category, Map<String, Object?> values) {
-  if (!category.flagNeedsFields) return true;
   for (final field in category.fields) {
-    if (field.kind == 'bool') continue;
-    final raw = values[field.key];
-    if (raw == null) return false;
-    final text = '$raw'.trim();
-    if (text.isEmpty) return false;
-    if (parseSetting(field, text) == null) return false;
+    if (!category.flagRequiredFields.contains(field.key)) continue;
+    final text = '${values[field.key] ?? ''}'.trim();
+    if (text.isEmpty || parseSetting(field, text) == null) return false;
   }
   return true;
 }

@@ -167,6 +167,8 @@ pu_notification_telegram_user_interval_seconds | 2 | 1..60 | Minimum interval be
 
 ## Telegram Bot
 
+In `Settings` → `Telegram Bot` → `Connection`, save the bot token, link, and mode, then turn on `Bot on?`. Enter a proxy URL only if the server connects to Telegram through a proxy. After saving the flag, [restart the server](#applying-changes). In `pooling` mode, the Backend log entry `Telegram polling started` confirms startup.
+
 Setting | Default | Purpose
 -- | -- | --
 pu_telegram_token | empty | Bot token from `@BotFather`, like `123456:ABC-def`

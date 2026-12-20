@@ -627,6 +627,23 @@ void main() {
     );
   });
 
+  test('Telegram polling can be enabled without a proxy', () {
+    final connection = settingCategory('telegram-link')!;
+    const settings = {
+      'pu_ff_telegram_bot_enable': false,
+      'pu_telegram_token': '123456:ABC-def',
+      'pu_telegram_bot_mode': 'pooling',
+      'pu_telegram_bot_link': 'https://t.me/bot',
+      'pu_telegram_git_hash_length': 8,
+      'pu_telegram_proxy_url': '',
+    };
+    expect(settingFieldsReady(connection, settings), isTrue);
+    expect(
+      settingFieldsReady(connection, {...settings, 'pu_telegram_bot_link': ''}),
+      isFalse,
+    );
+  });
+
   test('peer pages stop at the reported total', () async {
     final seen = <int>[];
     final urls = await collectPages<String>(
