@@ -59,19 +59,21 @@ variables:
 
 stages:
   - build
+  - deploy
+  - test
   - security
-  - deploy_dev
   - tag
 
 security:trivy_repo:
   extends: .trivy
   stage: security
-  needs: []
+  dependencies: []
   allow_failure: true
+  when: always
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-    - if: $CI_COMMIT_REF_NAME == "master"
+    - if: $CI_COMMIT_BRANCH && $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_COMMIT_BRANCH == "master"
   script:
     - >
       trivy fs
@@ -97,12 +99,13 @@ security:trivy_repo:
 security:osv_repo:
   extends: .osv
   stage: security
-  needs: []
+  dependencies: []
   allow_failure: true
+  when: always
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-    - if: $CI_COMMIT_REF_NAME == "master"
+    - if: $CI_COMMIT_BRANCH && $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_COMMIT_BRANCH == "master"
   script:
     - osv_scanner scan source -L pubspec.lock --format json --output-file osv-repo.json || true
     - osv_scanner scan source -L pubspec.lock
@@ -115,12 +118,13 @@ security:osv_repo:
 security:semgrep_repo:
   extends: .semgrep
   stage: security
-  needs: []
+  dependencies: []
   allow_failure: true
+  when: always
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-    - if: $CI_COMMIT_REF_NAME == "master"
+    - if: $CI_COMMIT_BRANCH && $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_COMMIT_BRANCH == "master"
   script:
     - >
       semgrep scan
@@ -141,12 +145,11 @@ security:semgrep_repo:
 security:trivy_image:
   extends: .trivy
   stage: security
-  needs: ["build:image:master"]
+  dependencies: []
   allow_failure: true
   rules:
-    - if: $CI_COMMIT_REF_NAME == "master" && $CI_PIPELINE_SOURCE != "merge_request_event"
-      when: on_success
-    - when: never
+    - if: $CI_COMMIT_BRANCH == "master"
+      when: always
   script:
     - export TRIVY_USERNAME=$CI_REGISTRY_USER_MAIN TRIVY_PASSWORD=$CI_ACCESS_TOKEN
     - >
@@ -174,7 +177,7 @@ build:image:master:
   tags:
     - shell-build-runer
   rules:
-    - if: $CI_COMMIT_REF_NAME == "master" && $CI_PIPELINE_SOURCE != "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "master"
       when: on_success
     - when: never
   before_script:
@@ -186,13 +189,13 @@ build:image:master:
     - docker image rm "$DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG" || true
 
 deploy_dev:image:master:
-  stage: deploy_dev
+  stage: deploy
   tags:
     - shell-runer
   variables:
     PROJ: pu-web-dev
   rules:
-    - if: $CI_COMMIT_REF_NAME == "master" && $CI_PIPELINE_SOURCE != "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "master"
       when: on_success
     - when: never
   before_script:
@@ -203,6 +206,27 @@ deploy_dev:image:master:
     - docker rm $PROJ || echo $?
     - docker run -d --name="$PROJ" -p 5501:80 --restart=always --env INSTANCE_URL "$DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG"
     - docker system prune -a -f
+
+test:flutter:
+  stage: test
+  tags:
+    - shell-build-runer
+  variables:
+    PEPEUNIT_FLUTTER_TEST_IMAGE: pepeunit-client-test/$CI_PROJECT_ID:$CI_JOB_ID
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH != "master" && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+  script:
+    - docker build --platform linux/amd64 --force-rm --target flutter -t "$PEPEUNIT_FLUTTER_TEST_IMAGE" .
+    - >-
+      docker run --rm --platform linux/amd64 --name "pepeunit-client-test-$CI_JOB_ID"
+      --mount "type=bind,source=$CI_PROJECT_DIR/test,target=/app/test,readonly"
+      "$PEPEUNIT_FLUTTER_TEST_IMAGE" flutter test --no-pub --reporter expanded
+  after_script:
+    - docker container rm -f "pepeunit-client-test-$CI_JOB_ID" 2>/dev/null || true
+    - docker image rm "$PEPEUNIT_FLUTTER_TEST_IMAGE" || true
 
 # Native jobs upload immutable packages before cleaning their isolated resources.
 .tag_base:

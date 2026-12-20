@@ -1,4 +1,4 @@
-FROM debian:bookworm-slim AS builder
+FROM debian:bookworm-slim AS flutter
 
 ENV DEBIAN_FRONTEND=noninteractive \
     FLUTTER_HOME=/opt/flutter \
@@ -36,6 +36,9 @@ COPY --chown=flutter:flutter assets/ assets/
 COPY --chown=flutter:flutter docs/ docs/
 COPY --chown=flutter:flutter tooltip/ tooltip/
 COPY --chown=flutter:flutter web/ web/
+
+FROM flutter AS builder
+
 COPY --chown=flutter:flutter docker/stamp-web.sh docker/stamp-web.sh
 
 ARG CLIENT_VERSION=1.6.0
