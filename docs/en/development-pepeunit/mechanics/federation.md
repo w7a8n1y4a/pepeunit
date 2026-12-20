@@ -19,7 +19,7 @@ At startup, the server adds its own URL to `peers` with status `Trust` if the en
 
 ## How an instance polls peers
 
-The server reads the profile, addresses, and public repositories from trusted peers. Scheduled polling starts hourly with a random delay of up to an hour. A successful poll records the state and latency. Discovered addresses are added as `Pending` and discovered public Repos enter the local catalog. `pu_instance_retention_days` controls when an unresponsive trusted peer is retried and removed.
+The server reads the profile, addresses, and public repositories from trusted peers. At startup, it checks its own trusted URL if it has no successful poll yet. Scheduled polling starts hourly with a random delay of up to an hour. A successful poll records the state and latency. Discovered addresses are added as `Pending` and discovered public Repos enter the local catalog. `pu_instance_retention_days` controls when an unresponsive trusted peer is retried and removed.
 
 ## What an Admin can do
 
