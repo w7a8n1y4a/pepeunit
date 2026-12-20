@@ -18,7 +18,7 @@ An `Admin` manages account statuses and [peers](/development-pepeunit/mechanics/
 
 ### Owner
 
-One user is the instance `Owner`. A server administrator assigns it with [`pepeunit set-owner`](/deployment/docker/deploy#registration-and-owner). The owner grants and revokes `Admin`, changes [settings](/deployment/instance-settings), reads resources, sets the instance icon, and restarts the server.
+One user is the instance `Owner`. For a Docker deployment, an operator with access to the `backend` container runs [`pepeunit set-owner`](/deployment/docker/deploy#registration-and-owner) to assign the role. The owner grants and revokes `Admin`, changes [settings](/deployment/instance-settings), reads resources, sets the instance icon, and restarts the server.
 
 ## Agents
 

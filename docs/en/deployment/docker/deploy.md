@@ -57,18 +57,20 @@ Check the service status with `docker compose ps` and open the web client at the
 
 ## Registration and Owner
 
-Open the web client at `PU_DOMAIN`, register an [account](/user/account), and save the private key. Look up the account's UUID.
+Open the web client at `PU_DOMAIN`, register an [account](/user/account), and save the private key. New accounts start with the `User` role.
+
+Run the following commands as an operator with Docker access on the instance host. From the `pepeunit_deploy` directory, look up the account's UUID by login. The account must have `Active` status.
 
 ```bash
-docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT uuid, login, role, create_datetime FROM users ORDER BY create_datetime DESC;"'
+docker compose exec -T postgres sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT uuid, login, role, status FROM users ORDER BY create_datetime DESC;"'
 ```
 
-Substitute the account UUID for `USER_UUID` and assign the instance owner from the Compose project directory.
+Replace `USER_UUID` with the account UUID. Compose runs the server binary's `set-owner` subcommand inside the running `backend` container.
 
 ```bash
-docker compose exec backend /app/bin/pepeunit set-owner USER_UUID
+docker compose exec -T backend /app/bin/pepeunit set-owner USER_UUID
 ```
 
-For a server running from source, run `./bin/pepeunit set-owner USER_UUID` in the `pepeunit_server` directory.
+On success, the command prints `Owner set:` with the login and UUID. If the instance already had an owner, that account returns to the `User` role. Reload the web page or reopen the app to pick up the new role, then open [instance settings](/deployment/instance-settings).
 
-Each instance has one `Owner`. When the owner changes, the previous owner receives the `User` role. Open the [instance settings](/deployment/instance-settings) with the assigned account.
+Docker access controls who can assign `Owner` on a Compose deployment. When [running from source](/deployment/dependencies/backend#starting-from-the-console), run `./bin/pepeunit set-owner USER_UUID` in the `pepeunit_server` directory using that instance's environment.

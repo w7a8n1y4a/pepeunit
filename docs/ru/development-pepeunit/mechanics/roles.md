@@ -18,7 +18,7 @@
 
 ### Owner
 
-На инстансе один `Owner`. Администратор сервера назначает его через [`pepeunit set-owner`](/deployment/docker/deploy#регистрация-и-owner). Владелец выдаёт и отзывает `Admin`, меняет [настройки](/deployment/instance-settings), смотрит ресурсы, устанавливает иконку и перезапускает сервер.
+На инстансе один `Owner`. В Docker его назначает оператор с доступом к контейнеру `backend` через [`pepeunit set-owner`](/deployment/docker/deploy#регистрация-и-owner). Владелец выдаёт и отзывает `Admin`, меняет [настройки](/deployment/instance-settings), смотрит ресурсы, устанавливает иконку и перезапускает сервер.
 
 ## Агенты
 

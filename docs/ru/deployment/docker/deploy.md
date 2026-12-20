@@ -57,18 +57,20 @@ docker compose logs -f backend
 
 ## Регистрация и Owner
 
-Откройте веб-клиент по адресу `PU_DOMAIN`, зарегистрируйте [аккаунт](/user/account) и сохраните приватный ключ. Узнайте UUID аккаунта.
+Откройте веб-клиент по адресу `PU_DOMAIN`, зарегистрируйте [аккаунт](/user/account) и сохраните приватный ключ. Новый аккаунт получает роль `User`.
+
+Следующие команды выполняет оператор с доступом к Docker на хосте инстанса. Из каталога `pepeunit_deploy` найдите UUID нужного аккаунта по логину. У аккаунта должен быть статус `Active`.
 
 ```bash
-docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT uuid, login, role, create_datetime FROM users ORDER BY create_datetime DESC;"'
+docker compose exec -T postgres sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT uuid, login, role, status FROM users ORDER BY create_datetime DESC;"'
 ```
 
-Подставьте UUID аккаунта вместо `USER_UUID` и назначьте владельца из каталога проекта Compose.
+Подставьте UUID вместо `USER_UUID`. Compose запустит подкоманду `set-owner` серверного бинарника внутри работающего контейнера `backend`.
 
 ```bash
-docker compose exec backend /app/bin/pepeunit set-owner USER_UUID
+docker compose exec -T backend /app/bin/pepeunit set-owner USER_UUID
 ```
 
-Если сервер запущен из исходников, выполните `./bin/pepeunit set-owner USER_UUID` из каталога `pepeunit_server`.
+При успехе команда выведет `Owner set:` с логином и UUID. Если у инстанса уже был владелец, он получит роль `User`. Перезагрузите веб-страницу или заново откройте приложение, чтобы клиент перечитал роль, затем откройте [настройки инстанса](/deployment/instance-settings).
 
-Роль `Owner` одна на инстанс. При смене владельца прежний получает роль `User`. Откройте [настройки инстанса](/deployment/instance-settings) под назначенным аккаунтом.
+При развёртывании через Compose назначение `Owner` доступно оператору с правом запуска команд в контейнере. Для [запуска из исходников](/deployment/dependencies/backend#запуск-из-консоли) используйте `./bin/pepeunit set-owner USER_UUID` из каталога `pepeunit_server` с окружением этого инстанса.
