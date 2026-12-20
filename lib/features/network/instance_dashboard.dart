@@ -20,6 +20,8 @@ class InstanceDashboardContent extends StatefulWidget {
     required this.owner,
     required this.onLimits,
     required this.scrollController,
+    this.scrollHeader,
+    this.scrollPadding = EdgeInsets.zero,
     this.showLimits = false,
     super.key,
   });
@@ -28,6 +30,8 @@ class InstanceDashboardContent extends StatefulWidget {
   final bool showLimits;
   final VoidCallback onLimits;
   final ScrollController scrollController;
+  final Widget? scrollHeader;
+  final EdgeInsetsGeometry scrollPadding;
 
   @override
   State<InstanceDashboardContent> createState() =>
@@ -171,29 +175,36 @@ class _InstanceDashboardContentState extends State<InstanceDashboardContent> {
     final model = AppScope.of(context);
     final language = model.vault.language;
     final tab = _tab;
+    final header = widget.scrollHeader;
     String t(String ru, String en) => localized(language, ru, en);
-    final tabs = Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final (item, label, icon) in [
-          (_Tab.backend, 'Backend', Icons.monitor_heart_outlined),
-          (_Tab.docker, 'Docker', Icons.view_in_ar_outlined),
-          (_Tab.emqx, 'EMQX', Icons.hub_outlined),
-          if (widget.owner) ...[
-            (_Tab.logs, t('Журналы', 'Logs'), Icons.receipt_long_outlined),
-            (_Tab.limits, t('Лимиты', 'Limits'), Icons.speed),
-          ],
-        ])
-          CatalogButton(
-            label: label,
-            icon: icon,
-            hint: 'dashboard-${item.name}',
-            selected: tab == item,
-            onPressed: () => _select(item),
-          ),
-      ],
-    );
+    final tabButtons = [
+      for (final (item, label, icon) in [
+        (_Tab.backend, 'Backend', Icons.monitor_heart_outlined),
+        (_Tab.docker, 'Docker', Icons.view_in_ar_outlined),
+        (_Tab.emqx, 'EMQX', Icons.hub_outlined),
+        if (widget.owner) ...[
+          (_Tab.logs, t('Журналы', 'Logs'), Icons.receipt_long_outlined),
+          (_Tab.limits, t('Лимиты', 'Limits'), Icons.speed),
+        ],
+      ])
+        CatalogButton(
+          label: label,
+          icon: header == null ? icon : null,
+          padding: header == null
+              ? null
+              : const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          hint: 'dashboard-${item.name}',
+          selected: tab == item,
+          onPressed: () => _select(item),
+        ),
+    ];
+    final tabs = header == null
+        ? Wrap(spacing: 8, runSpacing: 8, children: tabButtons)
+        : SingleChildScrollView(
+            primary: false,
+            scrollDirection: Axis.horizontal,
+            child: Row(spacing: 4, children: tabButtons),
+          );
     final timing = DashboardTimingControls(
       language: language,
       range: _range,
@@ -218,7 +229,7 @@ class _InstanceDashboardContentState extends State<InstanceDashboardContent> {
               builder: (context, constraints) {
                 final minimum = MediaQuery.textScalerOf(context)
                     .scale(widget.owner ? 700 : 500);
-                if (constraints.maxWidth >= minimum) {
+                if (header == null && constraints.maxWidth >= minimum) {
                   return Row(
                     spacing: 12,
                     children: [
@@ -242,31 +253,44 @@ class _InstanceDashboardContentState extends State<InstanceDashboardContent> {
             ),
     );
 
+    final content = RepaintBoundary(
+      child: ValueListenableBuilder(
+        valueListenable: _refreshRevision,
+        child: header == null
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [header, toolbar, const SizedBox(height: 12)],
+              ),
+        builder: (context, revision, scrollHeader) =>
+            widget.owner && tab == _Tab.logs
+            ? InstanceDashboardLogContent(
+                window: _window,
+                refreshRevision: revision,
+                scrollController: widget.scrollController,
+                scrollHeader: scrollHeader,
+                scrollPadding: widget.scrollPadding,
+              )
+            : _buildMetricsView(model, language, tab, scrollHeader),
+      ),
+    );
+    if (header != null) return content;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
         toolbar,
-        Expanded(
-          child: RepaintBoundary(
-            child: ValueListenableBuilder(
-              valueListenable: _refreshRevision,
-              builder: (context, revision, _) =>
-                  widget.owner && tab == _Tab.logs
-                  ? InstanceDashboardLogContent(
-                      window: _window,
-                      refreshRevision: revision,
-                      scrollController: widget.scrollController,
-                    )
-                  : _buildMetricsView(model, language, tab),
-            ),
-          ),
-        ),
+        Expanded(child: content),
       ],
     );
   }
 
-  Widget _buildMetricsView(AppModel model, String language, _Tab tab) {
+  Widget _buildMetricsView(
+    AppModel model,
+    String language,
+    _Tab tab,
+    Widget? scrollHeader,
+  ) {
     final Widget content;
     if (tab.showsMetrics) {
       content = FutureBuilder(
@@ -306,7 +330,20 @@ class _InstanceDashboardContentState extends State<InstanceDashboardContent> {
       child: CustomScrollView(
         key: const ValueKey('instance-dashboard-scroll'),
         controller: widget.scrollController,
-        slivers: [content],
+        slivers: [
+          if (scrollHeader == null)
+            content
+          else
+            SliverPadding(
+              padding: widget.scrollPadding,
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(child: scrollHeader),
+                  content,
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

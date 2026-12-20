@@ -32,11 +32,19 @@ void main() {
                 'groups': [],
                 'entries': [
                   if (query['source'] == 'docker')
-                    {
-                      'timestamp': '2026-12-12T06:30:00Z',
-                      'container': 'redis',
-                      'message': 'Redis log',
-                    },
+                    for (var index = 0; index < 32; index++)
+                      {
+                        'timestamp': DateTime.utc(
+                          2026,
+                          12,
+                          12,
+                          6,
+                          30,
+                          index,
+                        ).toIso8601String(),
+                        'container': 'redis',
+                        'message': index == 31 ? 'Redis log' : 'Entry $index',
+                      },
                 ],
               }),
               200,
@@ -58,19 +66,19 @@ void main() {
         );
         final scrollController = ScrollController(keepScrollOffset: false);
         addTearDown(scrollController.dispose);
-        await tester.pumpWidget(
-          AppScope(
-            model: model,
-            child: MaterialApp(
-              home: Scaffold(
-                body: InstanceDashboardLogContent(
-                  window: '5m',
-                  scrollController: scrollController,
-                ),
+        Widget dashboard({Widget? header}) => AppScope(
+          model: model,
+          child: MaterialApp(
+            home: Scaffold(
+              body: InstanceDashboardLogContent(
+                window: '5m',
+                scrollController: scrollController,
+                scrollHeader: header,
               ),
             ),
           ),
         );
+        await tester.pumpWidget(dashboard());
         await tester.pumpAndSettle();
 
         expect(scrollController.positions, hasLength(1));
@@ -101,6 +109,30 @@ void main() {
           find.textContaining('Redis log', findRichText: true),
           findsOneWidget,
         );
+
+        await tester.binding.setSurfaceSize(const Size(390, 450));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        const heading = 'Instance monitoring controls';
+        await tester.pumpWidget(dashboard(header: const Text(heading)));
+        await tester.pumpAndSettle();
+        expect(scrollController.positions, hasLength(1));
+        final first = find.textContaining('Entry 0', findRichText: true);
+        final second = find.textContaining(
+          RegExp(r'Entry 1$'),
+          findRichText: true,
+        );
+        expect(
+          tester.getTopLeft(first).dy,
+          lessThan(tester.getTopLeft(second).dy),
+        );
+        final title = find.text(heading);
+        expect(title.hitTestable(), findsOneWidget);
+        await tester.drag(title, const Offset(0, -180));
+        await tester.pumpAndSettle();
+        expect(scrollController.offset, greaterThan(0));
+        expect(title.hitTestable(), findsNothing);
+        expect(requests, hasLength(2));
+        expect(tester.takeException(), isNull);
       },
     );
   }

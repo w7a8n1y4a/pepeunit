@@ -13,7 +13,7 @@ if [[ "$target" == cleanup ]]; then
 fi
 
 if bash docker/publish-release.sh --check "$target"; then
-  echo "All $target packages already published; skipping rebuild."
+  echo "All $target packages already published for commit $CI_COMMIT_SHA; skipping rebuild."
   exit 0
 else
   status=$?

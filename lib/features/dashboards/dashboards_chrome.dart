@@ -181,7 +181,7 @@ class DashboardTimingControls extends StatelessWidget {
                 title: refresh,
                 label: iconOnlyRefresh ? null : refresh,
                 icon: Icons.refresh,
-                maxWidth: 115,
+                maxWidth: iconOnlyRefresh ? 44 : 115,
                 onPressed: onRefresh,
               ),
               const SizedBox(

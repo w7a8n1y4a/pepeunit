@@ -29,6 +29,7 @@ class CatalogPage extends StatefulWidget {
     this.pagination,
     this.actions = const [],
     this.primaryAction,
+    this.compactActions,
     this.beforeResults,
     this.onBack,
     this.embedded = false,
@@ -49,6 +50,7 @@ class CatalogPage extends StatefulWidget {
   final CatalogPagination? pagination;
   final List<Widget> actions;
   final Widget? primaryAction;
+  final List<Widget>? compactActions;
   final Widget? beforeResults;
   final VoidCallback? onBack;
   final bool embedded;
@@ -71,6 +73,16 @@ class _CatalogPageState extends State<CatalogPage> {
     final filters = widget.filters;
     final pagination = widget.pagination;
     final failure = widget.failure;
+    CatalogButton filterButton({bool iconOnly = false}) => CatalogButton(
+      label: localized(language, 'Фильтры', 'Filters'),
+      icon: Icons.tune,
+      hint: 'catalog-filters',
+      selected: _showFilters,
+      iconOnly: iconOnly,
+      onPressed: () => setState(() {
+        _showFilters = !_showFilters;
+      }),
+    );
     final catalog = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -81,17 +93,9 @@ class _CatalogPageState extends State<CatalogPage> {
         if (widget.search != null || filters.isNotEmpty || pagination != null)
           CatalogToolbar(
             search: widget.search,
-            controls: [
-              if (filters.isNotEmpty)
-                CatalogButton(
-                  label: localized(language, 'Фильтры', 'Filters'),
-                  icon: Icons.tune,
-                  hint: 'catalog-filters',
-                  selected: _showFilters,
-                  onPressed: () => setState(() {
-                    _showFilters = !_showFilters;
-                  }),
-                ),
+            controls: [if (filters.isNotEmpty) filterButton()],
+            compactControls: [
+              if (filters.isNotEmpty) filterButton(iconOnly: true),
             ],
             pagination: pagination,
           ),
@@ -135,6 +139,7 @@ class _CatalogPageState extends State<CatalogPage> {
       onBack: widget.onBack,
       actions: widget.actions,
       primaryAction: widget.primaryAction,
+      compactActions: widget.compactActions,
       child: catalog,
     );
   }
@@ -144,12 +149,14 @@ class CatalogToolbar extends StatelessWidget {
   const CatalogToolbar({
     required this.search,
     this.controls = const [],
+    this.compactControls,
     this.pagination,
     super.key,
   });
 
   final Widget? search;
   final List<Widget> controls;
+  final List<Widget>? compactControls;
   final Widget? pagination;
 
   @override
@@ -158,18 +165,37 @@ class CatalogToolbar extends StatelessWidget {
       final width = bounds.maxWidth;
       final field = search;
       if (field == null || width < 440) {
+        final actions = [
+          ...(width < 440 ? compactControls ?? controls : controls),
+          ?pagination,
+        ];
+        if (field != null &&
+            compactControls != null &&
+            actions.length == 1 &&
+            width >= 240) {
+          return Row(
+            spacing: 8,
+            children: [
+              Expanded(child: field),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: width - 120),
+                child: actions.single,
+              ),
+            ],
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: [
             ?field,
-            if (controls.isNotEmpty || pagination != null)
+            if (actions.isNotEmpty)
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 8,
                 runSpacing: 8,
-                children: [...controls, ?pagination],
+                children: actions,
               ),
           ],
         );
@@ -648,21 +674,25 @@ class CatalogPagination extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _step(-1, localized(language, 'Предыдущие', 'Previous')),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Text(
-            exactCount
-                ? pageWindowText(
-                    offset: offset,
-                    limit: limit,
-                    count: count,
-                    ofWord: localized(language, 'из', 'of'),
-                  )
-                : localized(
-                    language,
-                    'Страница ${offset ~/ limit + 1}',
-                    'Page ${offset ~/ limit + 1}',
-                  ),
+        Flexible(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Text(
+              exactCount
+                  ? pageWindowText(
+                      offset: offset,
+                      limit: limit,
+                      count: count,
+                      ofWord: localized(language, 'из', 'of'),
+                    )
+                  : localized(
+                      language,
+                      'Страница ${offset ~/ limit + 1}',
+                      'Page ${offset ~/ limit + 1}',
+                    ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ),
         _step(1, localized(language, 'Следующие', 'Next')),
@@ -705,6 +735,7 @@ class CatalogButton extends StatelessWidget {
     this.selected,
     this.selectedColor = accessColor,
     this.iconOnly = false,
+    this.padding,
     this.fullWidth = false,
     this.busy = false,
     this.semanticLabel,
@@ -721,6 +752,7 @@ class CatalogButton extends StatelessWidget {
   final bool? selected;
   final Color selectedColor;
   final bool iconOnly;
+  final EdgeInsetsGeometry? padding;
   final bool fullWidth;
   final bool busy;
   final String? semanticLabel;
@@ -796,7 +828,11 @@ class CatalogButton extends StatelessWidget {
                 ),
                 padding: iconOnly
                     ? EdgeInsets.zero
-                    : const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    : padding ??
+                          const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
                 shape: const RoundedRectangleBorder(),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 visualDensity: VisualDensity.standard,

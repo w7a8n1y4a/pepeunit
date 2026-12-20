@@ -171,6 +171,21 @@ class _InstancePageState extends State<InstancePage> {
     final session = (target?.url, target?.userUuid);
     final dashboard =
         active == InstanceSection.dashboard && settingsCategory == null;
+    Widget monitoring({
+      Widget? scrollHeader,
+      EdgeInsetsGeometry scrollPadding = EdgeInsets.zero,
+    }) => KeyedSubtree(
+      key: _dashboardRegion,
+      child: InstanceDashboardContent(
+        key: ValueKey((session, resourceHistory, target?.role)),
+        owner: owner,
+        scrollController: _contentScroll,
+        scrollHeader: scrollHeader,
+        scrollPadding: scrollPadding,
+        showLimits: resourceHistory,
+        onLimits: () => _select('resource-limits'),
+      ),
+    );
     final content = switch (active) {
       InstanceSection.users => UsersPage(
         key: ValueKey(session),
@@ -178,16 +193,7 @@ class _InstancePageState extends State<InstancePage> {
         embedded: true,
         onDirectoryNavigation: _resetScroll,
       ),
-      InstanceSection.dashboard when dashboard => KeyedSubtree(
-        key: _dashboardRegion,
-        child: InstanceDashboardContent(
-          key: ValueKey((session, resourceHistory, target?.role)),
-          owner: owner,
-          scrollController: _contentScroll,
-          showLimits: resourceHistory,
-          onLimits: () => _select('resource-limits'),
-        ),
-      ),
+      InstanceSection.dashboard when dashboard => monitoring(),
       InstanceSection.commands => InstanceOperations(key: ValueKey(session)),
       InstanceSection.moderation => InstancePeersPage(key: ValueKey(session)),
       InstanceSection.peerModeration => _moderation(
@@ -247,44 +253,74 @@ class _InstancePageState extends State<InstancePage> {
       );
     }
 
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerSignal: (event) => forwardWorkspaceWheel(_contentScroll, event),
-      child: _InstanceScrollbar(
-        controller: _contentScroll,
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: LayoutBuilder(
-            builder: (context, viewport) {
-              final short = viewport.maxHeight < 300;
-              return WorkspacePage(
-                title: url.isEmpty
-                    ? localized(language, 'Инстанс', 'Instance')
-                    : instanceHost(url),
-                primaryAction: url.isEmpty
-                    ? null
-                    : !showSignIn && !showTelegram
-                    ? _favorite(model, language, current)
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 8,
-                        children: [
-                          if (showSignIn) _signInButton(language),
-                          if (showTelegram)
-                            Flexible(child: _telegramButton(model, language)),
-                          Flexible(child: _favorite(model, language, current)),
-                        ],
-                      ),
-                compactActions: [
-                  if (showSignIn) _signInButton(language),
-                  if (showTelegram)
-                    _telegramButton(model, language, iconOnly: true),
-                  if (url.isNotEmpty)
-                    _favorite(model, language, current, iconOnly: true),
-                ],
-                onBack: short ? null : () => popOrHome(context),
-                scrollable: false,
-                child: DetailViewport(
+    return LayoutBuilder(
+      builder: (context, viewport) {
+        final short = viewport.maxHeight < 300;
+        final compact = viewport.maxWidth < detailSideMinWidth;
+        final page = WorkspacePage(
+          title: url.isEmpty
+              ? localized(language, 'Инстанс', 'Instance')
+              : instanceHost(url),
+          primaryAction: url.isEmpty
+              ? null
+              : !showSignIn && !showTelegram
+              ? _favorite(model, language, current)
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    if (showSignIn) _signInButton(language),
+                    if (showTelegram)
+                      Flexible(child: _telegramButton(model, language)),
+                    Flexible(child: _favorite(model, language, current)),
+                  ],
+                ),
+          compactActions: [
+            if (showSignIn) _signInButton(language),
+            if (showTelegram) _telegramButton(model, language, iconOnly: true),
+            if (url.isNotEmpty)
+              _favorite(model, language, current, iconOnly: true),
+          ],
+          onBack: short ? null : () => popOrHome(context),
+          scrollable: false,
+          contentBuilder: compact
+              ? (context, header, padding, _) {
+                  final controls = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      header,
+                      _compactNavigation(language, menu, active),
+                      const SizedBox(height: 12),
+                      if (dashboard) ...feedback,
+                    ],
+                  );
+                  if (dashboard) {
+                    return monitoring(
+                      scrollHeader: controls,
+                      scrollPadding: padding,
+                    );
+                  }
+                  return SingleChildScrollView(
+                    controller: _contentScroll,
+                    primary: false,
+                    padding: padding,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        controls,
+                        pageContent(
+                          portrait: active == InstanceSection.overview
+                              ? image
+                              : null,
+                        ),
+                      ],
+                    ),
+                  );
+                }
+              : null,
+          child: compact
+              ? const SizedBox.shrink()
+              : DetailViewport(
                   controller: _contentScroll,
                   scrollContent: !dashboard,
                   scrollSidebar: false,
@@ -320,11 +356,20 @@ class _InstancePageState extends State<InstancePage> {
                         : null,
                   ),
                 ),
-              );
-            },
+        );
+        return Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerSignal: (event) =>
+              forwardWorkspaceWheel(_contentScroll, event),
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context)
+                .copyWith(scrollbars: false),
+            child: compact
+                ? page
+                : _InstanceScrollbar(controller: _contentScroll, child: page),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 

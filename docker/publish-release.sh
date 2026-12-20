@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Immutable tag packages and GitLab Release links. Requires curl, jq, sha256sum.
 set -euo pipefail
-: "${CI_API_V4_URL:?}" "${CI_PROJECT_ID:?}" "${CI_COMMIT_TAG:?}" "${CI_ACCESS_TOKEN:?}"
+: "${CI_API_V4_URL:?}" "${CI_PROJECT_ID:?}" "${CI_COMMIT_TAG:?}" "${CI_COMMIT_SHA:?}" "${CI_ACCESS_TOKEN:?}"
+[[ "$CI_COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid CI commit SHA" >&2; exit 1; }
 for tool in curl jq sha256sum; do command -v "$tool" >/dev/null || { echo "Required command: $tool" >&2; exit 1; }; done
 
 mode=release
@@ -26,7 +27,7 @@ if [[ "$mode" != release ]]; then
 fi
 project="${CI_API_V4_URL%/}/projects/$(jq -rn --arg value "$CI_PROJECT_ID" '$value|@uri')"
 tag=$(jq -rn --arg value "$CI_COMMIT_TAG" '$value|@uri')
-package="$project/packages/generic/pepeunit-client/$tag"
+package="$project/packages/generic/pepeunit-client/$tag-$CI_COMMIT_SHA"
 release="$project/releases/$tag"
 temporary=$(mktemp -d)
 trap 'rm -rf -- "$temporary"' EXIT
@@ -89,7 +90,19 @@ upload() {
   request PUT "$package/$1" --upload-file "$2"
 }
 
+require_current_tag() {
+  if ! request GET "$project/repository/tags/$tag"; then
+    echo "Cannot verify the current commit of tag $CI_COMMIT_TAG" >&2
+    return 1
+  fi
+  if ! jq -e --arg sha "$CI_COMMIT_SHA" '.commit.id == $sha' "$temporary/response" >/dev/null; then
+    echo "Tag $CI_COMMIT_TAG no longer points to pipeline commit $CI_COMMIT_SHA" >&2
+    return 1
+  fi
+}
+
 if [[ "$mode" == check ]]; then
+  require_current_tag
   for file in "${files[@]}"; do exists "$file" || exit $?; done
   exit 0
 fi
@@ -113,6 +126,7 @@ if [[ "$mode" == upload ]]; then
 fi
 
 : "${HUB_IMAGE:?}"
+require_current_tag
 for file in "${files[@]}"; do
   if checksum=$(digest "$file"); then
     printf '%s  %s\n' "$checksum" "$file" >> "$temporary/SHA256SUMS"
@@ -132,10 +146,12 @@ else
   [[ "$actual" == "$expected" ]] || { echo "Uploaded SHA256SUMS mismatch" >&2; exit 1; }
 fi
 links=$(printf '%s\n' "${files[@]}" SHA256SUMS | jq -Rsc --arg base "$package" \
-  'split("\n")[:-1] | map({name: ., url: ($base + "/" + .), link_type: "package"})')
-metadata=$(jq -n --arg name "Release Tag - $CI_COMMIT_TAG" \
-  --arg description "Native downloads below. Web image: [Docker Hub](https://hub.docker.com/r/$HUB_IMAGE/tags)." \
-  '{name: $name, description: $description}')
+  'split("\n")[:-1] | map({name: ., url: ($base + "/" + .), direct_asset_path: ("/" + .), link_type: "package"})')
+metadata=$(jq -n --arg name "Release Tag - $CI_COMMIT_TAG" --arg commit "$CI_COMMIT_SHA" \
+  --arg web "https://hub.docker.com/r/$HUB_IMAGE/tags" \
+  '{name: $name, description: "Native packages built from commit `\($commit)`. Web image on [Docker Hub](\($web))."}')
+# The tag can move while the native packages are being downloaded and verified.
+require_current_tag
 if request GET "$release"; then
   request PUT "$release" --header 'Content-Type: application/json' --data "$metadata"
   # Release updates do not reconcile asset links; fetch all pages before updating them.
@@ -154,7 +170,8 @@ if request GET "$release"; then
     if [[ -z "$existing" ]]; then
       request POST "$release/assets/links" --header 'Content-Type: application/json' --data "$desired"
     elif ! jq -e --argjson desired "$desired" \
-      '.name == $desired.name and .url == $desired.url and .link_type == $desired.link_type' <<< "$existing" >/dev/null; then
+      '.url == $desired.url and .link_type == $desired.link_type and
+        ((.direct_asset_url // "") | endswith("/downloads" + $desired.direct_asset_path))' <<< "$existing" >/dev/null; then
       id=$(jq -r .id <<< "$existing")
       request PUT "$release/assets/links/$id" --header 'Content-Type: application/json' --data "$desired"
     fi

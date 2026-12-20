@@ -259,6 +259,16 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Назад'));
     await tester.pumpAndSettle();
     expect(find.text('unit | 1'), findsNothing);
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
+    final title = find.text('Уведомления');
+    final readAll = find.bySemanticsLabel('Прочитать все');
+    expect(tester.getCenter(readAll).dy, tester.getCenter(title).dy);
+    expect(tester.getSize(readAll).width, greaterThanOrEqualTo(44));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

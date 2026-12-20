@@ -1267,6 +1267,15 @@ void main() {
     expect(router.state.uri, lastLocation);
     expect(memberSearch, findsOneWidget);
     expect(find.byKey(const ValueKey('instance-back-to-users')), findsNothing);
+    final desktopSize = tester.view.physicalSize;
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.bySemanticsLabel('Фильтры')).dy,
+      closeTo(tester.getCenter(find.byType(CatalogPagination)).dy, 1),
+    );
+    tester.view.physicalSize = desktopSize;
+    await tester.pumpAndSettle();
     final scrollbar = tester.getRect(
       find.byKey(const ValueKey('instance-content-scrollbar')),
     );

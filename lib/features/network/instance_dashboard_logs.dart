@@ -19,12 +19,16 @@ class InstanceDashboardLogContent extends StatefulWidget {
     required this.window,
     required this.scrollController,
     this.refreshRevision = 0,
+    this.scrollHeader,
+    this.scrollPadding = EdgeInsets.zero,
     super.key,
   });
 
   final String window;
   final ScrollController scrollController;
   final int refreshRevision;
+  final Widget? scrollHeader;
+  final EdgeInsetsGeometry scrollPadding;
 
   @override
   State<InstanceDashboardLogContent> createState() =>
@@ -229,113 +233,142 @@ class _InstanceDashboardLogContentState
       future: _logs ??= _load(),
       builder: (context, snapshot) {
         final containers = _containers.toList()..sort();
+        final controls = <Widget>[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 164,
+                child: HintTarget(
+                  id: 'dashboard-logs-source',
+                  title: t('Контейнер', 'Container'),
+                  color: workspaceSecondary,
+                  child: WorkspaceSelect(
+                    label: t('Контейнер', 'Container'),
+                    value: _container,
+                    accent: dashboardEditorAccent,
+                    options: [
+                      const WorkspaceSelectOption(_backend, 'Backend'),
+                      for (final name in containers)
+                        WorkspaceSelectOption(name, name),
+                    ],
+                    onChanged: (value) {
+                      if (value == _container) return;
+                      setState(() {
+                        _container = value;
+                        _invalidateLogs();
+                      });
+                    },
+                  ),
+                ),
+              ),
+              CatalogButton(
+                label: _pickedLevels.isEmpty
+                    ? t('Все уровни', 'All levels')
+                    : _levels.where(_pickedLevels.contains).join(', '),
+                hint: 'dashboard-logs-levels',
+                icon: Icons.filter_list,
+                selected: _pickedLevels.isNotEmpty,
+                selectedColor: dashboardEditorAccent,
+                onPressed: () => _chooseLevels(language),
+              ),
+              SizedBox(
+                width: 158,
+                child: HintTarget(
+                  id: 'dashboard-logs-view',
+                  title: t('Вид журнала', 'Log view'),
+                  color: workspaceSecondary,
+                  child: WorkspaceSelect(
+                    label: t('Вид журнала', 'Log view'),
+                    value: _grouped,
+                    accent: dashboardEditorAccent,
+                    options: [
+                      WorkspaceSelectOption(
+                        false,
+                        t('Полный журнал', 'Full log'),
+                      ),
+                      WorkspaceSelectOption(true, t('По группам', 'Grouped')),
+                    ],
+                    onChanged: (value) => setState(() {
+                      _grouped = value;
+                      _invalidateLogs();
+                    }),
+                  ),
+                ),
+              ),
+              CatalogButton(
+                label: t('Поиск по тексту', 'Search log messages'),
+                hint: 'dashboard-logs-search',
+                icon: Icons.search,
+                selected: _query.isNotEmpty,
+                selectedColor: dashboardEditorAccent,
+                onPressed: () => _search(language),
+              ),
+            ],
+          ),
+          if (_query.isNotEmpty)
+            Text(
+              _query,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: workspaceSecondary),
+            ),
+          if (snapshot.connectionState != ConnectionState.done)
+            const LinearProgressIndicator(color: workspaceSecondary),
+        ];
+        final header = widget.scrollHeader;
+        final console = _LogConsole(
+          logs: snapshot.data,
+          grouped: _grouped,
+          language: language,
+          scrollController: widget.scrollController,
+          sliver: header != null,
+          error: snapshot.hasError
+              ? CatalogError(
+                  language: language,
+                  error: '${snapshot.error}',
+                  retry: () => setState(_invalidateLogs),
+                )
+              : null,
+        );
+        if (header != null) {
+          return CustomScrollView(
+            key: const ValueKey('instance-dashboard-scroll'),
+            controller: widget.scrollController,
+            slivers: [
+              SliverPadding(
+                padding: widget.scrollPadding,
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    SliverToBoxAdapter(child: header),
+                    SliverToBoxAdapter(
+                      child: WorkspaceSurface(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 10,
+                          children: controls,
+                        ),
+                      ),
+                    ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                    console,
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
         return WorkspaceSurface(
           padding: const EdgeInsets.all(10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 164,
-                    child: HintTarget(
-                      id: 'dashboard-logs-source',
-                      title: t('Контейнер', 'Container'),
-                      color: workspaceSecondary,
-                      child: WorkspaceSelect(
-                        label: t('Контейнер', 'Container'),
-                        value: _container,
-                        accent: dashboardEditorAccent,
-                        options: [
-                          const WorkspaceSelectOption(_backend, 'Backend'),
-                          for (final name in containers)
-                            WorkspaceSelectOption(name, name),
-                        ],
-                        onChanged: (value) {
-                          if (value == _container) return;
-                          setState(() {
-                            _container = value;
-                            _invalidateLogs();
-                          });
-                        },
-                      ),
-                    ),
-                  ),
-                  CatalogButton(
-                    label: _pickedLevels.isEmpty
-                        ? t('Все уровни', 'All levels')
-                        : _levels.where(_pickedLevels.contains).join(', '),
-                    hint: 'dashboard-logs-levels',
-                    icon: Icons.filter_list,
-                    selected: _pickedLevels.isNotEmpty,
-                    selectedColor: dashboardEditorAccent,
-                    onPressed: () => _chooseLevels(language),
-                  ),
-                  SizedBox(
-                    width: 158,
-                    child: HintTarget(
-                      id: 'dashboard-logs-view',
-                      title: t('Вид журнала', 'Log view'),
-                      color: workspaceSecondary,
-                      child: WorkspaceSelect(
-                        label: t('Вид журнала', 'Log view'),
-                        value: _grouped,
-                        accent: dashboardEditorAccent,
-                        options: [
-                          WorkspaceSelectOption(
-                            false,
-                            t('Полный журнал', 'Full log'),
-                          ),
-                          WorkspaceSelectOption(
-                            true,
-                            t('По группам', 'Grouped'),
-                          ),
-                        ],
-                        onChanged: (value) => setState(() {
-                          _grouped = value;
-                          _invalidateLogs();
-                        }),
-                      ),
-                    ),
-                  ),
-                  CatalogButton(
-                    label: t('Поиск по тексту', 'Search log messages'),
-                    hint: 'dashboard-logs-search',
-                    icon: Icons.search,
-                    selected: _query.isNotEmpty,
-                    selectedColor: dashboardEditorAccent,
-                    onPressed: () => _search(language),
-                  ),
-                ],
-              ),
-              if (_query.isNotEmpty)
-                Text(
-                  _query,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: workspaceSecondary),
-                ),
-              if (snapshot.connectionState != ConnectionState.done)
-                const LinearProgressIndicator(color: workspaceSecondary),
-              Expanded(
-                child: _LogConsole(
-                  logs: snapshot.data,
-                  grouped: _grouped,
-                  language: language,
-                  scrollController: widget.scrollController,
-                  error: snapshot.hasError
-                      ? CatalogError(
-                          language: language,
-                          error: '${snapshot.error}',
-                          retry: () => setState(_invalidateLogs),
-                        )
-                      : null,
-                ),
-              ),
+              ...controls,
+              Expanded(child: console),
             ],
           ),
         );
@@ -374,6 +407,7 @@ class _LogConsole extends StatelessWidget {
     required this.grouped,
     required this.language,
     required this.scrollController,
+    required this.sliver,
     this.error,
   });
 
@@ -381,6 +415,7 @@ class _LogConsole extends StatelessWidget {
   final bool grouped;
   final String language;
   final ScrollController scrollController;
+  final bool sliver;
   final Widget? error;
 
   @override
@@ -390,12 +425,8 @@ class _LogConsole extends StatelessWidget {
     final entries = logs?.entries ?? const [];
     final count = grouped ? groups.length : entries.length;
     String t(String ru, String en) => localized(language, ru, en);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        if (logs?.truncated == true)
-          Text(
+    final warning = logs?.truncated == true
+        ? Text(
             grouped
                 ? t(
                     'Показаны самые частые сообщения. Сузьте период для остальных.',
@@ -406,12 +437,86 @@ class _LogConsole extends StatelessWidget {
                     'Showing recent matches. Shorten the range to see more.',
                   ),
             style: const TextStyle(color: workspaceSecondary),
-          ),
+          )
+        : null;
+    final empty = logs != null && count == 0
+        ? Center(
+            child: Text(
+              grouped && !logs.aggregationAvailable
+                  ? t(
+                      'Группировка журнала недоступна',
+                      'Log grouping is unavailable',
+                    )
+                  : t('Нет записей по запросу', 'No matching logs'),
+            ),
+          )
+        : null;
+    final traceLabel = t('Стек ошибки', 'Traceback');
+    Widget rowAt(BuildContext context, int index) {
+      if (grouped) {
+        final row = groups[index];
+        return _ConsoleRow(
+          message: row.message,
+          detail: '×${row.count}',
+          traceback: row.traceback,
+          traceLabel: traceLabel,
+        );
+      }
+      final row = entries[sliver ? index : count - index - 1];
+      final timestamp = row.timestamp
+          .toLocal()
+          .toIso8601String()
+          .replaceFirst('T', ' ')
+          .split('.')
+          .first;
+      return _ConsoleRow(
+        message: row.message,
+        prefix: [
+          timestamp,
+          if (row.container.isNotEmpty) '[${row.container}]',
+          if (row.level case final level? when level.isNotEmpty) level,
+        ].join(' '),
+        traceback: row.traceback,
+        traceLabel: traceLabel,
+      );
+    }
+
+    final border = BoxDecoration(border: Border.all(color: workspaceBorder));
+    const padding = EdgeInsetsDirectional.fromSTEB(0, 6, 8, 6);
+    if (sliver) {
+      return SliverMainAxisGroup(
+        slivers: [
+          if (warning != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: warning,
+              ),
+            ),
+          if (error ?? empty case final result?)
+            SliverToBoxAdapter(child: result)
+          else if (count > 0)
+            DecoratedSliver(
+              decoration: border,
+              sliver: SliverPadding(
+                padding: padding,
+                sliver: SliverList.builder(
+                  itemCount: count,
+                  itemBuilder: rowAt,
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        ?warning,
         Expanded(
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.all(color: workspaceBorder),
-            ),
+            decoration: border,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -424,51 +529,14 @@ class _LogConsole extends StatelessWidget {
                     primary: false,
                     reverse: !grouped,
                     itemCount: count,
-                    padding: const EdgeInsetsDirectional.fromSTEB(0, 6, 8, 6),
-                    itemBuilder: (context, index) {
-                      if (grouped) {
-                        final row = groups[index];
-                        return _ConsoleRow(
-                          message: row.message,
-                          detail: '×${row.count}',
-                          traceback: row.traceback,
-                          traceLabel: t('Стек ошибки', 'Traceback'),
-                        );
-                      }
-                      final row = entries[count - index - 1];
-                      final timestamp = row.timestamp
-                          .toLocal()
-                          .toIso8601String()
-                          .replaceFirst('T', ' ')
-                          .split('.')
-                          .first;
-                      return _ConsoleRow(
-                        message: row.message,
-                        prefix: [
-                          timestamp,
-                          if (row.container.isNotEmpty) '[${row.container}]',
-                          if (row.level case final level? when level.isNotEmpty)
-                            level,
-                        ].join(' '),
-                        traceback: row.traceback,
-                        traceLabel: t('Стек ошибки', 'Traceback'),
-                      );
-                    },
+                    padding: padding,
+                    itemBuilder: rowAt,
                   ),
                 ),
                 if (error case final error?)
                   Align(alignment: Alignment.topCenter, child: error)
-                else if (logs != null && count == 0)
-                  Center(
-                    child: Text(
-                      grouped && !logs.aggregationAvailable
-                          ? t(
-                              'Группировка журнала недоступна',
-                              'Log grouping is unavailable',
-                            )
-                          : t('Нет записей по запросу', 'No matching logs'),
-                    ),
-                  ),
+                else
+                  ?empty,
               ],
             ),
           ),

@@ -1136,8 +1136,12 @@ void main() {
         [for (final call in launches) call.arguments['url']],
         [
           for (final file in apps.values)
-            'https://git.pepemoss.com/api/v4/projects/212/packages/generic/'
-                'pepeunit-client/$clientVersion/$file',
+            if (file.endsWith('-windows-amd64.zip'))
+              'https://git.pepemoss.com/api/v4/projects/212/packages/generic/'
+                  'pepeunit-client/$clientVersion/$file'
+            else
+              'https://git.pepemoss.com/api/v4/projects/212/releases/'
+                  '$clientVersion/downloads/$file',
         ],
       );
       launches.clear();

@@ -113,6 +113,26 @@ class _AlertsPageState extends State<AlertsPage> {
     final model = AppScope.of(context);
     final language = model.vault.language;
     final notice = _open;
+    final showSettings =
+        model.vault.hasKey && GoRouter.maybeOf(context) != null;
+    Widget settingsButton({bool compact = false}) => CatalogButton(
+      label: localized(language, 'Настройки уведомлений', 'Alert settings'),
+      icon: Icons.settings_outlined,
+      hint: 'settings',
+      iconOnly: compact,
+      onPressed: () => context.push('/people/settings/alerts'),
+    );
+    Widget readAllButton({bool compact = false}) => CatalogButton(
+      label: localized(language, 'Прочитать все', 'Read all'),
+      icon: Icons.done_all,
+      hint: 'button-read-all',
+      iconOnly: compact,
+      primary: true,
+      onPressed:
+          _loading || _reads.isNotEmpty || _bulkRead != null || !model.signedIn
+          ? null
+          : _readAll,
+    );
     return PopScope<Object?>(
       canPop: notice == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -125,32 +145,12 @@ class _AlertsPageState extends State<AlertsPage> {
               maxWidth: 980,
               scrollable: false,
               onBack: notice == null ? null : _closeNotice,
-              actions: [
-                if (model.vault.hasKey && GoRouter.maybeOf(context) != null)
-                  CatalogButton(
-                    label: localized(
-                      language,
-                      'Настройки уведомлений',
-                      'Alert settings',
-                    ),
-                    icon: Icons.settings_outlined,
-                    hint: 'settings',
-                    onPressed: () => context.push('/people/settings/alerts'),
-                  ),
+              actions: [if (showSettings) settingsButton()],
+              primaryAction: readAllButton(),
+              compactActions: [
+                if (showSettings) settingsButton(compact: true),
+                readAllButton(compact: true),
               ],
-              primaryAction: CatalogButton(
-                label: localized(language, 'Прочитать все', 'Read all'),
-                icon: Icons.done_all,
-                hint: 'button-read-all',
-                primary: true,
-                onPressed:
-                    _loading ||
-                        _reads.isNotEmpty ||
-                        _bulkRead != null ||
-                        !model.signedIn
-                    ? null
-                    : _readAll,
-              ),
               child: _inbox(model),
             ),
     );
@@ -426,21 +426,25 @@ class _AlertsPageState extends State<AlertsPage> {
       ? localized(language, 'Результаты тестов', 'Test results')
       : noticeTypeLabel(language, notice.type);
 
-  Widget _copyNotice(String language, String text) => CatalogButton(
-    label: localized(language, 'Скопировать', 'Copy'),
-    icon: Icons.copy,
-    hint: 'button-copy',
-    onPressed: () => Clipboard.setData(ClipboardData(text: text)),
-  );
+  Widget _copyNotice(String language, String text, {bool compact = false}) =>
+      CatalogButton(
+        label: localized(language, 'Скопировать', 'Copy'),
+        icon: Icons.copy,
+        hint: 'button-copy',
+        iconOnly: compact,
+        onPressed: () => Clipboard.setData(ClipboardData(text: text)),
+      );
 
   Widget _details(AppModel model, Notice notice) {
     final language = model.vault.language;
+    final text = _noticeText(notice);
     return WorkspacePage(
       title: _detailTitle(language, notice),
       subtitle: noticeWhen(notice.created, model.vault.timeZone),
       onBack: _closeNotice,
       scrollable: false,
-      actions: [_copyNotice(language, _noticeText(notice))],
+      actions: [_copyNotice(language, text)],
+      compactActions: [_copyNotice(language, text, compact: true)],
       child: _readingPane(model, notice),
     );
   }

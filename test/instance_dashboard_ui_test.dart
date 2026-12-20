@@ -224,14 +224,16 @@ void main() {
     final scrollbar = find.byKey(const ValueKey('instance-content-scrollbar'));
     final bar = tester.getRect(scrollbar);
     // The outer scrollbar paints over the page and its nested side scrollbar.
-    final scrollbarPaint = find.descendant(
-      of: scrollbar,
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is CustomPaint &&
-            widget.foregroundPainter is ScrollbarPainter,
-      ),
-    ).first;
+    final scrollbarPaint = find
+        .descendant(
+          of: scrollbar,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is CustomPaint &&
+                widget.foregroundPainter is ScrollbarPainter,
+          ),
+        )
+        .first;
     final painter =
         tester.widget<CustomPaint>(scrollbarPaint).foregroundPainter!
             as ScrollbarPainter;
@@ -335,6 +337,11 @@ void main() {
 
     await tester.binding.setSurfaceSize(const Size(375, 760));
     await tester.pumpAndSettle();
+    final sections = find.byKey(const ValueKey('instance-sections'));
+    final detailTitle = find.descendant(
+      of: find.byKey(const ValueKey('instance-dashboard-scroll')),
+      matching: find.text(instanceHost(devInstanceUrl)),
+    );
     final compactRows = [for (final id in _emqx) tester.getRect(panel(id)).top];
     expect(compactRows.take(3).toSet(), hasLength(1));
     expect(compactRows.skip(3).toSet(), hasLength(1));
@@ -345,13 +352,45 @@ void main() {
     expectTimingAtRight();
     await tester.tap(find.text('Backend'));
     await tester.pumpAndSettle();
-    scroll.jumpTo(512);
+    expect(detailTitle.hitTestable(), findsOneWidget);
+    final initialToolbar = tester.getTopLeft(toolbar).dy;
+    await tester.drag(sections, const Offset(0, -140));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, greaterThan(0));
+    expect(detailTitle.hitTestable(), findsNothing);
+    expect(tester.getTopLeft(toolbar).dy, lessThan(initialToolbar));
+    scroll.jumpTo(720);
     await tester.pumpAndSettle();
     final compactAverage = tester.getRect(average);
     expect(
       tester.getRect(medianTitle).top,
       greaterThan(compactAverage.center.dy),
     );
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    model.target!.role = 'Owner';
+    model.notifyListeners();
+    await tester.pumpAndSettle();
+    final tabBounds = [
+      for (final tab in ['Backend', 'Docker', 'EMQX', 'Logs', 'Limits'])
+        tester.getRect(find.text(tab)),
+    ];
+    expect(tabBounds.map((bounds) => bounds.center.dy).toSet(), hasLength(1));
+    // The test font is wider than the bundled font. All tabs remain reachable.
+    await tester.drag(find.text('Docker'), const Offset(-240, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Limits').hitTestable(), findsOneWidget);
+    await tester.binding.setSurfaceSize(const Size(375, 520));
+    await tester.pumpAndSettle();
+    await tester.tap(sections);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Commands'));
+    await tester.pumpAndSettle();
+    expect(find.text('Instance commands'), findsOneWidget);
+    expect(sections.hitTestable(), findsOneWidget);
+    await tester.drag(sections, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    expect(sections.hitTestable(), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

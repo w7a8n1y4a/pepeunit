@@ -242,6 +242,7 @@ class WorkspacePage extends StatelessWidget {
     this.scrollable = true,
     this.selectable = true,
     this.dense = false,
+    this.contentBuilder,
     super.key,
   });
 
@@ -260,6 +261,13 @@ class WorkspacePage extends StatelessWidget {
   final bool scrollable;
   final bool selectable;
   final bool dense;
+  final Widget Function(
+    BuildContext context,
+    Widget header,
+    EdgeInsetsGeometry padding,
+    Widget child,
+  )?
+  contentBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -273,14 +281,14 @@ class WorkspacePage extends StatelessWidget {
     final back = onBack == null
         ? null
         : _WorkspaceBackButton(label: backLabel, onPressed: onBack!);
-    final header = Semantics(
+    Widget heading({bool compact = false}) => Semantics(
       header: true,
       child: Text(
         title,
-        maxLines: dense ? 1 : null,
-        overflow: dense ? TextOverflow.ellipsis : null,
+        maxLines: dense || compact ? 1 : null,
+        overflow: dense || compact ? TextOverflow.ellipsis : null,
         style:
-            (dense
+            (dense || compact
                     ? Theme.of(context).textTheme.titleLarge
                     : Theme.of(context).textTheme.headlineMedium)
                 ?.copyWith(fontWeight: FontWeight.w700, height: 1.12)
@@ -320,6 +328,10 @@ class WorkspacePage extends StatelessWidget {
               final compact = inlineActions || separateActions
                   ? null
                   : compactActions;
+              final header = heading();
+              final innerWidth = pageWidth - padding.horizontal;
+              const compactGap = 6.0;
+              const compactTitleWidth = 80.0;
               const titleGap = 20.0;
               const minimumTitleWidth = 120.0;
               final actionRow = Wrap(
@@ -351,7 +363,27 @@ class WorkspacePage extends StatelessWidget {
               final headerContent = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (dense)
+                  if (compact != null)
+                    Row(
+                      spacing: compactGap,
+                      children: [
+                        Expanded(child: heading(compact: true)),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth:
+                                (innerWidth - compactTitleWidth - compactGap)
+                                    .clamp(0.0, double.infinity),
+                          ),
+                          child: Wrap(
+                            spacing: compactGap,
+                            runSpacing: compactGap,
+                            alignment: WrapAlignment.end,
+                            children: [...compact, ?back],
+                          ),
+                        ),
+                      ],
+                    )
+                  else if (dense)
                     Row(
                       spacing: 6,
                       children: [
@@ -386,15 +418,6 @@ class WorkspacePage extends StatelessWidget {
                           ),
                       ],
                     )
-                  else if (compact != null)
-                    Row(
-                      spacing: 8,
-                      children: [
-                        Expanded(child: header),
-                        ...compact,
-                        ?back,
-                      ],
-                    )
                   else if (back != null &&
                       (headerActions.isEmpty || separateActions))
                     Row(
@@ -424,11 +447,18 @@ class WorkspacePage extends StatelessWidget {
                     ),
                 ],
               );
-              final content = Column(
+              final headerWithGap = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   headerContent,
                   SizedBox(height: dense ? 6 : 22),
+                ],
+              );
+              final builder = contentBuilder;
+              final content = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  headerWithGap,
                   if (scrollable) child else Expanded(child: child),
                 ],
               );
@@ -436,7 +466,9 @@ class WorkspacePage extends StatelessWidget {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxWidth),
-                  child: scrollable
+                  child: builder != null
+                      ? builder(context, headerWithGap, padding, child)
+                      : scrollable
                       ? SingleChildScrollView(padding: padding, child: content)
                       : Padding(padding: padding, child: content),
                 ),

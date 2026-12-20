@@ -538,6 +538,18 @@ void main() {
     expect(api.iconRequests, isEmpty);
     expect(find.bySemanticsLabel('Теплица'), findsOneWidget);
     expect(find.text('Добавить панель'), findsOneWidget);
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
+    final title = find.text('Панели');
+    final importAction = find.bySemanticsLabel('Импорт');
+    final add = find.bySemanticsLabel('Добавить панель');
+    expect(tester.getCenter(importAction).dy, tester.getCenter(title).dy);
+    expect(tester.getCenter(add).dy, tester.getCenter(title).dy);
+    expect(tester.getSize(importAction).width, greaterThanOrEqualTo(44));
+    expect(tester.getSize(add).width, greaterThanOrEqualTo(44));
     expect(tester.takeException(), isNull);
   });
 

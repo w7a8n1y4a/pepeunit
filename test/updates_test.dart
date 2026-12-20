@@ -41,8 +41,8 @@ void main() {
     );
     expect(
       assetUri(gitlabSource, '1.6.0', 'android').toString(),
-      'https://git.pepemoss.com/api/v4/projects/212/packages/generic/'
-      'pepeunit-client/1.6.0/pepeunit-1.6.0-android-arm64-v8a.apk',
+      'https://git.pepemoss.com/api/v4/projects/212/releases/'
+      '1.6.0/downloads/pepeunit-1.6.0-android-arm64-v8a.apk',
     );
   });
 

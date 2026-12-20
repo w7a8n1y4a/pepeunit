@@ -83,33 +83,35 @@ class _DashboardsPageState extends State<DashboardsPage>
     final language = model.vault.language;
     final limit = model.cappedLimit(catalogPageSize);
     final controlError = model.backgroundControlError;
+    Widget importButton({bool compact = false}) => CatalogButton(
+      label: localized(language, 'Импорт', 'Import'),
+      icon: Icons.file_upload_outlined,
+      hint: 'dashboard-import',
+      iconOnly: compact,
+      busy: _importing && (ModalRoute.isCurrentOf(context) ?? true),
+      onPressed: _importing ? null : () => _import(model, language),
+    );
+    Widget createButton({bool compact = false}) => CatalogButton(
+      label: localized(language, 'Добавить панель', 'Add dashboard'),
+      icon: Icons.add,
+      hint: 'catalog-create',
+      iconOnly: compact,
+      primary: true,
+      onPressed: _importing
+          ? null
+          : () async {
+              await context.push('/dashboards/new');
+              if (mounted) retune();
+            },
+    );
     return CatalogPage(
       language: language,
       title: localized(language, 'Панели', 'Dashboards'),
       columnsForWidth: workspaceGridColumns,
-      actions: [
-        if (model.signedIn)
-          CatalogButton(
-            label: localized(language, 'Импорт', 'Import'),
-            icon: Icons.file_upload_outlined,
-            hint: 'dashboard-import',
-            busy: _importing && (ModalRoute.isCurrentOf(context) ?? true),
-            onPressed: _importing ? null : () => _import(model, language),
-          ),
-      ],
-      primaryAction: model.signedIn
-          ? CatalogButton(
-              label: localized(language, 'Добавить панель', 'Add dashboard'),
-              icon: Icons.add,
-              hint: 'catalog-create',
-              primary: true,
-              onPressed: _importing
-                  ? null
-                  : () async {
-                      await context.push('/dashboards/new');
-                      if (mounted) retune();
-                    },
-            )
+      actions: [if (model.signedIn) importButton()],
+      primaryAction: model.signedIn ? createButton() : null,
+      compactActions: model.signedIn
+          ? [importButton(compact: true), createButton(compact: true)]
           : null,
       search: CatalogSearchField(
         label: localized(language, 'Поиск по названию', 'Search by name'),

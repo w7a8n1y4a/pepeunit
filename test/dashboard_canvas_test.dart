@@ -952,10 +952,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('6 ч'), findsOneWidget);
 
-    Future<void> checkTimings() async {
-      expect(find.text('Обновить'), findsOneWidget);
+    Future<void> checkTimings(double width) async {
+      final range = find.byTooltip('Период');
+      final refresh = find.byTooltip('Обновить');
+      final interval = find.byTooltip('Интервал обновления');
+      expect(
+        find.text('Обновить'),
+        width < 560 ? findsNothing : findsOneWidget,
+      );
+      expect(tester.getCenter(refresh).dy, tester.getCenter(range).dy);
+      expect(tester.getCenter(interval).dy, tester.getCenter(range).dy);
+      if (width < 560) expect(tester.getSize(refresh).width, 44);
       expect(find.text('Выкл.'), findsOneWidget);
-      await tester.tap(find.byTooltip('Период'));
+      await tester.tap(range);
       await tester.pumpAndSettle();
       expect(find.widgetWithText(MenuItemButton, '5 мин'), findsOneWidget);
       expect(find.widgetWithText(MenuItemButton, '20 мин'), findsOneWidget);
@@ -965,7 +974,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.widgetWithText(MenuItemButton, '20 мин'), findsNothing);
 
-      await tester.tap(find.byTooltip('Интервал обновления'));
+      await tester.tap(interval);
       await tester.pumpAndSettle();
       expect(find.widgetWithText(MenuItemButton, '30 с'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -976,11 +985,11 @@ void main() {
     for (final width in [320.0, 390.0, 690.0]) {
       tester.view.physicalSize = Size(width, 680);
       await tester.pumpAndSettle();
-      await checkTimings();
+      await checkTimings(width);
       await tester.tap(find.byTooltip('Изменить'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Готово'), findsOneWidget);
-      await checkTimings();
+      await checkTimings(width);
       expect(find.byTooltip('Готово'), findsOneWidget);
       await tester.tap(find.byTooltip('Отмена'));
       await tester.pumpAndSettle();

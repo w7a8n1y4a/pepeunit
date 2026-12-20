@@ -68,8 +68,16 @@ String assetName(String version, String platform) =>
     'pepeunit-$version-${nativePackageSuffixes[platform] ?? '$platform.${platformExtensions[platform]}'}';
 
 /// The link of a file, made from the version alone. No request is made.
-Uri assetUri(ReleaseSource source, String version, String platform) =>
-    Uri.parse('${source.downloads}/$version/${assetName(version, platform)}');
+Uri assetUri(ReleaseSource source, String version, String platform) {
+  final tag = Uri.encodeComponent(version);
+  final file = Uri.encodeComponent(assetName(version, platform));
+  if (source.host == ReleaseHost.gitlab &&
+      (platform == 'linux' || platform == 'android')) {
+    final releases = source.releases.split('?').first;
+    return Uri.parse('$releases/$tag/downloads/$file');
+  }
+  return Uri.parse('${source.downloads}/$tag/$file');
+}
 
 /// The platform of this build, or null on the web and on a platform that has
 /// no file in a release.

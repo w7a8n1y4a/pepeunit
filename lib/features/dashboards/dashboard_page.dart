@@ -1234,6 +1234,7 @@ class _DashboardPageState extends State<DashboardPage>
     builder: (context, bounds) {
       final width = bounds.maxWidth;
       final inlineTiming = width >= 940;
+      final compactTiming = width < 560;
       final timing = board == null
           ? null
           : DashboardTimingControls(
@@ -1245,8 +1246,8 @@ class _DashboardPageState extends State<DashboardPage>
                   ? null
                   : (value) => _setPreferences(refresh: value),
               onRefresh: _busy ? null : _refreshManually,
-              tight: width < 405,
-              iconOnlyRefresh: width < 310,
+              tight: compactTiming,
+              iconOnlyRefresh: compactTiming,
             );
       return WorkspacePage(
         title: board?.name ?? localized(language, 'Панель', 'Dashboard'),

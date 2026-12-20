@@ -507,6 +507,22 @@ void main() {
       expect(find.bySemanticsLabel('Модерация'), findsOneWidget);
       expect(table, findsOneWidget);
       expect(horizontalPan, findsOneWidget);
+      final title = find.text('Инстансы');
+      for (final label in [
+        'Обновить сводку',
+        'Модерация',
+        'Настройки поиска',
+        'Добавить инстанс',
+      ]) {
+        expect(
+          tester.getCenter(find.bySemanticsLabel(label)).dy,
+          closeTo(tester.getCenter(title).dy, 1),
+        );
+      }
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('network-search'))).dy,
+        closeTo(tester.getCenter(find.bySemanticsLabel('Фильтры')).dy, 1),
+      );
       active.active = false;
       model.notifyListeners();
       await tester.pumpAndSettle();

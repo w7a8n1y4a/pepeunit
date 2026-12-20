@@ -13,6 +13,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION = "1.6.0"
+COMMIT = "a" * 40
+NEXT_COMMIT = "b" * 40
 FILES = {
     "linux": [f"pepeunit-{VERSION}-linux-amd64.tar.gz"],
     "android": [f"pepeunit-{VERSION}-android-arm64-v8a.apk"],
@@ -29,15 +31,31 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def package_file(self):
+        version, name = self.path.rsplit("/", 2)[-2:]
+        return self.server.state["files"].setdefault(version, {}), name
+
+    def release_link(self, payload, link_id):
+        link = dict(payload, id=link_id)
+        if path := link.pop("direct_asset_path", None):
+            link["direct_asset_url"] = f"https://gitlab.example/project/-/releases/{VERSION}/downloads{path}"
+        return link
+
+    def do_HEAD(self):
+        self.do_GET()
 
     def do_GET(self):
         state = self.server.state
         if state["deny"]:
             self.respond(403, {"message": "forbidden"})
         elif "/packages/generic/" in self.path:
-            name = self.path.rsplit("/", 1)[1]
-            self.respond(200, state["files"][name]) if name in state["files"] else self.respond(404, {})
+            files, name = self.package_file()
+            self.respond(200, files[name]) if name in files else self.respond(404, {})
+        elif "/repository/tags/" in self.path:
+            self.respond(200, {"commit": {"id": state["tag_commit"]}})
         elif "/assets/links" in self.path:
             self.respond(200, state["links"])
         else:
@@ -47,44 +65,52 @@ class Handler(BaseHTTPRequestHandler):
         state = self.server.state
         content = self.rfile.read(int(self.headers["Content-Length"]))
         if "/packages/generic/" in self.path:
-            name = self.path.rsplit("/", 1)[1]
+            files, name = self.package_file()
             state["uploads"].append(name)
-            state["files"][name] = content
+            files[name] = content
             self.respond(201, {})
         elif "/assets/links/" in self.path:
             link_id = int(self.path.rsplit("/", 1)[1])
             link = next(link for link in state["links"] if link["id"] == link_id)
-            link.update(json.loads(content))
+            link.update(self.release_link(json.loads(content), link_id))
+            state["link_updates"] += 1
             self.respond(200, link)
         else:
+            state["metadata"] = json.loads(content)
             self.respond(200, {})
 
     def do_POST(self):
         state = self.server.state
         content = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if "/assets/links" in self.path:
-            content["id"] = max((link["id"] for link in state["links"]), default=0) + 1
-            state["links"].append(content)
-            self.respond(201, content)
+            link_id = max((link["id"] for link in state["links"]), default=0) + 1
+            link = self.release_link(content, link_id)
+            state["links"].append(link)
+            self.respond(201, link)
         elif state["exists"]:
             self.respond(409, {"message": "Release already exists"})
         else:
             state["creates"] += 1
             state["exists"] = True
-            state["links"] = [dict(link, id=i + 1) for i, link in enumerate(content["assets"]["links"])]
+            state["metadata"] = content
+            state["links"] = [self.release_link(link, i + 1) for i, link in enumerate(content["assets"]["links"])]
             self.respond(201, content)
 
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.state = {"files": {}, "uploads": [], "links": [], "creates": 0, "exists": False, "deny": False}
+        self.state = {
+            "files": {}, "uploads": [], "links": [], "link_updates": 0,
+            "creates": 0, "exists": False, "deny": False, "tag_commit": COMMIT,
+        }
         self.server.state = self.state
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.environment = patch.dict(os.environ, {
             "CI_API_V4_URL": f"http://127.0.0.1:{self.server.server_port}/api/v4",
             "CI_PROJECT_ID": "212", "CI_COMMIT_TAG": VERSION, "CI_ACCESS_TOKEN": "test-token",
+            "CI_COMMIT_SHA": COMMIT,
             "HUB_IMAGE": "example/client", "CI_JOB_ID": "987654321",
             "CI_PROJECT_DIR": str(ROOT), "CI_PIPELINE_IID": "42",
         })
@@ -105,10 +131,15 @@ class ReleaseTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
         return result
 
-    def seed(self):
+    def package_files(self, commit=COMMIT):
+        version = f"{VERSION}-{commit}" if commit else VERSION
+        return self.state["files"].setdefault(version, {})
+
+    def seed(self, commit=COMMIT):
+        files = self.package_files(commit)
         for group in FILES.values():
             for name in group:
-                self.state["files"][name] = name.encode()
+                files[name] = f"{name} built at {commit}".encode()
 
     def test_release_retry_keeps_packages_and_links(self):
         self.seed()
@@ -117,12 +148,15 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.state["creates"], 1)
         self.assertEqual(self.state["uploads"], ["SHA256SUMS"])
         self.assertEqual(len(self.state["links"]), 3)
+        self.assertEqual(self.state["link_updates"], 0)
         for link in self.state["links"]:
-            self.assertIn(f"/packages/generic/pepeunit-client/{VERSION}/", link["url"])
+            self.assertIn(f"/packages/generic/pepeunit-client/{VERSION}-{COMMIT}/", link["url"])
+            self.assertTrue(link["direct_asset_url"].endswith(f"/downloads/{link['name']}"))
             self.assertEqual(link["link_type"], "package")
-        for line in self.state["files"]["SHA256SUMS"].decode().splitlines():
+        files = self.package_files()
+        for line in files["SHA256SUMS"].decode().splitlines():
             digest, name = line.split("  ")
-            self.assertEqual(digest, hashlib.sha256(self.state["files"][name]).hexdigest())
+            self.assertEqual(digest, hashlib.sha256(files[name]).hexdigest())
 
     def test_partial_release_repairs_links(self):
         self.seed()
@@ -131,12 +165,45 @@ class ReleaseTests(unittest.TestCase):
         self.publish()
         self.assertEqual(len(self.state["links"]), 3)
         self.assertEqual(self.state["links"][0]["id"], 12)
-        package_url = f"{os.environ['CI_API_V4_URL']}/projects/212/packages/generic/pepeunit-client/{VERSION}/"
+        package_url = f"{os.environ['CI_API_V4_URL']}/projects/212/packages/generic/pepeunit-client/{VERSION}-{COMMIT}/"
         self.assertTrue(all(link["url"].startswith(package_url) for link in self.state["links"]))
+
+    def test_recreated_tag_requires_new_packages_and_repoints_release(self):
+        self.seed(commit=None)
+        self.seed()
+        self.publish()
+        original_links = [dict(link) for link in self.state["links"]]
+        self.state["tag_commit"] = NEXT_COMMIT
+
+        stale = self.publish(success=False)
+        self.assertIn("no longer points to pipeline commit", stale.stderr)
+        self.assertEqual(self.state["links"], original_links)
+
+        with patch.dict(os.environ, {"CI_COMMIT_SHA": NEXT_COMMIT}):
+            for platform in FILES:
+                missing = self.publish("--check", platform, success=False)
+                self.assertEqual(missing.returncode, 3)
+            self.assertIn("Package unavailable", self.publish(success=False).stderr)
+            for platform in FILES:
+                rebuilt, calls = self.run_lifecycle(platform)
+                self.assertEqual(rebuilt.returncode, 0, rebuilt.stderr)
+                self.assertEqual(calls[0][0], "build")
+                retry, calls = self.run_lifecycle(platform)
+                self.assertEqual(retry.returncode, 0, retry.stderr)
+                self.assertIn(f"commit {NEXT_COMMIT}", retry.stdout)
+                self.assertEqual(calls, [])
+            self.publish()
+
+        self.assertEqual(self.state["creates"], 1)
+        self.assertEqual(self.state["link_updates"], 3)
+        self.assertIn(NEXT_COMMIT, self.state["metadata"]["description"])
+        self.assertTrue(all(f"/{VERSION}-{NEXT_COMMIT}/" in link["url"] for link in self.state["links"]))
+        self.assertEqual(self.package_files().keys(), self.package_files(NEXT_COMMIT).keys())
+        self.assertNotEqual(self.package_files()["SHA256SUMS"], self.package_files(NEXT_COMMIT)["SHA256SUMS"])
 
     def test_missing_platform_prevents_release(self):
         self.seed()
-        del self.state["files"][FILES["android"][0]]
+        del self.package_files()[FILES["android"][0]]
         result = self.publish(success=False)
         self.assertIn("Package unavailable", result.stderr)
         self.assertEqual(self.state["creates"], 0)
@@ -144,19 +211,19 @@ class ReleaseTests(unittest.TestCase):
 
     def test_checksum_conflict_prevents_release(self):
         self.seed()
-        self.state["files"]["SHA256SUMS"] = b"old checksums"
+        self.package_files()["SHA256SUMS"] = b"old checksums"
         result = self.publish(success=False)
         self.assertIn("conflicts", result.stderr)
         self.assertEqual(self.state["creates"], 0)
 
     def test_retry_upload_preserves_existing_bytes(self):
         name = FILES["linux"][0]
-        self.state["files"][name] = b"first build"
+        self.package_files()[name] = b"first build"
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             (directory / name).write_bytes(b"non-reproducible rebuild")
             self.publish("--upload", "linux", "--directory", str(directory))
-        self.assertEqual(self.state["files"][name], b"first build")
+        self.assertEqual(self.package_files()[name], b"first build")
         self.assertEqual(self.state["uploads"], [])
 
     def test_auth_error_is_not_treated_as_missing(self):
@@ -219,7 +286,7 @@ elif args[:2] == ['image', 'rm']:
                            env=environment, check=True, capture_output=True, text=True)
             self.assertFalse(log.with_suffix(".container").exists())
             self.assertFalse(log.with_suffix(".image").exists())
-            calls = [json.loads(line) for line in log.read_text().splitlines()]
+            calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
         self.assertFalse((ROOT / "build/release-ci-987654321").exists(), result.stderr)
         return result, calls
 

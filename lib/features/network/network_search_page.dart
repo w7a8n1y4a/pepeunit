@@ -118,41 +118,50 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
         final ready = snapshot.connectionState == ConnectionState.done;
         final dashboard = ready ? snapshot.data : null;
         final statistics = dashboard?.statistics;
+        CatalogButton addInstance({bool compact = false}) => CatalogButton(
+          label: t('Добавить инстанс', 'Add instance'),
+          icon: Icons.add,
+          hint: 'catalog-create',
+          primary: true,
+          iconOnly: compact,
+          onPressed: () => context.push('/peers/add'),
+        );
+        List<Widget> actions({bool compact = false}) => [
+          if (target != null && profileFailure == null)
+            CatalogButton(
+              label: t('Обновить сводку', 'Refresh overview'),
+              icon: Icons.refresh,
+              hint: 'refresh-overview',
+              iconOnly: true,
+              onPressed: loading ? null : () => _refresh(model),
+            ),
+          if (model.signedIn && target?.managesPeers == true)
+            CatalogButton(
+              label: t('Модерация', 'Moderation'),
+              icon: Icons.admin_panel_settings_outlined,
+              hint: 'moderation',
+              iconOnly: compact,
+              onPressed: () => context.push(
+                '/peers/instance?url=${Uri.encodeQueryComponent(target!.url)}'
+                '&section=moderation',
+              ),
+            ),
+          CatalogButton(
+            label: t('Настройки поиска', 'Search settings'),
+            icon: Icons.settings_outlined,
+            hint: 'settings',
+            iconOnly: compact,
+            selected: _showSettings,
+            onPressed: () => setState(() => _showSettings = !_showSettings),
+          ),
+        ];
         return WorkspacePage(
           title: t('Инстансы', 'Instances'),
-          primaryAction: CatalogButton(
-            label: t('Добавить инстанс', 'Add instance'),
-            icon: Icons.add,
-            hint: 'catalog-create',
-            primary: true,
-            onPressed: () => context.push('/peers/add'),
-          ),
-          actions: [
-            if (target != null && profileFailure == null)
-              CatalogButton(
-                label: t('Обновить сводку', 'Refresh overview'),
-                icon: Icons.refresh,
-                hint: 'refresh-overview',
-                iconOnly: true,
-                onPressed: loading ? null : () => _refresh(model),
-              ),
-            if (model.signedIn && target?.managesPeers == true)
-              CatalogButton(
-                label: t('Модерация', 'Moderation'),
-                icon: Icons.admin_panel_settings_outlined,
-                hint: 'moderation',
-                onPressed: () => context.push(
-                  '/peers/instance?url=${Uri.encodeQueryComponent(target!.url)}'
-                  '&section=moderation',
-                ),
-              ),
-            CatalogButton(
-              label: t('Настройки поиска', 'Search settings'),
-              icon: Icons.settings_outlined,
-              hint: 'settings',
-              selected: _showSettings,
-              onPressed: () => setState(() => _showSettings = !_showSettings),
-            ),
+          primaryAction: addInstance(),
+          actions: actions(),
+          compactActions: [
+            ...actions(compact: true),
+            addInstance(compact: true),
           ],
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
