@@ -236,15 +236,22 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
             ),
           );
           if (availableWidth < minimumWidth) {
-            table = Scrollbar(
+            table = RawScrollbar(
+              key: const ValueKey('network-horizontal-scrollbar'),
               controller: _horizontal,
               thumbVisibility: true,
+              thickness: 5,
+              radius: const Radius.circular(3),
+              thumbColor: workspaceSecondary.withValues(alpha: .7),
+              crossAxisMargin: 2,
+              scrollbarOrientation: ScrollbarOrientation.bottom,
+              padding: EdgeInsets.zero,
               notificationPredicate: (notification) =>
                   notification.metrics.axis == Axis.horizontal,
               child: SingleChildScrollView(
                 controller: _horizontal,
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.only(bottom: 12),
                 child: table,
               ),
             );

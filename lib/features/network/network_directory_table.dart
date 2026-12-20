@@ -12,8 +12,8 @@ typedef NetworkDirectoryEntry = ({
   String key,
   String title,
   Uint8List? image,
-  String location,
-  VoidCallback open,
+  String? location,
+  VoidCallback? open,
   String detail,
   WorkspaceStatusTone? detailTone,
   String status,
@@ -57,7 +57,6 @@ class NetworkDirectoryTable extends StatelessWidget {
                     _heading(name),
                     _heading(detail),
                     _heading(status),
-                    header: true,
                   ),
                 ),
               for (final (index, entry) in entries.indexed) ...[
@@ -76,12 +75,10 @@ class NetworkDirectoryTable extends StatelessWidget {
 
   Widget _entry(NetworkDirectoryEntry entry, {required bool wide}) {
     final avatar = NetworkRowAvatar(size: 48, image: entry.image, icon: icon);
+    final open = entry.open;
     final title = Text(
       entry.title,
-      style: TextStyle(
-        color: entry.detailTone?.color,
-        fontWeight: FontWeight.w700,
-      ),
+      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
     );
     final detail = entry.detailTone == null
         ? Text(entry.detail, style: const TextStyle(color: workspaceSecondary))
@@ -106,11 +103,11 @@ class NetworkDirectoryTable extends StatelessWidget {
         child: Semantics(
           label: entry.title,
           value: '${entry.detail} · ${entry.status}',
-          link: true,
-          onTap: entry.open,
+          link: open != null,
+          onTap: open,
           excludeSemantics: true,
           child: InkWell(
-            onTap: entry.open,
+            onTap: open,
             child: wide
                 ? _line(
                     Row(
@@ -122,6 +119,7 @@ class NetworkDirectoryTable extends StatelessWidget {
                     ),
                     detail,
                     status,
+                    showArrow: open != null,
                   )
                 : Padding(
                     padding: const EdgeInsets.all(12),
@@ -144,7 +142,7 @@ class NetworkDirectoryTable extends StatelessWidget {
                             ],
                           ),
                         ),
-                        _arrow,
+                        if (open != null) _arrow,
                       ],
                     ),
                   ),
@@ -164,7 +162,7 @@ class NetworkDirectoryTable extends StatelessWidget {
     Widget title,
     Widget detail,
     Widget status, {
-    bool header = false,
+    bool showArrow = false,
   }) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     child: Row(
@@ -185,7 +183,7 @@ class NetworkDirectoryTable extends StatelessWidget {
             child: status,
           ),
         ),
-        if (header) const SizedBox(width: 18) else _arrow,
+        if (showArrow) _arrow else const SizedBox(width: 18),
       ],
     ),
   );

@@ -144,19 +144,7 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
               hint: 'user',
               entries: [
                 for (final user in users)
-                  (
-                    key: 'user:${user.uuid}',
-                    title: _login(user),
-                    image: model.cachedIcon(user.iconUuid),
-                    location: _location(user.uuid),
-                    open: () => _open(user.uuid),
-                    detail: roleLabel(language, user.role),
-                    detailTone: memberRoleTone(user.role),
-                    status: memberStatusLabel(language, user.status),
-                    statusTone: user.status == 'Blocked'
-                        ? WorkspaceStatusTone.error
-                        : WorkspaceStatusTone.success,
-                  ),
+                  _directoryEntry(model, language, user),
               ],
             ),
       items: [
@@ -192,6 +180,28 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
         ),
         catalog,
       ],
+    );
+  }
+
+  NetworkDirectoryEntry _directoryEntry(
+    AppModel model,
+    String language,
+    DirectoryUser user,
+  ) {
+    final uuid = user.uuid;
+    final own = uuid == model.target?.userUuid;
+    return (
+      key: 'user:$uuid',
+      title: _login(user),
+      image: model.cachedIcon(user.iconUuid),
+      location: own ? null : _location(uuid),
+      open: own ? null : () => _open(uuid),
+      detail: roleLabel(language, user.role),
+      detailTone: memberRoleTone(user.role),
+      status: memberStatusLabel(language, user.status),
+      statusTone: user.status == 'Blocked'
+          ? WorkspaceStatusTone.error
+          : WorkspaceStatusTone.success,
     );
   }
 

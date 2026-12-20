@@ -128,6 +128,8 @@ void main() {
     'Network opens first with sortable public counts above version history',
     (tester) async {
       _size(tester, const Size(390, 844));
+      tester.view.padding = const FakeViewPadding(bottom: 28);
+      addTearDown(tester.view.resetPadding);
       const neighborOrigin = 'http://neighbor.example:8080';
       const neighborUrl = '$neighborOrigin$instancePath';
       final avatar = base64Decode(
@@ -278,21 +280,25 @@ void main() {
         'connections': '40 %',
         'users': '12 шт.',
       };
-      Offset? previous;
+      final tileBounds = <Rect>[];
       final colors = <Color>{};
       for (final MapEntry(key: name, value: value) in statValues.entries) {
         final tile = find.byKey(ValueKey('network-overview-stat-$name'));
-        final position = tester.getTopLeft(tile);
-        if (previous != null) {
-          expect(position.dy, previous.dy);
-          expect(position.dx, greaterThan(previous.dx));
-        }
-        previous = position;
+        tileBounds.add(tester.getRect(tile));
         final number = find.descendant(of: tile, matching: find.text(value));
         expect(number, findsOneWidget);
         colors.add(tester.widget<Text>(number).style!.color!);
       }
       expect(colors, hasLength(5));
+      expect(tileBounds[1].top, tileBounds[0].top);
+      expect(tileBounds[1].left, greaterThan(tileBounds[0].left));
+      expect(tileBounds[2].top, greaterThan(tileBounds[0].bottom));
+      expect(tileBounds[3].top, tileBounds[2].top);
+      expect(tileBounds[4].top, greaterThan(tileBounds[2].bottom));
+      expect(
+        find.descendant(of: statistics, matching: find.byType(Scrollable)),
+        findsNothing,
+      );
       final headings = [
         for (final column in [
           'domain',
@@ -325,6 +331,26 @@ void main() {
         ),
       );
       expect(horizontalPan, findsOneWidget);
+      final horizontalScrollbar = find.byKey(
+        const ValueKey('network-horizontal-scrollbar'),
+      );
+      final scrollbarPaint = find.descendant(
+        of: horizontalScrollbar,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint &&
+              widget.foregroundPainter is ScrollbarPainter,
+        ),
+      );
+      final painter =
+          tester.widget<CustomPaint>(scrollbarPaint).foregroundPainter!
+              as ScrollbarPainter;
+      final tableViewport = tester.widget<SingleChildScrollView>(horizontalPan);
+      expect(painter.padding.resolve(TextDirection.ltr).bottom, 0);
+      expect(
+        tableViewport.padding!.resolve(TextDirection.ltr).bottom,
+        greaterThan(painter.thickness + painter.crossAxisMargin),
+      );
       expect(
         find.byKey(const ValueKey('network-vertical-scrollbar')),
         findsNothing,
@@ -446,10 +472,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(horizontalPan, findsNothing);
       expect(tester.getRect(table).right, lessThan(1120));
-      expect(
-        find.byKey(const ValueKey('network-overview-statistics-scrollbar')),
-        findsNothing,
-      );
+      final wideRow = [
+        for (final name in statValues.keys)
+          tester.getTopLeft(
+            find.byKey(ValueKey('network-overview-stat-$name')),
+          ),
+      ];
+      expect(wideRow.map((position) => position.dy).toSet(), hasLength(1));
 
       tester.view.physicalSize = const Size(1440, 844);
       await tester.pumpAndSettle();

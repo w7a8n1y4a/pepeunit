@@ -24,6 +24,7 @@ import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/instances/session.dart';
 import 'package:pepeunit_client/instances/settings_catalog.dart';
 import 'package:pepeunit_client/main.dart';
+import 'package:pepeunit_client/navigation/browser_tab.dart';
 
 const _unit = 'https://unit.pepeunit.com$instancePath';
 const _dc = 'https://dcunit.pepeunit.com$instancePath';
@@ -1199,7 +1200,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('workspace-back')));
     await tester.pumpAndSettle();
 
-    model.target!.role = 'Owner';
+    model.target!
+      ..role = 'Owner'
+      ..userUuid = 'member-3';
     model.notifyListeners();
     await tester.pump();
     final current = find.byKey(const ValueKey('open:$devInstanceUrl'));
@@ -1241,13 +1244,29 @@ void main() {
         matching: find.widgetWithText(WorkspaceStatusText, label),
       );
       final loginText = find.descendant(of: row, matching: find.text(login));
-      expect(tester.widget<Text>(loginText).style?.color, tone.color);
+      expect(tester.widget<Text>(loginText).style?.color, Colors.white);
       expect(tester.widget<WorkspaceStatusText>(role).tone, tone);
+      final status = find.descendant(
+        of: row,
+        matching: find.widgetWithText(WorkspaceStatusText, 'Активный'),
+      );
+      expect(
+        tester.widget<WorkspaceStatusText>(status).tone,
+        WorkspaceStatusTone.success,
+      );
       expect(
         find.descendant(of: row, matching: find.byType(WorkspaceStatus)),
         findsNothing,
       );
     }
+    final ownRow = find.byKey(const ValueKey('user:member-3'));
+    expect(tester.widget<BrowserTabTarget>(ownRow).location, isNull);
+    await tester.ensureVisible(ownRow);
+    await tester.tap(ownRow);
+    await tester.pumpAndSettle();
+    expect(router.state.uri, lastLocation);
+    expect(memberSearch, findsOneWidget);
+    expect(find.byKey(const ValueKey('instance-back-to-users')), findsNothing);
     final scrollbar = tester.getRect(
       find.byKey(const ValueKey('instance-content-scrollbar')),
     );
