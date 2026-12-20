@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../account/icon_file.dart';
+import '../../app_scope.dart';
 import '../../hive/bevel.dart';
 import '../../hive/grain.dart';
 import '../../hive/hex_scene.dart';
@@ -157,32 +158,47 @@ class CatalogToolbar extends StatelessWidget {
   final Widget? search;
   final List<Widget> controls;
   final List<Widget>? compactControls;
-  final Widget? pagination;
+  final CatalogPagination? pagination;
+
+  static const _spacing = 8.0;
+  static const _minimumSearchWidth = 100.0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
       final width = bounds.maxWidth;
       final field = search;
-      if (field == null || width < 440) {
-        final actions = [
-          ...(width < 440 ? compactControls ?? controls : controls),
-          ?pagination,
-        ];
+      final compact = compactControls != null && width < 560;
+      if (field == null || width < 440 || compact) {
+        final buttons = compact ? compactControls! : controls;
+        final actions = [...buttons, ?pagination];
         if (field != null &&
-            compactControls != null &&
-            actions.length == 1 &&
-            width >= 240) {
-          return Row(
-            spacing: 8,
-            children: [
-              Expanded(child: field),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: width - 120),
-                child: actions.single,
-              ),
-            ],
-          );
+            actions.isNotEmpty &&
+            (compactControls != null || controls.isEmpty)) {
+          final page = pagination;
+          final pageWidth = page?._compactWidth(context) ?? 0;
+          final controlsWidth =
+              buttons.length * _controlHeight +
+              pageWidth +
+              actions.length * _spacing;
+          final labelSize = MediaQuery.textScalerOf(context).scale(16);
+          final minimumSearchWidth =
+              _minimumSearchWidth *
+              (labelSize / 16).clamp(1.0, double.infinity);
+          if (width - controlsWidth >= minimumSearchWidth) {
+            return Row(
+              spacing: _spacing,
+              children: [
+                Expanded(child: field),
+                ...buttons,
+                if (page != null)
+                  SizedBox(
+                    width: pageWidth,
+                    child: CatalogPagination._compact(page),
+                  ),
+              ],
+            );
+          }
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -558,26 +574,59 @@ class _CatalogSearchFieldState extends State<CatalogSearchField> {
   @override
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 560),
-    child: WorkspaceSurface(
-      child: TextField(
-        key: widget.fieldKey,
-        controller: _controller,
-        onChanged: widget.onChanged,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText: widget.label,
-          isCollapsed: false,
-          isDense: true,
-          prefixIcon: const Icon(Icons.search, size: 20),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 42,
-            minHeight: _controlHeight,
+    child: LayoutBuilder(
+      builder: (context, bounds) {
+        final theme = Theme.of(context);
+        final style = theme.useMaterial3
+            ? theme.textTheme.bodyLarge
+            : theme.textTheme.titleMedium;
+        final hintWidth = TextPainter.computeWidth(
+          text: TextSpan(
+            text: widget.label,
+            style: style?.merge(theme.inputDecorationTheme.hintStyle),
           ),
-          prefixIconColor: hexMuted,
-          contentPadding: const EdgeInsets.only(top: 10, right: 12, bottom: 10),
-          border: InputBorder.none,
-        ),
-      ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        );
+        final tight = hintWidth.ceil() + 42 + 12 > bounds.maxWidth;
+        final language = tight
+            ? context
+                  .dependOnInheritedWidgetOfExactType<AppScope>()
+                  ?.notifier
+                  ?.vault
+                  .language
+            : null;
+        return WorkspaceSurface(
+          child: Semantics(
+            label: language == null ? null : widget.label,
+            child: TextField(
+              key: widget.fieldKey,
+              controller: _controller,
+              onChanged: widget.onChanged,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: language != null
+                    ? localized(language, 'Поиск', 'Search')
+                    : widget.label,
+                isCollapsed: false,
+                isDense: true,
+                prefixIcon: const Icon(Icons.search, size: 20),
+                prefixIconConstraints: BoxConstraints(
+                  minWidth: tight ? 34 : 42,
+                  minHeight: _controlHeight,
+                ),
+                prefixIconColor: hexMuted,
+                contentPadding: EdgeInsets.only(
+                  top: 10,
+                  right: tight ? 8 : 12,
+                  bottom: 10,
+                ),
+                border: InputBorder.none,
+              ),
+            ),
+          ),
+        );
+      },
     ),
   );
 }
@@ -658,7 +707,18 @@ class CatalogPagination extends StatelessWidget {
     this.busy = false,
     this.exactCount = true,
     super.key,
-  });
+  }) : _compact = false;
+
+  CatalogPagination._compact(CatalogPagination page)
+    : language = page.language,
+      offset = page.offset,
+      limit = page.limit,
+      count = page.count,
+      onStep = page.onStep,
+      busy = page.busy,
+      exactCount = page.exactCount,
+      _compact = true,
+      super(key: page.key);
 
   final String language;
   final int offset;
@@ -667,38 +727,75 @@ class CatalogPagination extends StatelessWidget {
   final ValueChanged<int> onStep;
   final bool busy;
   final bool exactCount;
+  final bool _compact;
+
+  static const _compactStyle = TextStyle(fontSize: 14);
+  static const _compactInset = 4.0;
+
+  int get _pageSize => limit > 0 ? limit : 1;
+  int get _page => offset ~/ _pageSize + 1;
+
+  String get _compactLabel {
+    if (!exactCount) return '$_page';
+    if (count <= 0) return '0/0';
+    final pages = (count + _pageSize - 1) ~/ _pageSize;
+    return '${_page.clamp(1, pages)}/$pages';
+  }
+
+  double _compactWidth(BuildContext context) {
+    var style = DefaultTextStyle.of(context).style.merge(_compactStyle);
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.copyWith(fontWeight: FontWeight.bold);
+    }
+    final labelWidth = TextPainter.computeWidth(
+      text: TextSpan(text: _compactLabel, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    return 2 * (_controlHeight + _compactInset) + labelWidth.ceil();
+  }
 
   @override
-  Widget build(BuildContext context) => WorkspaceSurface(
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _step(-1, localized(language, 'Предыдущие', 'Previous')),
-        Flexible(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text(
-              exactCount
-                  ? pageWindowText(
-                      offset: offset,
-                      limit: limit,
-                      count: count,
-                      ofWord: localized(language, 'из', 'of'),
+  Widget build(BuildContext context) {
+    final description = exactCount
+        ? pageWindowText(
+            offset: offset,
+            limit: limit,
+            count: count,
+            ofWord: localized(language, 'из', 'of'),
+          )
+        : localized(language, 'Страница $_page', 'Page $_page');
+    final label = Text(
+      _compact ? _compactLabel : description,
+      semanticsLabel: _compact ? description : null,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: _compact ? _compactStyle : null,
+    );
+    return WorkspaceSurface(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _step(-1, localized(language, 'Предыдущие', 'Previous')),
+          Flexible(
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: _compact ? _compactInset : 6,
+              ),
+              child: _compact
+                  ? Tooltip(
+                      message: description,
+                      excludeFromSemantics: true,
+                      child: label,
                     )
-                  : localized(
-                      language,
-                      'Страница ${offset ~/ limit + 1}',
-                      'Page ${offset ~/ limit + 1}',
-                    ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+                  : label,
             ),
           ),
-        ),
-        _step(1, localized(language, 'Следующие', 'Next')),
-      ],
-    ),
-  );
+          _step(1, localized(language, 'Следующие', 'Next')),
+        ],
+      ),
+    );
+  }
 
   Widget _step(int direction, String label) {
     final back = direction < 0;

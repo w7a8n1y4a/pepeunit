@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../../locale/failure.dart';
@@ -206,6 +207,8 @@ String _describeUpdateError(String error, String language) {
   return describeFailure(error, language);
 }
 
+const _gridGap = 12.0;
+
 class _FactGrid extends StatelessWidget {
   const _FactGrid({
     required this.cards,
@@ -221,26 +224,113 @@ class _FactGrid extends StatelessWidget {
   Widget build(BuildContext context) => SelectionArea(
     child: LayoutBuilder(
       builder: (context, constraints) {
-        const gap = 12.0;
         final scaler = MediaQuery.textScalerOf(context);
         final textScale = math.max(1.0, scaler.scale(14) / 14);
         final fit =
-            (constraints.maxWidth + gap) ~/ (minimumWidth * textScale + gap);
-        final columns = cardHeight != null
-            ? (fit >= 4 ? 4 : (fit >= 2 ? 2 : 1))
-            : fit.clamp(1, math.min(cards.length, 3));
-        final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
+            (constraints.maxWidth + _gridGap) ~/
+            (minimumWidth * textScale + _gridGap);
+        final height = cardHeight;
+        if (height == null) {
+          return _UniformFactGrid(
+            columns: fit.clamp(1, math.min(cards.length, 3)),
+            children: cards,
+          );
+        }
+        final columns = fit >= 4 ? 4 : (fit >= 2 ? 2 : 1);
+        final width =
+            (constraints.maxWidth - (columns - 1) * _gridGap) / columns;
         return Wrap(
-          spacing: gap,
-          runSpacing: gap,
+          spacing: _gridGap,
+          runSpacing: _gridGap,
           children: [
             for (final card in cards)
-              SizedBox(width: width, height: cardHeight, child: card),
+              SizedBox(width: width, height: height, child: card),
           ],
         );
       },
     ),
   );
+}
+
+class _UniformFactGrid extends MultiChildRenderObjectWidget {
+  const _UniformFactGrid({required this.columns, required super.children});
+
+  final int columns;
+
+  @override
+  _UniformFactLayout createRenderObject(BuildContext context) =>
+      _UniformFactLayout(columns, Directionality.of(context));
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _UniformFactLayout renderObject,
+  ) => renderObject.updateLayout(columns, Directionality.of(context));
+}
+
+class _FactCell extends ContainerBoxParentData<RenderBox> {}
+
+class _UniformFactLayout extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _FactCell>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _FactCell> {
+  _UniformFactLayout(this._columns, this._direction);
+
+  int _columns;
+  TextDirection _direction;
+
+  void updateLayout(int columns, TextDirection direction) {
+    if (_columns == columns && _direction == direction) return;
+    _columns = columns;
+    _direction = direction;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _FactCell) child.parentData = _FactCell();
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    final cardWidth = (width - (_columns - 1) * _gridGap) / _columns;
+    final naturalSize = BoxConstraints.tightFor(width: cardWidth);
+    final children = getChildrenAsList();
+    var height = 0.0;
+    // Measure wrapped values at the final column width before sizing the rows.
+    for (final child in children) {
+      child.layout(naturalSize, parentUsesSize: true);
+      height = math.max(height, child.size.height);
+    }
+
+    final rows = (children.length / _columns).ceil();
+    size = constraints.constrain(
+      Size(width, rows * height + math.max(0, rows - 1) * _gridGap),
+    );
+    final cardSize = BoxConstraints(
+      minWidth: cardWidth,
+      maxWidth: cardWidth,
+      minHeight: height,
+    );
+    for (final (index, child) in children.indexed) {
+      child.layout(cardSize, parentUsesSize: true);
+      final x = (index % _columns) * (cardWidth + _gridGap);
+      final y = (index ~/ _columns) * (height + _gridGap);
+      (child.parentData! as _FactCell).offset = Offset(
+        _direction == TextDirection.ltr ? x : width - cardWidth - x,
+        y,
+      );
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 class _FactCard extends StatelessWidget {

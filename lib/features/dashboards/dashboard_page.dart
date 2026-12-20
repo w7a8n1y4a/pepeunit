@@ -1011,19 +1011,7 @@ class _DashboardPageState extends State<DashboardPage>
     required bool compact,
   }) => DashboardMenu(
     alignment: AlignmentDirectional.bottomEnd,
-    items: [
-      for (final (type, ru, en, icon) in [
-        ('chart', 'График', 'Chart', Icons.show_chart),
-        ('controls', 'Управление', 'Controls', Icons.gamepad_outlined),
-        ('link', 'Ссылка', 'Link', Icons.link),
-        ('note', 'Текстовый блок', 'Text block', Icons.notes),
-      ])
-        MenuItemButton(
-          leadingIcon: Icon(icon),
-          onPressed: canAdd ? () => _tileEditor(null, type) : null,
-          child: Text(localized(language, ru, en)),
-        ),
-    ],
+    items: _addItems(language, canAdd: canAdd),
     builder: (_, controller, _) => CatalogButton(
       label: localized(language, 'Добавить', 'Add'),
       icon: Icons.add,
@@ -1036,35 +1024,83 @@ class _DashboardPageState extends State<DashboardPage>
     ),
   );
 
-  Widget _dashboardSettings(String language) => DashboardMenu(
+  List<Widget> _addItems(String language, {required bool canAdd}) => [
+    for (final (type, ru, en, icon) in [
+      ('chart', 'График', 'Chart', Icons.show_chart),
+      ('controls', 'Управление', 'Controls', Icons.gamepad_outlined),
+      ('link', 'Ссылка', 'Link', Icons.link),
+      ('note', 'Текстовый блок', 'Text block', Icons.notes),
+    ])
+      MenuItemButton(
+        leadingIcon: Icon(icon),
+        onPressed: canAdd ? () => _tileEditor(null, type) : null,
+        child: Text(localized(language, ru, en)),
+      ),
+  ];
+
+  Widget _mobileActions(Dashboard board, String language) {
+    final draft = _draft;
+    return _dashboardSettings(
+      language,
+      layoutActions: [
+        if (draft == null)
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.edit_outlined),
+            onPressed: _busy ? null : () => setState(() => _draft = board),
+            child: Text(localized(language, 'Изменить', 'Edit')),
+          )
+        else ...[
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.check),
+            onPressed: _busy ? null : () => _save(draft),
+            child: Text(localized(language, 'Готово', 'Done')),
+          ),
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.close),
+            onPressed: _busy ? null : _back,
+            child: Text(localized(language, 'Отмена', 'Cancel')),
+          ),
+        ],
+        ..._addItems(language, canAdd: !_busy && board.canAddPanel),
+      ],
+    );
+  }
+
+  Widget _dashboardSettings(
+    String language, {
+    List<Widget> layoutActions = const [],
+  }) => DashboardMenu(
     alignment: AlignmentDirectional.bottomEnd,
     items: [
-      MenuItemButton(
-        leadingIcon: const Icon(Icons.file_upload_outlined),
-        onPressed: _busy ? null : () => _importDashboard(),
-        child: Text(localized(language, 'Импорт', 'Import')),
-      ),
-      MenuItemButton(
-        leadingIcon: const Icon(Icons.file_download_outlined),
-        onPressed: _busy ? null : () => _exportDashboard(),
-        child: Text(localized(language, 'Экспорт', 'Export')),
-      ),
-      MenuItemButton(
-        leadingIcon: const Icon(Icons.dashboard_customize_outlined),
-        onPressed: _busy || _dashboard?.tiles.isNotEmpty != true
-            ? null
-            : () => _exportDashboard(selectPanels: true),
-        child: Text(localized(language, 'Экспорт плиток', 'Export panels')),
-      ),
-      if (GoRouter.maybeOf(context) != null)
+      ...layoutActions,
+      if (_draft == null) ...[
         MenuItemButton(
-          style: dashboardMenuItemStyle(danger: true),
-          leadingIcon: const Icon(Icons.delete_outline),
-          onPressed: _busy ? null : _openDelete,
-          child: Text(
-            localized(language, 'Удалить дашборд', 'Delete dashboard'),
-          ),
+          leadingIcon: const Icon(Icons.file_upload_outlined),
+          onPressed: _busy ? null : () => _importDashboard(),
+          child: Text(localized(language, 'Импорт', 'Import')),
         ),
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.file_download_outlined),
+          onPressed: _busy ? null : () => _exportDashboard(),
+          child: Text(localized(language, 'Экспорт', 'Export')),
+        ),
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.dashboard_customize_outlined),
+          onPressed: _busy || _dashboard?.tiles.isNotEmpty != true
+              ? null
+              : () => _exportDashboard(selectPanels: true),
+          child: Text(localized(language, 'Экспорт плиток', 'Export panels')),
+        ),
+        if (GoRouter.maybeOf(context) != null)
+          MenuItemButton(
+            style: dashboardMenuItemStyle(danger: true),
+            leadingIcon: const Icon(Icons.delete_outline),
+            onPressed: _busy ? null : _openDelete,
+            child: Text(
+              localized(language, 'Удалить дашборд', 'Delete dashboard'),
+            ),
+          ),
+      ],
     ],
     builder: (_, controller, _) => CatalogButton(
       label: localized(language, 'Настройки дашборда', 'Dashboard settings'),
@@ -1233,8 +1269,13 @@ class _DashboardPageState extends State<DashboardPage>
   }) => LayoutBuilder(
     builder: (context, bounds) {
       final width = bounds.maxWidth;
-      final inlineTiming = width >= 940;
-      final compactTiming = width < 560;
+      final mobile = width < 560;
+      final titleSize = mobile ? 22.0 : 32.0;
+      final compactHeader =
+          mobile &&
+          width >= 320 &&
+          MediaQuery.textScalerOf(context).scale(titleSize) <= titleSize * 1.5;
+      final inlineTiming = width >= 940 || compactHeader;
       final timing = board == null
           ? null
           : DashboardTimingControls(
@@ -1246,12 +1287,13 @@ class _DashboardPageState extends State<DashboardPage>
                   ? null
                   : (value) => _setPreferences(refresh: value),
               onRefresh: _busy ? null : _refreshManually,
-              tight: compactTiming,
-              iconOnlyRefresh: compactTiming,
+              tight: mobile,
+              iconOnlyRefresh: mobile,
+              inlineCompact: compactHeader,
             );
       return WorkspacePage(
         title: board?.name ?? localized(language, 'Панель', 'Dashboard'),
-        titleStyle: TextStyle(fontSize: width < 560 ? 28 : 32),
+        titleStyle: TextStyle(fontSize: titleSize),
         matchBottomInset: true,
         maxWidth: double.infinity,
         scrollable: false,
@@ -1260,7 +1302,11 @@ class _DashboardPageState extends State<DashboardPage>
         onBack: fullscreen ? _toggleFullscreen : _back,
         actions: [
           if (inlineTiming) ?timing,
-          if (board != null) ..._actions(board, language, width),
+          if (board != null)
+            if (mobile)
+              _mobileActions(board, language)
+            else
+              ..._actions(board, language, width),
         ],
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

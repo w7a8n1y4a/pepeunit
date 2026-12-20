@@ -15,6 +15,7 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/code/code_view.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
+import 'package:pepeunit_client/features/units/unit_facts.dart';
 import 'package:pepeunit_client/features/units/unit_forms.dart';
 import 'package:pepeunit_client/features/units/unit_page.dart';
 import 'package:pepeunit_client/features/units/unit_panels.dart';
@@ -58,6 +59,48 @@ void main() {
     expect(find.text('—'), findsNothing);
     expect(find.text('Ошибка'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('unit status cards share a height without hiding telemetry', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await _loadAppFont();
+    await openInfo(tester);
+
+    Finder card(String title) => find.byWidget(
+      tester
+          .element(
+            find.descendant(
+              of: find.byType(UnitFacts),
+              matching: find.text(title),
+            ),
+          )
+          .findAncestorWidgetOfExactType<WorkspaceSurface>()!,
+    );
+    for (final width in [320.0, 390.0, 1440.0]) {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pumpAndSettle();
+      final heights = [
+        for (final title in [
+          'Сеть',
+          'ОЗУ',
+          'Флеш-память',
+          'Время',
+          'Процессор',
+        ])
+          tester.getSize(card(title)).height,
+      ];
+      for (final height in heights) {
+        expect(height, closeTo(heights.first, .1), reason: 'At width $width');
+      }
+      expect(find.text('Свободно 1 КБ'), findsOneWidget);
+      expect(find.text('2026.01.15 12:00:00 UTC'), findsOneWidget);
+      expect(find.text('Ядра 2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('viewing another unit does not call the restricted endpoint', (
@@ -624,7 +667,12 @@ Future<List<String>> openInfo(
             'unit_state': {
               'pu_tag_version': 'v0',
               'time': {'uptime': 15000, 'current_datetime': 1768478400000},
-              'memory': {'ram_free': 24576, 'ram_size': 40960},
+              'memory': {
+                'ram_free': 24576,
+                'ram_size': 40960,
+                'flash_free': 1024,
+                'flash_size': 4096,
+              },
               'network': {'gateway': '192.0.2.1'},
               'cpu': {'frequency': 80000000, 'cores': 2},
             },

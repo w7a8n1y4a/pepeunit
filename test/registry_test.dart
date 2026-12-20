@@ -512,14 +512,9 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.binding.setSurfaceSize(const Size(390, 844));
       await tester.pumpAndSettle();
-      expect(
-        tester.getCenter(search).dy,
-        lessThan(tester.getCenter(filters).dy),
-      );
-      expect(
-        tester.getCenter(filters).dy,
-        lessThanOrEqualTo(tester.getCenter(pagination).dy),
-      );
+      expect(tester.getCenter(search).dy, tester.getCenter(filters).dy);
+      expect(tester.getCenter(filters).dy, tester.getCenter(pagination).dy);
+      expect(tester.getSize(search).width, greaterThan(140));
       await tester.binding.setSurfaceSize(null);
 
       await tester.pumpWidget(

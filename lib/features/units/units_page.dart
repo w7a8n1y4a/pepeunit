@@ -269,45 +269,54 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
       ],
     );
     if (widget.pick) return catalog;
+    CatalogButton connect({bool compact = false}) => CatalogButton(
+      label: localized(language, 'Связать топики', 'Connect topics'),
+      icon: Icons.link,
+      hint: 'connect-topics',
+      iconOnly: compact,
+      onPressed: () => showUnitConnection(context),
+    );
+    CatalogButton refresh({bool compact = false}) => CatalogButton(
+      label: localized(language, 'Обновить сводку', 'Refresh overview'),
+      icon: Icons.refresh,
+      hint: 'refresh-unit-overview',
+      iconOnly: compact,
+      busy: _overviewLoading,
+      onPressed: _overviewLoading ? null : _loadOverview,
+    );
+    CatalogButton create({bool compact = false}) => CatalogButton(
+      label: localized(language, 'Создать аппарат', 'Create unit'),
+      icon: Icons.add,
+      hint: 'catalog-create',
+      iconOnly: compact,
+      primary: true,
+      onPressed: () async {
+        await context.push('/units/new');
+        if (!mounted) return;
+        retune();
+        unawaited(_loadOverview());
+      },
+    );
+    final signedIn = model.signedIn;
     return WorkspacePage(
       title: localized(language, 'Аппараты', 'Units'),
       preferActionWidth: true,
       actions: [
-        if (model.signedIn) ...[
-          CatalogButton(
-            label: localized(language, 'Связать топики', 'Connect topics'),
-            icon: Icons.link,
-            hint: 'connect-topics',
-            onPressed: () => showUnitConnection(context),
-          ),
-          CatalogButton(
-            label: localized(language, 'Обновить сводку', 'Refresh overview'),
-            icon: Icons.refresh,
-            hint: 'refresh-unit-overview',
-            busy: _overviewLoading,
-            onPressed: _overviewLoading ? null : _loadOverview,
-          ),
-        ],
+        if (signedIn) ...[connect(), refresh()],
       ],
-      primaryAction: model.signedIn
-          ? CatalogButton(
-              label: localized(language, 'Создать аппарат', 'Create unit'),
-              icon: Icons.add,
-              hint: 'catalog-create',
-              primary: true,
-              onPressed: () async {
-                await context.push('/units/new');
-                if (!mounted) return;
-                retune();
-                unawaited(_loadOverview());
-              },
-            )
+      primaryAction: signedIn ? create() : null,
+      compactActions: signedIn
+          ? [
+              connect(compact: true),
+              refresh(compact: true),
+              create(compact: true),
+            ]
           : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 18,
         children: [
-          if (model.signedIn)
+          if (signedIn)
             UnitsOverview(
               language: language,
               overview: _overview,

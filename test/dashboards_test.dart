@@ -843,12 +843,15 @@ void main() {
 
       await tester.binding.setSurfaceSize(const Size(320, 680));
       await tester.pumpAndSettle();
-      expect(tester.widget<CatalogButton>(add).iconOnly, isTrue);
-      await tester.tap(toolbarButton('edit-layout'));
+      final actions = toolbarButton('dashboard-actions');
+      expect(tester.widget<CatalogButton>(actions).iconOnly, isTrue);
+      await tester.tap(actions);
       await tester.pumpAndSettle();
-      expect(tester.widget<CatalogButton>(add).onPressed, isNotNull);
-      await tester.tap(add);
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Изменить'));
       await tester.pumpAndSettle();
+      await tester.tap(actions);
+      await tester.pumpAndSettle();
+      expect(tester.widget<MenuItemButton>(controls).onPressed, isNotNull);
       await tester.tap(controls);
       await tester.pumpAndSettle();
       expect(editor, findsOneWidget);

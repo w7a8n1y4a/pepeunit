@@ -177,6 +177,14 @@ class _AlertsPageState extends State<AlertsPage> {
     final role = model.target?.role;
     model.alignNoticeTypes(role);
     final failure = _failure ?? _listFailure;
+    CatalogButton filters({bool compact = false}) => CatalogButton(
+      label: localized(language, 'Фильтры', 'Filters'),
+      icon: Icons.tune,
+      hint: 'catalog-filters',
+      selected: _showFilters,
+      iconOnly: compact,
+      onPressed: () => setState(() => _showFilters = !_showFilters),
+    );
     return ListView(
       key: const PageStorageKey('alert-inbox'),
       padding: EdgeInsets.zero,
@@ -187,15 +195,8 @@ class _AlertsPageState extends State<AlertsPage> {
             value: _search,
             onChanged: _searchFor,
           ),
-          controls: [
-            CatalogButton(
-              label: localized(language, 'Фильтры', 'Filters'),
-              icon: Icons.tune,
-              hint: 'catalog-filters',
-              selected: _showFilters,
-              onPressed: () => setState(() => _showFilters = !_showFilters),
-            ),
-          ],
+          controls: [filters()],
+          compactControls: [filters(compact: true)],
           pagination: CatalogPagination(
             language: language,
             offset: _offset,

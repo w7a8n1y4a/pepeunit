@@ -149,7 +149,7 @@ void main() {
     await tester.pump(const Duration(seconds: 7));
     await tester.pumpAndSettle();
     expect(api.requests.last.offset, 0);
-    expect(find.text('1-3 из 3'), findsOneWidget);
+    expect(find.bySemanticsLabel('1-3 из 3'), findsOneWidget);
 
     router.go('/');
     await tester.pumpAndSettle();

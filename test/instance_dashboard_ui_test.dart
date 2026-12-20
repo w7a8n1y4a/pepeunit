@@ -345,11 +345,25 @@ void main() {
     final compactRows = [for (final id in _emqx) tester.getRect(panel(id)).top];
     expect(compactRows.take(3).toSet(), hasLength(1));
     expect(compactRows.skip(3).toSet(), hasLength(1));
-    expect(
-      tester.getRect(find.text('Range · 5 min')).top,
-      greaterThan(tester.getRect(emqxTab).bottom),
-    );
+    final mobileRange = find.byTooltip('Range');
+    final mobileRefresh = find.byTooltip('Refresh');
+    final mobileInterval = find.byTooltip('Refresh interval');
+    final rangeBounds = tester.getRect(mobileRange);
+    final refreshBounds = tester.getRect(mobileRefresh);
+    final intervalBounds = tester.getRect(mobileInterval);
+    expect(find.text('Range · 5 min'), findsNothing);
+    expect(find.text('5 min').hitTestable(), findsOneWidget);
+    expect(rangeBounds.top, greaterThan(tester.getRect(emqxTab).bottom));
+    expect(rangeBounds.left - tester.getRect(toolbar).left, closeTo(8, .1));
+    expect(rangeBounds.center.dy, refreshBounds.center.dy);
+    expect(refreshBounds.center.dy, intervalBounds.center.dy);
+    expect(rangeBounds.right, lessThan(refreshBounds.left));
     expectTimingAtRight();
+    final mobileReads = requests.length;
+    await tester.tap(mobileRefresh);
+    await tester.pumpAndSettle();
+    expect(requests.length, mobileReads + 1);
+    expect(requests.last, {'window': '5m', 'group': 'emqx'});
     await tester.tap(find.text('Backend'));
     await tester.pumpAndSettle();
     expect(detailTitle.hitTestable(), findsOneWidget);

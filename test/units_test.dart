@@ -18,6 +18,7 @@ import 'package:pepeunit_client/features/units/unit_panels.dart';
 import 'package:pepeunit_client/features/units/units_menu_page.dart';
 import 'package:pepeunit_client/features/units/units_page.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/registry/repo.dart';
@@ -153,6 +154,9 @@ void main() {
   testWidgets('the unit overview and table fit narrow and wide windows', (
     tester,
   ) async {
+    final font = FontLoader('OpenGost Type B')
+      ..addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf'));
+    await font.load();
     final platform = tester.binding.platformDispatcher;
     platform.defaultRouteNameTestValue = '/units/search';
     addTearDown(platform.clearDefaultRouteNameTestValue);
@@ -205,20 +209,18 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Всего 6'), findsNothing);
       expect(find.text('Мои аппараты'), findsNothing);
-      expect(find.text('Обновить сводку'), findsOneWidget);
       expect(find.text('Требуют внимания'), findsOneWidget);
       expect(find.text('Мало памяти'), findsNothing);
       expect(find.text('Офлайн'), findsNWidgets(2));
       expect(find.text('Обновляется'), findsNothing);
-      expect(find.text('Связать топики'), findsOneWidget);
-      final actions = [
-        for (final label in [
-          'Связать топики',
-          'Обновить сводку',
-          'Создать аппарат',
-        ])
-          tester.getTopLeft(find.widgetWithText(CatalogButton, label)),
+      const labels = ['Связать топики', 'Обновить сводку', 'Создать аппарат'];
+      final buttons = [
+        for (final label in labels)
+          find.byWidgetPredicate(
+            (widget) => widget is CatalogButton && widget.label == label,
+          ),
       ];
+      final actions = [for (final button in buttons) tester.getTopLeft(button)];
       for (var index = 1; index < actions.length; index++) {
         final previous = actions[index - 1];
         final current = actions[index];
@@ -228,6 +230,33 @@ void main() {
           isTrue,
           reason: 'Header actions follow reading order at width $width',
         );
+      }
+      if (width <= 390) {
+        final title = find.descendant(
+          of: find.byType(WorkspacePage),
+          matching: find.text('Аппараты'),
+        );
+        final paragraph = find.descendant(
+          of: title,
+          matching: find.byType(RichText),
+        );
+        expect(
+          tester.renderObject<RenderParagraph>(paragraph).didExceedMaxLines,
+          isFalse,
+        );
+        for (final (index, button) in buttons.indexed) {
+          expect(tester.widget<CatalogButton>(button).iconOnly, isTrue);
+          expect(find.bySemanticsLabel(labels[index]), findsOneWidget);
+          expect(
+            tester.getCenter(button).dy,
+            closeTo(tester.getCenter(title).dy, .1),
+          );
+        }
+      } else if (width == 1440) {
+        for (final (index, button) in buttons.indexed) {
+          expect(tester.widget<CatalogButton>(button).iconOnly, isFalse);
+          expect(find.text(labels[index]), findsOneWidget);
+        }
       }
       expect(
         tester.getBottomLeft(find.byType(CatalogPagination)).dy,
@@ -270,7 +299,9 @@ void main() {
       final previous = find.byWidgetPredicate(
         (widget) => widget is IconButton && widget.tooltip == 'Предыдущие',
       );
-      final firstRange = find.text('1-${page.limit} из ${page.count}');
+      final firstRange = find.bySemanticsLabel(
+        '1-${page.limit} из ${page.count}',
+      );
       expect(firstRange, findsOneWidget);
       expect(tester.widget<IconButton>(next).onPressed, isNotNull);
       expect(tester.widget<IconButton>(previous).onPressed, isNull);
@@ -279,7 +310,9 @@ void main() {
       await tester.tap(next);
       await tester.pumpAndSettle();
       expect(
-        find.text('${page.limit + 1}-${page.count} из ${page.count}'),
+        find.bySemanticsLabel(
+          '${page.limit + 1}-${page.count} из ${page.count}',
+        ),
         findsOneWidget,
       );
       expect(find.bySemanticsLabel('pump ${page.limit + 1}'), findsOneWidget);

@@ -1271,6 +1271,10 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
     expect(
+      tester.getCenter(memberSearch).dy,
+      closeTo(tester.getCenter(find.bySemanticsLabel('Фильтры')).dy, 1),
+    );
+    expect(
       tester.getCenter(find.bySemanticsLabel('Фильтры')).dy,
       closeTo(tester.getCenter(find.byType(CatalogPagination)).dy, 1),
     );

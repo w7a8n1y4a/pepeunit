@@ -106,6 +106,7 @@ class DashboardTimingControls extends StatelessWidget {
     this.periods = _periods,
     this.spread = false,
     this.refreshHint = 'card',
+    this.inlineCompact = false,
     super.key,
   });
 
@@ -120,6 +121,7 @@ class DashboardTimingControls extends StatelessWidget {
   final List<int> periods;
   final bool spread;
   final String refreshHint;
+  final bool inlineCompact;
 
   static const _periods = [
     300,
@@ -156,7 +158,7 @@ class DashboardTimingControls extends StatelessWidget {
     return Wrap(
       alignment: spread ? WrapAlignment.spaceBetween : WrapAlignment.start,
       crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 6,
+      spacing: inlineCompact ? 4 : 6,
       runSpacing: 4,
       children: [
         WorkspaceSurface(
@@ -164,8 +166,9 @@ class DashboardTimingControls extends StatelessWidget {
             hint: 'dashboard-period',
             title: period,
             label: tight ? _duration(range) : '$period · ${_duration(range)}',
-            icon: tight ? Icons.schedule_outlined : null,
-            maxWidth: tight ? 96 : 160,
+            icon: tight && !inlineCompact ? Icons.schedule_outlined : null,
+            maxWidth: inlineCompact ? 56 : (tight ? 96 : 160),
+            showArrow: !inlineCompact,
             value: range,
             options: periods,
             optionLabel: _duration,
@@ -200,7 +203,8 @@ class DashboardTimingControls extends StatelessWidget {
                   'Refresh interval',
                 ),
                 label: _intervalLabel(refreshSeconds),
-                maxWidth: 84,
+                maxWidth: inlineCompact ? 56 : 84,
+                showArrow: !inlineCompact,
                 value: refreshSeconds,
                 options: refreshes,
                 optionLabel: _intervalLabel,
@@ -225,6 +229,7 @@ class _DashboardIntervalMenu extends StatelessWidget {
     required this.optionLabel,
     required this.onChanged,
     this.icon,
+    this.showArrow = true,
   });
 
   final String hint;
@@ -236,6 +241,7 @@ class _DashboardIntervalMenu extends StatelessWidget {
   final String Function(int) optionLabel;
   final ValueChanged<int>? onChanged;
   final IconData? icon;
+  final bool showArrow;
 
   @override
   Widget build(BuildContext context) => DashboardMenu(
@@ -261,6 +267,7 @@ class _DashboardIntervalMenu extends StatelessWidget {
       icon: icon,
       maxWidth: maxWidth,
       expanded: controller.isOpen,
+      showArrow: showArrow,
       onPressed: onChanged == null
           ? null
           : () => controller.isOpen ? controller.close() : controller.open(),
@@ -277,6 +284,7 @@ class _DashboardTimingButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.expanded,
+    this.showArrow = true,
   });
 
   final String hint;
@@ -286,6 +294,7 @@ class _DashboardTimingButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final IconData? icon;
   final bool? expanded;
+  final bool showArrow;
 
   @override
   Widget build(BuildContext context) => HintTarget(
@@ -326,7 +335,7 @@ class _DashboardTimingButton extends StatelessWidget {
                     child: Text(text, maxLines: 1),
                   ),
                 ),
-              if (expanded case final open?)
+              if (expanded case final open? when showArrow)
                 Icon(open ? Icons.expand_less : Icons.expand_more, size: 18),
             ],
           ),

@@ -609,28 +609,31 @@ void main() {
 
     final frame = find.byKey(ValueKey(tile.uuid)).first;
     final cell = tester.getSize(frame).width / tile.w;
-    await tester.tap(find.byTooltip('Edit'));
-    await tester.pumpAndSettle();
+    Future<void> layoutAction(String label) async {
+      await tester.tap(find.byTooltip('Dashboard settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, label));
+      await tester.pumpAndSettle();
+    }
+
+    await layoutAction('Edit');
     await tester.dragFrom(
       tester.getRect(frame).bottomCenter - const Offset(0, 4),
       Offset(0, -cell),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Done'));
-    await tester.pumpAndSettle();
+    await layoutAction('Done');
     expect(api.board.tiles.single.h, 2);
     final value = tester.getRect(find.text('21'));
     expect(value.width, greaterThan(tester.getSize(frame).height * .54));
 
-    await tester.tap(find.byTooltip('Edit'));
-    await tester.pumpAndSettle();
+    await layoutAction('Edit');
     await tester.dragFrom(
       tester.getRect(frame).centerRight - const Offset(4, 0),
       Offset(-cell * 3, 0),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Done'));
-    await tester.pumpAndSettle();
+    await layoutAction('Done');
     expect(api.board.tiles.single.w, 2);
     expect(find.text('21'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -935,13 +938,14 @@ void main() {
     }),
   );
 
-  testWidgets('compact Russian toolbar keeps time controls accessible', (
+  testWidgets('a phone keeps dashboard title and timing on one line', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 680);
     addTearDown(tester.view.reset);
     final api = _DashboardCanvasApi();
+    api.board = api.board.copyWith(name: 'Dashboard with a long title');
     final model = await _model(api, 'ru');
     await tester.pumpWidget(
       AppScope(
@@ -962,7 +966,23 @@ void main() {
       );
       expect(tester.getCenter(refresh).dy, tester.getCenter(range).dy);
       expect(tester.getCenter(interval).dy, tester.getCenter(range).dy);
-      if (width < 560) expect(tester.getSize(refresh).width, 44);
+      if (width < 560) {
+        expect(tester.getSize(refresh).width, 44);
+        expect(tester.getSize(range).width, greaterThanOrEqualTo(44));
+        expect(tester.getSize(interval).width, greaterThanOrEqualTo(44));
+      }
+      if (width >= 320 && width < 560) {
+        final title = find.text(api.board.name);
+        expect(tester.getCenter(refresh).dy, tester.getCenter(title).dy);
+        expect(
+          tester.getCenter(find.byTooltip('Настройки дашборда')).dy,
+          tester.getCenter(title).dy,
+        );
+        expect(
+          tester.getCenter(find.byTooltip('Назад')).dy,
+          tester.getCenter(title).dy,
+        );
+      }
       expect(find.text('Выкл.'), findsOneWidget);
       await tester.tap(range);
       await tester.pumpAndSettle();
@@ -982,20 +1002,43 @@ void main() {
       expect(find.widgetWithText(MenuItemButton, '30 с'), findsNothing);
     }
 
-    for (final width in [320.0, 390.0, 690.0]) {
+    Future<void> layoutAction(double width, String label) async {
+      if (width < 560) {
+        await tester.tap(find.byTooltip('Настройки дашборда'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(MenuItemButton, label));
+      } else {
+        await tester.tap(find.byTooltip(label));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    final canvas = find.byType(DashboardCanvas);
+    for (final width in [280.0, 320.0, 390.0, 690.0]) {
       tester.view.physicalSize = Size(width, 680);
       await tester.pumpAndSettle();
       await checkTimings(width);
-      await tester.tap(find.byTooltip('Изменить'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Готово'), findsOneWidget);
+      await layoutAction(width, 'Изменить');
+      expect(tester.widget<DashboardCanvas>(canvas).editing, isTrue);
       await checkTimings(width);
-      expect(find.byTooltip('Готово'), findsOneWidget);
-      await tester.tap(find.byTooltip('Отмена'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Изменить'), findsOneWidget);
+      await layoutAction(width, 'Отмена');
+      expect(tester.widget<DashboardCanvas>(canvas).editing, isFalse);
       expect(tester.takeException(), isNull);
     }
+
+    tester.view.physicalSize = const Size(320, 680);
+    final dispatcher = tester.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 2;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.byTooltip('Обновить')).dy,
+      greaterThan(tester.getCenter(find.text(api.board.name)).dy),
+    );
+    expect(tester.takeException(), isNull);
+    dispatcher.clearTextScaleFactorTestValue();
+    tester.view.physicalSize = const Size(690, 680);
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Период'));
     await tester.pumpAndSettle();

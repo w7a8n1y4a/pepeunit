@@ -215,9 +215,10 @@ class _InstanceDashboardContentState extends State<InstanceDashboardContent> {
         _refresh();
         _scheduleRefresh();
       },
-      tight: false,
+      tight: header != null,
       iconOnlyRefresh: true,
       periods: _windows.keys.toList(growable: false),
+      spread: header != null,
       refreshHint: 'dashboard-refresh',
     );
     final toolbar = WorkspaceSurface(
@@ -243,10 +244,13 @@ class _InstanceDashboardContentState extends State<InstanceDashboardContent> {
                   spacing: 8,
                   children: [
                     tabs,
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: timing,
-                    ),
+                    if (header != null)
+                      timing
+                    else
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: timing,
+                      ),
                   ],
                 );
               },
