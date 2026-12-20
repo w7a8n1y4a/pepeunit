@@ -44,7 +44,10 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final model = AppScope.of(context);
-    final url = model.target?.url;
+    final url =
+        model.targetProfileFailure == null && !model.targetProfilePending
+        ? model.target?.url
+        : null;
     if (_dashboardUrl != url) {
       _dashboardUrl = url;
       _loadOverview(model);
@@ -103,11 +106,14 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
     final model = AppScope.of(context);
     final language = model.vault.language;
     final target = model.target;
+    final profileFailure = model.targetProfileFailure;
     String t(String ru, String en) => localized(language, ru, en);
     return FutureBuilder(
       future: _dashboard,
       builder: (context, snapshot) {
-        final loading = snapshot.connectionState == ConnectionState.waiting;
+        final loading =
+            model.targetProfilePending ||
+            snapshot.connectionState == ConnectionState.waiting;
         // A FutureBuilder keeps the previous instance's result when replaced.
         final ready = snapshot.connectionState == ConnectionState.done;
         final dashboard = ready ? snapshot.data : null;
@@ -122,7 +128,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
             onPressed: () => context.push('/peers/add'),
           ),
           actions: [
-            if (target != null)
+            if (target != null && profileFailure == null)
               CatalogButton(
                 label: t('Обновить сводку', 'Refresh overview'),
                 icon: Icons.refresh,
@@ -152,7 +158,14 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 16,
             children: [
-              if (statistics != null)
+              if (profileFailure != null)
+                CatalogError(
+                  key: const ValueKey('network-profile-error'),
+                  language: language,
+                  error: profileFailure,
+                  retry: model.refreshTarget,
+                )
+              else if (statistics != null)
                 InstanceStatisticsStrip(
                   id: 'network-overview',
                   language: language,

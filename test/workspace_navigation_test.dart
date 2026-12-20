@@ -9,10 +9,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pepeunit_client/account/vault.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/account/account_profile_page.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_page.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_tile_editor.dart';
 import 'package:pepeunit_client/features/home/network_device_history.dart';
@@ -679,6 +681,163 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'a phone without a favorite can open Network after signing out',
+    (tester) async {
+      _size(tester, const Size(393, 852));
+      final store = MemoryVaultStore()
+        ..vault = Vault(publicKey: 'dGVzdA==', secretKey: 'dGVzdA==');
+      final model = AppModel(
+        store: store,
+        client: MockClient((_) async => http.Response('', 503)),
+        hostedUrl: () async => null,
+        iconDisk: () async => null,
+      );
+      addTearDown(model.dispose);
+      await model.load(waitForNetwork: false);
+      await tester.pumpWidget(
+        AppScope(model: model, child: const PepeunitApp(background: false)),
+      );
+      await tester.pumpAndSettle();
+      expect(model.target, isNull);
+      expect(find.byType(NetworkSearchPage), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('shell-account')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountProfilePage), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.logout).hitTestable());
+      await tester.pumpAndSettle();
+      expect(model.vault.hasKey, isFalse);
+      expect(find.bySemanticsLabel('Вход'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('shell-navigation')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Сеть').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.byType(NetworkSearchPage), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('network-row:$mainInstanceUrl')),
+        findsOneWidget,
+      );
+
+      final row = find.byKey(const ValueKey('open:$devInstanceUrl'));
+      await tester.ensureVisible(row);
+      await tester.tapAt(tester.getTopLeft(row) + const Offset(45, 25));
+      await tester.pumpAndSettle();
+      expect(find.byType(InstancePage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.linux,
+      TargetPlatform.windows,
+    }),
+  );
+
+  for (final (label, result, message) in [
+    (
+      'an HTML response',
+      http.Response(
+        '<!DOCTYPE html><title>Pepeunit</title>',
+        200,
+        headers: {'content-type': 'text/html'},
+      ),
+      'вместо данных пришла веб-страница',
+    ),
+    (
+      'an unsupported version',
+      http.Response('{"version":"1.5.0"}', 200),
+      'На инстансе установлена версия 1.5.0',
+    ),
+    (
+      'a missing version',
+      http.Response('{}', 200),
+      'Инстанс не сообщил версию сервера',
+    ),
+    (
+      'a failed connection',
+      http.ClientException('Connection refused'),
+      'Нет связи с сервером',
+    ),
+  ]) {
+    testWidgets('a configured instance with $label can be replaced', (
+      tester,
+    ) async {
+      _size(tester, const Size(393, 852));
+      final store = MemoryVaultStore();
+      final profile = Completer<http.Response>();
+      final mainRequests = <String>[];
+      final model = AppModel(
+        store: store,
+        hostedUrl: () async => mainInstanceUrl,
+        iconDisk: () async => null,
+        client: MockClient((request) async {
+          if (request.url.host == instanceHost(mainInstanceUrl)) {
+            mainRequests.add(request.url.path);
+            return profile.future;
+          }
+          return http.Response(
+            request.url.path == instancePath ? '{"version":"1.6.0"}' : '{}',
+            200,
+          );
+        }),
+      );
+      addTearDown(model.dispose);
+      await model.load(waitForNetwork: false);
+      await tester.pumpWidget(
+        AppScope(model: model, child: const PepeunitApp(background: false)),
+      );
+      await tester.pump();
+
+      final chooser = find.byKey(const ValueKey('shell-instance'));
+      final devRow = find.byKey(const ValueKey('open:$devInstanceUrl'));
+      expect(model.target?.url, mainInstanceUrl);
+      expect(devRow, findsOneWidget);
+      expect(mainRequests, isNotEmpty);
+      expect(mainRequests, everyElement(instancePath));
+
+      if (result is http.Response) {
+        profile.complete(result);
+      } else {
+        profile.completeError(result);
+      }
+      await tester.pumpAndSettle();
+      final warning = find.byKey(const ValueKey('network-profile-error'));
+      expect(
+        find.descendant(of: warning, matching: find.textContaining(message)),
+        findsOneWidget,
+      );
+      expect(mainRequests, everyElement(instancePath));
+
+      final mainRow = find.byKey(const ValueKey('open:$mainInstanceUrl'));
+      await tester.ensureVisible(mainRow);
+      await tester.tapAt(tester.getTopLeft(mainRow) + const Offset(45, 25));
+      await tester.pumpAndSettle();
+      expect(find.byType(InstancePage), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('instance-profile-error')),
+        findsOneWidget,
+      );
+      await tester.tap(chooser);
+      await tester.pumpAndSettle();
+      expect(find.byType(NetworkSearchPage), findsOneWidget);
+
+      await tester.ensureVisible(devRow);
+      await tester.tapAt(tester.getTopLeft(devRow) + const Offset(45, 25));
+      await tester.pumpAndSettle();
+      final favorite = find
+          .byKey(const ValueKey('instance-favorite'))
+          .hitTestable();
+      await tester.ensureVisible(favorite);
+      await tester.tap(favorite);
+      await tester.pumpAndSettle();
+      expect(model.target?.url, devInstanceUrl);
+      expect(store.vault.target?.url, devInstanceUrl);
+      expect(model.targetProfileFailure, isNull);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('the navigation marks unread alerts with a red circle', (
     tester,
   ) async {
@@ -1014,6 +1173,9 @@ class _SearchModel extends AppModel {
 
   @override
   Future<void> refreshTarget() async {}
+
+  @override
+  bool get targetProfilePending => false;
 
   @override
   Future<({int count, List<Unit> units})> listUnits({

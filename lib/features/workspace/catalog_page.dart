@@ -845,12 +845,14 @@ class CatalogError extends StatelessWidget {
     required this.language,
     required this.error,
     this.retry,
+    this.action,
     super.key,
   });
 
   final String language;
   final String error;
   final VoidCallback? retry;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -892,6 +894,7 @@ class CatalogError extends StatelessWidget {
                   hint: 'catalog-retry',
                   onPressed: retry,
                 ),
+              ?action,
             ],
           ),
         ],

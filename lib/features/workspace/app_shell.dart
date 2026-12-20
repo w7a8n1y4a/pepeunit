@@ -693,25 +693,31 @@ class _InstanceButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final language = model.vault.language;
     final url = model.target?.url;
-    final title = url == null
-        ? localized(language, 'Выбрать инстанс', 'Choose instance')
-        : instanceHost(url);
-    final destination = url == null
-        ? workspaceSectionPath('peers')
-        : Uri(
-            path: '/peers/instance',
-            queryParameters: {'url': url},
-          ).toString();
+    final choose = localized(language, 'Выбрать инстанс', 'Choose instance');
+    final canOpenFavorite =
+        url != null &&
+        model.targetProfileFailure == null &&
+        !model.targetProfilePending;
+    final title = url == null ? choose : instanceHost(url);
+    final destination = canOpenFavorite
+        ? Uri(path: '/peers/instance', queryParameters: {'url': url}).toString()
+        : workspaceSectionPath('peers');
     return _NavButton(
       key: const ValueKey('shell-instance'),
       title: title,
+      semanticLabel: url != null && !canOpenFavorite ? choose : null,
       hint: 'shell-instance',
       leading: _NavigationAvatar(
         image: url == null ? null : model.iconOf(url),
         fallback: 'assets/icons/objects/instance.svg',
       ),
-      trailing: const Icon(Icons.chevron_right, size: 18),
-      selected: selected,
+      trailing: Icon(
+        url != null && !canOpenFavorite
+            ? Icons.swap_horiz
+            : Icons.chevron_right,
+        size: 18,
+      ),
+      selected: selected && canOpenFavorite,
       location: destination,
       accent: sectionById('peers')!.color,
       onPressed: () => onOpen(destination),

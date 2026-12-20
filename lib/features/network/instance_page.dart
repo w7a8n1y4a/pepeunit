@@ -143,6 +143,7 @@ class _InstancePageState extends State<InstancePage> {
     final target = model.target;
     final url = widget.url;
     final current = url.isNotEmpty && target?.url == url;
+    final profileFailure = current ? model.targetProfileFailure : null;
     final signedIn = current && target?.signedIn == true;
     final owner = signedIn && target?.ownsInstance == true;
     final staff = target?.signedIn == true && target?.managesPeers == true;
@@ -212,7 +213,22 @@ class _InstancePageState extends State<InstancePage> {
             role: signedIn ? target?.role : null,
             owner: owner,
           );
-    final feedback = _feedback(language);
+    final feedback = [
+      if (profileFailure != null)
+        CatalogError(
+          key: const ValueKey('instance-profile-error'),
+          language: language,
+          error: profileFailure,
+          retry: model.refreshTarget,
+          action: CatalogButton(
+            label: localized(language, 'Выбрать инстанс', 'Choose instance'),
+            icon: Icons.swap_horiz,
+            hint: 'shell-instance',
+            onPressed: () => context.go('/peers/search'),
+          ),
+        ),
+      ..._feedback(language),
+    ];
 
     Widget pageContent({Widget? portrait}) {
       if (dashboard) {
@@ -683,28 +699,30 @@ class _InstancePageState extends State<InstancePage> {
               ],
             ),
           ),
-        FutureBuilder(
-          future: _overviewResources ??= model.publicInstanceResources(url),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const WorkspaceSurface(
-                padding: EdgeInsets.all(16),
-                child: LinearProgressIndicator(),
-              );
-            }
-            if (snapshot.hasError) {
-              return CatalogError(
+        if (url != model.target?.url ||
+            (model.targetProfileFailure == null && !model.targetProfilePending))
+          FutureBuilder(
+            future: _overviewResources ??= model.publicInstanceResources(url),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const WorkspaceSurface(
+                  padding: EdgeInsets.all(16),
+                  child: LinearProgressIndicator(),
+                );
+              }
+              if (snapshot.hasError) {
+                return CatalogError(
+                  language: language,
+                  error: '${snapshot.error}',
+                  retry: () => setState(() => _overviewResources = null),
+                );
+              }
+              return InstanceOverviewCharts(
                 language: language,
-                error: '${snapshot.error}',
-                retry: () => setState(() => _overviewResources = null),
+                resources: snapshot.requireData,
               );
-            }
-            return InstanceOverviewCharts(
-              language: language,
-              resources: snapshot.requireData,
-            );
-          },
-        ),
+            },
+          ),
       ],
     );
   }

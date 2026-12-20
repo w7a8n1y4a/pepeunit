@@ -93,6 +93,14 @@ class AppModel extends ChangeNotifier {
   bool ready = false;
   bool networkBusy = false;
   String? networkFailure;
+  bool _checkingTargetProfile = false;
+  String? _targetProfileFailure;
+
+  String? get targetProfileFailure => _targetProfileFailure;
+
+  bool get targetProfilePending =>
+      _checkingTargetProfile && _targetProfileFailure == null;
+
   String? profileLoadFailure;
   bool get profileLoading => _signInProfile != null && target != null;
 
@@ -1938,6 +1946,8 @@ class AppModel extends ChangeNotifier {
     _signInProfile = null;
     profileLoadFailure = null;
     networkFailure = null;
+    _checkingTargetProfile = false;
+    _targetProfileFailure = null;
     networkBusy = false;
     _syncNoticeStream();
     await _commit();
@@ -1981,6 +1991,7 @@ class AppModel extends ChangeNotifier {
     if (current == null) return;
     final ticket = ++_ticket;
     bool active() => ticket == _ticket && !_disposed;
+    if (portraitOf(current.url) == null) _checkingTargetProfile = true;
     networkBusy = true;
     networkFailure = null;
     notifyListeners();
@@ -1988,22 +1999,23 @@ class AppModel extends ChangeNotifier {
       ..remove(current.url);
     final known = _loadPortraits(knownUrls, active);
     Future<void>? currentIcon;
+    var checkedProfile = false;
     try {
       final client = _clientFor(current.url);
       final portrait = await client.portrait();
       if (ticket != _ticket) return;
-      unawaited(_learnErrorCodes(client));
       final effective = targetSettings == null
           ? portrait
           : portrait.applySettings(targetSettings!);
       portraits[current.url] = effective;
-      currentIcon = _loadPortraitIcon(
-        current.url,
-        () => ticket == _ticket && !_disposed,
-      );
-      _notifySoon();
       final version = portrait.version;
-      if (version.isNotEmpty && !backendCompatible(version)) {
+      if (version.isEmpty) {
+        throw ApiException.local(
+          'Инстанс не сообщил версию сервера. Проверьте адрес или выберите другой инстанс.',
+          'The instance did not report a server version. Check the address or choose another instance.',
+        );
+      }
+      if (!backendCompatible(version)) {
         throw ApiException.local(
           'На инстансе установлена версия $version. Этот клиент поддерживает '
               '$backendVersionRange. Обновите клиент или выберите другой инстанс.',
@@ -2011,7 +2023,13 @@ class AppModel extends ChangeNotifier {
               '$backendVersionRange. Update the client or choose another instance.',
         );
       }
+      checkedProfile = true;
+      _checkingTargetProfile = false;
+      _targetProfileFailure = null;
       _applyFlags(current, effective);
+      _notifySoon();
+      currentIcon = _loadPortraitIcon(current.url, active);
+      unawaited(_learnErrorCodes(client));
       await _ensureTargetSession(current, client);
       if (ticket != _ticket || _disposed) return;
       final profile = _signInProfile;
@@ -2080,6 +2098,11 @@ class AppModel extends ChangeNotifier {
     } catch (error) {
       if (ticket != _ticket || _disposed) return;
       networkFailure = '$error';
+      if (!checkedProfile) {
+        _checkingTargetProfile = false;
+        _targetProfileFailure = networkFailure;
+        _notifySoon();
+      }
       if (_signInProfile case _SignInProfile(started: false)) {
         _signInProfile = null;
         profileLoadFailure = _problem(instanceHost(current.url), error);
@@ -2691,6 +2714,8 @@ class AppModel extends ChangeNotifier {
       discovered.clear();
       if (target != null) _signInProfile = null;
       profileLoadFailure = null;
+      _checkingTargetProfile = true;
+      _targetProfileFailure = null;
     }
     var found = false;
     for (final instance in vault.instances) {

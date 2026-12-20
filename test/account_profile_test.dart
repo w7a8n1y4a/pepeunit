@@ -921,8 +921,11 @@ class _LoginProfileApi extends _ProfileApi {
   }
 
   @override
-  Future<InstancePortrait> portrait() async =>
-      const InstancePortrait(url: _favorite, notifications: false);
+  Future<InstancePortrait> portrait() async => const InstancePortrait(
+    url: _favorite,
+    version: '1.6.0',
+    notifications: false,
+  );
 
   @override
   Future<({int total, List<String> items})> peerUrls({

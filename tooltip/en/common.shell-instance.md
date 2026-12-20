@@ -1,1 +1,1 @@
-Open the favorite instance. If you have not chosen one yet, open the instance search.
+Open your favorite instance. If it is unavailable or you have yet to choose one, open the instance search.
