@@ -34,6 +34,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
   String? _dashboardUrl;
   Future<PublicInstanceDashboard>? _dashboard;
   Future<List<NetworkVersionDay>?>? _versions;
+  var _avatarRefresh = 0;
 
   bool get _opensSettings => switch (widget.initialSettings) {
     '1' || 'allow' || 'deny' => true,
@@ -92,7 +93,11 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
   }
 
   void _refresh(AppModel model) {
-    if (_dashboardUrl != null) setState(() => _loadOverview(model));
+    if (_dashboardUrl == null) return;
+    setState(() {
+      _avatarRefresh++;
+      _loadOverview(model);
+    });
   }
 
   void _loadOverview(AppModel model) {
@@ -230,6 +235,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
                 results: NetworkInstancesTable(
                   language: language,
                   currentUrl: target?.url,
+                  avatarRefresh: _avatarRefresh,
                   peers: _rows(model, dashboard?.instances ?? const []),
                   trustByUrl: {
                     for (final peer in model.peers.values) peer.url: peer.trust,

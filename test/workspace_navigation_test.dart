@@ -534,6 +534,91 @@ void main() {
   );
 
   testWidgets(
+    'refreshing Network retries missing avatars and keeps cached ones',
+    (tester) async {
+      _size(tester, const Size(1440, 900));
+      final avatar = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAQ'
+        'ottjwAAAAASUVORK5CYII=',
+      );
+      final avatarReads = <String, int>{};
+      var dashboardReads = 0;
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        iconDisk: () async => null,
+        client: MockClient((request) async {
+          final url = request.url;
+          if (url.path == '$apiV1Path/icons/network-avatar') {
+            final reads = avatarReads.update(
+              url.origin,
+              (value) => value + 1,
+              ifAbsent: () => 1,
+            );
+            if (url.origin == originOf(devInstanceUrl) && reads == 1) {
+              return http.Response('', 502);
+            }
+            return http.Response.bytes(avatar, 200);
+          }
+          final body = switch (url.path) {
+            '$apiV1Path/instance/dashboard/public' => {
+              'statistics': {
+                'active_instances': 2,
+                'repositories': 0,
+                'devices': 0,
+                'connections_percent': null,
+                'users': 0,
+              },
+              'instances': [
+                {'url': mainInstanceUrl},
+                {'url': devInstanceUrl},
+              ],
+            },
+            '$apiV1Path/instance/dashboard/public/versions' => {
+              'version_history': [],
+            },
+            instancePath => {'version': '1.6.1', 'icon_uuid': 'network-avatar'},
+            _ => throw StateError('Unexpected request to ${url.path}'),
+          };
+          if (url.path == '$apiV1Path/instance/dashboard/public') {
+            dashboardReads++;
+          }
+          return http.Response(jsonEncode(body), 200);
+        }),
+      );
+      addTearDown(model.dispose);
+      model.vault.instances.add(
+        InstanceRecord(url: mainInstanceUrl, active: true),
+      );
+      await tester.pumpWidget(
+        AppScope(model: model, child: const PepeunitApp(background: false)),
+      );
+      await tester.pumpAndSettle();
+      Uint8List? rowAvatar(String url) => tester
+          .widget<NetworkRowAvatar>(
+            find.descendant(
+              of: find.byKey(ValueKey('network-row:$url')),
+              matching: find.byType(NetworkRowAvatar),
+            ),
+          )
+          .image;
+      expect(dashboardReads, 1);
+      expect(rowAvatar(mainInstanceUrl), avatar);
+      expect(rowAvatar(devInstanceUrl), isNull);
+      expect(avatarReads[originOf(devInstanceUrl)], 1);
+
+      await tester.tap(find.bySemanticsLabel('Обновить сводку'));
+      await tester.pumpAndSettle();
+      expect(dashboardReads, 2);
+      expect(rowAvatar(devInstanceUrl), avatar);
+      expect(avatarReads, {
+        originOf(mainInstanceUrl): 1,
+        originOf(devInstanceUrl): 2,
+      });
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'the Network table scrolls all instances and sorts the full list',
     (tester) async {
       _size(tester, const Size(1440, 1080));

@@ -1578,7 +1578,20 @@ class PepeunitApi {
   }
 
   Future<Uint8List> icon(String uuid) async {
-    final response = await _send('GET', '/icons/$uuid', json: false);
+    final page = kIsWeb ? Uri.base : null;
+    // Keep an immutable response cached for another origin out of this fetch.
+    final webOrigin =
+        page != null &&
+            (page.scheme == 'http' || page.scheme == 'https') &&
+            page.origin != Uri.parse(origin).origin
+        ? page.origin
+        : null;
+    final response = await _send(
+      'GET',
+      '/icons/$uuid',
+      json: false,
+      query: webOrigin == null ? null : {'web_origin': webOrigin},
+    );
     return response.bodyBytes;
   }
 

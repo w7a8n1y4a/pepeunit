@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,6 +57,32 @@ http.Response _json(Object data) => http.Response(
 );
 
 void main() {
+  test(
+    'public icon requests separate cache entries by browser origin',
+    () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        return http.Response.bytes([1], 200);
+      });
+      addTearDown(client.close);
+      final pageOrigin = kIsWeb ? Uri.base.origin : 'https://local.example';
+      final remote = PepeunitApi('https://peer.example', client: client);
+      final local = PepeunitApi(pageOrigin, client: client);
+
+      expect(await remote.icon('peer'), [1]);
+      expect(await local.icon('local'), [1]);
+      expect(requests.map((request) => request.url.path), [
+        '$_root/icons/peer',
+        '$_root/icons/local',
+      ]);
+      expect(requests.first.url.queryParameters, {
+        if (kIsWeb) 'web_origin': pageOrigin,
+      });
+      expect(requests.last.url.queryParameters, isEmpty);
+    },
+  );
+
   test('the instance profile uses the public peer address', () async {
     const path = '/api/v1/instance';
     final api = _api((request) async {

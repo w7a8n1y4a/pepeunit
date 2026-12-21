@@ -20,6 +20,7 @@ class NetworkInstancesTable extends StatefulWidget {
   const NetworkInstancesTable({
     required this.language,
     required this.currentUrl,
+    required this.avatarRefresh,
     required this.peers,
     required this.trustByUrl,
     required this.open,
@@ -28,6 +29,7 @@ class NetworkInstancesTable extends StatefulWidget {
 
   final String language;
   final String? currentUrl;
+  final int avatarRefresh;
   final List<PublicDashboardPeer> peers;
   final Map<String, String> trustByUrl;
   final ValueChanged<String> open;
@@ -106,6 +108,9 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   void didUpdateWidget(NetworkInstancesTable oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.peers, widget.peers)) _rows = _readRows();
+    if (oldWidget.avatarRefresh != widget.avatarRefresh) {
+      _requestedAvatars.clear();
+    }
   }
 
   @override
