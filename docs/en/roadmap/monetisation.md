@@ -62,6 +62,14 @@ The monetization module aims to prevent an instance from going down by respondin
 1. Schedules downtime with alerts for users
 1. Can increase the number of Ethereum nodes
 
+## Load moderation
+
+An `Admin` will be able to stop individual Units that overload federation. If a Repo is used to create such Units, an `Admin` will be able to disable that Repo and stop all Units linked to it.
+
+## Data storage
+
+- Define a standard rate for data storage, since imports and exports can involve very large amounts of data.
+
 ## MessageProcessor changes
 
 - When a user runs out of tokens, message forwarding for their Unit is suspended
