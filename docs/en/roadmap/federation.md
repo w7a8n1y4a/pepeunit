@@ -114,27 +114,33 @@ Links brings local and cross-instance links together. The form lets the user sel
 ## UnitIO link between instances
 
 1. Participants sign in on their respective instances. Before the contract is signed, the instances exchange signed attestations of the owner and their public key for the selected `Output` and `Input`. The flow is the same for one account on both instances and for two different accounts.
-2. The contract records the `proposal_uuid`, revision number, instance and owner key hashes, both UnitIO UUIDs, the `Output → Input` direction, schema version, and delivery rules. The output owner signs the contract with their private key in the client.
+2. The contract JSON records the `proposal_uuid`, `revision`, instance and owner key fingerprints, both UnitIO UUIDs, the `Output → Input` direction, schema version, and delivery rules. The output owner signs the exact UTF‑8 bytes in the client.
 3. The input instance checks the signature and compatibility against `unit.yml` before sending a notification. A definite incompatibility returns `UnitYamlIncompatible` to the initiator automatically without exposing the private schema. If compatible, the input owner rejects the request with a typed reason or signs the same bytes with their key.
 4. The input instance stores the contract with both signatures and enables receipt. The output instance verifies the response, stores the same contract, and enables sending. Repeating a decision for the same revision returns the recorded result. Decisions for outdated revisions are rejected.
 5. A contract change requires the next revision number and two new signatures. Either owner can sign a revocation. Revocation disables the link and closes that revision for delivery.
 
-**Changes to `links`**
+### Link storage
 
-| Field | Change |
-| --- | --- |
-| `uuid`, `creator_uuid` | Local record UUID and local creator. |
-| `link_type` | `Internal` or `External`. |
-| `output_uuid`, `input_uuid` | `Internal` has both FKs to `units_io`. `External` has the FK for its local endpoint only. The signed external contract contains both UUIDs. |
-| `remote_peer_uuid` | Required FK to `peers.uuid` of the other endpoint instance for `External`. The output side records the input instance and the input side records the output instance. |
-| `proposal_uuid`, `revision` | Shared proposal UUID and monotonically increasing revision number. The pair of `remote_peer_uuid` and `proposal_uuid` is unique. |
-| `signed_contract_hash` | Shared fingerprint of the signed revision. It becomes available once both signatures exist and is the SHA‑256 digest of a canonical representation of the exact contract bytes and both signatures in a fixed order. The pair of `remote_peer_uuid` and `signed_contract_hash` is unique when the hash is set. |
-| `status`, `rejection_reason` | External link state `Pending`, `Active`, `Rejected`, or `Revoked`. `Rejected` requires a typed reason, such as `UnitYamlIncompatible` or `DeclinedByOwner`. |
-| `contract_bytes` | Exact contract bytes signed by both participants. |
-| `output_public_key`, `input_public_key` | Full verified owner public keys for signature verification on both instances. |
-| `output_signature`, `input_signature` | Separate signatures by the output and input owners over `contract_bytes`. |
+The link type follows `remote_instance_key_hash`. An empty value identifies an `Internal` link, and a populated value identifies an `External` link.
 
-The local router loads `Internal` links with two local endpoints. The external router loads active `External` links. If reachability or `Trust` is lost, the contract is retained and delivery pauses.
+| `links` field | Required when | Constraints |
+| --- | --- | --- |
+| `uuid` | Both link types. | Local record UUID and primary key. |
+| `creator_uuid` | Both link types. | FK to `users.uuid` with `ON DELETE CASCADE`. For `Internal`, the creator of the link. For `External`, the owner of the local endpoint. |
+| `output_uuid` | `Internal`, or `External` with a local output. | FK to `units_io.uuid` with `ON DELETE CASCADE`. The UnitIO must be an `Output`. Empty for an `External` link with a remote output. |
+| `input_uuid` | `Internal`, or `External` with a local input. | FK to `units_io.uuid` with `ON DELETE CASCADE`. The UnitIO must be an `Input`. Empty for an `External` link with a remote input. |
+| `remote_instance_key_hash` | `External`. | Remote endpoint instance fingerprint from the contract. Used to find `peers.instance_key_hash`. Stored without an FK to `peers` so the contract survives peer removal. |
+| `remote_unit_io_uuid` | `External`. | Remote endpoint UUID from the contract. It identifies the remote `Input` when `output_uuid` is set and the remote `Output` when `input_uuid` is set. |
+| `contract` | `External`. | JSONB with the signed document, keys, signatures, and decision on the proposal. |
+| `status` | `External`. | `Pending`, `Active`, `Rejected`, or `Revoked`. The router selects `Active` links, which require both verified signatures. |
+
+- For `Internal`, the pair of `output_uuid` and `input_uuid` is unique.
+- For `External`, exactly one local UnitIO FK is populated. Read `remote_instance_key_hash` and `remote_unit_io_uuid` from the verified contract.
+- Store the signed JSON as a string in `contract.payload`. Verify signatures over the original bytes of that string. Read `proposal_uuid` and `revision` from `payload`.
+- The same `contract` holds the owners' public keys and signatures. Check the key fingerprints against `payload`. Keep any rejection reason or signed revocation in the same record.
+- A unique index on `remote_instance_key_hash` and `proposal_uuid` from `contract.payload` locates the contract row. Apply a new revision after agreement. Reject a repeat of the same revision with different bytes.
+
+The local router loads `Internal` links with two local endpoints. The external router loads active `External` links and looks up the remote instance through the `peers.instance_key_hash` index. Delivery requires mutual `Trust` with the remote endpoint. If reachability or `Trust` is lost, delivery pauses and the contract remains stored.
 
 ## Transport and routing
 
@@ -150,9 +156,9 @@ The first protocol version supports five route shapes in both directions.
 
 - When a Unit publishes a value to an output MQTT topic, the backend finds the active external links and builds a route to each final peer from `peers` and signed gateway records. For two `Local` instances, it looks for a shared gateway first. Otherwise, it selects one gateway at each end and a direct hop between them. The signed packet carries the route as a sequence of distinct instance key hashes. Routing through a third `Global` or around a blocked hop is prohibited.
 - A channel serves all links between a pair of adjacent instances. The backend opens it on demand for the first send and reuses it for later messages. The channel cache lives in process memory. The idle timeout adapts to traffic frequency. The channel stays open during continuous traffic. For active incoming links, a `Local` instance keeps a stream to the required gateway so the gateway can deliver messages. Invitations and peer checks can use short sessions.
-- The source instance uses its ML‑DSA‑87 key to sign the packet type and version, sender and recipient key hashes, route, message UUID, expiration, and encrypted body. For UnitIO messages, the signature also covers the `signed_contract_hash` and revision. The gateway checks the signature, hop order, `Trust` with adjacent peers, authorization for each `Local` to use its gateway, expiration, and limits. It forwards the original packet unchanged.
+- The source instance uses its ML‑DSA‑87 key to sign the packet type and version, sender and recipient key hashes, route, message UUID, expiration, and encrypted body. For UnitIO messages, the signature also covers the contract's `proposal_uuid` and `revision`. The gateway checks the signature, hop order, `Trust` with adjacent peers, authorization for each `Local` to use its gateway, expiration, and limits. It forwards the original packet unchanged.
 - Each hop uses gRPC over TLS with certificate verification. The payload is encrypted between the endpoint instances using a standard authenticated encryption protocol. Signed connection data authenticates the recipient's encryption key. The gateway sees the routing header, while the final instance verifies the contract and decrypts the body. [gRPC channel security](https://grpc.io/docs/guides/auth/#supported-auth-mechanisms)
-- The input instance verifies the sender signature, `Trust`, recipient, expiration, active contract revision with two verified signatures, and message UUID. Once the value is accepted into the queue, the instance delivers it to the designated `Input` MQTT topic. [Replay protection for signed requests](https://www.rfc-editor.org/rfc/rfc9421.html#section-7.2.2)
+- The input instance verifies the sender signature, `Trust`, recipient, expiration, and message UUID. For UnitIO it finds the contract by sender fingerprint and `proposal_uuid`, then checks the active revision and both signatures. Once the value is accepted into the queue, the instance delivers it to the designated `Input` MQTT topic. [Replay protection for signed requests](https://www.rfc-editor.org/rfc/rfc9421.html#section-7.2.2)
 
 ### Delivery acknowledgments
 
