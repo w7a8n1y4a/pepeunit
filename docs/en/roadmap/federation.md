@@ -1,6 +1,6 @@
 # Instance federation
 
-Federation links UnitIO across instances and brings public repositories into a shared catalog. A user can move their account and switch running Units to another instance.
+Federation links UnitIO across instances and brings published repositories into a shared catalog. A user can move their account and switch running Units to another instance.
 
 Today, instances exchange public profiles, addresses, and repositories. UnitIO delivery works within a single instance. [Current federation](/development-pepeunit/mechanics/federation)
 
@@ -51,7 +51,7 @@ The `instance_key_hash` is the SHA‑256 digest of the public key bytes in lower
 | `NegotiateUnitIOLink` | Yes | Send an `Output → Input` proposal signed by the initiator and return the contract signed by both owners. |
 | `ExchangeUnitIO` | Yes | Bidirectional stream of UnitIO values and delivery responses. Both sides verify the tokens when opening the stream. |
 | `ListPeers` | Yes | Signed announcements for peer discovery. |
-| `ListRepositories` | Yes | Catalog of published public Repos allowed on this instance. |
+| `ListRepositories` | Yes | Catalog of public and private Repos that this instance has approved for publication. |
 | `SearchUnits` | Yes | Unit search. |
 | `ListUnitIO` | Yes | A Unit's inputs and outputs. |
 | `SearchUsers` | Yes | User search. |
@@ -89,7 +89,7 @@ When blocking a peer, the `Owner` selects `ExcessiveLoad`, `AbnormalTraffic`, `S
 
 ## Repository catalog synchronization
 
-1. Each instance selects the public Repos it publishes to the federation. `ListRepositories` returns `repository_url` and `platform` for each entry. It streams pages with negotiated gRPC compression.
+1. Each instance selects the public and private Repos it publishes to the federation. `ListRepositories` returns `repository_url` and `platform` for each published entry. It streams pages with negotiated gRPC compression.
 2. `Admin` and `Owner` can block and unblock a Repo on their own instance. The backend checks the local block when a user creates a Unit from the Repo and refuses creation while the block is active.
 3. Blocked Repos are removed from `ListRepositories` and its response cache immediately, including Repos discovered through another peer. The block status is stored only in the local `repo` record. Each receiver controls its own publication and blocking decisions even when a Repo disappears from another instance's response.
 4. The receiver stores catalog entries in `repo` by normalized URL. When the record already exists, receiving it again preserves the local block.
@@ -222,7 +222,8 @@ Data packets and QoS 1 responses each have their own signed `issued_at` and `exp
 ### Acknowledgments and retries
 
 - The input instance creates the response before the data packet expires. It signs the response status, original packet UUID, `proposal_uuid`, both instance fingerprints, and the response timestamps. `Success` means the input queued the value. The response follows the reverse route through the `ExchangeUnitIO` streams.
-- The input checks for the link before every response, including retries. If it finds no record, it returns `LinkDeleted`. The output verifies the input endpoint's signature, pending packet UUID, and `proposal_uuid`. The response must have been issued before the packet's deadline and arrive before its own `expires_at`. On `LinkDeleted`, the output deletes the matching record from `links` and cancels its queued packets.
+- The input checks for the link before every response, including retries. If it finds no record, it returns `LinkDeleted`. The output verifies the input endpoint's signature, pending packet UUID, and `proposal_uuid`. The response must have been issued before the packet's deadline and arrive before its own `expires_at`.
+- On a verified `LinkDeleted`, the output deletes the matching record from `links` and cancels its queued packets. Along with deletion, it creates one standard notification for the user identified by `links.creator_uuid` that the other side deleted the link. A notification is created only when the record is deleted.
 - If the first attempt times out, the output retries once before the packet's `expires_at`, using the same UUID, deadline, and value. It uses another permitted route when available and signs the packet with the new route. Otherwise it uses the original route. The input queues the value once and responds along the reverse path of that attempt.
 - The output waits for a valid response until the original packet's `expires_at` plus 20 seconds. The first verified response ends the wait. Sessions, bounded queues, pending packet UUIDs, and deduplication records live in Rust process memory. Queues, pending UUIDs, and deduplication records survive reconnects until their deadlines. Restarting the process clears all of this state.
 
@@ -231,7 +232,7 @@ Data packets and QoS 1 responses each have their own signed `issued_at` and `exp
 | Code | Where it originates | When it applies |
 | --- | --- | --- |
 | `Success` | Input response. | The input queued the packet. The output clears `last_delivery_error`. |
-| `LinkDeleted` | Input response. | The input has no link record. The output deletes its record after verifying the response. |
+| `LinkDeleted` | Input response. | The input has no link record. After verifying the response, the output deletes its record and notifies its owner. |
 | `LinkNotActive` | Input response. | The input record exists and the link is still `Pending`. |
 | `UnitIoStateInvalid` | Input response. | The value failed validation for the `Input`. |
 | `BufferFull` | At the output or in the input response. | The delivery queue is full. |
@@ -254,11 +255,94 @@ Federation limits apply to external exchange. Internal MQTT and instance limits 
 | Transit | A separate low requests-per-second (RPS) limit for forwarded packets by authenticated neighbor on `ExchangeUnitIO`. |
 | Control | A separate budget for control messages and QoS 1 responses keeps them available under load and limits their traffic. |
 
-A one-off breach throttles traffic. Sustained external limit breaches, including transit RPS breaches, automatically move the responsible peer from `Trust` to `Pending` on the instance enforcing the limit and pause exchange. The peer receives `PeerRateLimitExceeded`. The `Owner` receives one suspension notification and sees the reason on the peer card. After review, the `Owner` restores `Trust` or selects `Blocked`. Synchronization of connection data preserves the local trust status.
+A one-off breach throttles traffic. Sustained external limit breaches, including transit RPS breaches, automatically move the responsible peer from `Trust` to `Pending` on the instance enforcing the limit and pause exchange. Requests affected by the limit receive `PeerRateLimitExceeded`. The `Owner` can restore `Trust` or select `Blocked`. Synchronization of connection data preserves the local trust status.
 
-Delivery errors are aggregated using stable log codes and templates. Dynamic identifiers are kept out of the log line text. The administrator sees error counts by type in the daily report.
+Delivery errors are aggregated using stable log codes and templates. Dynamic identifiers are kept out of the log line text.
 
 Pricing, migration quotas, and load moderation are covered in [Monetisation](/roadmap/monetisation).
+
+## GetInstance response example
+
+This example shows a `Global` profile in JSON. The gRPC response uses Protobuf. The recipient computes `instance_key_hash` from the full ML‑DSA‑87 public key bytes. The license, feature flags, and lists of supported and deprecated protocol versions are required. The Telegram bot and contacts are included when configured. The `url` field is absent for `Local`.
+
+```json
+{
+  "url": "https://a.example",
+  "version": "1.7.0",
+  "description": "Instance for home devices",
+  "license": "AGPL-3.0-only",
+  "swagger": "https://a.example/docs",
+  "telegram_bot": "https://t.me/pepeunit_example_bot",
+  "contacts": {
+    "email": "owner@a.example",
+    "telegram": "@pepeunit_example_owner"
+  },
+  "latitude": null,
+  "longitude": null,
+  "supported_protocol_versions": [
+    "V1"
+  ],
+  "deprecated_protocol_versions": [],
+  "public_key": "<full ML-DSA-87 public key in Base64>",
+  "feature_flags": {
+    "pu_ff_datapipe_enable": true,
+    "pu_ff_federation_enable": true,
+    "pu_ff_notification_enable": true,
+    "pu_ff_telegram_bot_enable": true
+  },
+  "settings": {
+    "pu_datapipe_default_last_value_enable": true,
+    "pu_datapipe_limit_unit_io_per_one_panel": 10,
+    "pu_instance_cipher_max_length": 1000000,
+    "pu_instance_http_connect_timeout": 15.0,
+    "pu_instance_http_timeout": 30.0,
+    "pu_instance_max_pagination_size": 100,
+    "pu_instance_max_state_size": 4096,
+    "pu_instance_repo_min_interval_sync": 10,
+    "pu_instance_unit_state_send_interval": 60,
+    "pu_instance_user_auth_token_expiration": 604800,
+    "pu_instance_user_max_count": 1024,
+    "pu_mqtt_client_max_bytes_rate": "4MB/s",
+    "pu_mqtt_client_max_messages_rate": "30000/s",
+    "pu_mqtt_keepalive": 60,
+    "pu_mqtt_max_client_connection_rate": "100/s",
+    "pu_mqtt_max_client_id_len": 512,
+    "pu_mqtt_max_clients": 8192,
+    "pu_mqtt_max_len_message_queue": 128,
+    "pu_mqtt_max_payload_size": 256,
+    "pu_mqtt_max_qos": 2,
+    "pu_mqtt_max_topic_alias": 128,
+    "pu_mqtt_max_topic_levels": 5,
+    "pu_mqtt_host": "a.example",
+    "pu_mqtt_secure": true,
+    "pu_mqtt_port": 8883,
+    "pu_time_window_sizes": [60, 300, 600, 900, 1200, 1800, 2400, 3600, 7200, 10800, 14400, 21600, 43200, 86400]
+  },
+  "state": {
+    "instance_datetime": "2026-12-25T09:00:00Z",
+    "last_successful_start_datetime": "2026-12-25T08:30:00Z"
+  },
+  "metrics": {
+    "user_count": 12,
+    "repo_count": 6,
+    "unit_count": 24,
+    "unit_io_count": 72,
+    "internal_link_count": 8,
+    "external_link_count": 3,
+    "trust_peer_count": 3,
+    "pending_peer_count": 1,
+    "blocked_peer_count": 1
+  }
+}
+```
+
+- `user_count` counts all local users, including `Admin` and `Owner`.
+- `repo_count` counts all Repos in the local database, including public, private, and blocked Repos.
+- `unit_count` and `unit_io_count` count all Units and all UnitIO on the instance, respectively.
+- `internal_link_count` and `external_link_count` count all internal and external rows in `links`, respectively.
+- `trust_peer_count`, `pending_peer_count`, and `blocked_peer_count` count the stored keys by `Trust`, `Pending`, and `Blocked` in the local `peers` table.
+
+[REST exchange between instances before 1.7.0](/development-pepeunit/mechanics/federation)
 
 ## Account migration
 
