@@ -6,6 +6,12 @@ Today, instances exchange public profiles, addresses, and repositories. UnitIO d
 
 Keep the `unit.yml` contract and existing local links. The `peers`, catalog, and inter-server protocol formats can change. The new protocol has an explicit version.
 
+## Instance time
+
+- The backend uses a shared UTC clock synchronized with the NTP Pool (`pool.ntp.org`) for all timestamps the instance generates and all expiry checks. Between synchronizations it advances the last reliable UTC timestamp with a monotonic clock.
+- Synchronization runs in the background at startup and at least once an hour thereafter. Loss of synchronization pauses external UnitIO with `TimeNotSynchronized`.
+- The shipped default uses the project's NTP Pool zone. Operators can select a different NTP server. [NTP Pool vendor guidelines](https://www.ntppool.org/en/vendors.html)
+
 ## Instance key
 
 The `Owner` creates the instance private key. The backend receives it through a read-only volume and derives the ML‑DSA‑87 public key. Every instance backup includes the private key. Restoring an instance reuses the same key.
@@ -16,15 +22,44 @@ The `instance_key_hash` is the SHA‑256 digest of the public key bytes in lower
 
 - A `Global` instance accepts gRPC connections at a public address. A `Local` instance initiates a bidirectional stream to one or more `Global` gateways listed in its signed connection data. A route selects one gateway for each `Local` endpoint.
 - Only the `Owner` manages peers. The gateway `Owner` approves a `Local` connection. With the `Local` instance's permission, the gateway shares the `Local` instance's signed route announcement. Other instances use it to find a gateway and verify the endpoint.
-- A route announcement is a signed snapshot of the data needed to connect. Its JSON contains the full public key and its fingerprint, the instance's own public URL or its gateway fingerprints, a revision, and an expiry. The instance signs the exact UTF-8 bytes of the JSON. The gRPC exchange carries those bytes and the signature in Protobuf fields. The route announcement and the UnitIO contract have separate revisions.
-- Changing the address or gateway list, or extending the expiry, requires a new announcement revision. Synchronization accepts a newer announcement after checking its signature and expiry and verifying the endpoint through the announced route. Receiving the same revision and JSON bytes again leaves the record as it was. An older revision or different JSON with the same revision is rejected. On gRPC session startup, both peers prove possession of their keys by signing one-time challenges.
+- A route announcement is a signed snapshot of the data needed to connect. Its JSON contains the full public key and its fingerprint, the instance's own public URL or its gateway fingerprints, a revision, and an expiry. The instance signs the exact UTF-8 bytes of the JSON. The gRPC exchange carries those bytes and the signature in Protobuf fields.
+- Changing the address or gateway list, or extending the expiry, requires a new announcement revision. Synchronization accepts a newer announcement after checking its signature and expiry and verifying the endpoint through the announced route. Receiving the same revision and JSON bytes again leaves the record as it was. An older revision or different JSON with the same revision is rejected. In `OpenInstance`, both peers prove possession of their keys by signing one-time challenges.
 - The backend recomputes `instance_key_hash` and verifies the connection data signature. For a known peer, it compares the full public key with the stored key. If a different key is presented for the same hash, the backend rejects the request and preserves the record and its trust status.
+- A new address or gateway becomes usable after `OpenInstance` confirms the same key. The peer record keeps its `Trust` and UnitIO contracts. A replacement key creates a separate `Pending` peer and requires a new trust decision and new contracts.
 
 | `peers` status | Rule |
 | --- | --- |
 | `Pending` | The peer is awaiting approval or suspended. The peer key and reachability can be checked. |
 | `Trust` | The `Owner` approved exchange after checking the fingerprint through a trusted channel. The backend uses the stored key for subsequent connections. |
 | `Blocked` | The `Owner` blocked exchange and selected a reason. |
+
+### Trusted sessions
+
+- Each instance signs its own JWT with its ML‑DSA‑87 private key. The token carries the signer and recipient fingerprints (`iss` and `aud`), the selected protocol version, and issue and expiry times (`iat` and `exp`). It is valid for up to 24 hours. [ML‑DSA for signed tokens](https://www.rfc-editor.org/rfc/rfc9964.html#section-8.1.4.3)
+- Each side sends its token once in gRPC metadata over TLS. The caller uses request metadata and the recipient uses the initial response metadata of the same RPC. Each token stays on its own hop. [gRPC metadata](https://grpc.io/docs/guides/metadata/)
+- The backend verifies the signature with the signer's stored public key and checks the federation token type, recipient, version, expiry, and the signer's current `Trust`. It reads peer keys and statuses from the `peers` cache. Tokens can be kept in memory and reused until expiry.
+- On a verified route, peers open a stream directly. When either token expires, they reopen it with valid tokens. Use `OpenInstance` for first contact, to recheck a route, or to negotiate another version.
+- Losing `Trust` closes the stream immediately and prevents new calls from that peer. The separate 72-hour retention rule starts from the peer's last authenticated response.
+- A `Local` instance opens `ExchangeUnitIO` over its outbound gRPC channel to the gateway.
+
+### gRPC methods
+
+| Method | Requires `Trust` | Purpose |
+| --- | --- | --- |
+| `OpenInstance` | No | First contact, key and route verification, and protocol version selection. |
+| `GetInstance` | Yes | Instance profile for the hourly poll. |
+| `NegotiateUnitIOLink` | Yes | Send an `Output → Input` proposal signed by the initiator and return the contract signed by both owners. |
+| `ExchangeUnitIO` | Yes | Bidirectional stream of UnitIO values and delivery responses. Both sides verify the tokens when opening the stream. |
+| `ListPeers` | Yes | Signed announcements for peer discovery. |
+| `ListRepositories` | Yes | Catalog of published public Repos allowed on this instance. |
+| `SearchUnits` | Yes | Unit search. |
+| `ListUnitIO` | Yes | A Unit's inputs and outputs. |
+| `SearchUsers` | Yes | User search. |
+
+`OpenInstance` is the public federation method. The other methods require signed tokens and mutual `Trust`.
+
+- The hourly poll uses `GetInstance` with a signed token to check availability and retrieve the profile of peers with local `Trust`.
+- The poll uses `OpenInstance` to check the key and reachability for `Pending` peers or when the other side rejects `GetInstance` for lack of `Trust`. It skips `Blocked` peers.
 
 **Changes to `peers`**
 
@@ -43,7 +78,7 @@ Each verified instance key has one peer record. In the local routing graph, `ins
 | `trust_status` | Required. | Existing field. Rename `Blocking` to `Blocked`. |
 | `block_reason` | Required for `Blocked`. Empty for other statuses. | Typed reason. |
 | `create_datetime` | Required. | Time the backend added this verified peer. |
-| `last_attempt_datetime` | Empty until the first reachability check starts. | When this instance started the latest reachability check. It uses `GetInstance` on a trusted session or `OpenInstance` when there is no working session. |
+| `last_attempt_datetime` | Empty until the first reachability check starts. | When this instance started the latest `OpenInstance` or `GetInstance` reachability check. |
 | `last_success_datetime` | Empty until the peer returns an authenticated response. | When this instance received the latest authenticated response from the peer being checked. On a relay route, the checked peer's response supplies this timestamp. |
 | `last_ping` | Populated on `Success`. Cleared on `Timeout` or `Error`. | Duration of the endpoint reachability check over the route used, in milliseconds. The measurement covers the reachability check and ends at the authenticated gRPC response. |
 | `consecutive_success_count` | Required. Starts at `0`. | Number of consecutive checks with status `Success`. Resets on `Timeout` or `Error`. Used in the peer overview. |
@@ -113,11 +148,16 @@ Links brings local and cross-instance links together. The form lets the user sel
 
 ## UnitIO link between instances
 
-1. Participants sign in on their respective instances. Before the contract is signed, the instances exchange signed attestations of the owner and their public key for the selected `Output` and `Input`. The flow is the same for one account on both instances and for two different accounts.
-2. The contract JSON records the `proposal_uuid`, `revision`, instance and owner key fingerprints, both UnitIO UUIDs, the `Output → Input` direction, schema version, and delivery rules. The output owner signs the exact UTF‑8 bytes in the client.
-3. The input instance checks the signature and compatibility against `unit.yml` before sending a notification. A definite incompatibility returns `UnitYamlIncompatible` to the initiator automatically without exposing the private schema. If compatible, the input owner rejects the request with a typed reason or signs the same bytes with their key.
-4. The input instance stores the contract with both signatures and enables receipt. The output instance verifies the response, stores the same contract, and enables sending. Repeating a decision for the same revision returns the recorded result. Decisions for outdated revisions are rejected.
-5. A contract change requires the next revision number and two new signatures. Either owner can sign a revocation. Revocation disables the link and closes that revision for delivery.
+1. The output owner selects the `Output` and `Input`. The instances verify the owners of those UnitIOs and their public keys. The output owner signs the contract JSON in the client. The output instance stores the proposal as `Pending` and sends it through `NegotiateUnitIOLink`.
+2. The input instance checks the signature and compatibility against `unit.yml`. An incompatibility returns `UnitYamlIncompatible` without exposing the private schema. When validation succeeds, the instance stores the proposal as `Pending` and notifies the input owner.
+3. The input owner signs the same JSON if they want to establish the link. The input instance verifies both signatures, saves the completed contract as `Active`, and sends it back through `NegotiateUnitIOLink`.
+4. The output instance finds the `Pending` record by `proposal_uuid`, checks the JSON against its original proposal, verifies both signatures, sets `Active`, and notifies the initiator. Retrying the same request leaves the record in its current state.
+
+### Contract and link deletion
+
+- The contract is immutable and has no expiry. Its JSON holds `proposal_uuid` and two endpoints, `Output` and `Input`. Each endpoint contains the instance key fingerprint, Unit UUID, UnitIO UUID, and owner key fingerprint. Both owners sign the exact UTF‑8 bytes of the same JSON.
+- Either owner can delete the record from `links` on their own instance. Delivery stops on that end immediately and queued packets are canceled.
+- Creating a link between the same endpoints again requires a new `proposal_uuid` and two signatures.
 
 ### Link storage
 
@@ -131,18 +171,24 @@ The link type follows `remote_instance_key_hash`. An empty value identifies an `
 | `input_uuid` | `Internal`, or `External` with a local input. | FK to `units_io.uuid` with `ON DELETE CASCADE`. The UnitIO must be an `Input`. Empty for an `External` link with a remote input. |
 | `remote_instance_key_hash` | `External`. | Remote endpoint instance fingerprint from the contract. Used to find `peers.instance_key_hash`. Stored without an FK to `peers` so the contract survives peer removal. |
 | `remote_unit_io_uuid` | `External`. | Remote endpoint UUID from the contract. It identifies the remote `Input` when `output_uuid` is set and the remote `Output` when `input_uuid` is set. |
-| `contract` | `External`. | JSONB with the signed document, keys, signatures, and decision on the proposal. |
-| `status` | `External`. | `Pending`, `Active`, `Rejected`, or `Revoked`. The router selects `Active` links, which require both verified signatures. |
+| `contract` | `External`. | JSONB with the signed document and the owners' public keys and signatures. |
+| `status` | `External`. | `Pending` or `Active`. The router selects `Active` links, which require both verified signatures. |
+| `last_delivery_error` | Optional for `External`. | Latest delivery error code. Clears on the next successful delivery. |
 
 - For `Internal`, the pair of `output_uuid` and `input_uuid` is unique.
 - For `External`, exactly one local UnitIO FK is populated. Read `remote_instance_key_hash` and `remote_unit_io_uuid` from the verified contract.
-- Store the signed JSON as a string in `contract.payload`. Verify signatures over the original bytes of that string. Read `proposal_uuid` and `revision` from `payload`.
-- The same `contract` holds the owners' public keys and signatures. Check the key fingerprints against `payload`. Keep any rejection reason or signed revocation in the same record.
-- A unique index on `remote_instance_key_hash` and `proposal_uuid` from `contract.payload` locates the contract row. Apply a new revision after agreement. Reject a repeat of the same revision with different bytes.
-
-The local router loads `Internal` links with two local endpoints. The external router loads active `External` links and looks up the remote instance through the `peers.instance_key_hash` index. Delivery requires mutual `Trust` with the remote endpoint. If reachability or `Trust` is lost, delivery pauses and the contract remains stored.
+- Store the signed JSON as a string in `contract.payload`. Verify signatures over the original bytes. Read `proposal_uuid` from `payload`.
+- Check the owners' public key fingerprints against `payload`.
+- A unique index on `remote_instance_key_hash` and `proposal_uuid` from `contract.payload` locates the contract row.
 
 ## Transport and routing
+
+### Route selection
+
+- The backend reads a value from the `Output` MQTT topic and finds its links. If the `Input` is on the same instance, delivery uses local MQTT. An `Input` on another instance requires an active contract.
+- Resolve the destination and candidate paths from local `peers` records. Select the route locally using known addresses, gateways, and the state of trusted connections.
+- Two `Global` endpoints connect directly. Relay paths have a `Local` instance at one or both ends. Select an available `Global` from the `Local` instance's list. For two `Local` instances, prefer a shared gateway. Otherwise select one gateway on each side.
+- A route has at most two `Global` instances and each fingerprint appears once. Delivery requires mutual `Trust` between the endpoints and a trusted session on every hop. If a hop fails, select another permitted path when available. Delivery pauses while there is no permitted path, and the contract remains stored.
 
 The first protocol version supports five route shapes in both directions.
 
@@ -154,17 +200,47 @@ The first protocol version supports five route shapes in both directions.
 | `Local ↔ Global ↔ Local` | The shared gateway forwards the packet to the receiving `Local` instance's stream. |
 | `Local ↔ Global ↔ Global ↔ Local` | The two `Local` gateways connect directly. The receiving gateway forwards the packet to the recipient's stream. |
 
-- When a Unit publishes a value to an output MQTT topic, the backend finds the active external links and builds a route to each final peer from `peers` and signed gateway records. For two `Local` instances, it looks for a shared gateway first. Otherwise, it selects one gateway at each end and a direct hop between them. The signed packet carries the route as a sequence of distinct instance key hashes. Routing through a third `Global` or around a blocked hop is prohibited.
-- A channel serves all links between a pair of adjacent instances. The backend opens it on demand for the first send and reuses it for later messages. The channel cache lives in process memory. The idle timeout adapts to traffic frequency. The channel stays open during continuous traffic. For active incoming links, a `Local` instance keeps a stream to the required gateway so the gateway can deliver messages. Invitations and peer checks can use short sessions.
-- The source instance uses its ML‑DSA‑87 key to sign the packet type and version, sender and recipient key hashes, route, message UUID, expiration, and encrypted body. For UnitIO messages, the signature also covers the contract's `proposal_uuid` and `revision`. The gateway checks the signature, hop order, `Trust` with adjacent peers, authorization for each `Local` to use its gateway, expiration, and limits. It forwards the original packet unchanged.
-- Each hop uses gRPC over TLS with certificate verification. The payload is encrypted between the endpoint instances using a standard authenticated encryption protocol. Signed connection data authenticates the recipient's encryption key. The gateway sees the routing header, while the final instance verifies the contract and decrypts the body. [gRPC channel security](https://grpc.io/docs/guides/auth/#supported-auth-mechanisms)
-- The input instance verifies the sender signature, `Trust`, recipient, expiration, and message UUID. For UnitIO it finds the contract by sender fingerprint and `proposal_uuid`, then checks the active revision and both signatures. Once the value is accepted into the queue, the instance delivers it to the designated `Input` MQTT topic. [Replay protection for signed requests](https://www.rfc-editor.org/rfc/rfc9421.html#section-7.2.2)
+### Sending and receiving
 
-### Delivery acknowledgments
+```proto
+rpc ExchangeUnitIO(stream UnitIOFrame) returns (stream UnitIOFrame);
+```
 
-All federation messages that require delivery to a recipient use QoS 1 semantics. The final instance signs an acknowledgment after accepting the message into a durable queue. The acknowledgment returns along the reverse route. The sender checks the final instance signature and the acknowledged message UUID. An invitation receives a separate acknowledgment, and the owner's decision follows later. Acknowledgments and definitive rejections end the exchange without a further acknowledgment. [MQTT QoS levels](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html)
+- Both sides verify the tokens once when opening `ExchangeUnitIO`. Messages use the already open stream.
+- One stream per neighbor pair serves multiple UnitIO links and carries values and QoS 1 responses. On a relay route each hop uses its own stream.
+- TLS protects each hop. Relays can read the value. The output instance's signature protects packet integrity.
 
-The sender keeps unacknowledged packets in a durable queue. If the acknowledgment times out, it retries the same signed packet along the same route with increasing intervals between attempts while the overall TTL remains valid. The recipient records queue acceptance and the deduplication key `(sender instance_key_hash, message UUID)` in one operation. Until the TTL expires, it returns the same acknowledgment for a retry without enqueuing the message again. A definitive rejection, a blocked hop, or TTL expiry stops retries.
+1. The output instance checks `Active` and `Trust` with the input instance. Its ML‑DSA‑87 signature covers packet type and version, both instance fingerprints, route, message UUID, issue and expiry times, `proposal_uuid`, and the value.
+2. Each relay matches its neighbors against trusted sessions and checks the route, transit permission, expiry, size, and limits. It forwards the original packet unchanged.
+3. The input instance checks the sender signature, `Trust`, recipient, and expiry. It finds the active contract and permitted `Input` by sender fingerprint and `proposal_uuid`. The owners' signatures were verified when establishing the link.
+4. The input instance validates the value against the `Input` rules and checks external traffic limits. It queues the value in memory and registers the deduplication key `(sender instance_key_hash, message UUID)` in one operation. The queued value follows the same `Input` processing as a manual submission, including resource accounting, DataPipe, and the input's MQTT QoS. The backend rechecks `Active` and expiry before publishing. [Replay protection for signed requests](https://www.rfc-editor.org/rfc/rfc9421.html#section-7.2.2)
+
+### Packet deadline
+
+Data packets and QoS 1 responses each have their own signed `issued_at` and `expires_at`, as UTC Unix timestamps in milliseconds. `expires_at` is later than `issued_at` by at most 20 seconds. The issue time can lead the recipient's clock only within the allowed tolerance. Every hop drops expired frames. The data packet keeps its deadline in the queue and on retry.
+
+### Acknowledgments and retries
+
+- The input instance creates the response before the data packet expires. It signs the response status, original packet UUID, `proposal_uuid`, both instance fingerprints, and the response timestamps. `Success` means the input queued the value. The response follows the reverse route through the `ExchangeUnitIO` streams.
+- The input checks for the link before every response, including retries. If it finds no record, it returns `LinkDeleted`. The output verifies the input endpoint's signature, pending packet UUID, and `proposal_uuid`. The response must have been issued before the packet's deadline and arrive before its own `expires_at`. On `LinkDeleted`, the output deletes the matching record from `links` and cancels its queued packets.
+- If the first attempt times out, the output retries once before the packet's `expires_at`, using the same UUID, deadline, and value. It uses another permitted route when available and signs the packet with the new route. Otherwise it uses the original route. The input queues the value once and responds along the reverse path of that attempt.
+- The output waits for a valid response until the original packet's `expires_at` plus 20 seconds. The first verified response ends the wait. Sessions, bounded queues, pending packet UUIDs, and deduplication records live in Rust process memory. Queues, pending UUIDs, and deduplication records survive reconnects until their deadlines. Restarting the process clears all of this state.
+
+### Delivery statuses and errors
+
+| Code | Where it originates | When it applies |
+| --- | --- | --- |
+| `Success` | Input response. | The input queued the packet. The output clears `last_delivery_error`. |
+| `LinkDeleted` | Input response. | The input has no link record. The output deletes its record after verifying the response. |
+| `LinkNotActive` | Input response. | The input record exists and the link is still `Pending`. |
+| `UnitIoStateInvalid` | Input response. | The value failed validation for the `Input`. |
+| `BufferFull` | At the output or in the input response. | The delivery queue is full. |
+| `PeerRateLimitExceeded` | At the output or in the input response. | External traffic exceeded its rate or volume limit. |
+| `TimeNotSynchronized` | On the instance without reliable time. | External UnitIO exchange is paused. |
+| `PacketExpired` | On any hop. | The frame expired. The instance stops processing it. |
+| `AckTimeout` | At the output. | The output sent a QoS 1 packet and received no valid response before the wait ended. |
+
+For an existing link, the output records the final error in `links.last_delivery_error`. Packets and acknowledgments stay in memory.
 
 ## Limits and temporary suspension
 
@@ -173,10 +249,10 @@ Federation limits apply to external exchange. Internal MQTT and instance limits 
 | Scope | What is limited |
 | --- | --- |
 | Connection | Number of channels, concurrent handshakes, packet sizes, and incoming request rates before expensive checks. |
-| Discovery and synchronization | Page sizes, synchronization frequency, the number of `Pending` peers, and the number and retention time of pending invitations. Automatic `Global` discovery uses globally routable addresses only and verifies the address actually dialed. |
+| Discovery and synchronization | Page sizes, synchronization frequency, the number of `Pending` peers, and the number and retention time of pending link proposals. Automatic `Global` discovery uses globally routable addresses only and verifies the address actually dialed. |
 | External delivery | Message rates, bytes, queue depth, maximum TTL, and deduplication storage for each authenticated peer. |
-| Transit | A separate low requests-per-second (RPS) limit for forwarded packets. The gateway accounts for traffic by authenticated neighbor and by approved `Local` instance when its signature confirms it is the source. |
-| Control | A separate budget for control messages, acknowledgments, and rejections keeps responses available under load and limits their traffic. |
+| Transit | A separate low requests-per-second (RPS) limit for forwarded packets by authenticated neighbor on `ExchangeUnitIO`. |
+| Control | A separate budget for control messages and QoS 1 responses keeps them available under load and limits their traffic. |
 
 A one-off breach throttles traffic. Sustained external limit breaches, including transit RPS breaches, automatically move the responsible peer from `Trust` to `Pending` on the instance enforcing the limit and pause exchange. The peer receives `PeerRateLimitExceeded`. The `Owner` receives one suspension notification and sees the reason on the peer card. After review, the `Owner` restores `Trust` or selects `Blocked`. Synchronization of connection data preserves the local trust status.
 
@@ -229,7 +305,7 @@ Pricing, migration quotas, and load moderation are covered in [Monetisation](/ro
 - `operation_tasks` records the requester, status, and result. On `Success`, report added and updated Repos and counts of Units, UnitIO, dashboards, and links. On `Error`, report the reason, such as a decryption or Repo synchronization failure.
 - Show the result in the standard notification table. Send the same table to Telegram when enabled.
 
-After migration, owners create cross-instance links with new contracts that use the current instance and UnitIO identifiers. Revoking the original contract on the source instance stops delivery under it.
+After migration, owners create cross-instance links with new contracts that use the current instance and UnitIO identifiers. To stop delivery through the old links, the owner deletes them from `links` on the source instance.
 
 ### Switching Units to another instance
 
