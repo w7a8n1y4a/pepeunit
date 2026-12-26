@@ -1,6 +1,6 @@
 # Instance federation
 
-Federation links UnitIO across instances and brings published repositories into a shared catalog. A user can move their account and switch running Units to another instance.
+Federation links UnitIO across instances and synchronizes repository catalogs. A user can move their account and switch running Units to another instance.
 
 Today, instances exchange public profiles, addresses, and repositories. UnitIO delivery works within a single instance. [Current federation](/development-pepeunit/mechanics/federation)
 
@@ -51,7 +51,7 @@ The `instance_key_hash` is the SHA‑256 digest of the public key bytes in lower
 | `NegotiateUnitIOLink` | Yes | Send an `Output → Input` proposal signed by the initiator and return the contract signed by both owners. |
 | `ExchangeUnitIO` | Yes | Bidirectional stream of UnitIO values and delivery responses. Both sides verify the tokens when opening the stream. |
 | `ListPeers` | Yes | Signed announcements for peer discovery. |
-| `ListRepositories` | Yes | Catalog of public and private Repos that this instance has approved for publication. |
+| `ListRepositories` | Yes | All public and private Repos in the local catalog except blocked Repos. |
 | `SearchUnits` | Yes | Unit search. |
 | `ListUnitIO` | Yes | A Unit's inputs and outputs. |
 | `SearchUsers` | Yes | User search. |
@@ -89,10 +89,10 @@ When blocking a peer, the `Owner` selects `ExcessiveLoad`, `AbnormalTraffic`, `S
 
 ## Repository catalog synchronization
 
-1. Each instance selects the public and private Repos it publishes to the federation. `ListRepositories` returns `repository_url` and `platform` for each published entry. It streams pages with negotiated gRPC compression.
-2. `Admin` and `Owner` can block and unblock a Repo on their own instance. The backend checks the local block when a user creates a Unit from the Repo and refuses creation while the block is active.
-3. Blocked Repos are removed from `ListRepositories` and its response cache immediately, including Repos discovered through another peer. The block status is stored only in the local `repo` record. Each receiver controls its own publication and blocking decisions even when a Repo disappears from another instance's response.
-4. The receiver stores catalog entries in `repo` by normalized URL. When the record already exists, receiving it again preserves the local block.
+1. `ListRepositories` returns all public and private Repos in the local `repo` table except blocked Repos.
+2. Each Repo entry contains only `repository_url` and `platform`.
+3. `Admin` and `Owner` can block and unblock Repos on their own instance. The local `repo` record holds the block status. A block prevents Unit creation from that Repo and immediately removes it from the `ListRepositories` cache.
+4. The receiver stores each Repo by normalized URL. Receiving the same entry again preserves its local block.
 5. Each instance fetches repository contents, branches, releases, and artifact links directly from the Git platform. A background refresh of a private Repo uses valid credentials a user has saved on that instance. The backend skips the refresh until valid credentials are available. For manual synchronization, the requesting user supplies their own credentials. [Private Repo](/user/repo#private-repo)
 
 The REST API always reads peer profiles, statuses, and routes from the local `peers` table and the Repo catalog from the local `repo` table. Synchronization updates those records in a separate background job.
