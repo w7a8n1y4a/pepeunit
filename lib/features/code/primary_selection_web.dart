@@ -53,20 +53,14 @@ void Function() allowBrowserPrimaryPaste({
   required void Function(String)? Function(Offset) pasteAt,
 }) {
   web.HTMLTextAreaElement? proxy;
+  web.EventTarget? pasteTarget;
   void Function(String)? receivePrimary;
   var awaitingPaste = false;
   Timer? cleanup;
 
-  bool isProxy(web.EventTarget? target) {
-    final active = proxy;
-    return active != null &&
-        target != null &&
-        target.isA<web.Node>() &&
-        active.isSameNode(target as web.Node);
-  }
-
   void clear() {
     receivePrimary = null;
+    pasteTarget = null;
     awaitingPaste = false;
     cleanup?.cancel();
     proxy?.remove();
@@ -77,11 +71,25 @@ void Function() allowBrowserPrimaryPaste({
     clear();
     if (event.button != 1 || event.cancelBubble) return;
     final target = event.composedPath().toDart.firstOrNull;
-    if (target == null || target.isA<web.HTMLTextAreaElement>()) return;
+    if (target == null) return;
 
     final position = Offset(event.clientX.toDouble(), event.clientY.toDouble());
+    final editable =
+        target.isA<web.HTMLTextAreaElement>() ||
+        target.isA<web.HTMLInputElement>();
+    if (editable && !isEditing(position)) return;
     final receive = pasteAt(position);
     if (receive == null) return;
+
+    event.stopPropagation();
+    cleanup = Timer(const Duration(seconds: 3), clear);
+    receivePrimary = receive;
+    // The engine's invisible input and Flutter can wrap and measure lines
+    // differently. Let the input receive PRIMARY, then use Flutter's caret.
+    if (editable) {
+      pasteTarget = target;
+      return;
+    }
 
     // Flutter removes its textarea on blur. Put an editable target under
     // the pointer until the mouse is released so the browser can read PRIMARY.
@@ -93,35 +101,24 @@ void Function() allowBrowserPrimaryPaste({
         'left:${position.dx - 12}px; top:${position.dy - 12}px;'
         'opacity:0; z-index:2147483647;';
     proxy = field;
+    pasteTarget = field;
     web.document.body?.append(field);
     field.focus(web.FocusOptions(preventScroll: true));
-    event.stopPropagation();
-    cleanup = Timer(const Duration(seconds: 3), clear);
-
-    receivePrimary = receive;
   }.toJS;
 
   final allowMouse = (web.MouseEvent event) {
-    if (event.button != 1) return;
+    if (event.button != 1 || pasteTarget == null) return;
     final target = event.composedPath().toDart.firstOrNull;
-    if (proxy != null) {
-      if (event.type == 'mousedown') {
-        // This event still targets the canvas. Keep focus on the textarea.
-        event.preventDefault();
-      } else {
-        awaitingPaste = isProxy(target);
-      }
+    if (event.type == 'mousedown') {
+      // Keep focus and the previous selection until the browser sends paste.
+      event.preventDefault();
+    } else if (target == pasteTarget) {
+      awaitingPaste = true;
+    } else {
+      clear();
       return;
     }
-    if (!isEditing(
-      Offset(event.clientX.toDouble(), event.clientY.toDouble()),
-    )) {
-      return;
-    }
-    if (target == null || !target.isA<web.HTMLTextAreaElement>()) return;
-
-    // Let the browser paste into Flutter's existing textarea. Flutter's
-    // mousedown and mouseup listeners otherwise cancel this default action.
+    // Flutter's mouseup listener would cancel the browser paste.
     event.stopPropagation();
   }.toJS;
 
@@ -129,7 +126,7 @@ void Function() allowBrowserPrimaryPaste({
     final receive = receivePrimary;
     if (!awaitingPaste ||
         receive == null ||
-        !isProxy(event.composedPath().toDart.firstOrNull)) {
+        event.composedPath().toDart.firstOrNull != pasteTarget) {
       return;
     }
     event.preventDefault();

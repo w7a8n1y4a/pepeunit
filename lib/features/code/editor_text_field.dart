@@ -15,6 +15,7 @@ class EditorTextField extends StatefulWidget {
   const EditorTextField({
     required this.controller,
     required this.onChanged,
+    this.onKeyEvent,
     this.decoration = const InputDecoration(),
     this.style,
     this.strutStyle,
@@ -36,6 +37,7 @@ class EditorTextField extends StatefulWidget {
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final FocusOnKeyEventCallback? onKeyEvent;
   final InputDecoration decoration;
   final TextStyle? style;
   final StrutStyle? strutStyle;
@@ -79,6 +81,9 @@ class EditorTextFieldState extends State<EditorTextField> {
   VoidCallback? _stopBrowserPrimaryPaste;
   String? _selection;
 
+  FocusNode get focusNode => _focus;
+  RenderEditable? get editable => _editable;
+
   bool get _canEdit => widget.enabled && !widget.readOnly;
   bool get _primarySelection =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
@@ -91,7 +96,8 @@ class EditorTextFieldState extends State<EditorTextField> {
     if (kIsWeb && defaultTargetPlatform == TargetPlatform.linux) {
       _stopBrowserPrimaryPaste = allowBrowserPrimaryPaste(
         isEditing: (position) => _focus.hasFocus && _containsEditor(position),
-        pasteAt: _browserPasteAt,
+        pasteAt: (position) =>
+            _containsEditor(position) ? _pasteAt(position) : null,
       );
     }
   }
@@ -231,8 +237,10 @@ class EditorTextFieldState extends State<EditorTextField> {
   }
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
-    if (!_focus.hasFocus ||
-        (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+    if (!_focus.hasFocus) return KeyEventResult.ignored;
+    final result = widget.onKeyEvent?.call(_focus, event);
+    if (result != null && result != KeyEventResult.ignored) return result;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
     final keyboard = HardwareKeyboard.instance;
@@ -306,6 +314,8 @@ class EditorTextFieldState extends State<EditorTextField> {
         await desktopChannel.invokeMethod<void>('setPrimarySelection', text);
       } on MissingPluginException {
         return;
+      } on PlatformException {
+        return;
       }
     }
   }
@@ -339,24 +349,30 @@ class EditorTextFieldState extends State<EditorTextField> {
     return hit.path.any((entry) => entry.target == target);
   }
 
-  void Function(String)? _browserPasteAt(Offset position) {
-    if (!_containsEditor(position)) return null;
+  // Capture the rendered caret on pointer down, before PRIMARY is delivered.
+  void Function(String)? _pasteAt(Offset position) {
     final target = _editable;
     if (target == null) return null;
     final controller = widget.controller;
-    final before = controller.text;
-    final offset = target.getPositionForPoint(position).offset;
+    final before = controller.value;
+    final caret = TextSelection.fromPosition(
+      target.getPositionForPoint(position),
+    );
     return (text) {
       if (!mounted ||
           !target.attached ||
           !_canEdit ||
           widget.controller != controller ||
-          controller.text != before ||
+          controller.text != before.text ||
+          (!kIsWeb && controller.value != before) ||
+          ModalRoute.isCurrentOf(context) == false ||
           text.isEmpty) {
         return;
       }
       _focus.requestFocus();
-      _replace(target, controller.value, TextRange.collapsed(offset), text);
+      // On first use there is no caret yet. Undo should return to the click.
+      if (!controller.selection.isValid) controller.selection = caret;
+      _replace(target, controller.value, caret, text);
     };
   }
 
@@ -367,28 +383,17 @@ class EditorTextFieldState extends State<EditorTextField> {
         event.buttons != kMiddleMouseButton) {
       return;
     }
-    final target = _editable;
-    if (target == null) return;
-    final controller = widget.controller;
-    final before = controller.value;
-    final offset = target.getPositionForPoint(event.position).offset;
+    final paste = _pasteAt(event.position);
+    if (paste == null) return;
     final String? text;
     try {
       text = await desktopChannel.invokeMethod<String>('getPrimarySelection');
     } on MissingPluginException {
       return;
-    }
-    if (!mounted ||
-        !target.attached ||
-        !_canEdit ||
-        widget.controller != controller ||
-        controller.value != before ||
-        text == null ||
-        text.isEmpty) {
+    } on PlatformException {
       return;
     }
-    _focus.requestFocus();
-    _replace(target, before, TextRange.collapsed(offset), text);
+    if (text != null) paste(text);
   }
 
   /// Inserts text at the caret or replaces the selection as an undoable edit.
@@ -421,6 +426,8 @@ class EditorTextFieldState extends State<EditorTextField> {
           ),
       SelectionChangedCause.tap,
     );
+    // A one-character paste is a separate undo step from the next keystroke.
+    _stopTyping();
   }
 
   @override

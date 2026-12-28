@@ -841,6 +841,34 @@ const screenTree = <ScreenNode>[
     need: ScreenNeed.creator,
   ),
   ScreenNode(
+    '/units/:uuid/io/:io/pipe/editor#button-pipe-suggest',
+    ScreenKind.cell,
+    'Подсказки DataPipe',
+    'DataPipe suggestions',
+  ),
+  ScreenNode(
+    '/units/:uuid/io/:io#button-pipe-suggest',
+    ScreenKind.cell,
+    'Подсказки DataPipe',
+    'DataPipe suggestions',
+    tone: 'pipe',
+    need: ScreenNeed.creator,
+  ),
+  ScreenNode(
+    '/units/:uuid/io/:io/pipe/editor#button-pipe-examples',
+    ScreenKind.cell,
+    'Скопировать пример DataPipe',
+    'Copy DataPipe example',
+  ),
+  ScreenNode(
+    '/units/:uuid/io/:io#button-pipe-examples',
+    ScreenKind.cell,
+    'Скопировать пример DataPipe',
+    'Copy DataPipe example',
+    tone: 'pipe',
+    need: ScreenNeed.creator,
+  ),
+  ScreenNode(
     '/units/:uuid/io/:io/pipe#data',
     ScreenKind.cell,
     'Данные',
@@ -1683,6 +1711,12 @@ const screenTree = <ScreenNode>[
     'Добавить плитку',
     'Add tile',
     tone: 'add',
+  ),
+  ScreenNode(
+    '/dashboards/:uuid#dashboard-source-pipe',
+    ScreenKind.cell,
+    'Открыть DataPipe',
+    'Open DataPipe',
   ),
   ScreenNode(
     '/dashboards/:uuid#edit-layout',

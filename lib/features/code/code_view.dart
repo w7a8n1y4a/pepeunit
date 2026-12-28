@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ViewportOffset;
+import 'package:flutter/services.dart' show TextInputFormatter;
 
 import '../../hive/hex_scene.dart';
 import '../line_selection.dart';
@@ -297,14 +298,17 @@ class _CodeViewState extends State<CodeView> {
   }
 }
 
-/// Editable code with the same numbers and wrap as [CodeView]. [errorLine]
-/// colors one number.
+/// Editable code with the same numbers and wrap as [CodeView].
 class CodeEditor extends StatefulWidget {
   const CodeEditor({
     required this.controller,
     required this.layout,
     required this.onChanged,
     this.errorLine,
+    this.lineMessages = const {},
+    this.fieldKey,
+    this.onKeyEvent,
+    this.inputFormatters,
     this.readOnly = false,
     super.key,
   });
@@ -314,6 +318,10 @@ class CodeEditor extends StatefulWidget {
   /// Layout of the controller's current text.
   final CodeLayout layout;
   final int? errorLine;
+  final Map<int, String> lineMessages;
+  final GlobalKey<EditorTextFieldState>? fieldKey;
+  final FocusOnKeyEventCallback? onKeyEvent;
+  final List<TextInputFormatter>? inputFormatters;
   final bool readOnly;
   final VoidCallback onChanged;
 
@@ -323,6 +331,16 @@ class CodeEditor extends StatefulWidget {
 
 class _CodeEditorState extends State<CodeEditor> {
   final _scroll = ScrollController();
+
+  Widget _line(int line) {
+    final message = widget.lineMessages[line];
+    final number = _number(
+      line,
+      widget.layout,
+      ink: message != null || line == widget.errorLine ? errorColor : hexMuted,
+    );
+    return message == null ? number : Tooltip(message: message, child: number);
+  }
 
   @override
   void dispose() {
@@ -346,22 +364,11 @@ class _CodeEditorState extends State<CodeEditor> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                IgnorePointer(
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < layout.heights.length; i++)
-                        SizedBox(
-                          height: layout.heights[i],
-                          child: _number(
-                            i + 1,
-                            layout,
-                            ink: i + 1 == widget.errorLine
-                                ? errorColor
-                                : hexMuted,
-                          ),
-                        ),
-                    ],
-                  ),
+                Column(
+                  children: [
+                    for (var i = 0; i < layout.heights.length; i++)
+                      SizedBox(height: layout.heights[i], child: _line(i + 1)),
+                  ],
                 ),
                 Expanded(
                   child: ConstrainedBox(
@@ -369,6 +376,9 @@ class _CodeEditorState extends State<CodeEditor> {
                       minHeight: constraints.maxHeight,
                     ),
                     child: EditorTextField(
+                      key: widget.fieldKey,
+                      onKeyEvent: widget.onKeyEvent,
+                      inputFormatters: widget.inputFormatters,
                       controller: widget.controller,
                       maxLines: null,
                       readOnly: widget.readOnly,

@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show FontLoader, rootBundle;
+import 'package:flutter/services.dart'
+    show FontLoader, LogicalKeyboardKey, SystemChannels, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/key_file_port.dart';
@@ -452,6 +453,42 @@ list:
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets(
+      'suggestions remain visible and tappable near the phone screen edge',
+      (tester) async {
+        await (FontLoader('JetBrains Mono')..addFont(
+              rootBundle.load('assets/fonts/JetBrainsMono-Regular.ttf'),
+            ))
+            .load();
+        await open(
+          tester,
+          _PipeApi(active: true),
+          size: const Size(360, 780),
+          appTypography: true,
+          embedded: true,
+          shell: true,
+        );
+        await tester.tap(find.byKey(const ValueKey('topic-section-select')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(MenuItemButton, 'DataPipe'));
+        await tester.pumpAndSettle();
+        final field = find.byType(TextField).last;
+        final draft = pipeConfigTemplate.replaceFirst('LastValue', 'NRecords');
+        await tester.enterText(field, '$draft  n');
+        await tester.pumpAndSettle();
+        final menu = find.byKey(const ValueKey('pipe-completions'));
+        expect(tester.getBottomLeft(menu).dy, lessThanOrEqualTo(780));
+        await tester.tap(
+          find.byKey(const ValueKey('pipe-complete-n_records_count')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextField>(field).controller!.text,
+          endsWith('  n_records_count: '),
+        );
+      },
+    );
+
     testWidgets('a long topic contract scrolls inside its overview card', (
       tester,
     ) async {
@@ -618,11 +655,31 @@ list:
       expect(find.text('Выгрузить'), findsOneWidget);
       await tester.tap(find.text('Выгрузить'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Допустимые параметры'));
-      await tester.tap(find.text('Допустимые параметры'));
+      expect(find.text('Допустимые параметры'), findsNothing);
+      expect(find.text('Параметры DataPipe'), findsNothing);
+      expect(find.text('Документация'), findsOneWidget);
+      String? clipboard;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard = call.arguments['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.tap(find.text('Скопировать пример'));
       await tester.pumpAndSettle();
-      expect(find.text('Параметры DataPipe'), findsOneWidget);
-      expect(api.calls, contains('options:io1'));
+      for (final example in pipeExamples.keys) {
+        expect(find.text(example), findsOneWidget);
+      }
+      await tester.tap(find.text('NRecords'));
+      await tester.pumpAndSettle();
+      expect(find.text('Пример NRecords скопирован'), findsOneWidget);
+      expect(clipboard, pipeExamples['NRecords']);
+      expect(field.controller!.text, contains('policy_type: LastValue'));
+      expect(api.calls.where((c) => c == 'options:io1'), hasLength(1));
     });
 
     testWidgets('stored data uses the catalog and opens the complete value', (
@@ -679,8 +736,9 @@ list:
       expect(find.text('Загрузить'), findsOneWidget);
       await tester.tap(file);
       await tester.pumpAndSettle();
-      expect(find.text('Этапы DataPipe'), findsOneWidget);
-      expect(find.text('active_period'), findsOneWidget);
+      expect(find.text('Этапы DataPipe'), findsNothing);
+      expect(find.byTooltip('Документация'), findsOneWidget);
+      expect(find.byTooltip('Подсказки · Ctrl+Space'), findsOneWidget);
       final field = find.byType(TextField);
       await tester.enterText(field, 'filters: {}\n');
       await tester.pumpAndSettle();
@@ -798,6 +856,171 @@ list:
       expect(find.text('Favorite instance'), findsOneWidget);
     });
 
+    testWidgets(
+      'checks a settled draft once and ignores an older server reply',
+      (tester) async {
+        final api = _PipeApi(active: true);
+        await open(tester, api);
+        await tester.tap(find.text('Редактор'));
+        await tester.pumpAndSettle();
+        final field = find.byType(TextField);
+        final checks = api.calls.where((name) => name == 'check');
+        expect(checks, hasLength(1));
+        final slow = Completer<List<PipeIssue>>();
+        api.nextCheck = slow.future;
+        String draft(int rate) =>
+            pipeConfigTemplate.replaceFirst('max_rate: 5', 'max_rate: $rate');
+        await tester.enterText(field, draft(7));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.enterText(field, draft(8));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(checks, hasLength(1));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(checks, hasLength(2));
+        await tester.enterText(field, draft(9));
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pump();
+        expect(checks, hasLength(3));
+        slow.complete([
+          const PipeIssue(stage: 'Filters', message: 'obsolete', code: 1),
+        ]);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('obsolete'), findsNothing);
+        expect(find.text('Проверка пройдена'), findsOneWidget);
+        expect(api.set, isNull);
+        await tester.tap(find.text('Сохранить'));
+        await tester.pumpAndSettle();
+        expect(api.set, draft(9));
+        expect(checks, hasLength(3));
+      },
+    );
+
+    testWidgets(
+      'required settings are marked while typing and the error jumps to the line',
+      (tester) async {
+        final api = _PipeApi(active: true);
+        await open(tester, api);
+        await tester.tap(find.text('Редактор'));
+        await tester.pumpAndSettle();
+        final field = find.byType(TextField);
+        final draft = pipeConfigTemplate.replaceFirst('LastValue', 'NRecords');
+        await tester.enterText(field, draft);
+        await tester.pumpAndSettle();
+        final issue = find.textContaining('n_records_count');
+        expect(issue, findsOneWidget);
+        final controller =
+            tester.widget<TextField>(field).controller! as CodeController;
+        final spans = controller.buildTextSpan(
+          context: tester.element(field),
+          withComposing: false,
+        );
+        expect(spans.toPlainText(), draft);
+        expect(
+          spans.children!.whereType<TextSpan>().any(
+            (span) =>
+                span.text == 'policy_type' &&
+                span.style?.decorationStyle == TextDecorationStyle.wavy,
+          ),
+          isTrue,
+        );
+        await tester.ensureVisible(issue);
+        await tester.tap(issue);
+        await tester.pumpAndSettle();
+        expect(
+          controller.selection.extentOffset,
+          draft.indexOf('  policy_type'),
+        );
+        expect(api.calls.where((name) => name == 'check'), hasLength(1));
+      },
+    );
+
+    testWidgets(
+      'completion follows the caret, supports keys and undo and does not change the suffix',
+      (tester) async {
+        await open(tester, _PipeApi(active: true));
+        await tester.tap(find.text('Редактор'));
+        await tester.pumpAndSettle();
+        final field = find.byType(TextField);
+        final controller = tester.widget<TextField>(field).controller!;
+        const source = 'processing_policy:\n  pol\n# tail';
+        await tester.showKeyboard(field);
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: source,
+            selection: TextSelection.collapsed(offset: source.indexOf('\n#')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        Finder item(String name) => find.byKey(ValueKey('pipe-complete-$name'));
+        expect(item('policy_type'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        expect(controller.text, 'processing_policy:\n  policy_type: \n# tail');
+        expect(item('LastValue'), findsOneWidget);
+        expect(item('Aggregation'), findsNothing);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(
+          controller.text,
+          'processing_policy:\n  policy_type: NRecords\n# tail',
+        );
+        expect(
+          controller.selection.extentOffset,
+          controller.text.indexOf('\n#'),
+        );
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        expect(controller.text, 'processing_policy:\n  policy_type: \n# tail');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('pipe-completions')), findsNothing);
+        expect(find.text('Есть несохранённые изменения.'), findsNothing);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        await tester.tap(item('TimeWindow'));
+        await tester.pumpAndSettle();
+        expect(
+          controller.text,
+          'processing_policy:\n  policy_type: TimeWindow\n# tail',
+        );
+      },
+    );
+
+    testWidgets('on a phone, suggestions can be opened and accepted by touch', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        _PipeApi(active: true),
+        size: const Size(320, 780),
+        appTypography: true,
+      );
+      await tester.tap(find.text('Редактор'));
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField);
+      final controller = tester.widget<TextField>(field).controller!;
+      await tester.enterText(field, 'filters:\n  ty');
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Подсказки · Ctrl+Space'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('pipe-complete-type_input_value')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('pipe-complete-Number')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('pipe-complete-Text')));
+      await tester.pumpAndSettle();
+      expect(controller.text, 'filters:\n  type_input_value: Text');
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a broken text shows its error under the editor', (
       tester,
     ) async {
@@ -809,7 +1032,7 @@ list:
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'a: [1\nb: 2');
       await tester.pump();
-      expect(find.textContaining('YAML, строка'), findsNothing);
+      expect(find.textContaining('YAML, строка'), findsOneWidget);
       final before = api.calls.where((call) => call == 'check').length;
       final check = find.text('Проверить');
       await tester.ensureVisible(check);
@@ -935,6 +1158,7 @@ class _PipeApi extends PepeunitApi {
   final String? config;
   final List<PipeIssue> issues;
   final Future<void>? saveBarrier;
+  Future<List<PipeIssue>>? nextCheck;
   final String? state;
   final UnitIoSchema? schema;
   final calls = <String>[];
@@ -1020,6 +1244,9 @@ class _PipeApi extends PepeunitApi {
     String? uuid,
   }) async {
     calls.add('check');
+    final deferred = nextCheck;
+    nextCheck = null;
+    if (deferred != null) return deferred;
     return issues;
   }
 

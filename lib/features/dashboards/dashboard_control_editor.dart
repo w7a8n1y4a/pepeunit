@@ -214,18 +214,38 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
       input.topic,
       widget.language,
     );
-    _buttons
-      ..clear()
-      ..addAll(defaults.buttons.map(_DraftButton.fromControl));
+    final previous = _buttons.toList();
+    final added = <_DraftButton>[];
+    _buttons.clear();
+    for (final button in defaults.buttons) {
+      final index = previous.indexWhere(
+        (row) => row.label == button.label && row.payload == button.payload,
+      );
+      if (index >= 0) {
+        _buttons.add(previous.removeAt(index));
+      } else {
+        final row = _DraftButton.fromControl(button);
+        _buttons.add(row);
+        if (button.color == null) added.add(row);
+      }
+    }
+    // Reserve all retained colors before assigning colors to new commands.
+    for (final row in added) {
+      row.color = _nextCommandColor(_buttons);
+    }
     if (_recommendedRange case final range?) _setRange(range);
     _setMode(defaults.mode);
+  }
+
+  void _addButton() {
+    _buttons.add(_DraftButton()..color = _nextCommandColor(_buttons));
   }
 
   void _setMode(String mode) {
     _mode = mode;
     final count = mode == 'toggle' ? 2 : 1;
     while (_buttons.length < count) {
-      _buttons.add(_DraftButton());
+      _addButton();
     }
     if (mode == 'number' && _range.isEmpty && _recommendedRange != null) {
       _setRange(_recommendedRange!);
@@ -817,9 +837,7 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: CatalogButton(
-                  onPressed: _validating
-                      ? null
-                      : () => _update(() => _buttons.add(_DraftButton())),
+                  onPressed: _validating ? null : () => _update(_addButton),
                   icon: Icons.add,
                   label: _t('Добавить кнопку', 'Add a button'),
                 ),

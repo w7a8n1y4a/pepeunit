@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
 import '../../dashboards/dashboard.dart';
@@ -8,6 +9,7 @@ import '../../dashboards/dashboard_units.dart';
 import '../../dashboards/dashboard_values.dart';
 import '../../hive/bevel.dart';
 import '../../hive/hex_scene.dart' show modalFillOpacity;
+import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../units/unit.dart';
 import '../code/editor_text_field.dart';
@@ -144,7 +146,10 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   };
   final _schemas = <String, DashboardSourceSchema>{};
   final _schemaLoading = <String>{};
-  final _sourcesRead = <String, ({String unit, String topic, String policy})>{};
+  final _sourcesRead = <String, ({String unit, UnitIo io, String policy})>{};
+  late final (String?, String?) _sourceSession;
+  String? _openingPipe;
+  ({String uuid, String error})? _pipeFailure;
   late String _type = widget.panel?.type ?? 'timeseries';
   late String _statistic = widget.panel?.statistic ?? 'last';
   late DashboardImageFormat _imageFormat =
@@ -203,6 +208,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   @override
   void initState() {
     super.initState();
+    _sourceSession = (widget.model.controlScope, widget.model.target?.token);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       for (final uuid in _sources.keys) {
@@ -279,7 +285,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   }
 
   String _name(String uuid) =>
-      _sourcesRead[uuid]?.topic ?? widget.sourceNames[uuid] ?? uuid;
+      _sourcesRead[uuid]?.io.topic ?? widget.sourceNames[uuid] ?? uuid;
 
   DashboardField? _field(DashboardSource source) =>
       _schemas[source.unitIoUuid]?.field(source.fieldPath);
@@ -570,7 +576,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       _remove(io.uuid);
       return;
     }
-    _sourcesRead[io.uuid] = (unit: unit.name, topic: io.topic, policy: policy);
+    _sourcesRead[io.uuid] = (unit: unit.name, io: io, policy: policy);
     _changeSource(
       DashboardSource(
         unitIoUuid: io.uuid,
@@ -584,6 +590,8 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   void _remove(String uuid) {
     setState(() {
       _sources.remove(uuid);
+      _sourcesRead.remove(uuid);
+      if (_pipeFailure?.uuid == uuid) _pipeFailure = null;
       _suggestType();
     });
   }
@@ -765,6 +773,48 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       (value == value.truncateToDouble() ? value.toStringAsFixed(0) : '$value')
           .replaceFirst('.', widget.language == 'ru' ? ',' : '.');
 
+  bool get _pipeAvailable =>
+      _sourceSession.$1 != null &&
+      _sourceSession ==
+          (widget.model.controlScope, widget.model.target?.token) &&
+      widget.model.dataPipeEnabled;
+
+  Future<void> _openPipe(GoRouter router, String uuid) async {
+    if (_openingPipe != null || !_pipeAvailable) return;
+    setState(() {
+      _openingPipe = uuid;
+      _pipeFailure = null;
+    });
+    try {
+      // Saved sources carry only the topic UUID. Resolve the unit on demand.
+      final io = _sourcesRead[uuid]?.io ?? await widget.model.readUnitIo(uuid);
+      if (!mounted ||
+          !_pipeAvailable ||
+          !_sources.containsKey(uuid) ||
+          _dataTab != _DataTab.selected ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      if (io.uuid != uuid ||
+          io.unitUuid.isEmpty ||
+          !unitOwnedBy(io.creatorUuid, widget.model.target?.userUuid)) {
+        throw const LocalFailure(
+          'Настройки DataPipe доступны владельцу топика.',
+          'Only the topic owner can open DataPipe settings.',
+        );
+      }
+      final unit = Uri.encodeComponent(io.unitUuid);
+      final topic = Uri.encodeComponent(uuid);
+      await router.push<void>('/units/$unit/io/$topic?view=pipe');
+    } catch (error) {
+      if (mounted && _pipeAvailable && _sources.containsKey(uuid)) {
+        setState(() => _pipeFailure = (uuid: uuid, error: '$error'));
+      }
+    } finally {
+      if (mounted) setState(() => _openingPipe = null);
+    }
+  }
+
   Widget _source(DashboardSource source) {
     final uuid = source.unitIoUuid;
     final schema = _schemas[uuid];
@@ -777,6 +827,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         field.path: field,
     };
     final declared = _sourcesRead[uuid];
+    final router = GoRouter.maybeOf(context);
     final type = field?.isNumericArray == true
         ? _t('Массив чисел', 'Numeric array')
         : _kindLabel(field?.dataType);
@@ -790,28 +841,54 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 4,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _name(uuid),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (details.isNotEmpty) _secondary(details),
-                ],
+        LayoutBuilder(
+          builder: (context, bounds) => Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _name(uuid),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (details.isNotEmpty) _secondary(details),
+                  ],
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: _t('Убрать источник', 'Remove source'),
-              icon: const Icon(Icons.close, size: 18),
-              onPressed: () => _remove(uuid),
-            ),
-          ],
+              if (router != null &&
+                  _pipeAvailable &&
+                  (declared == null ||
+                      unitOwnedBy(
+                        declared.io.creatorUuid,
+                        widget.model.target?.userUuid,
+                      )))
+                CatalogButton(
+                  key: ValueKey('dashboard-source-pipe:$uuid'),
+                  label: 'DataPipe',
+                  semanticLabel: _t(
+                    'Открыть DataPipe для ${_name(uuid)}',
+                    'Open DataPipe for ${_name(uuid)}',
+                  ),
+                  icon: Icons.storage_outlined,
+                  iconOnly: bounds.maxWidth < 355,
+                  hint: 'dashboard-source-pipe',
+                  busy: _openingPipe == uuid,
+                  onPressed: _openingPipe != null
+                      ? null
+                      : () => _openPipe(router, uuid),
+                ),
+              IconButton(
+                tooltip: _t('Убрать источник', 'Remove source'),
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: () => _remove(uuid),
+              ),
+            ],
+          ),
         ),
+        if (_pipeFailure case final failure? when failure.uuid == uuid)
+          CatalogError(language: widget.language, error: failure.error),
         if (_schemaLoading.contains(uuid))
           const LinearProgressIndicator(minHeight: 2),
         if (options.length > 1)

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
@@ -12,12 +15,95 @@ import 'package:pepeunit_client/features/dashboards/dashboard_unit_picker.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_visualization_picker.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
+import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/units/unit.dart';
 import 'package:pepeunit_client/units/unit_view.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(DashboardUnits.load);
+
+  testWidgets(
+    'each selected I/O opens its DataPipe and returns to the tile draft',
+    (tester) async {
+      final model = _PipeEditorModel();
+      final router = await _openPipeEditor(tester, model);
+      final title = find.widgetWithText(TextField, 'Tile title');
+      await tester.enterText(title, 'Unsaved name');
+      await tester.tap(find.widgetWithText(ListTile, 'Greenhouse'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('temperature')));
+      await tester.pumpAndSettle();
+      await _selectEditorTab(tester, 'selected');
+      final latest = find
+          .widgetWithText(CheckboxListTile, 'Last value only')
+          .first;
+      await tester.tap(latest);
+      await tester.pumpAndSettle();
+      expect(model.reads, isEmpty);
+      for (final (uuid, unit) in [
+        ('temperature', 'greenhouse'),
+        ('saved', 'garage'),
+      ]) {
+        final pipe = find.byKey(ValueKey('dashboard-source-pipe:$uuid'));
+        await tester.ensureVisible(pipe);
+        await tester.tap(pipe);
+        await tester.pumpAndSettle();
+        expect(find.text('/units/$unit/io/$uuid?view=pipe'), findsOneWidget);
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextField>(title).controller!.text,
+          'Unsaved name',
+        );
+        expect(tester.widget<CheckboxListTile>(latest).value, isTrue);
+        expect(find.byTooltip('Remove source'), findsNWidgets(2));
+      }
+      expect(model.reads, ['saved']);
+    },
+  );
+
+  testWidgets('an unavailable or shared DataPipe cannot be opened', (
+    tester,
+  ) async {
+    final model = _PipeEditorModel();
+    final router = await _openPipeEditor(tester, model, width: 340);
+    await _selectEditorTab(tester, 'selected');
+    final pipe = find.byKey(const ValueKey('dashboard-source-pipe:saved'));
+    expect(tester.widget<CatalogButton>(pipe).iconOnly, isTrue);
+    model.resolve = (id) async => _io('garage', id, creator: 'another-owner');
+    await tester.tap(pipe);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Only the topic owner'), findsOneWidget);
+    expect(router.state.uri.path, '/');
+    model.portraits[devInstanceUrl] = const InstancePortrait(
+      url: devInstanceUrl,
+      datapipe: false,
+    );
+    await _selectEditorTab(tester, 'settings');
+    await _selectEditorTab(tester, 'selected');
+    expect(pipe, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('switching sessions cancels a pending source lookup', (
+    tester,
+  ) async {
+    final pending = Completer<UnitIo>();
+    final model = _PipeEditorModel()..resolve = (_) => pending.future;
+    final router = await _openPipeEditor(tester, model);
+    await _selectEditorTab(tester, 'selected');
+    final pipe = find.byKey(const ValueKey('dashboard-source-pipe:saved'));
+    await tester.tap(pipe);
+    await tester.pump();
+    expect(tester.widget<CatalogButton>(pipe).onPressed, isNull);
+    model.target!.token = 'another-session';
+    pending.complete(_io('garage', 'saved'));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/');
+    expect(find.byType(DashboardTileEditor), findsOneWidget);
+    expect(pipe, findsNothing);
+  });
 
   testWidgets('a website link can be saved on a narrow editor', (tester) async {
     tester.view.physicalSize = const Size(360, 740);
@@ -1116,6 +1202,79 @@ Future<void> _selectEditorTab(WidgetTester tester, String tab) async {
   await tester.pumpAndSettle();
 }
 
+Future<GoRouter> _openPipeEditor(
+  WidgetTester tester,
+  _PipeEditorModel model, {
+  double width = 1100,
+}) async {
+  await tester.binding.setSurfaceSize(Size(width, 800));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  addTearDown(model.dispose);
+  final router = GoRouter(
+    routes: [
+      GoRoute(
+        path: '/',
+        builder: (context, _) => Scaffold(
+          body: TextButton(
+            onPressed: () => showDialog<DashboardTileEdit>(
+              context: context,
+              builder: (_) => DashboardTileEditor(
+                model: model,
+                language: 'en',
+                position: (x: 0, y: 0, w: 6, h: 4),
+                inspect: (_) async =>
+                    const DashboardSourceSchema(dataType: 'float'),
+                panel: const DashboardPanel(
+                  uuid: 'chart',
+                  title: 'Saved',
+                  type: 'timeseries',
+                  x: 0,
+                  y: 0,
+                  w: 6,
+                  h: 4,
+                  sources: [DashboardSource(unitIoUuid: 'saved')],
+                ),
+              ),
+            ),
+            child: const Text('Open editor'),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/units/:unit/io/:io',
+        builder: (_, state) => Scaffold(body: Text(state.uri.toString())),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+  await tester.tap(find.text('Open editor'));
+  await tester.pumpAndSettle();
+  return router;
+}
+
+class _PipeEditorModel extends _EditorModel {
+  _PipeEditorModel() {
+    vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 'token',
+        userUuid: 'owner',
+        active: true,
+      ),
+    );
+  }
+
+  final reads = <String>[];
+  Future<UnitIo> Function(String) resolve = (id) async => _io('garage', id);
+
+  @override
+  Future<UnitIo> readUnitIo(String uuid) {
+    reads.add(uuid);
+    return resolve(uuid);
+  }
+}
+
 class _EditorModel extends AppModel {
   _EditorModel({this.paginatedDevices = false})
     : super(store: MemoryVaultStore());
@@ -1212,6 +1371,7 @@ UnitIo _io(
   String topic, {
   bool active = true,
   bool configured = true,
+  String creator = 'owner',
 }) => UnitIo(
   uuid: topic,
   type: 'Output',
@@ -1222,7 +1382,7 @@ UnitIo _io(
   pipeActive: active,
   created: '',
   unitUuid: unitUuid,
-  creatorUuid: 'owner',
+  creatorUuid: creator,
   pipeYml: configured
       ? '{"processing_policy":{"policy_type":"NRecords","n_records_count":64}}'
       : null,

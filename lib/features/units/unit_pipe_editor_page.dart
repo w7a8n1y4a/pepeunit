@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,13 +11,14 @@ import '../../hive/hint.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../units/pipe.dart';
+import '../../units/pipe_language.dart';
 import '../../units/unit.dart';
 import '../code/code_highlight.dart';
 import '../code/code_panel.dart';
-import '../code/code_view.dart';
 import '../library/docs_page.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
+import 'pipe_code_field.dart';
 import 'units_chrome.dart' show unitPipeColor;
 
 /// Coordinates route exits with the current editor.
@@ -91,7 +91,13 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
   UnitIo? _io;
   String _baseline = '';
   String? _message;
-  String? _options;
+  final _editorKey = GlobalKey<PipeCodeFieldState>();
+  late PipeLanguage _service;
+  Map<String, Object?>? _options;
+  Timer? _debounce;
+  Future<bool>? _checking;
+  List<PipeDiagnostic> _diagnostics = const [];
+  Map<int, String> _lineMessages = const {};
   final _exitPromptKey = GlobalKey();
   Completer<bool>? _exitRequest;
   int _generation = 0;
@@ -115,7 +121,17 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _service = PipeLanguage(
+      language: AppScope.of(context).vault.language,
+      options: _options,
+    );
+  }
+
+  @override
   void dispose() {
+    _debounce?.cancel();
     final editors = widget.exit._editors;
     if (identical(editors[widget.routeKey], this)) {
       editors.remove(widget.routeKey);
@@ -128,9 +144,6 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
   @override
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
-    final notice = _notice(language);
-    final hasError =
-        notice.label.isNotEmpty && notice.tone == WorkspaceStatusTone.error;
     final title = localized(language, 'Редактор DataPipe', 'DataPipe editor');
     final toolbar = _toolbar(language);
     final embedded = widget.initialIo != null;
@@ -140,58 +153,10 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_exitRequest != null) _exitPrompt(language),
-              if (hasError && _io == null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: _status(notice),
-                  ),
-                ),
+              if (_io == null && failure != null)
+                CatalogError(language: language, error: failure!, retry: _load),
               if (_io != null)
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final editor = _editor(
-                      note: notice.label.isNotEmpty ? _status(notice) : null,
-                      heading: embedded
-                          ? Wrap(
-                              alignment: WrapAlignment.spaceBetween,
-                              spacing: 12,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Semantics(
-                                  header: true,
-                                  child: Text(
-                                    title,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge,
-                                  ),
-                                ),
-                                toolbar,
-                              ],
-                            )
-                          : null,
-                    );
-                    final reference = _reference(language);
-                    if (constraints.maxWidth < 850) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 16,
-                        children: [editor, reference],
-                      );
-                    }
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 20,
-                      children: [
-                        Expanded(child: editor),
-                        SizedBox(width: 285, child: reference),
-                      ],
-                    );
-                  },
-                ),
+                _editor(language, embedded ? title : null, toolbar),
             ],
           );
     if (embedded) return content;
@@ -204,51 +169,195 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
     );
   }
 
-  Widget _status(({String label, WorkspaceStatusTone tone}) notice) =>
-      SelectionArea(
-        child: WorkspaceStatus(
-          label: notice.label,
-          tone: notice.tone,
-          live: true,
-        ),
-      );
-
-  Widget _editor({Widget? heading, Widget? note}) {
-    final embedded = heading != null;
+  Widget _editor(String language, String? heading, Widget toolbar) {
     final viewport = MediaQuery.sizeOf(context).height;
-    final height = embedded
-        ? (viewport - 420).clamp(240.0, 680.0)
-        : (viewport - 320).clamp(280.0, 900.0);
+    final height = heading == null
+        ? (viewport - 294).clamp(280.0, 980.0)
+        : (viewport - 462).clamp(264.0, 780.0);
     return WorkspaceSurface(
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (heading != null) ...[heading, const Divider(height: 16)],
+          if (heading != null)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    heading,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                toolbar,
+              ],
+            ),
+          _assistance(language),
+          const Divider(height: 12),
           SizedBox(
             height: height,
-            child: LayoutBuilder(
-              builder: (context, constraints) => CodeEditor(
-                controller: _text,
-                layout: CodeLayout.of(
-                  context,
-                  text: _text.text,
-                  fontSize: 14,
-                  width: max(1.0, constraints.maxWidth - codeBarRoom),
-                ),
-                errorLine: _syntax?.line,
-                onChanged: _changed,
-              ),
+            child: PipeCodeField(
+              key: _editorKey,
+              controller: _text,
+              language: language,
+              service: _service,
+              onChanged: _changed,
+              lineMessages: _lineMessages,
             ),
           ),
-          if (note != null) ...[
-            const Divider(height: 12),
-            Align(alignment: AlignmentDirectional.centerStart, child: note),
-          ],
+          const Divider(height: 12),
+          _feedback(language),
         ],
       ),
     );
   }
+
+  Widget _feedback(String language) {
+    String t(String ru, String en) => localized(language, ru, en);
+    final checked = _verified && _issues.isEmpty;
+    final status =
+        failure ??
+        _message ??
+        (checked
+            ? t('Проверка пройдена', 'Validation passed')
+            : t('Проверка…', 'Checking…'));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (failure != null || _message != null || _diagnostics.isEmpty)
+          WorkspaceStatusText(
+            label: status,
+            tone: failure != null
+                ? WorkspaceStatusTone.error
+                : checked || _message != null
+                ? WorkspaceStatusTone.success
+                : WorkspaceStatusTone.neutral,
+            live: true,
+          ),
+        for (final (index, issue) in _diagnostics.indexed)
+          TextButton(
+            key: ValueKey('pipe-problem-$index'),
+            style: TextButton.styleFrom(
+              foregroundColor: WorkspaceStatusTone.error.color,
+              alignment: AlignmentDirectional.centerStart,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              minimumSize: const Size(0, 36),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: () => _editorKey.currentState?.jump(issue.line),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.error_outline, size: 18),
+                const SizedBox(width: 8),
+                if (_syntax == null) ...[
+                  Text(t('Строка ${issue.line}', 'Line ${issue.line}')),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(child: Text(issue.message)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _assistance(String language) => LayoutBuilder(
+    builder: (_, box) {
+      String t(String ru, String en) => localized(language, ru, en);
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final compact = box.maxWidth < 570 * scale;
+      Widget action(
+        String label,
+        String hint,
+        IconData icon,
+        VoidCallback? invoke, {
+        bool iconOnly = false,
+      }) {
+        final content = TextButton(
+          onPressed: invoke,
+          style: TextButton.styleFrom(
+            foregroundColor: workspaceSecondary,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            minimumSize: const Size(40, 40),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 17),
+              if (!iconOnly) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+        return HintTarget(
+          id: hint,
+          title: label,
+          color: unitPipeColor,
+          child: iconOnly ? Tooltip(message: label, child: content) : content,
+        );
+      }
+
+      return Row(
+        children: [
+          TextFieldTapRegion(
+            child: action(
+              t('Подсказки · Ctrl+Space', 'Suggestions · Ctrl+Space'),
+              'button-pipe-suggest',
+              Icons.auto_fix_high_outlined,
+              () => _editorKey.currentState?.suggest(),
+              iconOnly: compact,
+            ),
+          ),
+          Expanded(
+            child: Align(
+              alignment: compact
+                  ? Alignment.center
+                  : AlignmentDirectional.centerEnd,
+              child: _menu(
+                [
+                  for (final name in pipeExamples.keys)
+                    (
+                      name,
+                      'button-pipe-example-${name.toLowerCase()}',
+                      Icons.copy_outlined,
+                      () => _copyExample(name),
+                    ),
+                ],
+                (open) => action(
+                  t('Скопировать пример', 'Copy example'),
+                  'button-pipe-examples',
+                  Icons.content_copy_rounded,
+                  open,
+                  iconOnly: box.maxWidth < 238 * scale,
+                ),
+              ),
+            ),
+          ),
+          action(
+            t('Документация', 'Documentation'),
+            'button-pipe-docs',
+            Icons.menu_book_outlined,
+            _openDocs,
+            iconOnly: compact,
+          ),
+        ],
+      );
+    },
+  );
 
   Widget _toolbar(String language) => LayoutBuilder(
     builder: (context, constraints) {
@@ -311,6 +420,23 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
         _export,
       ),
     ];
+    return _menu(
+      actions,
+      (open) => CatalogButton(
+        label: label,
+        icon: showIcon ? Icons.description_outlined : null,
+        iconOnly: compact,
+        hint: 'button-pipe-file',
+        busy: const {'copy', 'import', 'export'}.contains(pending),
+        onPressed: open,
+      ),
+    );
+  }
+
+  Widget _menu(
+    List<(String, String, IconData, VoidCallback)> actions,
+    Widget Function(VoidCallback?) button,
+  ) {
     return MenuAnchor(
       alignmentOffset: const Offset(0, 4),
       style: const MenuStyle(
@@ -344,92 +470,12 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
           ),
         ),
       ],
-      builder: (_, controller, _) => CatalogButton(
-        label: label,
-        icon: showIcon ? Icons.description_outlined : null,
-        iconOnly: compact,
-        hint: 'button-pipe-file',
-        busy: const {'copy', 'import', 'export'}.contains(pending),
-        onPressed: _idle
-            ? () {
-                if (controller.isOpen) {
-                  controller.close();
-                } else {
-                  controller.open();
-                }
-              }
-            : null,
-      ),
-    );
-  }
-
-  Widget _reference(String language) {
-    return WorkspaceSurface(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            localized(language, 'Этапы DataPipe', 'DataPipe stages'),
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 12),
-          for (final (key, ru, en) in _stages) ...[
-            Text(key, style: codeMono(12, color: unitPipeColor)),
-            const SizedBox(height: 3),
-            Text(localized(language, ru, en)),
-            const SizedBox(height: 12),
-          ],
-          _tool(
-            language,
-            'Документация',
-            'Documentation',
-            'button-pipe-docs',
-            _openDocs,
-          ),
-          _tool(
-            language,
-            _options == null ? 'Допустимые параметры' : 'Скрыть параметры',
-            _options == null ? 'Allowed options' : 'Hide options',
-            'button-pipe-options',
-            _idle ? _showOptions : null,
-            operation: 'options',
-          ),
-          if (_options case final options?)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    localized(
-                      language,
-                      'Параметры DataPipe',
-                      'DataPipe options',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SelectableText(options, style: codeMono(14)),
-                ],
-              ),
-            ),
-          const Divider(height: 20),
-          Text(localized(language, 'Скопировать пример', 'Copy an example')),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final name in pipeExamples.keys)
-                _tool(
-                  language,
-                  name,
-                  name,
-                  'button-pipe-example-${name.toLowerCase()}',
-                  _idle ? () => _copyExample(name) : null,
-                ),
-            ],
-          ),
-        ],
+      builder: (_, controller, _) => button(
+        !_idle
+            ? null
+            : controller.isOpen
+            ? controller.close
+            : controller.open,
       ),
     );
   }
@@ -546,25 +592,6 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
     context.go(path.substring(0, path.lastIndexOf('/')));
   }
 
-  ({String label, WorkspaceStatusTone tone}) _notice(String language) {
-    if (failure case final failed?) {
-      return (label: failed, tone: WorkspaceStatusTone.error);
-    }
-    if (_syntax case final syntax?) {
-      return (
-        label: pipeSyntaxText(language, syntax),
-        tone: WorkspaceStatusTone.error,
-      );
-    }
-    if (_verified && _issues.isNotEmpty) {
-      return (
-        label: [for (final issue in _issues) pipeIssueText(issue)].join('\n'),
-        tone: WorkspaceStatusTone.error,
-      );
-    }
-    return (label: _message ?? '', tone: WorkspaceStatusTone.success);
-  }
-
   bool _currentSession(AppModel model) {
     final target = model.target;
     return mounted &&
@@ -606,7 +633,26 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
       _baseline = text;
       loading = false;
     });
+    unawaited(_readOptions());
     await _check();
+  }
+
+  Future<void> _readOptions() async {
+    final model = AppScope.of(context);
+    try {
+      final options = await model.pipeOptions(widget.uuid);
+      if (!_currentSession(model)) return;
+      setState(() {
+        _options = options;
+        _service = PipeLanguage(
+          language: model.vault.language,
+          options: options,
+        );
+        _diagnose();
+      });
+    } catch (_) {
+      // Compatible servers without options still support validation and save.
+    }
   }
 
   void _put(String text) {
@@ -616,32 +662,71 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
     );
   }
 
+  void _diagnose() {
+    final text = _text.text;
+    _syntax = pipeSyntaxIssue(text);
+    if (_syntax case final syntax?) {
+      _diagnostics = [
+        PipeDiagnostic(syntax.line, pipeSyntaxText(_service.language, syntax)),
+      ];
+    } else if (_verified) {
+      _diagnostics = [
+        for (final issue in _issues)
+          PipeDiagnostic(_service.issueLine(text, issue), pipeIssueText(issue)),
+      ];
+    } else {
+      _diagnostics = _service.diagnose(text);
+    }
+    final grouped = <int, List<String>>{};
+    for (final issue in _diagnostics) {
+      (grouped[issue.line] ??= []).add(issue.message);
+    }
+    _lineMessages = grouped.map(
+      (line, list) => MapEntry(line, list.join('\n')),
+    );
+    _text.problemLines = grouped.keys.toSet();
+  }
+
   void _changed() {
     _generation++;
+    _checking = null;
+    _debounce?.cancel();
     setState(() {
       failure = null;
       _message = null;
-      _syntax = null;
       _verdictFor = null;
+      _diagnose();
+    });
+    if (_diagnostics.isEmpty) {
+      _debounce = Timer(const Duration(milliseconds: 650), _check);
+    }
+  }
+
+  Future<bool> _check() {
+    _debounce?.cancel();
+    final running = _checking;
+    if (running != null) return running;
+    final ticket = ++_generation;
+    return _checking = _validate(ticket).whenComplete(() {
+      if (ticket == _generation) _checking = null;
     });
   }
 
-  Future<bool> _check() async {
+  Future<bool> _validate(int ticket) async {
     final text = _text.text;
-    final ticket = ++_generation;
-    final syntax = pipeSyntaxIssue(text);
-    setState(() => _syntax = syntax);
-    if (syntax != null) return false;
     final model = AppScope.of(context);
-    if (!_currentSession(model)) return false;
     bool current() =>
         _currentSession(model) && ticket == _generation && _text.text == text;
     try {
+      if (!current()) return false;
+      setState(_diagnose);
+      if (_syntax != null) return false;
       final issues = await model.checkPipe(widget.uuid, utf8.encode(text));
       if (!current()) return false;
       setState(() {
         _issues = issues;
         _verdictFor = text;
+        _diagnose();
       });
       return issues.isEmpty;
     } catch (error) {
@@ -669,20 +754,6 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
         ),
       );
     }
-  }
-
-  Future<void> _showOptions() async {
-    if (_options != null) {
-      setState(() => _options = null);
-      return;
-    }
-    final model = AppScope.of(context);
-    String? options;
-    final ok = await work('options', () async {
-      options = const JsonEncoder.withIndent('  ')
-          .convert(await model.pipeOptions(widget.uuid));
-    }, hold: false);
-    if (ok) setState(() => _options = options);
   }
 
   Future<void> _save() async {
@@ -759,31 +830,3 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
     );
   }
 }
-
-const _stages = [
-  (
-    'active_period',
-    'Определяет, в какое время принимать сообщения.',
-    'Sets when messages are accepted.',
-  ),
-  (
-    'filters',
-    'Отбирает сообщения по значениям, размеру и частоте.',
-    'Filters messages by value, size, and rate.',
-  ),
-  (
-    'transformations',
-    'При необходимости меняет числа или выделяет часть текста.',
-    'Optionally changes numbers or extracts part of the text.',
-  ),
-  (
-    'processing_policy',
-    'Задаёт, какие значения хранить и как долго.',
-    'Controls which values to store and how long to keep them.',
-  ),
-  (
-    'alerts',
-    'При необходимости отправляет уведомления по обработанным значениям.',
-    'Optionally sends alerts based on processed values.',
-  ),
-];

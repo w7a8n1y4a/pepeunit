@@ -175,6 +175,31 @@ const _commandColorPresets = [
   (hex: '#C5B3FF', ru: 'Фиолетовый', en: 'Purple'),
 ];
 
+// Start with the swatches shown in Settings. Extra shades cover all 16 buttons.
+String _nextCommandColor(List<_DraftButton> buttons) {
+  final used = buttons.map((button) => button.colorHex).toSet();
+  final choices = [
+    for (final preset in _commandColorPresets)
+      if (!used.contains(preset.hex)) preset.hex,
+  ];
+  if (choices.isEmpty) {
+    const extra = [
+      '#F4A5C3',
+      '#FFDF70',
+      '#65D8E9',
+      '#D6B693',
+      '#B4C4D8',
+      '#527CC5',
+      '#289D89',
+      '#A86FC8',
+      '#BE596A',
+      '#C77B36',
+    ];
+    choices.addAll(extra.where((color) => !used.contains(color)));
+  }
+  return (choices..shuffle()).first;
+}
+
 class _ControlColorField extends StatefulWidget {
   const _ControlColorField({
     required this.row,

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 
 import 'code_syntax.dart';
@@ -114,12 +115,37 @@ List<TextSpan> codeLineSpans(List<CodeToken> tokens, TextStyle style) {
 }
 
 /// Spans of the whole text, newlines included.
-List<TextSpan> codeSpans(String text, CodeLanguage language, TextStyle style) {
+List<TextSpan> codeSpans(
+  String text,
+  CodeLanguage language,
+  TextStyle style, {
+  Set<int> problemLines = const {},
+}) {
   final lines = codeTokens(text, language);
   final spans = <TextSpan>[];
   for (var i = 0; i < lines.length; i++) {
     if (i > 0) spans.add(TextSpan(text: '\n', style: style));
-    spans.addAll(codeLineSpans(lines[i], style));
+    if (problemLines.contains(i + 1)) {
+      final marked = style.copyWith(
+        decoration: TextDecoration.underline,
+        decorationStyle: TextDecorationStyle.wavy,
+        decorationColor: const Color(0xFFFF7777),
+      );
+      for (final token in lines[i]) {
+        final skip =
+            token.text.trim().isEmpty || token.kind == CodeKind.comment;
+        spans.add(
+          TextSpan(
+            text: token.text,
+            style: (skip ? style : marked).copyWith(
+              color: codeColor(token.kind),
+            ),
+          ),
+        );
+      }
+    } else {
+      spans.addAll(codeLineSpans(lines[i], style));
+    }
   }
   return spans;
 }
@@ -130,6 +156,13 @@ class CodeController extends TextEditingController {
   CodeController({super.text, this.language = CodeLanguage.auto});
 
   CodeLanguage language;
+  Set<int> _problemLines = const {};
+
+  set problemLines(Set<int> lines) {
+    if (setEquals(_problemLines, lines)) return;
+    _problemLines = lines;
+    notifyListeners();
+  }
 
   @override
   TextSpan buildTextSpan({
@@ -145,7 +178,10 @@ class CodeController extends TextEditingController {
       );
     }
     final base = style ?? const TextStyle();
-    return TextSpan(style: base, children: codeSpans(text, language, base));
+    return TextSpan(
+      style: base,
+      children: codeSpans(text, language, base, problemLines: _problemLines),
+    );
   }
 }
 

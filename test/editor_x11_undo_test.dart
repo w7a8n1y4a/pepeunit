@@ -204,18 +204,150 @@ void main() {
     await tester.pump();
     const edited = 'alpha ${paste}bravo\n';
     expect(controller.text, edited);
+    expect(controller.selection, const TextSelection.collapsed(offset: 12));
     expect(editor.widget.focusNode.hasFocus, isTrue);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
     await tester.pump();
     expect(controller.text, initial);
+    expect(controller.selection, const TextSelection.collapsed(offset: 6));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
     expect(controller.text, edited);
+    expect(controller.selection, const TextSelection.collapsed(offset: 12));
     expect(edits, [edited, initial, edited]);
   }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
+
+  testWidgets('a single pasted character stays separate from later typing', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: 'ab');
+    addTearDown(controller.dispose);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(desktopChannel, (call) async {
+      return call.method == 'getPrimarySelection' ? 'x' : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(desktopChannel, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EditorTextField(
+            controller: controller,
+            onChanged: (_) {},
+            onKeyEvent: (_, event) =>
+                event.logicalKey == LogicalKeyboardKey.arrowRight
+                ? KeyEventResult.handled
+                : KeyEventResult.ignored,
+          ),
+        ),
+      ),
+    );
+    final field = tester.state<EditorTextFieldState>(
+      find.byType(EditorTextField),
+    );
+    field.focusNode.requestFocus();
+    await tester.pump();
+    controller.selection = const TextSelection.collapsed(offset: 1);
+    await tester.pump();
+    final render = field.editable!;
+    final caret = render.getLocalRectForCaret(const TextPosition(offset: 1));
+    await tester.tapAt(
+      render.localToGlobal(caret.center),
+      kind: PointerDeviceKind.mouse,
+      buttons: kMiddleMouseButton,
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    expect(controller.selection, const TextSelection.collapsed(offset: 2));
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'axyb',
+        selection: TextSelection.collapsed(offset: 3),
+      ),
+    );
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    expect(controller.text, 'axb');
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    expect(controller.text, 'ab');
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
+
+  for (final (language, text) in [
+    (CodeLanguage.dotenv, 'LABEL="a long room name that wraps"\nPIN=12345'),
+    (CodeLanguage.yaml, 'name: a long room name that wraps\nvalue: 12345'),
+  ]) {
+    testWidgets('a focused $language field pastes at the clicked caret', (
+      tester,
+    ) async {
+      final controller = CodeController(text: text, language: language);
+      addTearDown(controller.dispose);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final edits = <String>[];
+      messenger.setMockMethodCallHandler(desktopChannel, (call) async {
+        return call.method == 'getPrimarySelection' ? 'XY' : null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(desktopChannel, null),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (_, child) => PrimaryTextSelection(child: child!),
+          home: Scaffold(
+            body: SizedBox(
+              width: 220,
+              height: 320,
+              child: EditorTextField(
+                controller: controller,
+                maxLines: null,
+                onChanged: edits.add,
+                onKeyEvent: (_, _) => KeyEventResult.ignored,
+              ),
+            ),
+          ),
+        ),
+      );
+      final field = tester.state<EditorTextFieldState>(
+        find.byType(EditorTextField),
+      );
+      field.focusNode.requestFocus();
+      await tester.pump();
+      const previous = TextSelection(baseOffset: 5, extentOffset: 1);
+      controller.selection = previous;
+      await tester.pump();
+      final offset = text.indexOf('345');
+      final render = field.editable!;
+      final caret = render.getLocalRectForCaret(TextPosition(offset: offset));
+      await tester.tapAt(
+        render.localToGlobal(caret.center),
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await tester.pump();
+      final edited = text.replaceRange(offset, offset, 'XY');
+      expect(edits, [edited]);
+      expect(controller.selection, TextSelection.collapsed(offset: offset + 2));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      expect(controller.selection, TextSelection.collapsed(offset: offset + 1));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(controller.selection.textInside(controller.text), 'Y');
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      expect(controller.text, text);
+      expect(controller.selection, previous);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyY);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(edits, [edited, text, edited]);
+      expect(controller.selection.textInside(controller.text), 'Y');
+    }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
+  }
 }

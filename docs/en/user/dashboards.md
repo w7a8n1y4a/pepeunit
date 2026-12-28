@@ -6,7 +6,7 @@ Open a Unit you created and choose `Create dashboard` to generate a separate, ed
 
 1. Open `Dashboards` → `Add dashboard` and enter a name.
 2. Choose `Add` → `Chart` and enter the tile name. In `Devices`, find a device by name or use the filter to switch between your devices and other devices. Use the arrows to page through results.
-3. Expand a device and select the topics. Within each device, you can search and page through accessible I/Os with DataPipe configured. In `Selected I/O`, choose object fields from `unit.yml` and how to read each source. Use `Settings` to configure display, colors, units and range.
+3. Expand a device and select the topics. Within each device, you can search and page through accessible I/Os with DataPipe configured. In `Selected I/O`, choose object fields from `unit.yml` and how to read each source. Use `Settings` to configure display, colors, units and range. Select `DataPipe` next to an I/O you own to open its settings. Go back to continue editing the tile.
 4. Choose the chart type above the preview and check the result. Select `Add` for a new tile or `Apply` for an existing one. In edit mode, drag a tile by its body to move it. Drag an edge or corner to resize it. Choose `Done` to save the dashboard.
 
 The time range and refresh interval apply to the entire dashboard. Select Refresh to load the data immediately. The control to its right shows the interval. Hold Ctrl and scroll to zoom, or hold Shift and scroll to pan horizontally. Use the buttons in the lower right to center the charts, zoom, fit the charts into view, or enter fullscreen. To delete a dashboard, open its settings and confirm the deletion.
@@ -29,7 +29,7 @@ In a sample table, log or text tile, you can choose whether to show timestamps a
 
 Choose `Add` → `Controls` and select an input on the Devices tab. You can control any input you have permission to use, including inputs without DataPipe. Configure buttons, a switch, an option selector, a numeric slider or a message field on the Commands tab. The editor uses named `examples` from `unit.yml` to suggest ready-to-send buttons and uses the schema to suggest options and ranges. The message field accepts JSON, text or bytes in HEX and Base64 according to the input. The preview lets you try controls without sending commands.
 
-Choose a color for each command button. On desktop you can assign a global keyboard shortcut to a button or option. Closing the window keeps the desktop client running in the background. The tile briefly highlights when the server accepts a command. Use a feedback source to show the device’s actual state.
+New command buttons get distinct colors automatically. You can change each color in Settings. On desktop you can assign a global keyboard shortcut to a button or option. Closing the window keeps the desktop client running in the background. The tile briefly highlights when the server accepts a command. Use a feedback source to show the device’s actual state.
 
 Choose `Add` → `Link` to link to a tile, an app screen or an HTTP(S) website. Website tiles display the site's icon when available. Choose `Add` → `Text block` for notes or labels you write yourself. The **Image** visualization displays the latest Base64 sample from DataPipe, including a selected string field in an object. Choose PNG or JPEG in the image settings. PNG is the default.
 

@@ -1,6 +1,6 @@
 # DataPipe
 
-DataPipe processes input and output `UnitIO` messages on the 1.6.0 server. It filters messages, transforms and stores samples, and generates alerts. [IO payload types and constraints](/developer/mqtt/struct-topic-messages) are checked before the pipeline. DataPipe stores a processed copy. Links deliver messages according to the [MQTT and type rules](/user/unit/io).
+DataPipe processes input and output `UnitIO` messages on the server. It filters messages, transforms and stores samples, and generates alerts. [IO payload types and constraints](/developer/mqtt/struct-topic-messages) are checked before the pipeline. DataPipe stores a processed copy. Links deliver messages according to the [MQTT and type rules](/user/unit/io).
 
 ## Enabling
 
@@ -23,7 +23,13 @@ Filters and retention policies apply to whole MQTT batches. `NRecords` counts ba
 
 ## Editor
 
-Open `Editor` to work with the saved YAML or a template for a new pipeline. The editor highlights syntax and shows errors below the text. The guide lists all five stages beside the editor on a wide screen and below it on a phone. `Allowed options` shows supported modes and the numeric range for the selected IO. `Check` runs server validation for that IO, and `Save` applies the configuration. `Upload` reads YAML from a file, `Download` downloads the configuration, and the example buttons copy [templates](/user/datapipe/example). `Download data` on the DataPipe screen exports [CSV](/user/datapipe/import).
+Start typing a YAML key or value. Suggestions depend on the selected I/O and the fields you have filled in. For example, after `policy_type: NRecords`, the editor suggests the required `n_records_count` field on the next line in that section.
+
+Press `Ctrl+Space` or select **Suggestions** to open the list at the cursor. Use ↑ and ↓ to choose an entry and press `Tab` or `Enter` to insert it. On a phone, tap an entry. Press `Esc` to close the list.
+
+The editor marks errors and missing fields as you type. Select a message below the text to jump to the line. When there are no local errors, the editor sends the YAML to your instance for validation after a pause in typing. **Check** runs validation manually. Only **Save** applies the configuration.
+
+Use the **YAML file** menu to upload or download a file. **Copy example** places the selected [template](/user/datapipe/example) on the clipboard so you can paste it into your draft. **Download data** on the DataPipe screen exports [CSV](/user/datapipe/import).
 
 For automation, use `GET /data-pipes/{uuid}/options`. Send the YAML file in the multipart `data` field to `POST /data-pipes/validate` or `PUT /data-pipes/{uuid}/config`. For validation against a specific IO, pass its UUID in the `uuid` query parameter. Saving and downloading the configuration use the IO UUID in the path. Download with `GET /data-pipes/{uuid}/config`. Paths are relative to `/api/v1`.
 

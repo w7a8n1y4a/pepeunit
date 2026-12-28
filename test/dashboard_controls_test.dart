@@ -289,6 +289,7 @@ void main() {
     await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
     expect(result?.tile?.control?.buttons.single.linkedCommands, [linked]);
+    expect(result!.tile!.control!.buttons.single.color, isNull);
     expect(model.sent, isEmpty);
   });
 
@@ -407,6 +408,68 @@ void main() {
     },
   );
 
+  testWidgets('schema and added buttons get distinct stable colors', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final names = List.generate(
+      dashboardControlMaxButtons - 1,
+      (i) => 'option-$i',
+    );
+    final model = _ControlsModel()
+      ..schema = UnitIoSchema(
+        yaml: 'control:\n  type: string',
+        valueTypeYaml: 'type: string',
+        valueType: {'type': 'string', 'enum': names},
+      );
+    addTearDown(model.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DashboardControlEditor(
+            model: model,
+            language: 'en',
+            position: (x: 0, y: 0, w: 8, h: 5),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Demo device',
+      'control',
+      'Add a button',
+      'Settings',
+    ]) {
+      final action = find.text(label);
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+    }
+
+    List<String> colors() => [
+      for (final label in [...names, 'Command $dashboardControlMaxButtons'])
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, label))
+            .controller!
+            .text,
+    ];
+    final initial = colors();
+    expect(initial, everyElement(matches(r'^#[A-F0-9]{6}$')));
+    expect(initial.toSet(), hasLength(dashboardControlMaxButtons));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tile title'),
+      'New title',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Commands'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(colors(), initial);
+  });
+
   testWidgets(
     'configuring button colors updates the preview and saves with the command',
     (tester) async {
@@ -467,6 +530,10 @@ void main() {
       await tester.enterText(colorField, '1122aa');
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Default color').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Commands'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use schema defaults'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Apply'));
