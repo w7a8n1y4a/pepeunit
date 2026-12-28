@@ -187,6 +187,7 @@ class AppModel extends ChangeNotifier {
   Iterable<PeerHead> get moderationPeers =>
       federationApiAvailable ? federationPeers : peers.values;
   var moderationBusy = false;
+  bool federationScanPending = false;
   String? moderationFailure;
   var _moderationTicket = 0;
   var _peerDirectoryRevision = 0;
@@ -295,6 +296,9 @@ class AppModel extends ChangeNotifier {
   }
 
   Uint8List? iconOf(String url) {
+    if (!portraits.containsKey(url) && peers[url]?.trusted == true) {
+      return peers[url]?.image;
+    }
     final uuid = portraitOf(url)?.iconUuid;
     if (uuid == null) return null;
     return _icons.peek(IconStore.keyOf(originOf(url), uuid));
@@ -790,6 +794,10 @@ class AppModel extends ChangeNotifier {
     if (notice.uuid.isEmpty || !_noticeSeen.add(notice.uuid)) return;
     if (_noticeSeen.length > 200) {
       _noticeSeen.remove(_noticeSeen.first);
+    }
+    if (federationScanPending &&
+        (notice.type == 'ScanPeer' || notice.type == 'ScanAllPeers')) {
+      unawaited(refreshFederation());
     }
     if (!notice.isRead) unreadCount += 1;
     if (noticeTotal != null) noticeTotal = noticeTotal! + 1;
@@ -1997,8 +2005,9 @@ class AppModel extends ChangeNotifier {
     final url = canonicalInstanceUrl(raw);
     targetSettings = null;
     _activate(url);
+    final epoch = _targetEpoch;
     await _commit();
-    await refreshTarget();
+    if (!_disposed && epoch == _targetEpoch) await refreshTarget();
   }
 
   Future<void> clearTarget() async {
@@ -2050,19 +2059,13 @@ class AppModel extends ChangeNotifier {
     var checkedProfile = false;
     try {
       final client = _clientFor(current.url);
-      final portrait = await client.portrait();
-      if (ticket != _ticket) return;
+      final portrait = await _fetchPortrait(current.url);
+      if (!active()) return;
       final effective = targetSettings == null
           ? portrait
           : portrait.applySettings(targetSettings!);
       portraits[current.url] = effective;
       final version = portrait.version;
-      if (version.isEmpty) {
-        throw ApiException.local(
-          'Инстанс не сообщил версию сервера. Проверьте адрес или выберите другой инстанс.',
-          'The instance did not report a server version. Check the address or choose another instance.',
-        );
-      }
       if (!backendCompatible(version)) {
         throw ApiException.local(
           'На инстансе установлена версия $version. Этот клиент поддерживает '
@@ -2360,11 +2363,12 @@ class AppModel extends ChangeNotifier {
     await _commit();
   }
 
-  Future<void> loadInstancePortrait(String raw) async {
+  Future<void> loadInstancePortrait(String raw, {bool refresh = false}) async {
     final url = canonicalInstanceUrl(raw);
     if (url == target?.url) return;
-    bool active() => !_disposed && url != target?.url;
-    if (portraits.containsKey(url)) {
+    final epoch = _targetEpoch;
+    bool active() => !_disposed && epoch == _targetEpoch && url != target?.url;
+    if (!refresh && portraits.containsKey(url)) {
       await _loadPortraitIcon(url, active);
     } else {
       await _readPortrait(url, active);
@@ -2373,7 +2377,26 @@ class AppModel extends ChangeNotifier {
 
   Future<void> loadNetworkAvatars(Iterable<String> urls) async {
     if (federationApiAvailable) return;
-    await _loadPortraits(urls, () => !_disposed, onlyMissing: true);
+    final epoch = _targetEpoch;
+    await _loadPortraits(
+      urls,
+      () => !_disposed && epoch == _targetEpoch,
+      onlyMissing: true,
+    );
+  }
+
+  Future<void> refreshPublicInstances() async {
+    if (target == null) return _loadDefaults();
+    final epoch = _targetEpoch;
+    final current = target!.url;
+    await Future.wait([
+      refreshTarget(),
+      if (federationApiAvailable && !signedIn)
+        _loadPortraits(
+          {...defaultInstanceUrls, ...vault.pinned}..remove(current),
+          () => !_disposed && epoch == _targetEpoch && !signedIn,
+        ),
+    ]);
   }
 
   /// Peers without a public URL and peers sharing a domain are distinct records.
@@ -2389,6 +2412,7 @@ class AppModel extends ChangeNotifier {
         identical(current, target) &&
         current.token == token;
     moderationBusy = true;
+    federationScanPending = false;
     moderationFailure = null;
     notifyListeners();
     try {
@@ -2472,10 +2496,20 @@ class AppModel extends ChangeNotifier {
   void _replacePeers(List<PeerHead> rows) {
     discovered.removeAll(peers.keys);
     peers.clear();
+    final federation = federationApiAvailable;
     for (final head in rows) {
       if (head.local) continue;
       final canonical = _keepUrl(head.url);
       if (canonical.isEmpty) continue;
+      if (federation && canonical != target?.url) {
+        // Prefer a trusted peer for address lookups. The directory itself
+        // always retains every UUID, even when two peers share a domain.
+        if (peers[canonical]?.trusted == true) continue;
+        if (head.trusted && head.portrait != null) {
+          // A preview from before sign-in must not mask a fresh exchange.
+          portraits.remove(canonical);
+        }
+      }
       peers[canonical] = canonical == head.url
           ? head
           : PeerHead(
@@ -2538,16 +2572,27 @@ class AppModel extends ChangeNotifier {
   }
 
   Future<void> scanPeer(String url) async {
-    final current = _staffTarget();
     final head = peers[url];
     if (head == null) throw StateError('peer');
-    await _clientFor(current.url).scanPeer(current.token!, head.uuid);
-    if (identical(current, target)) await refreshModerationPeers();
+    await _scanPeers(head.uuid);
   }
 
-  Future<void> scanAll() async {
+  Future<void> scanAll() => _scanPeers(null);
+
+  Future<void> _scanPeers(String? uuid) async {
     final current = _staffTarget();
-    await _clientFor(current.url).scanAll(current.token!);
+    final token = current.token!;
+    final epoch = _targetEpoch;
+    final waiting = federationApiAvailable;
+    final finished = await _clientFor(current.url)
+        .scanPeers(token, uuid: uuid, wait: waiting);
+    if (_disposed || epoch != _targetEpoch || current.token != token) return;
+    if (waiting && !finished) {
+      federationScanPending = true;
+      notifyListeners();
+      return;
+    }
+    if (waiting || uuid != null) await refreshModerationPeers();
   }
 
   Future<void> loadSettings() async {
@@ -2898,6 +2943,7 @@ class AppModel extends ChangeNotifier {
     }
     federationPeers = const [];
     federationSummary = null;
+    federationScanPending = false;
     _directoryTicket++;
     _registryTicket++;
     _moderationTicket++;
@@ -3011,13 +3057,25 @@ class AppModel extends ChangeNotifier {
     });
   }
 
-  Future<void> _readPortrait(String url, bool Function() active) async {
-    try {
-      final portrait = await (_portraitReads[url] ??= _clientFor(url)
+  Future<InstancePortrait> _fetchPortrait(String url) =>
+      _portraitReads[url] ??= _clientFor(url)
           .portrait()
+          .then((portrait) {
+            if (portrait.version.isEmpty) {
+              throw ApiException.local(
+                'Инстанс не сообщил версию сервера. Проверьте адрес или выберите другой инстанс.',
+                'The instance did not report a server version. Check the address or choose another instance.',
+              );
+            }
+            return portrait;
+          })
           .whenComplete(() {
             _portraitReads.remove(url);
-          }));
+          });
+
+  Future<void> _readPortrait(String url, bool Function() active) async {
+    try {
+      final portrait = await _fetchPortrait(url);
       if (!active()) return;
       portraits[url] = portrait;
       _notifySoon();

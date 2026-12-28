@@ -53,18 +53,14 @@ class _InstancePageState extends State<InstancePage> {
   final _sideScroll = ScrollController(keepScrollOffset: false);
   final _dashboardRegion = GlobalKey();
   WorkspaceScrollTargets? _scrollTargets;
+  String? _portraitFailure;
+  int _portraitRevision = 0;
   String? _pending;
   String? _failure;
   String? _message;
   var _confirmDelete = false;
   Future<InstanceOverviewResources>? _overviewResources;
   (String?, String?, bool, bool)? _overviewSession;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadPortrait();
-  }
 
   @override
   void didChangeDependencies() {
@@ -76,6 +72,9 @@ class _InstancePageState extends State<InstancePage> {
       model.signedIn,
       model.federationApiAvailable,
     );
+    if (_overviewSession == null || _overviewSession?.$1 != session.$1) {
+      _loadPortrait(model);
+    }
     if (_overviewSession != session) {
       _overviewSession = session;
       _overviewResources = null;
@@ -103,7 +102,7 @@ class _InstancePageState extends State<InstancePage> {
       _message = null;
       _confirmDelete = false;
       _overviewResources = null;
-      _loadPortrait();
+      _loadPortrait(AppScope.of(context));
     }
   }
 
@@ -119,22 +118,19 @@ class _InstancePageState extends State<InstancePage> {
     if (_contentScroll.hasClients) _contentScroll.jumpTo(0);
   }
 
-  void _loadPortrait() {
+  void _loadPortrait(AppModel model, {bool refresh = false}) {
+    final revision = ++_portraitRevision;
+    _portraitFailure = null;
     final url = widget.url;
-    if (url.isEmpty) return;
+    if (url.isEmpty || url == model.target?.url) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted || widget.url != url) return;
-      final model = AppScope.of(context);
+      if (!mounted || revision != _portraitRevision) return;
       try {
-        await model.loadInstancePortrait(url);
+        await model.loadInstancePortrait(url, refresh: refresh);
       } catch (error) {
-        if (!mounted ||
-            widget.url != url ||
-            model.portraitOf(url) != null ||
-            _pending != null) {
-          return;
+        if (mounted && revision == _portraitRevision) {
+          setState(() => _portraitFailure = '$error');
         }
-        setState(() => _failure = '$error');
       }
     });
   }
@@ -155,7 +151,6 @@ class _InstancePageState extends State<InstancePage> {
     final target = model.target;
     final url = widget.url;
     final current = url.isNotEmpty && target?.url == url;
-    final profileFailure = current ? model.targetProfileFailure : null;
     final signedIn = current && target?.signedIn == true;
     final owner = signedIn && target?.ownsInstance == true;
     final staff = target?.signedIn == true && target?.managesPeers == true;
@@ -166,6 +161,14 @@ class _InstancePageState extends State<InstancePage> {
         staff &&
         peer != null;
     final portrait = model.portraitOf(url);
+    final profileFailure = current
+        ? model.targetProfileFailure
+        : portrait == null
+        ? _portraitFailure
+        : null;
+    final loadingProfile = current
+        ? model.targetProfilePending
+        : url.isNotEmpty && portrait == null && profileFailure == null;
     final showTelegram = current && portrait?.telegram == true;
     final showSignIn = current && !signedIn && !model.vault.hasKey;
     final federation = model.portraitOf(target?.url ?? '')?.federation != false;
@@ -233,12 +236,19 @@ class _InstancePageState extends State<InstancePage> {
             owner: owner,
           );
     final feedback = [
-      if (profileFailure != null)
+      if (loadingProfile)
+        const LinearProgressIndicator(
+          key: ValueKey('instance-profile-loading'),
+          minHeight: 2,
+        )
+      else if (profileFailure != null)
         CatalogError(
           key: const ValueKey('instance-profile-error'),
           language: language,
           error: profileFailure,
-          retry: model.refreshTarget,
+          retry: current
+              ? model.refreshTarget
+              : () => setState(() => _loadPortrait(model, refresh: true)),
           action: CatalogButton(
             label: localized(language, 'Выбрать инстанс', 'Choose instance'),
             icon: Icons.swap_horiz,
@@ -403,16 +413,30 @@ class _InstancePageState extends State<InstancePage> {
       iconOnly: iconOnly,
       primary: true,
       danger: current,
-      busy: _pending == operation,
+      busy: _pending == 'clear',
       onPressed: _pending == null
-          ? () => _run(
-              operation,
-              current
-                  ? model.clearTarget
-                  : () => model.selectTarget(widget.url),
-            )
+          ? current
+                ? () => _run('clear', model.clearTarget)
+                : () => _selectFavorite(model)
           : null,
     );
+  }
+
+  // Selecting a favorite changes the model immediately. Its network refresh
+  // can outlive the page and must leave the star and sign-in controls usable.
+  Future<void> _selectFavorite(AppModel model) async {
+    final url = widget.url;
+    setState(() {
+      _failure = null;
+      _message = null;
+    });
+    try {
+      await model.selectTarget(url);
+    } catch (error) {
+      if (mounted && widget.url == url && model.target?.url == url) {
+        setState(() => _failure = '$error');
+      }
+    }
   }
 
   Widget _signInButton(String language) => CatalogButton(

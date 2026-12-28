@@ -2,15 +2,19 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
 import '../../app_scope.dart';
+import '../../federation/directory.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../instances/dashboard.dart';
 import '../../instances/instance.dart';
+import '../../instances/portrait.dart';
 import '../../library/updates.dart' show compareVersions;
 import '../../locale/languages.dart';
+import '../../navigation/browser_tab.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'network_chrome.dart';
@@ -19,20 +23,22 @@ import 'network_row_avatar.dart';
 class NetworkInstancesTable extends StatefulWidget {
   const NetworkInstancesTable({
     required this.language,
-    required this.currentUrl,
-    required this.avatarRefresh,
-    required this.peers,
-    required this.trustByUrl,
-    required this.open,
+    required this.rows,
+    required this.order,
+    required this.onSort,
+    this.federation = false,
+    this.addressesOnly = false,
+    this.avatarRefresh = 0,
     super.key,
   });
 
   final String language;
-  final String? currentUrl;
+  final List<NetworkInstanceRow> rows;
+  final NetworkInstanceOrder order;
+  final ValueChanged<NetworkInstanceOrder> onSort;
+  final bool federation;
+  final bool addressesOnly;
   final int avatarRefresh;
-  final List<PublicDashboardPeer> peers;
-  final Map<String, String> trustByUrl;
-  final ValueChanged<String> open;
 
   @override
   State<NetworkInstancesTable> createState() => _NetworkInstancesTableState();
@@ -40,6 +46,7 @@ class NetworkInstancesTable extends StatefulWidget {
 
 enum _Column {
   domain(186, 218, ('Домен', 'Domain')),
+  trust(108, 132, ('Доверие', 'Trust')),
   up(66, 78, ('Доступен', 'Is Up'), shortLabels: ('Онлайн', 'Is Up')),
   flags(64, 64, ('Флаги', 'Flags')),
   users(66, 122, ('Пользователи', 'Users'), shortLabels: ('Люди', 'Users')),
@@ -50,6 +57,7 @@ enum _Column {
     ('Репозитории', 'Repositories'),
     shortLabels: ('Репо', 'Repos'),
   ),
+  units(78, 105, ('Аппараты', 'Units'), shortLabels: ('Апп.', 'Units')),
   devices(
     70,
     112,
@@ -77,6 +85,38 @@ enum _Column {
   final (String, String)? shortLabels;
 }
 
+const _federationColumns = [
+  _Column.domain,
+  _Column.trust,
+  _Column.up,
+  _Column.version,
+  _Column.flags,
+  _Column.users,
+  _Column.repositories,
+  _Column.units,
+];
+
+const _addressColumns = [
+  _Column.domain,
+  _Column.version,
+  _Column.flags,
+  _Column.users,
+  _Column.repositories,
+  _Column.units,
+];
+
+const _dashboardColumns = [
+  _Column.domain,
+  _Column.up,
+  _Column.flags,
+  _Column.users,
+  _Column.version,
+  _Column.repositories,
+  _Column.devices,
+  _Column.lastChecked,
+  _Column.firstSeen,
+];
+
 const _flagNames = [
   ('pu_ff_datapipe_enable', 'DataPipe', 'DataPipe'),
   ('pu_ff_federation_enable', 'Федерация', 'Federation'),
@@ -84,7 +124,103 @@ const _flagNames = [
   ('pu_ff_telegram_bot_enable', 'Телеграм бот', 'Telegram Bot'),
 ];
 
-typedef _PeerRow = ({PublicDashboardPeer peer, Uri? site});
+class NetworkInstanceRow {
+  NetworkInstanceRow.address(
+    this.url,
+    this.data, {
+    required this.favorite,
+    this.reached = false,
+  }) : title = instanceSite(url)?.authority ?? url,
+       peer = null;
+
+  NetworkInstanceRow.fromPeer(PeerHead head)
+    : peer = head,
+      url = head.url,
+      title = head.label,
+      favorite = false,
+      reached = head.connected,
+      data = PublicDashboardPeer.fromDirectory(
+        head.url,
+        peer: head,
+        portrait: head.portrait,
+      );
+
+  final String url;
+  final PublicDashboardPeer data;
+  final PeerHead? peer;
+  final bool favorite;
+  final String title;
+  final bool reached;
+
+  bool? get available => reached ? true : data.isUp;
+  String? get version => data.version?.isEmpty == true ? null : data.version;
+
+  int? get _trustRank {
+    if (favorite) return federationStatuses.length + 1;
+    final rank = federationStatuses.indexOf(peer?.trust ?? '');
+    return rank < 0 ? null : federationStatuses.length - rank;
+  }
+}
+
+/// The directory orders all matching peers before selecting the visible page.
+class NetworkInstanceOrder {
+  const NetworkInstanceOrder.federation() : this._(_Column.trust, false);
+  const NetworkInstanceOrder.dashboard() : this._(_Column.users, false);
+  const NetworkInstanceOrder._(this._column, this._ascending);
+
+  final _Column _column;
+  final bool _ascending;
+
+  NetworkInstanceOrder _select(_Column column) => NetworkInstanceOrder._(
+    column,
+    column == _column
+        ? !_ascending
+        : column != _Column.trust && column != _Column.users,
+  );
+
+  int compare(NetworkInstanceRow a, NetworkInstanceRow b) {
+    final left = a.data;
+    final right = b.data;
+    final domain = a.title.compareTo(b.title);
+    final order = switch (_column) {
+      _Column.domain => _ascending ? domain : -domain,
+      _Column.trust => _compare(a._trustRank, b._trustRank),
+      _Column.up => _compare(_upRank(a.available), _upRank(b.available)),
+      _Column.users => _compare(left.users, right.users),
+      _Column.version => _compare(
+        a.version,
+        b.version,
+        compare: (a, b) => compareVersions(a, b) ?? a.compareTo(b),
+      ),
+      _Column.repositories => _compare(left.repositories, right.repositories),
+      _Column.units || _Column.devices => _compare(left.devices, right.devices),
+      _Column.lastChecked => _compare(left.lastCheckedAt, right.lastCheckedAt),
+      _Column.firstSeen => _compare(left.firstSeenAt, right.firstSeenAt),
+      _Column.flags => 0,
+    };
+    if (order != 0) return order;
+    if (_column == _Column.trust) {
+      final users = _compare(left.users, right.users, ascending: false);
+      if (users != 0) return users;
+    }
+    if (domain != 0) return domain;
+    return (a.peer?.uuid ?? left.url).compareTo(b.peer?.uuid ?? right.url);
+  }
+
+  int _compare<T extends Comparable<T>>(
+    T? left,
+    T? right, {
+    int Function(T, T)? compare,
+    bool? ascending,
+  }) {
+    if (left == null) return right == null ? 0 : 1;
+    if (right == null) return -1;
+    final order = compare == null
+        ? left.compareTo(right)
+        : compare(left, right);
+    return (ascending ?? _ascending) ? order : -order;
+  }
+}
 
 class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   static const _visibleRows = 15;
@@ -93,21 +229,13 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   static const _verticalGutter = 10.0;
   final _horizontal = ScrollController();
   final _vertical = ScrollController();
-  var _sort = _Column.users;
-  var _ascending = false;
   final _requestedAvatars = <String>{};
   final _pendingAvatars = <String>{};
   bool _avatarLoadScheduled = false;
-  late List<_PeerRow> _rows = _readRows();
-
-  List<_PeerRow> _readRows() => [
-    for (final peer in widget.peers) (peer: peer, site: instanceSite(peer.url)),
-  ]..sort(_comparePeers);
 
   @override
   void didUpdateWidget(NetworkInstancesTable oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.peers, widget.peers)) _rows = _readRows();
     if (oldWidget.avatarRefresh != widget.avatarRefresh) {
       _requestedAvatars.clear();
     }
@@ -143,151 +271,178 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   Widget build(BuildContext context) {
     final language = widget.language;
     String t(String ru, String en) => localized(language, ru, en);
-    final current = widget.currentUrl;
+    if (widget.federation) {
+      return WorkspaceSurface(
+        key: const ValueKey('network-instances-table'),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        child: _table(),
+      );
+    }
     return DetailSection(
       key: const ValueKey('network-instances-table'),
-      title: t('Сеть инстансов', 'Instance network'),
-      child: _rows.isEmpty
+      title: widget.addressesOnly
+          ? t('Выберите инстанс', 'Choose an instance')
+          : t('Сеть инстансов', 'Instance network'),
+      child: widget.rows.isEmpty
           ? Text(t('Нет данных об инстансах', 'No instance data'))
-          : _table(_rows, current, language),
+          : _table(),
     );
   }
 
-  Widget _table(List<_PeerRow> peers, String? current, String language) =>
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final scrollRows = peers.length > _visibleRows;
-          final gutter = scrollRows ? _verticalGutter : 0.0;
-          final availableWidth = math.max(0.0, constraints.maxWidth - gutter);
-          final scaledFontSize = MediaQuery.textScalerOf(context)
-              .scale(_fontSize);
-          final scale = math.max(1.0, scaledFontSize / _fontSize);
-          final fullWidth = _Column.values.fold<double>(
-            0,
-            (sum, column) => sum + column.fullWidth * scale,
-          );
-          final compact = availableWidth < fullWidth;
-          double baseWidth(_Column column) =>
-              (compact ? column.compactWidth : column.fullWidth) * scale;
-          final minimumWidth = _Column.values.fold<double>(
-            0,
-            (sum, column) => sum + baseWidth(column),
-          );
-          final spareWidth = math.max(0.0, availableWidth - minimumWidth);
-          double width(_Column column) =>
-              baseWidth(column) +
-              switch (column) {
-                _Column.domain => spareWidth * .7,
-                _Column.lastChecked || _Column.firstSeen => spareWidth * .15,
-                _ => 0,
-              };
-          final rowHeight = math.max(
-            44.0,
-            scaledFontSize * _lineHeight * (compact ? 2 : 1) + 6,
-          );
-          final headingHeight = math.max(
-            40.0,
-            scaledFontSize * _lineHeight * 2 + 6,
-          );
-          final widths = _Column.values.map(width).toList();
-          Widget rowAt(int index) =>
-              _row(peers[index], current, widths, rowHeight);
-          Widget table = SizedBox(
-            width: minimumWidth + spareWidth,
-            child: DefaultTextStyle.merge(
-              style: const TextStyle(
-                fontSize: _fontSize,
-                height: _lineHeight,
-                fontWeight: FontWeight.w400,
-              ),
-              child: Column(
-                children: [
-                  SizedBox(
-                    height: headingHeight,
-                    child: DecoratedBox(
-                      decoration: _rowDivider,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final column in _Column.values)
-                            _column(
-                              column,
-                              widths[column.index],
-                              language,
-                              compact: compact,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (scrollRows)
-                    SizedBox(
-                      height: rowHeight * _visibleRows,
-                      child: ListView.builder(
-                        key: const ValueKey('network-instance-rows'),
-                        controller: _vertical,
-                        primary: false,
-                        padding: EdgeInsets.zero,
-                        itemExtent: rowHeight,
-                        itemCount: peers.length,
-                        itemBuilder: (context, index) => rowAt(index),
-                      ),
-                    )
-                  else
-                    for (var index = 0; index < peers.length; index++)
-                      rowAt(index),
-                ],
-              ),
-            ),
-          );
-          if (availableWidth < minimumWidth) {
-            table = RawScrollbar(
-              key: const ValueKey('network-horizontal-scrollbar'),
-              controller: _horizontal,
-              thumbVisibility: true,
-              thickness: 5,
-              radius: const Radius.circular(3),
-              thumbColor: workspaceSecondary.withValues(alpha: .7),
-              crossAxisMargin: 2,
-              scrollbarOrientation: ScrollbarOrientation.bottom,
-              padding: EdgeInsets.zero,
-              notificationPredicate: (notification) =>
-                  notification.metrics.axis == Axis.horizontal,
-              child: SingleChildScrollView(
-                controller: _horizontal,
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(bottom: 12),
-                child: table,
-              ),
-            );
-          }
-          if (scrollRows) {
-            table = RawScrollbar(
-              key: const ValueKey('network-vertical-scrollbar'),
-              controller: _vertical,
-              thumbVisibility: true,
-              interactive: true,
-              thickness: 6,
-              radius: const Radius.circular(3),
-              thumbColor: workspaceSecondary,
-              crossAxisMargin: 2,
-              scrollbarOrientation: ScrollbarOrientation.right,
-              padding: EdgeInsets.only(top: headingHeight),
-              notificationPredicate: (notification) =>
-                  notification.metrics.axis == Axis.vertical,
-              child: Padding(
-                padding: EdgeInsets.only(right: gutter),
-                child: table,
-              ),
-            );
-          }
-          return ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context)
-                .copyWith(scrollbars: false),
-            child: Material(type: MaterialType.transparency, child: table),
-          );
-        },
+  Widget _table() => LayoutBuilder(
+    builder: (context, constraints) {
+      final language = widget.language;
+      final peers = widget.rows;
+      final columns = widget.federation
+          ? _federationColumns
+          : widget.addressesOnly
+          ? _addressColumns
+          : _dashboardColumns;
+      final adaptive = widget.federation || widget.addressesOnly;
+      final scrollRows = peers.length > _visibleRows;
+      final gutter = scrollRows ? _verticalGutter : 0.0;
+      final availableWidth = math.max(0.0, constraints.maxWidth - gutter);
+      final scaledFontSize = MediaQuery.textScalerOf(context).scale(_fontSize);
+      final scale = math.max(1.0, scaledFontSize / _fontSize);
+      final fullWidth = columns.fold<double>(
+        0,
+        (sum, column) => sum + column.fullWidth * scale,
       );
+      final compact = availableWidth < fullWidth;
+      double baseWidth(_Column column) =>
+          (compact ? column.compactWidth : column.fullWidth) * scale;
+      final minimumWidth = columns.fold<double>(
+        0,
+        (sum, column) => sum + baseWidth(column),
+      );
+      final stacked = adaptive && availableWidth < minimumWidth;
+      final spareWidth = math.max(0.0, availableWidth - minimumWidth);
+      double width(_Column column) {
+        final share = adaptive
+            ? (column == _Column.domain ? .44 : .56 / (columns.length - 1))
+            : switch (column) {
+                _Column.domain => .7,
+                _Column.lastChecked || _Column.firstSeen => .15,
+                _ => 0.0,
+              };
+        return baseWidth(column) + share * spareWidth;
+      }
+
+      final rowHeight = math.max(
+        44.0,
+        scaledFontSize * _lineHeight * (compact ? 2 : 1) + 6,
+      );
+      final headingHeight = math.max(
+        40.0,
+        scaledFontSize * _lineHeight * 2 + 6,
+      );
+      final tableWidth = stacked
+          ? math.max(availableWidth, 264 * scale)
+          : math.max(availableWidth, minimumWidth);
+      final widths = stacked
+          ? {
+              _Column.domain:
+                  tableWidth - (widget.federation ? 154 : 60) * scale,
+              if (widget.federation) _Column.trust: 94 * scale,
+              _Column.users: 60 * scale,
+            }
+          : {for (final column in columns) column: width(column)};
+      Widget rowAt(int index) =>
+          _row(peers[index], widths, stacked ? null : rowHeight);
+      Widget table = SizedBox(
+        width: tableWidth,
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(
+            fontSize: _fontSize,
+            height: _lineHeight,
+            fontWeight: FontWeight.w400,
+          ),
+          child: Column(
+            children: [
+              SizedBox(
+                height: headingHeight,
+                child: DecoratedBox(
+                  decoration: _rowDivider,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final entry in widths.entries)
+                        _column(
+                          entry.key,
+                          entry.value,
+                          language,
+                          compact: compact,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (scrollRows)
+                SizedBox(
+                  height: rowHeight * _visibleRows,
+                  child: ListView.builder(
+                    key: const ValueKey('network-instance-rows'),
+                    controller: _vertical,
+                    primary: false,
+                    padding: EdgeInsets.zero,
+                    itemExtent: rowHeight,
+                    itemCount: peers.length,
+                    itemBuilder: (context, index) => rowAt(index),
+                  ),
+                )
+              else
+                for (var index = 0; index < peers.length; index++) rowAt(index),
+            ],
+          ),
+        ),
+      );
+      if (availableWidth < tableWidth) {
+        table = RawScrollbar(
+          key: const ValueKey('network-horizontal-scrollbar'),
+          controller: _horizontal,
+          thumbVisibility: true,
+          thickness: 5,
+          radius: const Radius.circular(3),
+          thumbColor: workspaceSecondary.withValues(alpha: .7),
+          crossAxisMargin: 2,
+          scrollbarOrientation: ScrollbarOrientation.bottom,
+          padding: EdgeInsets.zero,
+          notificationPredicate: (notification) =>
+              notification.metrics.axis == Axis.horizontal,
+          child: SingleChildScrollView(
+            controller: _horizontal,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(bottom: 12),
+            child: table,
+          ),
+        );
+      }
+      if (scrollRows) {
+        table = RawScrollbar(
+          key: const ValueKey('network-vertical-scrollbar'),
+          controller: _vertical,
+          thumbVisibility: true,
+          interactive: true,
+          thickness: 6,
+          radius: const Radius.circular(3),
+          thumbColor: workspaceSecondary,
+          crossAxisMargin: 2,
+          scrollbarOrientation: ScrollbarOrientation.right,
+          padding: EdgeInsets.only(top: headingHeight),
+          notificationPredicate: (notification) =>
+              notification.metrics.axis == Axis.vertical,
+          child: Padding(
+            padding: EdgeInsets.only(right: gutter),
+            child: table,
+          ),
+        );
+      }
+      return ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: Material(type: MaterialType.transparency, child: table),
+      );
+    },
+  );
 
   static const _rowDivider = BoxDecoration(
     border: Border(bottom: BorderSide(color: workspaceBorder)),
@@ -299,13 +454,18 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     String language, {
     required bool compact,
   }) {
-    final (ru, en) = column.labels;
-    final (shortRu, shortEn) = compact
-        ? column.shortLabels ?? column.labels
+    final labels = widget.federation && column == _Column.domain
+        ? ('Инстанс', 'Instance')
         : column.labels;
+    final (ru, en) = labels;
+    final (shortRu, shortEn) = compact ? column.shortLabels ?? labels : labels;
     final label = localized(language, ru, en);
     final visible = localized(language, shortRu, shortEn);
-    final sorted = _sort == column;
+    final order = widget.order;
+    final grouped = order._column == _Column.trust;
+    final secondary = grouped && column == _Column.users;
+    final sorted = order._column == column || secondary;
+    final ascending = !secondary && order._ascending;
     Widget content = Row(
       spacing: 3,
       children: [
@@ -318,10 +478,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
           ),
         ),
         if (sorted)
-          Icon(
-            _ascending ? Icons.arrow_upward : Icons.arrow_downward,
-            size: 14,
-          ),
+          Icon(ascending ? Icons.arrow_upward : Icons.arrow_downward, size: 14),
       ],
     );
     content = _cell(width, content);
@@ -329,21 +486,28 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
       content = InkWell(
         onTap: () {
           if (_vertical.hasClients) _vertical.jumpTo(0);
-          setState(() {
-            _ascending = !sorted || !_ascending;
-            _sort = column;
-            _rows.sort(_comparePeers);
-          });
+          widget.onSort(order._select(column));
         },
         child: content,
       );
     }
-    if (visible != label) content = Tooltip(message: label, child: content);
+    if (grouped && sorted) {
+      content = Tooltip(
+        message: localized(
+          language,
+          'Сначала по доверию, затем по убыванию числа пользователей',
+          'By trust, then by user count, highest first',
+        ),
+        child: content,
+      );
+    } else if (visible != label) {
+      content = Tooltip(message: label, child: content);
+    }
     return Semantics(
       key: ValueKey('network-column:${column.name}'),
       header: true,
       value: sorted
-          ? _ascending
+          ? ascending
                 ? localized(language, 'По возрастанию', 'Ascending')
                 : localized(language, 'По убыванию', 'Descending')
           : null,
@@ -360,89 +524,203 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   );
 
   Widget _row(
-    _PeerRow row,
-    String? current,
-    List<double> widths,
-    double height,
+    NetworkInstanceRow row,
+    Map<_Column, double> widths,
+    double? height,
   ) {
+    final stacked = height == null;
     final language = widget.language;
-    final (:peer, :site) = row;
-    final domain = site?.authority ?? peer.url;
-    final url = site == null ? peer.url : canonicalInstanceUrl(peer.url);
-    final selected = url == current;
-    final trust = widget.trustByUrl[url];
+    final peer = row.peer;
+    final data = row.data;
+    final domain = row.title;
+    final url = row.url;
+    final selected = row.favorite;
     final model = AppScope.of(context);
-    if (site != null) _queueAvatar(model, url);
+    final trust = widget.federation ? peer?.trust : model.peers[url]?.trust;
+    if (!widget.federation &&
+        !model.federationApiAvailable &&
+        !model.targetProfilePending) {
+      _queueAvatar(model, url);
+    }
     Text value(Object? value, {Color? color, int lines = 1}) => Text(
       value?.toString() ?? '—',
       textAlign: TextAlign.start,
       maxLines: lines,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: color),
+      style: TextStyle(
+        color: color ?? (value == null ? workspaceSecondary : null),
+      ),
     );
     String t(String ru, String en) => localized(language, ru, en);
-    final cells = [
-      Semantics(
-        key: ValueKey('open:${peer.url}'),
+    final name = HintTarget(
+      id: widget.federation ? 'federation-peer' : 'open',
+      title: domain,
+      color: selected ? addColor : hexMuted,
+      preferHintOnText: true,
+      child: Semantics(
+        key: widget.federation ? null : ValueKey('open:${data.url}'),
         label: [
           domain,
           if (selected) t('Избранный инстанс', 'Favorite instance'),
-          if (trust != null && trust != 'Trust') trustLabel(language, trust),
+          if (!widget.federation && trust != null && trust != 'Trust')
+            trustLabel(language, trust),
         ].join(' · '),
         excludeSemantics: true,
         child: Row(
-          spacing: 8,
+          spacing: stacked ? 5 : 8,
           children: [
             NetworkRowAvatar(
-              image: model.iconOf(url),
+              image: peer == null ? model.iconOf(url) : peer.image,
               icon: 'assets/icons/objects/instance.svg',
-              size: 24,
+              size: stacked ? 20 : 24,
             ),
-            Expanded(child: value(domain, color: selected ? addColor : null)),
+            Expanded(
+              child: value(
+                domain,
+                color: selected ? addColor : null,
+                lines: stacked ? 2 : 1,
+              ),
+            ),
           ],
         ),
       ),
-      switch (peer.isUp) {
-        true => value(t('Да', 'Yes'), color: addColor),
-        false => value(t('Нет', 'No'), color: errorColor),
-        null => value(null, color: workspaceSecondary),
-      },
-      _flags(peer.flags, language),
-      value(peer.users),
-      value(peer.version),
-      value(peer.repositories),
-      value(peer.devices),
-      value(_date(peer.lastCheckedAt, withTime: true), lines: 2),
-      value(_date(peer.firstSeenAt)),
-    ];
-    final open = site == null ? null : () => widget.open(url);
+    );
+
+    Widget availability() {
+      final status = switch (row.available) {
+        true => value(
+          stacked ? t('Онлайн', 'Online') : t('Да', 'Yes'),
+          color: addColor,
+        ),
+        false => value(
+          stacked ? t('Офлайн', 'Offline') : t('Нет', 'No'),
+          color: errorColor,
+        ),
+        null => value(null),
+      };
+      if (!widget.federation) return status;
+      return Tooltip(
+        message: peer?.connected == true
+            ? t('Есть прямое соединение', 'Direct connection active')
+            : switch (row.available) {
+                true => t(
+                  'Последний обмен прошёл успешно',
+                  'Last exchange succeeded',
+                ),
+                false => t(
+                  'Последний обмен завершился ошибкой',
+                  'Last exchange failed',
+                ),
+                null => t('Нет данных о доступности', 'Availability unknown'),
+              },
+        child: status,
+      );
+    }
+
+    Widget cell(_Column column) => switch (column) {
+      _Column.domain =>
+        widget.federation
+            ? Tooltip(
+                message: peer != null && !peer.local && peer.keyHash.isNotEmpty
+                    ? '$domain · ${shortFingerprint(peer.keyHash)}'
+                    : domain,
+                child: name,
+              )
+            : name,
+      _Column.trust => value(
+        trust != null
+            ? trustLabel(language, trust)
+            : selected
+            ? t('Избранный', 'Favorite')
+            : t('Адрес клиента', 'Saved address'),
+        color: trust != null
+            ? trustStatusTone(trust).color
+            : workspaceSecondary,
+      ),
+      _Column.up => availability(),
+      _Column.flags => _flags(data.flags, language),
+      _Column.users => value(data.users),
+      _Column.version => value(row.version),
+      _Column.repositories => value(data.repositories),
+      _Column.units || _Column.devices => value(data.devices),
+      _Column.lastChecked => value(
+        _date(data.lastCheckedAt, withTime: true),
+        lines: 2,
+      ),
+      _Column.firstSeen => value(_date(data.firstSeenAt)),
+    };
     final values = Row(
       children: [
-        for (final (index, cell) in cells.indexed) _cell(widths[index], cell),
+        for (final entry in widths.entries) _cell(entry.value, cell(entry.key)),
       ],
     );
-    return SizedBox(
-      key: ValueKey('network-row:${peer.url}'),
+    final path = peer != null
+        ? '/peers/view/${peer.uuid}'
+        : '/peers/instance?url=${Uri.encodeQueryComponent(url)}';
+    void open() => context.push(path);
+    final result = SizedBox(
+      key: widget.federation ? null : ValueKey('network-row:${data.url}'),
       height: height,
       child: DecoratedBox(
         decoration: _rowDivider,
-        child: open == null
-            ? values
-            : HintTarget(
-                id: 'open',
-                title: domain,
-                color: selected ? addColor : hexMuted,
-                preferHintOnText: true,
-                child: Semantics(
-                  link: true,
-                  onTap: open,
-                  child: InkWell(
-                    onTap: open,
-                    excludeFromSemantics: true,
-                    child: values,
-                  ),
+        child: Semantics(
+          link: true,
+          onTap: open,
+          child: InkWell(
+            onTap: open,
+            excludeFromSemantics: true,
+            child: stacked
+                ? _stackedRow(values, row, cell, widths[_Column.domain]! < 146)
+                : values,
+          ),
+        ),
+      ),
+    );
+    if (!widget.federation) return result;
+    return BrowserTabTarget(
+      key: ValueKey(peer == null ? 'open:$url' : 'peer:${peer.uuid}'),
+      location: path,
+      child: result,
+    );
+  }
+
+  Widget _stackedRow(
+    Widget primary,
+    NetworkInstanceRow row,
+    Widget Function(_Column) cell,
+    bool narrow,
+  ) {
+    String t(String ru, String en) => localized(widget.language, ru, en);
+    final units = narrow ? t('Апп.', 'Units') : t('Аппараты', 'Units');
+    final details = [
+      if (row.available != null) cell(_Column.up),
+      if (row.version != null) cell(_Column.version),
+      if (row.data.flags.isNotEmpty) cell(_Column.flags),
+      if (row.data.repositories case final count?)
+        Text("${t('Репо', 'Repos')} $count"),
+      if (row.data.devices case final count?) Text('$units $count'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          primary,
+          if (details.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: DefaultTextStyle.merge(
+                style: const TextStyle(fontSize: 14, color: workspaceSecondary),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: details,
                 ),
               ),
+            ),
+        ],
       ),
     );
   }
@@ -496,45 +774,6 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
         ),
       ),
     );
-  }
-
-  int _comparePeers(_PeerRow leftRow, _PeerRow rightRow) {
-    final left = leftRow.peer;
-    final right = rightRow.peer;
-    int compareDomains() => (leftRow.site?.authority ?? left.url).compareTo(
-      rightRow.site?.authority ?? right.url,
-    );
-    final order = switch (_sort) {
-      _Column.domain => _ascending ? compareDomains() : -compareDomains(),
-      _Column.up => _compare(_upRank(left.isUp), _upRank(right.isUp)),
-      _Column.users => _compare(left.users, right.users),
-      _Column.version => _compare(
-        left.version,
-        right.version,
-        compare: (a, b) => compareVersions(a, b) ?? a.compareTo(b),
-      ),
-      _Column.repositories => _compare(left.repositories, right.repositories),
-      _Column.devices => _compare(left.devices, right.devices),
-      _Column.lastChecked => _compare(left.lastCheckedAt, right.lastCheckedAt),
-      _Column.firstSeen => _compare(left.firstSeenAt, right.firstSeenAt),
-      _Column.flags => 0,
-    };
-    if (order != 0) return order;
-    final domain = compareDomains();
-    return domain == 0 ? left.url.compareTo(right.url) : domain;
-  }
-
-  int _compare<T extends Comparable<T>>(
-    T? left,
-    T? right, {
-    int Function(T, T)? compare,
-  }) {
-    if (left == null) return right == null ? 0 : 1;
-    if (right == null) return -1;
-    final order = compare == null
-        ? left.compareTo(right)
-        : compare(left, right);
-    return _ascending ? order : -order;
   }
 }
 

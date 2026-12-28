@@ -24,11 +24,13 @@ class WorkspaceStatisticsStrip extends StatelessWidget {
   const WorkspaceStatisticsStrip({
     required this.id,
     required this.tiles,
+    this.minimumTileWidth = 116,
     super.key,
   });
 
   final String id;
   final List<StatisticsTile> tiles;
+  final double minimumTileWidth;
 
   static const _spacing = 8.0;
   static const _labelSize = 14.0;
@@ -39,9 +41,10 @@ class WorkspaceStatisticsStrip extends StatelessWidget {
     if (tiles.isEmpty) return const SizedBox.shrink();
     final scaler = MediaQuery.textScalerOf(context);
     final labelSize = scaler.scale(_labelSize);
-    final minimumTileWidth = 116 * math.max(1.0, labelSize / _labelSize);
+    final minimumWidth =
+        minimumTileWidth * math.max(1.0, labelSize / _labelSize);
     final oneRowWidth =
-        tiles.length * minimumTileWidth + (tiles.length - 1) * _spacing;
+        tiles.length * minimumWidth + (tiles.length - 1) * _spacing;
     final height = 26 + 2 * labelSize * 1.2 + scaler.scale(_valueSize) * 1.1;
 
     return LayoutBuilder(
@@ -50,7 +53,7 @@ class WorkspaceStatisticsStrip extends StatelessWidget {
         final width = constraints.hasBoundedWidth
             ? constraints.maxWidth
             : oneRowWidth;
-        final columns = ((width + _spacing) / (minimumTileWidth + _spacing))
+        final columns = ((width + _spacing) / (minimumWidth + _spacing))
             .floor()
             .clamp(1, tiles.length);
         final tileWidth = (width - (columns - 1) * _spacing) / columns;
@@ -65,8 +68,8 @@ class WorkspaceStatisticsStrip extends StatelessWidget {
                 child: WorkspaceSurface(
                   key: ValueKey('$id-stat-${tile.id}'),
                   color: tile.color.withValues(alpha: .48),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tileWidth < 116 ? 7 : 12,
                     vertical: 10,
                   ),
                   child: Column(

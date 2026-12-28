@@ -8,14 +8,40 @@ import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/federation/federation_directory.dart';
 import 'package:pepeunit_client/features/federation/peer_page.dart';
 import 'package:pepeunit_client/features/federation/peer_search.dart';
+import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/features/network/network_search_page.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/federation/directory.dart';
+import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 
 import 'federation_fixture.dart';
 
 Finder _key(String key) => find.byKey(ValueKey(key));
+
+PeerHead _peer(String id, String trust, int? users) {
+  final url = 'https://$id.example';
+  return PeerHead(
+    uuid: id,
+    url: url,
+    trust: trust,
+    portrait: InstancePortrait(url: url, users: users),
+  );
+}
+
+Future<void> _showPeers(WidgetTester tester, FederationFixture fixture) async {
+  await tester.binding.setSurfaceSize(const Size(1440, 900));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    fixture.screen(const SingleChildScrollView(child: FederationDirectory())),
+  );
+  await tester.pumpAndSettle();
+}
+
+void _expectOrder(WidgetTester tester, List<String> rows) {
+  final positions = [for (final id in rows) tester.getTopLeft(_key(id)).dy];
+  expect(positions, orderedEquals([...positions]..sort()));
+}
 
 Widget _directory(FederationFixture fixture) {
   final router = GoRouter(
@@ -29,6 +55,12 @@ Widget _directory(FederationFixture fixture) {
         builder: (_, state) =>
             Scaffold(body: PeerPage(uuid: state.pathParameters['uuid']!)),
       ),
+      GoRoute(
+        path: '/peers/instance',
+        builder: (_, state) => Scaffold(
+          body: InstancePage(url: state.uri.queryParameters['url']!),
+        ),
+      ),
     ],
   );
   addTearDown(router.dispose);
@@ -39,6 +71,105 @@ Widget _directory(FederationFixture fixture) {
 }
 
 void main() {
+  testWidgets('the favorite leads trust groups with cached counts and flags', (
+    tester,
+  ) async {
+    final fixture = FederationFixture(role: 'Admin');
+    fixture.model.federationPeers = [
+      _peer('pending', 'Pending', 500),
+      _peer('unknown', 'Trust', null),
+      _peer('blocked', 'Blocked', 900),
+      _peer('small', 'Trust', 10),
+      _peer('new', 'New', 300),
+      PeerHead(
+        uuid: 'large',
+        url: trustedPeer.url,
+        keyHash: remoteKey,
+        trust: 'Trust',
+        collectionStatus: 'Success',
+        lastSuccessDatetime: '2026-04-04T00:00:00Z',
+        portrait: InstancePortrait(
+          url: trustedPeer.url,
+          version: '1.7.9',
+          users: 123,
+          units: 45,
+          repos: 67,
+          datapipe: true,
+          federation: false,
+        ),
+      ),
+    ];
+    await _showPeers(tester, fixture);
+    _expectOrder(tester, [
+      'open:${fixture.model.target!.url}',
+      'peer:large',
+      'peer:small',
+      'peer:unknown',
+      'peer:new',
+      'peer:pending',
+      'peer:blocked',
+    ]);
+    final large = _key('peer:large');
+    expect(tester.getSize(large).height, closeTo(44, 1));
+    for (final value in ['123', '45', '67', '1.7.9', 'Yes']) {
+      expect(
+        find.descendant(of: large, matching: find.text(value)),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.byTooltip(
+        'DataPipe · enabled\nFederation · disabled\n'
+        'Notifications · unknown\nTelegram Bot · unknown',
+      ),
+      findsOneWidget,
+    );
+    expect(_key('network-column:lastChecked'), findsNothing);
+    expect(_key('network-column:firstSeen'), findsNothing);
+    expect(find.textContaining('04.04.2026'), findsNothing);
+    await tester.binding.setSurfaceSize(const Size(320, 800));
+    await tester.pumpAndSettle();
+    expect(_key('network-horizontal-scrollbar'), findsNothing);
+    expect(_key('network-column:trust'), findsOneWidget);
+    expect(_key('network-column:users'), findsOneWidget);
+    for (final value in ['Online', '1.7.9', 'Repos 67', 'Units 45']) {
+      expect(
+        find.descendant(of: large, matching: find.text(value)),
+        findsOneWidget,
+      );
+    }
+    expect(fixture.requests, isEmpty);
+  });
+
+  testWidgets('sorting all peers resets the page and Trust restores groups', (
+    tester,
+  ) async {
+    final fixture = FederationFixture();
+    fixture.model.federationPeers = [
+      _peer('new', 'New', 900),
+      for (var i = 1; i <= catalogPageSize; i++) _peer('site-$i', 'Trust', i),
+    ];
+    await _showPeers(tester, fixture);
+    final favorite = 'open:${fixture.model.target!.url}';
+    final newest = _key('peer:new');
+    const largestTrusted = 'peer:site-$catalogPageSize';
+    final users = _key('network-column:users');
+    expect(newest, findsNothing);
+    await tester.click(find.byTooltip('Next'));
+    expect(newest, findsOneWidget);
+    await tester.click(users);
+    _expectOrder(tester, ['peer:new', largestTrusted]);
+    expect(_key(favorite), findsNothing);
+    await tester.click(users);
+    expect(newest, findsNothing);
+    expect(_key(favorite), findsNothing);
+    _expectOrder(tester, ['peer:site-1', 'peer:site-2']);
+    await tester.click(_key('network-column:trust'));
+    _expectOrder(tester, [favorite, largestTrusted]);
+    expect(newest, findsNothing);
+    expect(fixture.requests, isEmpty);
+  });
+
   testWidgets(
     'a cached directory shows trusted totals, filters locally, and follows a Local gateway',
     (tester) async {
@@ -95,15 +226,14 @@ void main() {
       fixture.replies['GET /instance/dashboard/public/versions'] = (_) => {
         'version_history': null,
       };
-      for (final id in [peerId, 'local']) {
-        fixture.replies['POST /peers/$id/search-units'] = (_) => {
-          'count': 0,
-          'units': [],
-        };
-      }
       await tester.pumpWidget(_directory(fixture));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Search settings'), findsNothing);
+      expect(find.text('Instances · 17'), findsNothing);
+      expect(find.text('Trusted · 2'), findsNothing);
+      expect(find.text('This instance and trusted peers'), findsOneWidget);
+      expect(find.text('This instance only'), findsOneWidget);
+      expect(find.text('I/O'), findsOneWidget);
       for (final (tile, value) in [
         ('users', '321'),
         ('units', '40'),
@@ -132,15 +262,82 @@ void main() {
       expect(_key('peer:$peerId'), findsNothing);
       expect(fixture.routes, ['GET /instance/dashboard/public/versions']);
       await tester.click(_key('peer:local'));
+      expect(_key('peer-open-address'), findsNothing);
+      expect(find.text('Local · v1.7.0'), findsOneWidget);
+      expect(find.text('Lab'), findsOneWidget);
       expect(find.textContaining('lab@example.org'), findsOneWidget);
       expect(find.text(shortFingerprint(unlisted)), findsOneWidget);
       expect(find.text('Gateways'), findsOneWidget);
       expect(find.text('Poll'), findsNothing);
       await tester.click(find.text('other.example'));
       expect(find.text('Open by address'), findsOneWidget);
-      expect(fixture.routes.last, 'POST /peers/$peerId/search-units');
+      expect(fixture.routes, ['GET /instance/dashboard/public/versions']);
     },
   );
+
+  for (final trust in ['New', 'Pending']) {
+    testWidgets('a $trust address can be opened to make it a favorite', (
+      tester,
+    ) async {
+      final fixture = FederationFixture();
+      final peer = _peer('remote', trust, 12);
+      final url = canonicalInstanceUrl(peer.url);
+      fixture.model.federationPeers = [peer];
+      fixture.model.portraits[url] = InstancePortrait(
+        url: url,
+        version: '1.7.0',
+      );
+      fixture.replies['GET /instance/dashboard/public/versions'] = (_) => {};
+      await tester.pumpWidget(_directory(fixture));
+      await tester.pumpAndSettle();
+      await tester.click(_key('peer:remote'));
+      expect(find.byType(PeerSearch), findsNothing);
+      expect(_key('peer-portrait'), findsOneWidget);
+      expect(
+        tester.widget<CatalogButton>(_key('peer-open-address')).primary,
+        isTrue,
+      );
+      await tester.click(_key('peer-open-address'));
+      expect(tester.widget<InstancePage>(find.byType(InstancePage)).url, url);
+      final favorite = tester.widget<CatalogButton>(_key('instance-favorite'));
+      expect(favorite.label, 'Make favorite');
+      expect(favorite.primary, isTrue);
+      expect(favorite.onPressed, isNotNull);
+      expect(fixture.model.target!.url, devInstanceUrl);
+      expect(fixture.routes, ['GET /instance/dashboard/public/versions']);
+    });
+  }
+
+  testWidgets('the phone selector loads only the chosen peer section', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 740));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final fixture = FederationFixture();
+    for (final kind in ['units', 'users']) {
+      fixture.replies['POST /peers/$peerId/search-$kind'] = (_) => {
+        'count': 0,
+        kind: [],
+      };
+    }
+    await tester.pumpWidget(fixture.screen(const PeerPage(uuid: peerId)));
+    await tester.pumpAndSettle();
+    expect(_key('peer-portrait'), findsOneWidget);
+    expect(fixture.requests, isEmpty);
+    for (final section in ['Units', 'Users', 'Overview']) {
+      await tester.click(_key('peer-sections'));
+      await tester.click(find.text(section));
+      expect(
+        _key('peer-portrait'),
+        section == 'Overview' ? findsOneWidget : findsNothing,
+      );
+    }
+    expect(fixture.routes, [
+      'POST /peers/$peerId/search-units',
+      'POST /peers/$peerId/search-users',
+    ]);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'moderation can show blocked rows and a disabled federation hides remote searches',
@@ -171,7 +368,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Blocked · 1'), findsOneWidget);
+      expect(find.textContaining('Blocked · 1'), findsNothing);
       expect(find.textContaining('Federation is disabled'), findsOneWidget);
       await tester.click(find.byIcon(Icons.tune));
       await tester.click(find.widgetWithText(CatalogButton, 'Blocked'));
@@ -193,6 +390,62 @@ void main() {
       expect(fixture.requests, isEmpty);
     },
   );
+
+  testWidgets('a late peer search cannot populate a new session', (
+    tester,
+  ) async {
+    final fixture = FederationFixture();
+    final slow = Completer<Object?>();
+    fixture.replies['POST /peers/$peerId/search-units'] = (_) => slow.future;
+    await tester.pumpWidget(fixture.screen(const PeerPage(uuid: peerId)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Units'));
+    await tester.pump();
+    await tester.pump();
+    expect(fixture.requests, hasLength(1));
+    fixture.model.target!.token = 'another-session';
+    await tester.pumpWidget(fixture.screen(PeerPage(uuid: trustedPeer.uuid)));
+    slow.complete({
+      'count': 1,
+      'units': [
+        {'uuid': inputUnit, 'name': 'Old result'},
+      ],
+    });
+    await tester.pumpAndSettle();
+    expect(find.byType(PeerSearch), findsNothing);
+    expect(find.text('Old result'), findsNothing);
+    expect(fixture.requests, hasLength(1));
+  });
+
+  testWidgets('a background poll keeps the overview until a manual refresh', (
+    tester,
+  ) async {
+    final fixture = FederationFixture(role: 'Admin')..stubRefresh();
+    fixture.replies['POST /peers/$peerId/scan'] = (_) => http.Response('', 202);
+    fixture.replies['GET /peers'] = (_) => {
+      'count': 1,
+      'peers': [
+        {
+          'uuid': peerId,
+          'url': trustedPeer.url,
+          'instance_key_hash': remoteKey,
+          'trust_status': 'Trust',
+        },
+      ],
+    };
+    await tester.pumpWidget(fixture.screen(const PeerPage(uuid: peerId)));
+    await tester.pumpAndSettle();
+    await tester.click(_key('peer-action:scan'));
+    final message = find.text(
+      'Polling continues in the background. Refresh the profile later.',
+    );
+    expect(message, findsOneWidget);
+    expect(fixture.requests.single.url.queryParameters['wait'], 'true');
+    await tester.click(find.text('Refresh'));
+    expect(message, findsNothing);
+    expect(_key('peer-portrait'), findsOneWidget);
+    expect(fixture.requests, hasLength(3));
+  });
 
   testWidgets(
     'blocking needs a reason and a failed poll leaves the owner in control',
@@ -307,12 +560,9 @@ void main() {
           ],
         };
       };
-      await tester.pumpWidget(
-        fixture.screen(
-          SingleChildScrollView(child: PeerSearch(peer: trustedPeer)),
-        ),
-      );
+      await tester.pumpWidget(fixture.screen(const PeerPage(uuid: peerId)));
       await tester.pumpAndSettle();
+      await tester.click(find.text('Units'));
       await tester.click(find.byTooltip('Next'));
       expect(_key('peer-unit:row-2'), findsOneWidget);
       await tester.click(find.byTooltip('Previous'));
@@ -375,11 +625,7 @@ void main() {
           {'uuid': inputIo, 'name': 'power', 'type': 'Input'},
         ],
       };
-      await tester.pumpWidget(
-        fixture.screen(
-          SingleChildScrollView(child: PeerSearch(peer: trustedPeer)),
-        ),
-      );
+      await tester.pumpWidget(fixture.screen(const PeerPage(uuid: peerId)));
       await tester.pumpAndSettle();
       await tester.click(find.text('Users'));
       await tester.click(_key('peer-user:$proposalId'));

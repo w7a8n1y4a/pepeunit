@@ -304,12 +304,18 @@ class PepeunitApi {
     await _send('DELETE', '/peers/$uuid', token: token);
   }
 
-  Future<void> scanPeer(String token, String uuid) async {
-    await _send('POST', '/peers/$uuid/scan', token: token);
-  }
-
-  Future<void> scanAll(String token) async {
-    await _send('POST', '/peers/scan', token: token);
+  Future<bool> scanPeers(
+    String token, {
+    String? uuid,
+    required bool wait,
+  }) async {
+    final response = await _send(
+      'POST',
+      uuid == null ? '/peers/scan' : '/peers/$uuid/scan',
+      token: token,
+      query: wait ? {'wait': true} : null,
+    );
+    return response.statusCode != 202;
   }
 
   Future<void> register(String publicKeyBase64) async {

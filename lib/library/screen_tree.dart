@@ -1097,6 +1097,18 @@ const screenTree = <ScreenNode>[
     need: ScreenNeed.signedIn,
   ),
   ScreenNode(
+    '/peers/view/:uuid#peer-overview',
+    ScreenKind.cell,
+    'Обзор',
+    'Overview',
+  ),
+  ScreenNode(
+    '/peers/view/:uuid#moderation-refresh',
+    ScreenKind.cell,
+    'Обновить',
+    'Refresh',
+  ),
+  ScreenNode(
     '/peers/view/:uuid#manage-peer',
     ScreenKind.cell,
     'Управление',

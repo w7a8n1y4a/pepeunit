@@ -80,7 +80,7 @@ extension FederationSession on AppModel {
         current.url != peer.url) {
       return null;
     }
-    final portrait = portraitOf(url) ?? current.portrait;
+    final portrait = current.portrait ?? portraitOf(url);
     if (portrait != null &&
         (portrait.federation == false ||
             portrait.version.isNotEmpty &&
@@ -224,12 +224,9 @@ extension FederationSession on AppModel {
   }
 
   Future<void> managePeer(PeerHead peer, {bool delete = false}) async {
-    final current = delete ? _ownerTarget() : _staffTarget();
-    if (delete) {
-      await _api.deletePeer(_token, peer.uuid);
-    } else {
-      await _api.scanPeer(_token, peer.uuid);
-    }
+    if (!delete) return _scanPeers(peer.uuid);
+    final current = _ownerTarget();
+    await _api.deletePeer(_token, peer.uuid);
     if (identical(target, current)) await refreshFederation();
   }
 

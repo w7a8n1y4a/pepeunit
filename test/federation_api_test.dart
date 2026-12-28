@@ -113,6 +113,70 @@ void main() {
     ]);
   });
 
+  test(
+    'single and bulk polls refresh trusted cards and totals after completion',
+    () async {
+      final fixture = FederationFixture(role: 'Owner');
+      final model = fixture.model;
+      model.portraits[mainInstanceUrl] = const InstancePortrait(
+        url: mainInstanceUrl,
+        version: '1.6.1',
+        units: 3,
+      );
+      var units = 42;
+      fixture.replies['GET /federation/summary'] = (_) => {
+        'instance_key_hash': localKey,
+        'enabled': true,
+        'unit_count': units + 8,
+      };
+      fixture.replies['GET /peers'] = (_) => {
+        'total_count': 1,
+        'peers': [
+          {
+            'uuid': peerId,
+            'url': originOf(mainInstanceUrl),
+            'trust_status': 'Trust',
+            'instance_key_hash': remoteKey,
+            'state': {
+              'instance': {'version': '1.7.1'},
+              'state': {'unit_count': units},
+              'image_bin': 'AQID',
+            },
+          },
+        ],
+      };
+      for (final single in [true, false]) {
+        final path = single ? 'POST /peers/$peerId/scan' : 'POST /peers/scan';
+        final started = Completer<void>();
+        final done = Completer<void>();
+        fixture.replies[path] = (request) async {
+          expect(request.url.queryParameters, {'wait': 'true'});
+          started.complete();
+          await done.future;
+          return null;
+        };
+        final previous = model.portraitOf(mainInstanceUrl);
+        final index = fixture.requests.length;
+        final poll = single ? model.managePeer(trustedPeer) : model.scanAll();
+        await started.future;
+        expect(fixture.routes.skip(index), [path]);
+        expect(model.portraitOf(mainInstanceUrl), same(previous));
+        done.complete();
+        await poll;
+        expect(
+          fixture.routes.skip(index + 1),
+          unorderedEquals(['GET /peers', 'GET /federation/summary']),
+        );
+        expect(model.federationScanPending, isFalse);
+        expect(model.federationSummary?.units, units + 8);
+        expect(model.peerById(peerId)?.portrait?.units, units);
+        expect(model.portraitOf(mainInstanceUrl)?.units, units);
+        expect(model.iconOf(mainInstanceUrl), [1, 2, 3]);
+        units++;
+      }
+    },
+  );
+
   test('peer selection respects trust, role and local identity', () async {
     final fixture = FederationFixture();
     final model = fixture.model;

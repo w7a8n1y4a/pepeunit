@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../federation/directory.dart';
+import '../../hive/hex_scene.dart';
 import '../../instances/instance.dart';
 import '../../instances/portrait.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../network/network_chrome.dart';
-import '../network/network_row_avatar.dart';
+import '../workspace/app_shell.dart';
+import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
+import '../workspace/detail_tabs.dart';
 import '../workspace/workspace_dialog.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
@@ -188,10 +192,30 @@ class _PeerPageState extends State<PeerPage> {
               ),
       );
     }
+    final session = model.target!;
+    final searchable = peer.trusted && model.federationEnabled;
+    return _PeerWorkspace(
+      key: ValueKey((
+        session.url,
+        session.userUuid,
+        identityHashCode(session.token),
+        peer.uuid,
+        peer.keyHash,
+        searchable,
+      )),
+      peer: peer,
+      searchable: searchable,
+      failure: failure,
+      overview: _overview(model, peer),
+    );
+  }
+
+  Widget _overview(AppModel model, PeerHead peer) {
+    final language = model.vault.language;
+    String t(String ru, String en) => localized(language, ru, en);
     final portrait = peer.portrait;
     final owner = model.target!.ownsInstance;
     final staff = model.target!.managesPeers;
-    final connected = peer.connected;
     Widget button(
       String action,
       String label,
@@ -209,189 +233,148 @@ class _PeerPageState extends State<PeerPage> {
           ? null
           : () => _act(action, peer),
     );
-    return WorkspacePage(
-      title: peer.label,
-      subtitle: [
-        peer.local ? 'Local' : 'Global',
-        ?portrait?.version,
-        ?portrait?.license,
-      ].where((part) => part.isNotEmpty).join(' · '),
-      onBack: () => popOrHome(context),
-      actions: [
-        if (!peer.local && instanceSite(peer.url) != null)
-          CatalogButton(
-            label: t('Открыть по адресу', 'Open by address'),
-            icon: Icons.open_in_new,
-            hint: 'open-peer-url',
-            onPressed: () => context.push(
-              '/peers/instance?url=${Uri.encodeQueryComponent(canonicalInstanceUrl(peer.url))}',
+
+    final moderation = [
+      if (staff) ...[
+        if (!peer.blocked && model.federationEnabled)
+          button('scan', t('Опрос', 'Poll'), Icons.sync),
+        if (owner) ...[
+          if (peer.trust == 'Pending' && isFingerprint(peer.keyHash))
+            button(
+              'Trust',
+              t('Доверять', 'Trust'),
+              Icons.verified_user_outlined,
+            ),
+          if (peer.trusted || peer.blocked)
+            button(
+              'Pending',
+              peer.blocked
+                  ? t('Разблокировать', 'Unblock')
+                  : t('Отозвать доверие', 'Revoke trust'),
+              Icons.pause_circle_outline,
+            ),
+          if (!peer.blocked)
+            button(
+              'Blocked',
+              t('Блокировать', 'Block'),
+              Icons.block,
+              danger: true,
+            ),
+          button(
+            'delete',
+            t('Удалить', 'Delete'),
+            Icons.delete_outline,
+            danger: true,
+          ),
+        ],
+      ],
+    ];
+    return Column(
+      spacing: 14,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (portrait != null)
+          federationCounts(
+            language,
+            'peer',
+            users: portrait.users,
+            units: portrait.units,
+            topics: portrait.unitIos,
+            repos: portrait.repos,
+            internal: portrait.internalLinks,
+            external: portrait.externalLinks,
+          ),
+        DetailSection(
+          title: t('Федерация', 'Federation'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              Wrap(
+                spacing: 14,
+                runSpacing: 6,
+                children: [
+                  WorkspaceStatusText(
+                    label: peer.connected
+                        ? t('Прямой поток открыт', 'Direct stream open')
+                        : t('Нет прямого потока', 'No direct stream'),
+                    tone: peer.connected
+                        ? WorkspaceStatusTone.success
+                        : WorkspaceStatusTone.neutral,
+                  ),
+                  if (peer.lastPing case final ping?)
+                    Text('${ping.toStringAsFixed(1)} ${t('мс', 'ms')}'),
+                ],
+              ),
+              if (peer.keyHash.isNotEmpty) ...[
+                Text(
+                  t('Отпечаток ключа', 'Key fingerprint'),
+                  style: const TextStyle(color: workspaceSecondary),
+                ),
+                SelectableText(peer.keyHash),
+              ],
+              if (peer.blockReason case final reason?)
+                Text(_reasons(language)[reason] ?? reason),
+              if (peer.lastSuccessDatetime case final timestamp?)
+                Text('${t('Последний обмен', 'Last exchange')} · $timestamp'),
+              if (peer.collectionStatus case final status?)
+                Text(
+                  [
+                    switch (status) {
+                      'Success' => t('Успешно', 'Succeeded'),
+                      'Timeout' => t('Время ожидания истекло', 'Timed out'),
+                      'Blocking' => trustLabel(language, status),
+                      'Error' => t('Ошибка', 'Error'),
+                      _ => status,
+                    },
+                    ?peer.collectionError,
+                    '${t('Успешных подряд', 'Consecutive successes')} · ${peer.consecutiveSuccessCount}',
+                  ].join(' · '),
+                ),
+              if (moderation.isNotEmpty)
+                Wrap(spacing: 8, runSpacing: 6, children: moderation),
+            ],
+          ),
+        ),
+        if (peer.relays.isNotEmpty)
+          DetailSection(
+            title: t('Шлюзы', 'Gateways'),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [for (final hash in peer.relays) _gateway(model, hash)],
             ),
           ),
-        CatalogButton(
-          label: t('Обновить', 'Refresh'),
-          icon: Icons.refresh,
-          hint: 'moderation-refresh',
-          onPressed: model.moderationBusy ? null : model.refreshFederation,
-        ),
-      ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
-        children: [
-          if (failure != null) CatalogError(language: language, error: failure),
-          if (model.moderationBusy) const LinearProgressIndicator(minHeight: 2),
-          if (portrait != null)
-            federationCounts(
-              language,
-              'peer',
-              users: portrait.users,
-              units: portrait.units,
-              topics: portrait.unitIos,
-              repos: portrait.repos,
-              internal: portrait.internalLinks,
-              external: portrait.externalLinks,
-            ),
-          WorkspaceSurface(
-            padding: const EdgeInsets.all(14),
+        if (portrait != null &&
+            (portrait.name.isNotEmpty || portrait.description.isNotEmpty))
+          DetailSection(
+            title: t('Об инстансе', 'About this instance'),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
               children: [
-                Row(
-                  spacing: 12,
-                  children: [
-                    NetworkRowAvatar(
-                      size: 60,
-                      image: peer.image,
-                      icon: 'assets/icons/objects/instance.svg',
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 6,
-                        children: [
-                          Wrap(
-                            spacing: 14,
-                            runSpacing: 4,
-                            children: [
-                              WorkspaceStatusText(
-                                label: trustLabel(language, peer.trust),
-                                tone: trustStatusTone(peer.trust),
-                              ),
-                              WorkspaceStatusText(
-                                label: connected
-                                    ? t(
-                                        'Прямой поток открыт',
-                                        'Direct stream open',
-                                      )
-                                    : t(
-                                        'Нет прямого потока',
-                                        'No direct stream',
-                                      ),
-                                tone: connected
-                                    ? WorkspaceStatusTone.success
-                                    : WorkspaceStatusTone.neutral,
-                              ),
-                              if (peer.lastPing case final ping?)
-                                Text(
-                                  '${ping.toStringAsFixed(1)} ${t('мс', 'ms')}',
-                                ),
-                            ],
-                          ),
-                          if (peer.keyHash.isNotEmpty)
-                            SelectableText(peer.keyHash),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                if (peer.blockReason case final reason?)
-                  Text(_reasons(language)[reason] ?? reason),
-                if (peer.lastSuccessDatetime case final timestamp?)
-                  Text('${t('Последний обмен', 'Last exchange')} · $timestamp'),
-                if (peer.collectionStatus case final status?)
-                  Text(
-                    [
-                      status,
-                      ?peer.collectionError,
-                      '${t('Успешных подряд', 'Consecutive successes')} · ${peer.consecutiveSuccessCount}',
-                    ].join(' · '),
-                  ),
-                if (portrait != null &&
-                    (portrait.email.isNotEmpty ||
-                        portrait.telegramContact.isNotEmpty))
-                  SelectableText(
-                    [
-                      portrait.email,
-                      portrait.telegramContact,
-                    ].where((s) => s.isNotEmpty).join(' · '),
-                  ),
-                if (peer.relays.isNotEmpty)
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(t('Шлюзы', 'Gateways')),
-                      for (final hash in peer.relays) _gateway(model, hash),
-                    ],
-                  ),
-                if (staff)
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      if (!peer.blocked && model.federationEnabled)
-                        button('scan', t('Опрос', 'Poll'), Icons.sync),
-                      if (owner) ...[
-                        if (peer.trust == 'Pending' &&
-                            isFingerprint(peer.keyHash))
-                          button(
-                            'Trust',
-                            t('Доверять', 'Trust'),
-                            Icons.verified_user_outlined,
-                          ),
-                        if (peer.trusted || peer.blocked)
-                          button(
-                            'Pending',
-                            peer.blocked
-                                ? t('Разблокировать', 'Unblock')
-                                : t('Отозвать доверие', 'Revoke trust'),
-                            Icons.pause_circle_outline,
-                          ),
-                        if (!peer.blocked)
-                          button(
-                            'Blocked',
-                            t('Блокировать', 'Block'),
-                            Icons.block,
-                            danger: true,
-                          ),
-                        button(
-                          'delete',
-                          t('Удалить', 'Delete'),
-                          Icons.delete_outline,
-                          danger: true,
-                        ),
-                      ],
-                    ],
-                  ),
+                if (portrait.name.isNotEmpty) SelectableText(portrait.name),
+                if (portrait.description.isNotEmpty)
+                  SelectableText(portrait.description),
               ],
             ),
           ),
-          if (peer.trusted && model.federationEnabled)
-            DetailSection(
-              title: t('Поиск на инстансе', 'Search this instance'),
-              child: PeerSearch(
-                key: ValueKey((
-                  model.target?.url,
-                  model.target?.userUuid,
-                  peer.keyHash,
-                )),
-                peer: peer,
-              ),
+        if (portrait != null &&
+            (portrait.email.isNotEmpty || portrait.telegramContact.isNotEmpty))
+          DetailSection(
+            title: t('Контактная информация', 'Contact information'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                if (portrait.email.isNotEmpty) SelectableText(portrait.email),
+                if (portrait.telegramContact.isNotEmpty)
+                  SelectableText(portrait.telegramContact),
+              ],
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
@@ -406,5 +389,259 @@ class _PeerPageState extends State<PeerPage> {
             hint: 'federation-peer',
             onPressed: () => context.push('/peers/view/${peer.uuid}'),
           );
+  }
+}
+
+enum _Section { overview, units, users }
+
+class _PeerWorkspace extends StatefulWidget {
+  const _PeerWorkspace({
+    required this.peer,
+    required this.searchable,
+    required this.overview,
+    required this.failure,
+    super.key,
+  });
+
+  final PeerHead peer;
+  final bool searchable;
+  final Widget overview;
+  final String? failure;
+
+  @override
+  State<_PeerWorkspace> createState() => _PeerWorkspaceState();
+}
+
+class _PeerWorkspaceState extends State<_PeerWorkspace> {
+  final _scroll = ScrollController(keepScrollOffset: false);
+  WorkspaceScrollTargets? _targets;
+  var _section = _Section.overview;
+  PeerUser? _creator;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final targets = WorkspaceScrollTargets.maybeOf(context);
+    if (!identical(_targets, targets)) {
+      _targets?.unregister(_scroll);
+      _targets = targets;
+    }
+    targets?.register(_scroll, ModalRoute.of(context));
+  }
+
+  @override
+  void dispose() {
+    _targets?.unregister(_scroll);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _resetScroll() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _select(_Section section, {PeerUser? creator}) {
+    setState(() {
+      _section = section;
+      _creator = creator;
+    });
+    _resetScroll();
+  }
+
+  Widget _portrait(String language) {
+    final peer = widget.peer;
+    final portrait = peer.portrait;
+    return DetailPortrait(
+      key: const ValueKey('peer-portrait'),
+      portrait: AvatarEditor(
+        image: peer.image,
+        icon: 'assets/icons/objects/instance.svg',
+        language: language,
+        hint: 'instance-avatar',
+        editable: false,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          WorkspaceStatusText(
+            label: trustLabel(language, peer.trust),
+            tone: trustStatusTone(peer.trust),
+          ),
+          Text(
+            [
+              peer.local ? 'Local' : 'Global',
+              if (portrait != null && portrait.version.isNotEmpty)
+                'v${portrait.version}',
+            ].join(' · '),
+            style: const TextStyle(color: workspaceSecondary),
+          ),
+          if (portrait != null && portrait.license.isNotEmpty)
+            Text(
+              portrait.license,
+              style: const TextStyle(color: workspaceSecondary),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    final peer = widget.peer;
+    String t(String ru, String en) => localized(language, ru, en);
+    DetailTab<_Section> tab(
+      _Section section,
+      String label,
+      String icon,
+      IconData fallback,
+    ) => DetailTab(
+      value: section,
+      label: label,
+      hint: 'peer-${section.name}',
+      icon: fallback,
+      leading: SvgPicture.asset(
+        'assets/icons/$icon.svg',
+        width: 22,
+        height: 22,
+        colorFilter: ColorFilter.mode(
+          section == _section ? networkColor : hexMuted,
+          BlendMode.srcIn,
+        ),
+      ),
+      accent: section == _section ? networkColor : workspaceSecondary,
+    );
+    final tabs = DetailTabs<_Section>(
+      label: t('Раздел инстанса', 'Instance section'),
+      value: _section,
+      tabs: [
+        tab(
+          _Section.overview,
+          t('Обзор', 'Overview'),
+          'objects/instance',
+          Icons.info_outline,
+        ),
+        if (widget.searchable) ...[
+          tab(
+            _Section.units,
+            t('Аппараты', 'Units'),
+            'sections/micro',
+            Icons.devices,
+          ),
+          tab(
+            _Section.users,
+            t('Пользователи', 'Users'),
+            'objects/users',
+            Icons.people_outline,
+          ),
+        ],
+      ],
+      onChanged: _select,
+    );
+    final selector = widget.searchable
+        ? tabs.selector(
+            key: const ValueKey('peer-sections'),
+            hintColor: networkColor,
+          )
+        : null;
+    final portrait = _portrait(language);
+    final content = _section == _Section.overview
+        ? widget.overview
+        : PeerSearch(
+            key: ValueKey((_section, _creator?.uuid)),
+            peer: peer,
+            users: _section == _Section.users,
+            creator: _creator,
+            onCreatorChanged: (creator) =>
+                _select(_Section.units, creator: creator),
+            onNavigate: _resetScroll,
+          );
+    Widget body(bool compact) => Column(
+      spacing: 14,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.failure case final error?)
+          CatalogError(language: language, error: error),
+        if (model.moderationBusy) const LinearProgressIndicator(minHeight: 2),
+        if (model.federationScanPending)
+          WorkspaceStatusText(
+            label: t(
+              'Опрос продолжается в фоне. Обновите карточку позже.',
+              'Polling continues in the background. Refresh the profile later.',
+            ),
+            tone: WorkspaceStatusTone.pending,
+            live: true,
+          ),
+        if (compact && _section == _Section.overview) portrait,
+        content,
+      ],
+    );
+    final canOpen = !peer.local && instanceSite(peer.url) != null;
+    List<Widget> actions(bool compact) => [
+      CatalogButton(
+        label: t('Обновить', 'Refresh'),
+        icon: Icons.refresh,
+        hint: 'moderation-refresh',
+        iconOnly: compact,
+        onPressed: model.moderationBusy ? null : model.refreshFederation,
+      ),
+      if (canOpen)
+        CatalogButton(
+          key: const ValueKey('peer-open-address'),
+          label: t('Открыть по адресу', 'Open by address'),
+          icon: Icons.star_border_rounded,
+          hint: 'open-peer-url',
+          iconOnly: compact,
+          primary: true,
+          onPressed: () => context.push(
+            '/peers/instance?url=${Uri.encodeQueryComponent(canonicalInstanceUrl(peer.url))}',
+          ),
+        ),
+    ];
+    return LayoutBuilder(
+      builder: (context, viewport) {
+        final compact =
+            viewport.maxWidth < detailSideMinWidth || viewport.maxHeight < 300;
+        return WorkspacePage(
+          title: peer.label,
+          onBack: () => popOrHome(context),
+          actions: actions(false),
+          compactActions: actions(true),
+          scrollable: false,
+          contentBuilder: compact
+              ? (context, header, padding, _) => SingleChildScrollView(
+                  controller: _scroll,
+                  primary: false,
+                  padding: padding,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      header,
+                      if (selector != null) ...[
+                        selector,
+                        const SizedBox(height: 12),
+                      ],
+                      body(true),
+                    ],
+                  ),
+                )
+              : null,
+          child: compact
+              ? const SizedBox.shrink()
+              : DetailViewport(
+                  controller: _scroll,
+                  compactNavigation: selector,
+                  side: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [portrait, if (widget.searchable) tabs.sidebar()],
+                  ),
+                  content: (_, _, compact) => body(compact),
+                ),
+        );
+      },
+    );
   }
 }

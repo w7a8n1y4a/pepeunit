@@ -30,6 +30,8 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
   Future<PublicInstanceDashboard>? _dashboard;
   Future<List<NetworkVersionDay>?>? _versions;
   var _avatarRefresh = 0;
+  bool _refreshing = false;
+  var _order = const NetworkInstanceOrder.dashboard();
 
   @override
   void didChangeDependencies() {
@@ -42,20 +44,34 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
     if (_dashboardSession != session) {
       _dashboardSession = session;
       _loadOverview(model);
+      if (session?.$3 == true &&
+          model.ready &&
+          !model.networkBusy &&
+          !model.moderationBusy) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              session == _dashboardSession &&
+              !model.moderationBusy) {
+            model.refreshFederation();
+          }
+        });
+      }
     }
   }
 
-  List<PublicDashboardPeer> _rows(
+  List<NetworkInstanceRow> _rows(
     AppModel model,
     List<PublicDashboardPeer> report,
   ) {
     final rows = <String, PublicDashboardPeer>{
-      for (final url in model.visibleInstances())
-        url: PublicDashboardPeer.fromDirectory(
-          url,
-          peer: model.peers[url],
-          portrait: model.portraitOf(url),
-        ),
+      for (final url in model.visibleInstances(searched: _dashboardUrl != null))
+        if (_dashboardUrl != null ||
+            url.toLowerCase().contains(model.query.text.trim().toLowerCase()))
+          url: PublicDashboardPeer.fromDirectory(
+            url,
+            peer: model.peers[url],
+            portrait: model.portraitOf(url),
+          ),
     };
     for (final row in report) {
       final String url;
@@ -70,13 +86,29 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
         rows[url] = row;
       }
     }
-    return rows.values.toList();
+    return [
+      for (final entry in rows.entries)
+        NetworkInstanceRow.address(
+          entry.key,
+          entry.value,
+          favorite: entry.key == model.target?.url,
+        ),
+    ]..sort(_order.compare);
   }
 
-  void _refresh(AppModel model) {
-    if (_dashboardUrl == null) return;
+  Future<void> _refresh(AppModel model) async {
+    if (_refreshing) return;
+    if (_dashboardUrl == null) {
+      setState(() => _refreshing = true);
+      try {
+        await model.refreshPublicInstances();
+      } finally {
+        if (mounted) setState(() => _refreshing = false);
+      }
+      return;
+    }
     if (model.federationApiAvailable && model.signedIn) {
-      model.refreshFederation();
+      model.refreshTarget();
     }
     setState(() {
       _avatarRefresh++;
@@ -104,6 +136,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
       future: _dashboard,
       builder: (context, snapshot) {
         final loading =
+            _refreshing ||
             model.targetProfilePending ||
             snapshot.connectionState == ConnectionState.waiting;
         // A FutureBuilder keeps the previous instance's result when replaced.
@@ -119,16 +152,17 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
           onPressed: () => context.push('/peers/add'),
         );
         List<Widget> actions({bool compact = false}) => [
-          if (_dashboardUrl != null)
-            CatalogButton(
-              label: t('Обновить сводку', 'Refresh overview'),
-              icon: Icons.refresh,
-              hint: 'refresh-overview',
-              iconOnly: true,
-              onPressed: loading || model.moderationBusy
-                  ? null
-                  : () => _refresh(model),
-            ),
+          CatalogButton(
+            label: _dashboardUrl == null
+                ? t('Обновить инстансы', 'Refresh instances')
+                : t('Обновить сводку', 'Refresh overview'),
+            icon: Icons.refresh,
+            hint: 'refresh-overview',
+            iconOnly: true,
+            onPressed: loading || model.moderationBusy || model.networkBusy
+                ? null
+                : () => _refresh(model),
+          ),
           if (model.signedIn && target?.managesPeers == true)
             CatalogButton(
               label: t('Модерация', 'Moderation'),
@@ -197,31 +231,28 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
                     onChanged: model.setSearch,
                   ),
                   filters: [
-                    CatalogFilterGroup(
-                      label: t('Статус доверия', 'Trust status'),
-                      choices: [
-                        for (final status in trustStatuses)
-                          if (status != 'Blocking' || model.canSeeBlockedPeers)
-                            (
-                              label: trustLabel(language, status),
-                              selected: model.query.trust.contains(status),
-                              onTap: () => model.toggleTrust(status),
-                            ),
-                      ],
-                    ),
+                    if (_dashboardUrl != null)
+                      CatalogFilterGroup(
+                        label: t('Статус доверия', 'Trust status'),
+                        choices: [
+                          for (final status in trustStatuses)
+                            if (status != 'Blocking' ||
+                                model.canSeeBlockedPeers)
+                              (
+                                label: trustLabel(language, status),
+                                selected: model.query.trust.contains(status),
+                                onTap: () => model.toggleTrust(status),
+                              ),
+                        ],
+                      ),
                   ],
                   results: NetworkInstancesTable(
                     language: language,
-                    currentUrl: target?.url,
                     avatarRefresh: _avatarRefresh,
-                    peers: _rows(model, dashboard?.instances ?? const []),
-                    trustByUrl: {
-                      for (final peer in model.peers.values)
-                        peer.url: peer.trust,
-                    },
-                    open: (url) => context.push(
-                      '/peers/instance?url=${Uri.encodeQueryComponent(url)}',
-                    ),
+                    addressesOnly: _dashboardUrl == null,
+                    rows: _rows(model, dashboard?.instances ?? const []),
+                    order: _order,
+                    onSort: (order) => setState(() => _order = order),
                   ),
                 ),
               if (_versions case final future?)

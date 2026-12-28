@@ -12,18 +12,28 @@ import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 
 class PeerSearch extends StatefulWidget {
-  const PeerSearch({required this.peer, super.key});
+  const PeerSearch({
+    required this.peer,
+    required this.users,
+    required this.onCreatorChanged,
+    required this.onNavigate,
+    this.creator,
+    super.key,
+  });
 
   final PeerHead peer;
+  final bool users;
+  final PeerUser? creator;
+  final ValueChanged<PeerUser?> onCreatorChanged;
+  final VoidCallback onNavigate;
 
   @override
   State<PeerSearch> createState() => _PeerSearchState();
 }
 
 class _PeerSearchState extends State<PeerSearch> with PagedSearch<PeerSearch> {
-  bool _users = false, _byIo = false;
+  bool _byIo = false;
   String _text = '', _repository = '';
-  PeerUser? _creator;
   PeerUnit? _unit;
   PeerTopics? _topics;
   List<PeerUnit> _devices = const [];
@@ -39,19 +49,17 @@ class _PeerSearchState extends State<PeerSearch> with PagedSearch<PeerSearch> {
       model.federationEnabled &&
       model.peerById(widget.peer.uuid)?.trusted == true;
 
-  void _switch({bool users = false, PeerUser? creator, PeerUnit? unit}) {
+  void _showUnit(PeerUnit? unit) {
     setState(() {
-      _users = users;
-      _creator = creator;
       _unit = unit;
       _topics = null;
       _text = _repository = '';
       _byIo = false;
-      _people = const [];
       _devices = const [];
       _count = 0;
       _previous.clear();
     });
+    widget.onNavigate();
     retune();
   }
 
@@ -59,7 +67,7 @@ class _PeerSearchState extends State<PeerSearch> with PagedSearch<PeerSearch> {
   Future<VoidCallback> fetch(AppModel model) async {
     final peer = widget.peer.uuid;
     final unit = _unit;
-    final creator = _creator;
+    final creator = widget.creator;
     if (unit != null) {
       final result = await model.peerTopics(peer, unit.uuid);
       if (result.topics.isNotEmpty &&
@@ -72,7 +80,7 @@ class _PeerSearchState extends State<PeerSearch> with PagedSearch<PeerSearch> {
       }
       return () => _topics = result;
     }
-    if (_users) {
+    if (widget.users) {
       final page = await model.peerUsers(peer, _text, offset);
       return () {
         _count = page.count;
@@ -103,61 +111,48 @@ class _PeerSearchState extends State<PeerSearch> with PagedSearch<PeerSearch> {
     final model = AppScope.of(context);
     final language = model.vault.language;
     String t(String ru, String en) => localized(language, ru, en);
-    final creator = _creator;
+    final creator = widget.creator;
     final unit = _unit;
-    final users = t('Пользователи', 'Users');
-    final units = t('Аппараты', 'Units');
-    final length = _users ? _people.length : _devices.length;
+    final length = widget.users ? _people.length : _devices.length;
     return Column(
       spacing: 10,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            CatalogButton(
-              label: units,
-              icon: Icons.devices,
-              hint: 'peer-units',
-              selected: !_users && unit == null,
-              onPressed: () => _switch(),
-            ),
-            CatalogButton(
-              label: users,
-              icon: Icons.person_search_outlined,
-              hint: 'peer-users',
-              selected: _users,
-              onPressed: () => _switch(users: true),
-            ),
-            if (creator != null)
-              CatalogButton(
-                label: creator.label,
-                icon: Icons.close,
-                hint: 'clear-owner',
-                onPressed: () => _switch(),
-              ),
-            if (unit != null)
-              CatalogButton(
-                label: unit.name,
-                icon: Icons.arrow_back,
-                hint: 'back',
-                onPressed: () => _switch(creator: creator),
-              ),
-          ],
-        ),
+        if (creator != null || unit != null)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (creator != null)
+                CatalogButton(
+                  label: creator.label,
+                  icon: Icons.close,
+                  hint: 'clear-owner',
+                  onPressed: () => widget.onCreatorChanged(null),
+                ),
+              if (unit != null)
+                CatalogButton(
+                  label: unit.name,
+                  icon: Icons.arrow_back,
+                  hint: 'back',
+                  onPressed: () => _showUnit(null),
+                ),
+            ],
+          ),
         if (unit == null)
           CatalogPage(
             embedded: true,
-            title: _users ? users : units,
+            title: widget.users
+                ? t('Пользователи', 'Users')
+                : t('Аппараты', 'Units'),
             language: language,
             busy: loading,
             failure: failure,
             retry: load,
             search: CatalogSearchField(
-              key: ValueKey((_users, creator?.uuid, _byIo)),
+              key: ValueKey(_byIo),
               fieldKey: const ValueKey('peer-query'),
-              label: _users
+              label: widget.users
                   ? t(
                       'Логин, UUID или отпечаток',
                       'Login, UUID or key fingerprint',
@@ -172,7 +167,7 @@ class _PeerSearchState extends State<PeerSearch> with PagedSearch<PeerSearch> {
               },
             ),
             filters: [
-              if (!_users) ...[
+              if (!widget.users) ...[
                 CatalogSearchField(
                   fieldKey: const ValueKey('peer-repository'),
                   value: _repository,
@@ -224,7 +219,7 @@ class _PeerSearchState extends State<PeerSearch> with PagedSearch<PeerSearch> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 6,
                     children: [
-                      if (_users)
+                      if (widget.users)
                         for (final user in _people)
                           WorkspaceSurface(
                             child: ListTile(
@@ -239,7 +234,7 @@ class _PeerSearchState extends State<PeerSearch> with PagedSearch<PeerSearch> {
                                 '${user.uuid}\n${shortFingerprint(user.owner)}',
                               ),
                               trailing: const Icon(Icons.chevron_right),
-                              onTap: () => _switch(creator: user),
+                              onTap: () => widget.onCreatorChanged(user),
                             ),
                           )
                       else
@@ -263,8 +258,7 @@ class _PeerSearchState extends State<PeerSearch> with PagedSearch<PeerSearch> {
                                 ].join(' · '),
                               ),
                               trailing: const Icon(Icons.chevron_right),
-                              onTap: () =>
-                                  _switch(creator: creator, unit: device),
+                              onTap: () => _showUnit(device),
                             ),
                           ),
                     ],

@@ -502,16 +502,11 @@ void main() {
         ],
       };
     });
-    await tester.pumpWidget(
-      _wrap(
-        model,
-        SingleChildScrollView(
-          child: PeerSearch(peer: model.federationPeers.single),
-        ),
-      ),
-    );
+    await tester.pumpWidget(_wrap(model, const PeerPage(uuid: 'peer')));
     await tester.pumpAndSettle();
+    expect(calls, isEmpty);
     for (final finder in [
+      find.text('Аппараты'),
       find.text('Пользователи'),
       find.byKey(const ValueKey('peer-user:nika')),
       find.byKey(const ValueKey('peer-unit:$_inUnit')),

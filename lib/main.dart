@@ -62,6 +62,7 @@ import 'hive/hint.dart';
 import 'hive/hex_scene.dart';
 import 'hive/page_transition.dart';
 import 'hive/scroll_behavior.dart';
+import 'instances/instance.dart';
 import 'library/library.dart';
 import 'locale/languages.dart';
 import 'registry/registry_view.dart';
@@ -82,6 +83,17 @@ Future<void> main() async {
   GoRouter.optionURLReflectsImperativeAPIs = true;
   usePathUrlStrategy();
   WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb) {
+    runApp(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: ColoredBox(
+          color: sceneBackground,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ),
+    );
+  }
   var step = 'start';
   try {
     final model = AppModel(store: PlatformVaultStore());
@@ -234,7 +246,11 @@ class _PepeunitAppState extends State<PepeunitApp> {
         path: '/peers',
         redirect: (_, state) =>
             state.uri.path == '/peers' ? '/peers/search' : null,
-        builder: (context, state) => const NetworkPage(),
+        // A system Back from a deep link reveals the parent without running
+        // its redirect again.
+        builder: (context, state) => state.uri.path == '/peers'
+            ? const NetworkSearchPage(scope: workspaceListScope)
+            : const NetworkPage(),
         routes: [
           GoRoute(
             path: 'view/:uuid',
@@ -262,8 +278,21 @@ class _PepeunitAppState extends State<PepeunitApp> {
           ),
           GoRoute(
             path: 'instance',
+            redirect: (_, state) {
+              final query = state.uri.queryParameters;
+              final raw = query['url'] ?? '';
+              try {
+                final url = canonicalInstanceUrl(raw);
+                if (url == raw) return null;
+                return state.uri
+                    .replace(queryParameters: {...query, 'url': url})
+                    .toString();
+              } on Exception {
+                return workspaceSectionPath('peers');
+              }
+            },
             builder: (context, state) => InstancePage(
-              url: state.uri.queryParameters['url'] ?? '',
+              url: state.uri.queryParameters['url']!,
               initialSection:
                   state.uri.queryParameters['section'] ?? 'overview',
             ),
