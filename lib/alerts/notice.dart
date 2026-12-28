@@ -118,8 +118,16 @@ class Notice {
 
   bool get hasLog => type == 'IntegrationTests' && bigText.trim().isNotEmpty;
 
+  static final _exportResult = RegExp(
+    r'^\| *Result *\| *([0-9a-fA-F]{64}) *\|$',
+    multiLine: true,
+  );
+
   String? get exportKey {
     if (type != 'ExportAccount') return null;
+    final result = _exportResult.firstMatch(tableText);
+    if (result != null) return result.group(1);
+    // Older servers sent the archive name and key on separate lines.
     final value = bigText.trim().split('\n').last.trim();
     return RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(value) ? value : null;
   }

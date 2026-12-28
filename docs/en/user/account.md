@@ -56,9 +56,9 @@ On version 1.7, the profile also includes the interface language and UTC offset.
 
 On version 1.7, you can transfer your data in an encrypted archive of up to 10 MiB. The selected instance address appears at the top of the tab.
 
-1. Check the source instance address and select `Export archive`. The archive key arrives in a private notification. Export requires notifications to be enabled on the instance.
+1. Check the source instance address and select `Export archive`. Notifications must be enabled on the instance. Open the private `Account Export Key` notification and select `Copy key`. This copies only the 64 characters from the `Result` row.
 2. Set the destination instance as your [favorite](/user/network#favorite-instance) and open `Account` → `Account transfer`.
 3. Check the destination instance address. Select `Choose archive` and pick the `.cms` file.
-4. In the form that opens, enter the key from the notification and select `Import account`. Check your notifications for the result.
+4. Paste the key into the form and select `Import account`. A successful import notification lists the numbers of items restored. If repository checks fail, the `Result` rows identify the affected repositories and explain each failure. Fix the issues and try the import again.
 
 See [what the archive includes and how to switch units](/roadmap/federation#account-migration).

@@ -343,6 +343,101 @@ void main() {
     },
   );
 
+  testWidgets('archive notices copy the key alone and preserve import errors', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = call.arguments['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final key = 'aF' * 32;
+    final border = '+--------+${'-' * 66}+';
+    final exported =
+        '$border\n|                          Account Export Key                               |\n'
+        '$border\n| Result | $key |\n$border';
+    const failed =
+        '| Status | Error |\n| Result | owner/repo.git, tag v1.0 — Repository tag is no longer available |';
+    final api =
+        _NoticeApi(
+            notice: Notice.fromJson({
+              'uuid': 'export',
+              'type': 'ExportAccount',
+              'small_text': 'Account Export Key',
+              'table_text': exported,
+            }),
+          )
+          ..rows.add(
+            Notice.fromJson({
+              'uuid': 'import',
+              'type': 'ImportAccount',
+              'small_text': 'ImportAccount: Error',
+              'table_text': failed,
+            }),
+          );
+    final model = await _signedIn(api);
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: AlertsPage(scope: searchScaleTick)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Account Export Key'), findsOneWidget);
+    expect(find.text('Экспорт аккаунта'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('notice:export')));
+    await tester.pumpAndSettle();
+    expect(find.text(exported), findsOneWidget);
+    expect(copied, isNull);
+    await tester.tap(find.text('Скопировать ключ'));
+    await tester.pumpAndSettle();
+    expect(copied, key);
+    await tester.tap(find.byKey(const ValueKey('notice:import')));
+    await tester.pumpAndSettle();
+    expect(find.text(failed), findsOneWidget);
+    expect(find.text('Скопировать ключ'), findsNothing);
+    await tester.tap(find.text('Скопировать'));
+    await tester.pumpAndSettle();
+    expect(copied, failed);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('legacy export keys hide the archive name', (tester) async {
+    final key = 'b7' * 32;
+    final model = await _signedIn(
+      _NoticeApi(
+        notice: Notice.fromJson({
+          'uuid': 'legacy',
+          'type': 'ExportAccount',
+          'small_text': 'Account export key',
+          'table_text': '| Archive | old.cms |\n| Key | $key |',
+          'big_text': 'old.cms\n$key',
+        }),
+      ),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: AlertsPage(scope: searchScaleTick)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('notice:legacy')));
+    await tester.pumpAndSettle();
+    expect(find.text('Account Export Key'), findsOneWidget);
+    expect(find.textContaining('old.cms'), findsNothing);
+    expect(find.text(key), findsOneWidget);
+    expect(find.text('Скопировать ключ'), findsOneWidget);
+  });
+
   testWidgets('copy and a tap on the table leave the notice open', (
     tester,
   ) async {

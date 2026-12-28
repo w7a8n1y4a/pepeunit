@@ -272,8 +272,11 @@ class _AlertsPageState extends State<AlertsPage> {
 
   Widget _noticeCard(AppModel model, Notice notice, int index) {
     final language = model.vault.language;
-    final title = noticeTypeLabel(language, notice.type);
-    final summary = noticeSummary(language, notice);
+    final showsKey = notice.exportKey != null;
+    final title = showsKey
+        ? 'Account Export Key'
+        : noticeTypeLabel(language, notice.type);
+    final summary = showsKey ? '' : noticeSummary(language, notice);
     final peer = notice.peer;
     final status = noticeStatusLabel(language, read: notice.isRead);
     final selected = notice.uuid == _open?.uuid;
@@ -393,10 +396,7 @@ class _AlertsPageState extends State<AlertsPage> {
                       error: failure,
                       retry: () => _openNotice(notice),
                     ),
-                  if (_noticeText(notice).isNotEmpty)
-                    WorkspaceSelection(
-                      Text(_noticeText(notice), style: codeMono(13)),
-                    ),
+                  if (_noticeText(notice).isNotEmpty) _noticeBody(notice),
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,
@@ -502,8 +502,25 @@ class _AlertsPageState extends State<AlertsPage> {
     );
   }
 
+  Widget _noticeBody(Notice notice) {
+    final text = _noticeText(notice);
+    final content = WorkspaceSelection(Text(text, style: codeMono(13)));
+    if (text == notice.tableText &&
+        (notice.type == 'ExportAccount' || notice.type == 'ImportAccount')) {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: content,
+      );
+    }
+    return content;
+  }
+
   String _noticeText(Notice notice) {
-    if (notice.hasLog || notice.exportKey != null) return notice.bigText;
+    if (notice.hasLog) return notice.bigText;
+    if (notice.exportKey case final key?
+        when notice.bigText.trim().isNotEmpty) {
+      return key;
+    }
     if (notice.tableText.isNotEmpty) return notice.tableText;
     final language = AppScope.of(context).vault.language;
     final summary = noticeSummary(language, notice);

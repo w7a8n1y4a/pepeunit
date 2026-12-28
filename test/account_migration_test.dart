@@ -31,6 +31,16 @@ void main() {
     );
   });
 
+  test('only an exact export Result cell exposes a key', () {
+    Notice result(String type, String value) =>
+        Notice.fromJson({'type': type, 'table_text': '| Result | $value |'});
+    expect(result('ExportAccount', key).copyWith(isRead: true).exportKey, key);
+    for (final value in [key.substring(1), '${key}0', 'error $key', 'gg' * 32]) {
+      expect(result('ExportAccount', value).exportKey, isNull);
+    }
+    expect(result('ImportAccount', key).exportKey, isNull);
+  });
+
   test('account archive downloads bytes and only submits the key in multipart data', () async {
     final api = PepeunitApi(
       origin,
