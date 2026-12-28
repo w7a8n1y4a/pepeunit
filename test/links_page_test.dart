@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/federation/links_page.dart';
+import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/workspace_dialog.dart';
 import 'package:pepeunit_client/main.dart';
 
@@ -16,7 +17,11 @@ const _row = {
   'input_topic_name': 'set_temperature',
 };
 
-Future<void> _display(WidgetTester tester, FederationFixture fixture) async {
+Future<void> _display(
+  WidgetTester tester,
+  FederationFixture fixture, {
+  String route = '/links',
+}) async {
   final font = FontLoader('OpenGost Type B')
     ..addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf'));
   await font.load();
@@ -25,7 +30,7 @@ Future<void> _display(WidgetTester tester, FederationFixture fixture) async {
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
   final platform = tester.binding.platformDispatcher;
-  platform.defaultRouteNameTestValue = '/links';
+  platform.defaultRouteNameTestValue = route;
   addTearDown(platform.clearDefaultRouteNameTestValue);
   fixture.model.vault.language = 'ru';
   await tester.pumpWidget(
@@ -59,10 +64,15 @@ void main() {
       final remove = find.byKey(const ValueKey('link-remove:row-0'));
       expect(tester.getSize(first).height, lessThan(65));
       expect(tester.getCenter(remove).dy, tester.getCenter(first).dy);
-      expect(
-        tester.getCenter(find.text('Все')).dy,
-        tester.getCenter(find.byTooltip('Следующие')).dy,
-      );
+      final filters = find.byKey(const ValueKey('links-filters'));
+      final refresh = find.byKey(const ValueKey('links-refresh'));
+      final next = find.byTooltip('Следующие');
+      expect(find.text('Все'), findsNothing);
+      expect(find.text('Фильтры'), findsOneWidget);
+      expect(find.text('Обновить'), findsOneWidget);
+      expect(tester.widget<CatalogButton>(filters).selected, isFalse);
+      expect(tester.getCenter(filters).dy, tester.getCenter(next).dy);
+      expect(tester.getCenter(refresh).dy, tester.getCenter(next).dy);
       expect(
         tester.getBottomLeft(find.byKey(const ValueKey('connection:row-9'))).dy,
         lessThan(900),
@@ -72,7 +82,20 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(tester.getTopRight(remove).dx, lessThan(width));
+        expect(tester.getCenter(filters).dy, tester.getCenter(next).dy);
+        expect(tester.getCenter(refresh).dy, tester.getCenter(next).dy);
+        if (width >= 390) {
+          expect(
+            tester.getCenter(find.byKey(const ValueKey('links-search'))).dy,
+            closeTo(tester.getCenter(filters).dy, 2),
+          );
+        }
       }
+      expect(tester.widget<CatalogButton>(filters).iconOnly, isTrue);
+      await tester.click(filters);
+      expect(find.text('Все'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.click(filters);
       await tester.click(remove);
       expect(find.text('Удалить связь?'), findsOneWidget);
       expect(find.text('Выход · Термометр · temperature'), findsOneWidget);
@@ -80,6 +103,28 @@ void main() {
       expect(fixture.requests, hasLength(1));
     },
   );
+
+  testWidgets('a notification opens proposals and refresh keeps that filter', (
+    tester,
+  ) async {
+    final fixture = FederationFixture();
+    fixture.replies['GET /federation/links'] = (_) => {'count': 0, 'links': []};
+    await _display(tester, fixture, route: '/links?status=Pending');
+    final filters = find.byKey(const ValueKey('links-filters'));
+    final pending = find.byKey(const ValueKey('links-filter-pending'));
+    expect(fixture.requests.single.url.queryParameters['status'], 'Pending');
+    expect(tester.widget<CatalogButton>(filters).selected, isTrue);
+    expect(pending, findsNothing);
+    await tester.click(find.byKey(const ValueKey('links-refresh')));
+    expect(fixture.requests.last.url.queryParameters['status'], 'Pending');
+    await tester.click(filters);
+    expect(tester.widget<CatalogButton>(pending).selected, isTrue);
+    await tester.click(find.byKey(const ValueKey('links-filter-all')));
+    await tester.click(filters);
+    expect(tester.widget<CatalogButton>(filters).selected, isFalse);
+    expect(fixture.requests, hasLength(3));
+    expect(fixture.requests.last.url.queryParameters['status'], isNull);
+  });
 
   testWidgets(
     'external endpoint names are fetched on demand and checked against the contract',
@@ -126,7 +171,19 @@ void main() {
       };
       await tester.pumpWidget(fixture.screen(const LinksPage(topic: outputIo)));
       await tester.pumpAndSettle();
+      final filters = find.byKey(const ValueKey('links-filters'));
+      await tester.click(filters);
+      expect(
+        tester
+            .widget<CatalogButton>(
+              find.byKey(const ValueKey('links-filter-all')),
+            )
+            .selected,
+        isTrue,
+      );
       await tester.click(find.byKey(const ValueKey('links-filter-internal')));
+      await tester.click(filters);
+      expect(tester.widget<CatalogButton>(filters).selected, isTrue);
       await tester.click(find.byTooltip('Next'));
       expect(fixture.requests.last.url.queryParameters['offset'], '1');
       final field = find.byKey(const ValueKey('links-search'));
@@ -142,6 +199,7 @@ void main() {
         'search_string': 'Термометр',
         'unit_io_uuid': outputIo,
       });
+      await tester.click(filters);
       await tester.click(find.text('Proposals'));
       expect(fixture.requests.last.url.queryParameters['status'], 'Pending');
       expect(

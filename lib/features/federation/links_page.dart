@@ -71,6 +71,7 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
   int get _limit => AppScope.of(context).cappedLimit(25);
   int _count = 0;
   bool _saving = false;
+  bool _showFilters = false;
 
   bool get _busy => loading || _saving;
   String get _language => AppScope.of(context).vault.language;
@@ -284,6 +285,7 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
             )
           else ...[
             _toolbar(),
+            if (_showFilters) _filters(),
             if (widget.topic case final topic?)
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -335,9 +337,9 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
     return '${_t('Топик', 'Topic')} · ${shortFingerprint(topic)}';
   }
 
-  Widget _toolbar() {
-    final limit = _limit;
-    final filters = Wrap(
+  Widget _filters() => WorkspaceSurface(
+    padding: const EdgeInsets.all(14),
+    child: Wrap(
       spacing: 6,
       runSpacing: 6,
       children: [
@@ -350,7 +352,7 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
           CatalogButton(
             key: ValueKey('links-filter-${view.name}'),
             label: label,
-            padding: const EdgeInsets.symmetric(horizontal: 7),
+            icon: _view == view ? Icons.check : Icons.circle_outlined,
             selected: _view == view,
             hint: 'link-type',
             onPressed: _saving
@@ -365,7 +367,30 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
                   },
           ),
       ],
-    );
+    ),
+  );
+
+  Widget _toolbar() {
+    final limit = _limit;
+    List<Widget> controls(bool compact) => [
+      CatalogButton(
+        key: const ValueKey('links-filters'),
+        label: _t('Фильтры', 'Filters'),
+        icon: Icons.tune,
+        hint: 'catalog-filters',
+        iconOnly: compact,
+        selected: _showFilters || _view != _View.all,
+        onPressed: () => setState(() => _showFilters = !_showFilters),
+      ),
+      CatalogButton(
+        key: const ValueKey('links-refresh'),
+        label: _t('Обновить', 'Refresh'),
+        icon: Icons.refresh,
+        hint: 'links-refresh',
+        iconOnly: compact,
+        onPressed: _busy ? null : load,
+      ),
+    ];
     final search = CatalogSearchField(
       fieldKey: const ValueKey('links-search'),
       label: _t('Поиск по названию аппарата', 'Search by device name'),
@@ -385,46 +410,14 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
       onStep: (direction) =>
           step(direction, limit: limit, count: _count, capacity: limit),
     );
-    final refresh = CatalogButton(
-      label: _t('Обновить', 'Refresh'),
-      icon: Icons.refresh,
-      hint: 'links-refresh',
-      iconOnly: true,
-      onPressed: _busy ? null : load,
-    );
     return LayoutBuilder(
       builder: (context, bounds) {
         final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-        if (bounds.maxWidth >= 900 * scale) {
-          return Row(
-            spacing: 10,
-            children: [
-              Expanded(
-                flex: 5,
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: search,
-                ),
-              ),
-              filters,
-              const Spacer(),
-              pagination,
-              refresh,
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            CatalogToolbar(
-              search: search,
-              controls: [refresh],
-              compactControls: [refresh],
-              pagination: pagination,
-            ),
-            filters,
-          ],
+        return CatalogToolbar(
+          search: search,
+          controls: controls(bounds.maxWidth < 720 * scale),
+          compactControls: controls(true),
+          pagination: pagination,
         );
       },
     );

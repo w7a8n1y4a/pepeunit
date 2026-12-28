@@ -58,10 +58,6 @@ class ContractPanel extends StatelessWidget {
                 )
               : Column(spacing: 10, children: [output, input]),
         ),
-        ExpansionTile(
-          title: Text(t('Текст для подписи', 'Text to sign')),
-          children: [SelectableText(contract.payload)],
-        ),
       ],
     );
   }

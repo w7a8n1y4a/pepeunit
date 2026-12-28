@@ -680,6 +680,8 @@ void main() {
       }
       expect(sent, 0);
       expect(find.textContaining(_proposal), findsOneWidget);
+      expect(find.text('Текст для подписи'), findsNothing);
+      expect(find.text(payload), findsNothing);
       await tester.ensureVisible(find.text('Подписать и отправить'));
       await tester.tap(find.text('Подписать и отправить'));
       await tester.pumpAndSettle();

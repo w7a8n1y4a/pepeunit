@@ -978,6 +978,7 @@ const screenTree = <ScreenNode>[
     'Мои аппараты',
     'My devices',
   ),
+  ScreenNode('/links#catalog-filters', ScreenKind.cell, 'Фильтры', 'Filters'),
   ScreenNode('/links#link-type', ScreenKind.cell, 'Тип связи', 'Link type'),
   ScreenNode('/links#links-refresh', ScreenKind.cell, 'Обновить', 'Refresh'),
   ScreenNode(
