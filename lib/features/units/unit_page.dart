@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../account/icon_file.dart';
+import '../../account/avatar_image.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_order.dart';
 import '../../hive/hex_scene.dart';
@@ -507,9 +507,9 @@ class _UnitPageState extends State<UnitPage> {
     spacing: 5,
     children: [
       if (owned)
-        const Text(
-          'PNG · $iconSide × $iconSide',
-          style: TextStyle(color: workspaceSecondary),
+        Text(
+          avatarFormats(language),
+          style: const TextStyle(color: workspaceSecondary),
         ),
       if (!AppScope.of(context).federationApiAvailable)
         WorkspaceStatusText(

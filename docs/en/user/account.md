@@ -27,7 +27,7 @@ To share your account ID, select `Copy hash`. This copies the full SHA-256 finge
 
 `My data` shows counts of your units, active links, repositories, and dashboards on your favorite instance. Select `Refresh statistics` to update the counts. All counts show zero when you have no favorite instance. A dash means the count is unavailable.
 
-To change your avatar, select it or drop a 192 × 192 pixel PNG onto it. On a wide screen, the avatar is on the left. On a phone, open the `Overview` tab.
+On a wide screen, the avatar is on the left. On a phone, open the `Overview` tab. Select the avatar or drop a square PNG, JPEG or WebP image onto it. The source file can be up to 16 MiB and 4096 × 4096 pixels. The app scales the entire image to a 192 × 192 PNG without cropping. The resulting avatar must fit within 128 KiB.
 
 ### Settings
 

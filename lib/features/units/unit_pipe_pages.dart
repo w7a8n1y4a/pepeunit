@@ -20,6 +20,7 @@ import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_switch.dart';
 import 'unit_pipe_editor_page.dart';
 import 'units_chrome.dart';
 
@@ -248,7 +249,7 @@ class _UnitPipePageState extends State<UnitPipePage> {
       id: 'node-pipe-flag',
       title: title,
       color: unitPipeColor,
-      child: SwitchListTile(
+      child: WorkspaceSwitch(
         contentPadding: EdgeInsets.zero,
         dense: _embedded,
         title: Text(title, style: Theme.of(context).textTheme.titleMedium),

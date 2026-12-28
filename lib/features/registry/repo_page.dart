@@ -18,7 +18,9 @@ import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/detail_tabs.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_switch.dart';
 import 'credentials_page.dart';
+import 'repo_firmware.dart';
 
 class RepoPage extends StatefulWidget {
   const RepoPage({
@@ -131,45 +133,48 @@ class _RepoPageState extends State<RepoPage> {
       ],
       onChanged: showCredentials,
     );
+    List<Widget> actions(bool compact) => [
+      if (repo != null)
+        Semantics(
+          value: status,
+          child: CatalogButton(
+            label: label,
+            icon: Icons.sync,
+            iconOnly: compact,
+            hint: 'sync',
+            onPressed: _pending != null || _syncUntil != null ? null : _sync,
+          ),
+        ),
+      CatalogButton(
+        label: localized(language, 'Обновить', 'Refresh'),
+        icon: Icons.refresh,
+        iconOnly: compact,
+        hint: 'card',
+        onPressed: _loading || _pending != null ? null : _refresh,
+      ),
+      if (repo != null)
+        CatalogButton(
+          label: localized(language, 'Создать аппарат', 'Create unit'),
+          icon: Icons.add,
+          iconOnly: compact,
+          hint: 'unit',
+          primary: true,
+          onPressed:
+              !model.signedIn ||
+                  repo.creationBlocked ||
+                  _pending == 'block-creation'
+              ? null
+              : () =>
+                    context.push('/units/new?repo=${widget.uuid}', extra: repo),
+        ),
+    ];
     return WorkspacePage(
       title: title,
+      compactTitle: title.endsWith('/') ? null : title.split('/').last,
       onBack: () => popOrHome(context),
-      actions: [
-        if (repo != null) ...[
-          Semantics(
-            value: status,
-            child: CatalogButton(
-              label: label,
-              icon: Icons.sync,
-              hint: 'sync',
-              onPressed: _pending != null || _syncUntil != null ? null : _sync,
-            ),
-          ),
-        ],
-        CatalogButton(
-          label: localized(language, 'Обновить', 'Refresh'),
-          icon: Icons.refresh,
-          hint: 'card',
-          onPressed: _loading || _pending != null ? null : _refresh,
-        ),
-      ],
-      primaryAction: repo != null
-          ? CatalogButton(
-              label: localized(language, 'Создать аппарат', 'Create unit'),
-              icon: Icons.add,
-              hint: 'unit',
-              primary: true,
-              onPressed:
-                  !model.signedIn ||
-                      repo.creationBlocked ||
-                      _pending == 'block-creation'
-                  ? null
-                  : () => context.push(
-                      '/units/new?repo=${widget.uuid}',
-                      extra: repo,
-                    ),
-            )
-          : null,
+      actions: actions(false),
+      compactActions: actions(true),
+      preferActionWidth: true,
       scrollable: false,
       child: DetailViewport(
         controller: _contentScroll,
@@ -215,7 +220,7 @@ class _RepoPageState extends State<RepoPage> {
                   ),
                   color: workspaceSecondary,
                   child: WorkspaceSurface(
-                    child: SwitchListTile(
+                    child: WorkspaceSwitch(
                       key: const ValueKey('block-creation'),
                       title: Text(
                         localized(
@@ -253,7 +258,7 @@ class _RepoPageState extends State<RepoPage> {
                   child: CredentialsPage(uuid: widget.uuid, embedded: true),
                 )
               else ...[
-                _manifestDetails(repo, language),
+                RepoFirmware(repo: repo, language: language),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
@@ -339,75 +344,6 @@ class _RepoPageState extends State<RepoPage> {
   Widget _heading(BuildContext context, String label) => Semantics(
     header: true,
     child: Text(label, style: Theme.of(context).textTheme.titleLarge),
-  );
-
-  Widget _manifestDetails(RegistryRepo repo, String language) {
-    final manifest = repo.manifest;
-    return DetailSection(
-      title: localized(language, 'Прошивка', 'Firmware'),
-      child: manifest == null
-          ? Text(
-              repo.hasManifest
-                  ? localized(
-                      language,
-                      'Нет сведений для поиска',
-                      'Search information unavailable',
-                    )
-                  : localized(
-                      language,
-                      'Манифест не найден',
-                      'Manifest not found',
-                    ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
-              children: [
-                Wrap(
-                  spacing: 24,
-                  runSpacing: 8,
-                  children: [
-                    _manifestFact(
-                      localized(language, 'Название', 'Name'),
-                      manifest.name,
-                    ),
-                    _manifestFact(
-                      localized(language, 'Тип', 'Type'),
-                      manifest.type,
-                    ),
-                  ],
-                ),
-                if (manifest.description.trim().isNotEmpty)
-                  SelectableText(manifest.description),
-                if (manifest.platforms.isNotEmpty) ...[
-                  Text(
-                    localized(language, 'Платформы', 'Platforms'),
-                    style: const TextStyle(color: workspaceSecondary),
-                  ),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final platform in manifest.platforms)
-                        WorkspaceStatusText(label: platform, compact: true),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-    );
-  }
-
-  Widget _manifestFact(String label, String value) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 4,
-    children: [
-      Text(label, style: const TextStyle(color: workspaceSecondary)),
-      SelectableText(
-        value.isEmpty ? '—' : value,
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-    ],
   );
 
   Widget _syncTile(

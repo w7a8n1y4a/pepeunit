@@ -1,14 +1,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import '../locale/languages.dart';
-
 const iconSide = 192;
 const iconMaxBytes = 128 * 1024;
 
 const _png = <int>[137, 80, 78, 71, 13, 10, 26, 10];
 
-/// `empty`, `large`, `png`, or `size`. Null when the bytes can be an icon.
+/// Validate the stored PNG format after avatar conversion.
 String? iconProblem(Uint8List bytes) {
   if (bytes.isEmpty) return 'empty';
   if (bytes.length > iconMaxBytes) return 'large';
@@ -16,24 +14,6 @@ String? iconProblem(Uint8List bytes) {
   if (size == null) return 'png';
   if (size.$1 != iconSide || size.$2 != iconSide) return 'size';
   return null;
-}
-
-/// Phrase for an [iconProblem] code, plus `read` when the file cannot be opened.
-String? iconProblemText(String? code, String language) {
-  switch (code) {
-    case 'empty':
-      return localized(language, 'Файл пустой', 'The file is empty');
-    case 'large':
-      return localized(language, 'Картинка больше 128 КБ', 'The picture is larger than 128 KB');
-    case 'png':
-      return localized(language, 'Нужен файл PNG', 'A PNG file is required');
-    case 'size':
-      return localized(language, 'Нужен размер 192x192', 'The picture must be 192x192');
-    case 'read':
-      return localized(language, 'Не удалось прочитать файл', 'The file could not be read');
-    default:
-      return null;
-  }
 }
 
 Uint8List? iconBytes(String? encoded) {

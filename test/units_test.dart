@@ -19,6 +19,7 @@ import 'package:pepeunit_client/features/units/units_menu_page.dart';
 import 'package:pepeunit_client/features/units/units_page.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
+import 'package:pepeunit_client/features/workspace/workspace_switch.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/registry/repo.dart';
@@ -730,6 +731,13 @@ void main() {
         await tester.pumpAndSettle();
         final back = find.byKey(const ValueKey('workspace-back'));
         expect(back.hitTestable(), findsOneWidget);
+        final create = find.byWidgetPredicate(
+          (widget) => widget is CatalogButton && widget.hint == 'create',
+        );
+        expect(tester.widget<CatalogButton>(create).iconOnly, width == 360);
+        if (width == 360) {
+          expect(tester.getCenter(create).dy, tester.getCenter(back).dy);
+        }
         final before = tester.getTopLeft(back);
         await tester.ensureVisible(find.text('Выбрать файл релиза'));
         await tester.pumpAndSettle();
@@ -766,9 +774,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final autoUpdate = find.widgetWithText(SwitchListTile, 'Автообновление');
+    final autoUpdate = find.widgetWithText(WorkspaceSwitch, 'Автообновление');
     final asset = find.widgetWithText(TextButton, 'Выбрать файл релиза');
-    expect(tester.widget<SwitchListTile>(autoUpdate).value, isTrue);
+    expect(tester.widget<WorkspaceSwitch>(autoUpdate).value, isTrue);
     expect(tester.widget<TextButton>(asset).onPressed, isNotNull);
     expect(find.text('Выбрать версию'), findsNothing);
     expect(
@@ -779,7 +787,7 @@ void main() {
     await tester.ensureVisible(autoUpdate);
     await tester.tap(autoUpdate);
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(autoUpdate).value, isFalse);
+    expect(tester.widget<WorkspaceSwitch>(autoUpdate).value, isFalse);
     expect(find.text('Выбрать версию'), findsOneWidget);
     expect(tester.widget<TextButton>(asset).onPressed, isNull);
     expect(tester.takeException(), isNull);

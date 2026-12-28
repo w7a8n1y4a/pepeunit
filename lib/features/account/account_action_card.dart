@@ -94,7 +94,7 @@ class AccountActionCard extends StatelessWidget {
               onPressed: onPressed,
               style: TextButton.styleFrom(
                 minimumSize: const Size.fromHeight(204),
-                alignment: AlignmentDirectional.centerStart,
+                alignment: AlignmentDirectional.topStart,
                 padding: const EdgeInsets.all(20),
                 shape: const RoundedRectangleBorder(),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,

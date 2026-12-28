@@ -12,6 +12,7 @@ import '../../units/unit.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_switch.dart';
 import 'units_chrome.dart';
 
 class UnitIoSettingsPage extends StatefulWidget {
@@ -139,7 +140,7 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
                 id: 'node-rewrite',
                 title: rewrite,
                 color: unitIoTone(true),
-                child: SwitchListTile(
+                child: WorkspaceSwitch(
                   contentPadding: EdgeInsets.zero,
                   title: Text(rewrite),
                   value: _pendingRewrite ?? io.rewritable,

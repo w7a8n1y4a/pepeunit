@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/file_drop.dart';
 import 'package:pepeunit_client/instances/directory_user.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
@@ -27,9 +29,12 @@ import 'package:pepeunit_client/locale/time_zones.dart';
 import 'package:pepeunit_client/features/workspace/workspace_select.dart';
 import 'package:pepeunit_client/features/workspace/detail_layout.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/features/workspace/workspace_switch.dart';
 import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/features/account/account_profile_page.dart';
 import 'package:pepeunit_client/features/account/profile_preferences.dart';
+
+import 'support/avatar.dart';
 
 const _favorite = 'https://favorite.example.test$instancePath';
 const _other = 'https://other.example.test$instancePath';
@@ -74,7 +79,7 @@ void main() {
     expect(keyMarkFromBase64('%%%'), isNull);
   });
 
-  test('icon rules accept only a 192 png up to 128 KB', () {
+  test('the stored avatar must be a 192 PNG up to 128 KiB', () {
     expect(iconProblem(Uint8List(0)), 'empty');
     expect(iconProblem(Uint8List.fromList(const [1, 2, 3])), 'png');
     expect(iconProblem(_png(1, 1)), 'size');
@@ -770,7 +775,7 @@ void main() {
       expect((await store.read()).timeZone, '60');
 
       await tapVisible(
-        find.widgetWithText(SwitchListTile, 'Ежедневные сводки'),
+        find.widgetWithText(WorkspaceSwitch, 'Ежедневные сводки'),
       );
       expect((await store.read()).alerts.scheduled, isFalse);
       final hour = find
@@ -790,16 +795,37 @@ void main() {
 
       files.nextPick = Uint8List.fromList(const [1, 2, 3]);
       await tapVisible(avatar);
-      expect(find.text('A PNG file is required'), findsOneWidget);
+      expect(find.textContaining('Cannot open the image.'), findsOneWidget);
 
-      final png = _png(192, 192);
+      files.nextPick = _png(384, 192);
+      await tapVisible(avatar);
+      expect(find.textContaining('Choose a square image'), findsOneWidget);
+      expect(model.vault.iconPng, isNull);
+
+      final png = _png(384, 384);
       files.nextPick = png;
       await tester.tap(avatar);
-      await tester.pump();
-      await _until(tester, () => model.vault.iconPng != null);
-      await tester.pumpAndSettle();
-      expect(model.vault.iconPng, base64.encode(png));
-      expect(find.text('A PNG file is required'), findsNothing);
+      await waitForAvatar(tester, () => model.vault.iconPng != null);
+      expect(iconProblem(base64Decode(model.vault.iconPng!)), isNull);
+      expect(find.textContaining('Choose a square image'), findsNothing);
+      final firstAvatar = model.vault.iconPng;
+      final drop = find.ancestor(of: avatar, matching: find.byType(FileDrop));
+      tester
+          .widget<FileDrop>(drop)
+          .onDrop(
+            DropDoneDetails(
+              files: [
+                DropItemFile.fromData(
+                  base64Decode(losslessWebpAvatar),
+                  name: 'avatar.webp',
+                ),
+              ],
+              localPosition: Offset.zero,
+              globalPosition: Offset.zero,
+            ),
+          );
+      await waitForAvatar(tester, () => model.vault.iconPng != firstAvatar);
+      expect(iconProblem(base64Decode(model.vault.iconPng!)), isNull);
       expect(
         find.descendant(of: avatar, matching: find.byType(Image)),
         findsOneWidget,
@@ -892,7 +918,7 @@ void main() {
 
       expect(find.byType(AccountProfilePage), findsOneWidget);
       expect(
-        find.widgetWithText(SwitchListTile, 'Ежедневные сводки').hitTestable(),
+        find.widgetWithText(WorkspaceSwitch, 'Ежедневные сводки').hitTestable(),
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('profile-avatar')), findsNothing);

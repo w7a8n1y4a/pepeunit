@@ -54,23 +54,26 @@ class _InstancePeersPageState extends State<InstancePeersPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-            ),
-            Wrap(
+        LayoutBuilder(
+          builder: (context, bounds) {
+            final compact =
+                bounds.maxWidth < 560 * workspaceLabelScale(context);
+            return Row(
               spacing: 8,
-              runSpacing: 8,
               children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                ),
                 CatalogButton(
                   label: localized(language, 'Обновить список', 'Refresh list'),
                   icon: Icons.refresh,
+                  iconOnly: compact,
                   hint: 'moderation-refresh',
                   onPressed: refresh,
                 ),
@@ -82,13 +85,14 @@ class _InstancePeersPageState extends State<InstancePeersPage> {
                       'Add instance',
                     ),
                     icon: Icons.add,
+                    iconOnly: compact,
                     hint: 'moderation-add',
                     primary: true,
                     onPressed: () => context.push('/peers/track'),
                   ),
               ],
-            ),
-          ],
+            );
+          },
         ),
         if (model.federationApiAvailable)
           const FederationDirectory(moderation: true)

@@ -66,9 +66,10 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
     final problem = _form.problem(language, _name.text);
     final nameError = _edited ? problem?.issue : null;
     final canCreate = _ready && !_busy && problem == null;
-    final create = CatalogButton(
+    CatalogButton create({bool compact = false}) => CatalogButton(
       label: t('Создать', 'Create'),
       icon: Icons.add,
+      iconOnly: compact,
       hint: 'create',
       primary: true,
       busy: _busy,
@@ -133,8 +134,8 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
       title: t('Новый аппарат', 'New unit'),
       maxWidth: 880,
       onBack: () => popOrHome(context),
-      primaryAction: create,
-      compactActions: [create],
+      primaryAction: create(),
+      compactActions: [create(compact: true)],
       scrollable: false,
       child: SingleChildScrollView(
         child: Column(

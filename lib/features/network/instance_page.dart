@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../account/icon_file.dart';
+import '../../account/avatar_image.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
@@ -533,9 +533,9 @@ class _InstancePageState extends State<InstancePage> {
         spacing: 6,
         children: [
           if (owner)
-            const Text(
-              'PNG · $iconSide × $iconSide',
-              style: TextStyle(color: workspaceSecondary),
+            Text(
+              avatarFormats(language),
+              style: const TextStyle(color: workspaceSecondary),
             ),
           if (tag != null)
             WorkspaceStatusText(
@@ -1016,8 +1016,17 @@ class _InstancePageState extends State<InstancePage> {
       hint: 'instance-avatar',
       editable: owner,
       busy: _pending == 'avatar',
-      onPick: enabled ? () => _pickAvatar(model, language) : null,
-      onDrop: enabled ? (read) => _dropAvatar(model, language, read) : null,
+      onPick: enabled
+          ? () => _uploadAvatar(
+              model,
+              language,
+              () => pickAvatarFile(
+                model.files,
+                localized(language, 'Картинка инстанса', 'Instance picture'),
+              ),
+            )
+          : null,
+      onDrop: enabled ? (read) => _uploadAvatar(model, language, read) : null,
     );
   }
 
@@ -1160,57 +1169,26 @@ class _InstancePageState extends State<InstancePage> {
     danger: danger,
   );
 
-  Future<void> _pickAvatar(AppModel model, String language) async {
-    final session = model.target;
-    await _run('avatar', () async {
-      final bytes = await model.files.pick(
-        dialogTitle: localized(
-          language,
-          'Картинка инстанса',
-          'Instance picture',
-        ),
-      );
-      if (bytes != null && await _uploadAvatar(bytes, model, session)) {
-        _showAvatarSaved(language);
-      }
-    });
-  }
-
-  Future<void> _dropAvatar(
+  Future<void> _uploadAvatar(
     AppModel model,
     String language,
-    Future<Uint8List> Function() read,
+    Future<Uint8List?> Function() read,
   ) async {
     final session = model.target;
+    final token = session?.token;
+    bool current() =>
+        mounted &&
+        identical(session, model.target) &&
+        session?.token == token &&
+        session?.url == widget.url &&
+        session?.signedIn == true &&
+        session?.ownsInstance == true;
     await _run('avatar', () async {
-      final bytes = await read();
-      if (await _uploadAvatar(bytes, model, session)) {
-        _showAvatarSaved(language);
-      }
+      final png = await loadAvatar(read);
+      if (png == null || !current()) return;
+      await model.setInstanceIcon(png);
+      if (current()) _showAvatarSaved(language);
     });
-  }
-
-  Future<bool> _uploadAvatar(
-    Uint8List bytes,
-    AppModel model,
-    InstanceRecord? session,
-  ) async {
-    if (!mounted ||
-        !identical(session, model.target) ||
-        session?.url != widget.url ||
-        session?.signedIn != true ||
-        session?.ownsInstance != true) {
-      return false;
-    }
-    final problem = iconProblem(bytes);
-    if (problem != null) {
-      throw LocalFailure(
-        iconProblemText(problem, 'ru') ?? problem,
-        iconProblemText(problem, 'en') ?? problem,
-      );
-    }
-    await model.setInstanceIcon(bytes);
-    return mounted && identical(session, model.target);
   }
 
   void _showAvatarSaved(String language) {

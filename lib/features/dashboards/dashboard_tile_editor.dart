@@ -16,6 +16,7 @@ import '../code/editor_text_field.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
+import '../workspace/workspace_switch.dart';
 import 'dashboard_editor_chrome.dart';
 import 'dashboard_source_picker.dart';
 import 'dashboard_unit_picker.dart';
@@ -1020,7 +1021,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
           ? _t('Диапазон', 'Range')
           : _t('Единицы и диапазон', 'Units and range'),
       [
-        SwitchListTile(
+        WorkspaceSwitch(
           contentPadding: EdgeInsets.zero,
           dense: true,
           title: Text(
@@ -1181,7 +1182,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         ),
       ),
     if (_canShowTime)
-      SwitchListTile(
+      WorkspaceSwitch(
         title: Text(
           _type == 'timeseries'
               ? _t('Показывать время в подсказке', 'Show time in tooltip')
@@ -1193,7 +1194,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         onChanged: (value) => setState(() => _showTime = value),
       ),
     if (_canShowSource)
-      SwitchListTile(
+      WorkspaceSwitch(
         title: Text(_t('Показывать источник', 'Show source')),
         value: _showSource,
         dense: true,

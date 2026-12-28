@@ -1,1 +1,1 @@
-Chooses a PNG avatar for the favorite instance. You can also drag an image onto the cell.
+Click the favorite instance’s avatar or drop a square PNG, JPEG or WebP image onto it.

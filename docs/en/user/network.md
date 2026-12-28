@@ -48,7 +48,7 @@ See [Roles](/development-pepeunit/mechanics/roles).
 
 Open the favorite instance and choose a section on the left. On a phone, use the section list above the content.
 
-- Owners can update the avatar in the overview. Click the picture or drop a 192 × 192 PNG onto it.
+- Owners can update the avatar in the overview. Click the picture or drop a square PNG, JPEG or WebP image onto it. The same limits apply as for the [account avatar](/user/account).
 - Open `Settings` in the left menu and choose a category above its fields. See [Instance settings](/deployment/instance-settings).
 - `Resources` shows usage for the last 1, 6, or 24 hours, estimated monthly traffic, and the share of the limit used. The measurements table and monthly traffic estimate are shown in this section. Use `Limits` to configure disk and network limits. [Monitoring](/deployment/monitoring).
 - `Commands`: `Tests`, `Poll neighbors`, `Update repositories`, `Update all units`, `Reboot`. The result arrives as a [notification](/user/alerts), and what each command does: [Operations and notifications](/development-pepeunit/mechanics/operations)

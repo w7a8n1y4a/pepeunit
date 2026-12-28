@@ -12,6 +12,7 @@ import '../../locale/languages.dart';
 import '../code/editor_text_field.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_switch.dart';
 
 Color? dashboardCommandColor(String? value) =>
     value != null && dashboardColorValid(value)
@@ -342,7 +343,7 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
           message: target,
           child: Semantics(
             label: target,
-            child: Switch(
+            child: WorkspaceSwitch(
               value: active,
               activeThumbColor:
                   dashboardCommandColor(buttons[1].color) ?? addColor,

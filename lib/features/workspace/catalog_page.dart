@@ -168,7 +168,8 @@ class CatalogToolbar extends StatelessWidget {
     builder: (context, bounds) {
       final width = bounds.maxWidth;
       final field = search;
-      final compact = compactControls != null && width < 560;
+      final labelScale = workspaceLabelScale(context);
+      final compact = compactControls != null && width < 560 * labelScale;
       if (field == null || width < 440 || compact) {
         final buttons = compact ? compactControls! : controls;
         final actions = [...buttons, ?pagination];
@@ -181,10 +182,7 @@ class CatalogToolbar extends StatelessWidget {
               buttons.length * _controlHeight +
               pageWidth +
               actions.length * _spacing;
-          final labelSize = MediaQuery.textScalerOf(context).scale(16);
-          final minimumSearchWidth =
-              _minimumSearchWidth *
-              (labelSize / 16).clamp(1.0, double.infinity);
+          final minimumSearchWidth = _minimumSearchWidth * labelScale;
           if (width - controlsWidth >= minimumSearchWidth) {
             return Row(
               spacing: _spacing,

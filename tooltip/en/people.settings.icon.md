@@ -1,1 +1,1 @@
-Choose a 192 × 192 pixel PNG or drop it onto your avatar.
+Choose a square PNG, JPEG or WebP image or drop it onto your avatar.

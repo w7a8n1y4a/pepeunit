@@ -11,6 +11,7 @@ import '../../locale/languages.dart';
 import '../secret_visibility.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
+import '../workspace/workspace_switch.dart';
 
 class InstanceSettingsContent extends StatefulWidget {
   const InstanceSettingsContent({required this.categoryId, super.key});
@@ -368,7 +369,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
         : null;
     final Widget input;
     if (field.kind == 'bool') {
-      input = Switch(
+      input = WorkspaceSwitch(
         value: current == true,
         activeThumbColor: addColor,
         onChanged: enabled && ready

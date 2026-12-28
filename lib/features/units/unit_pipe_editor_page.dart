@@ -165,6 +165,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
       subtitle: _io?.topic,
       onBack: _back,
       actions: [toolbar],
+      compactActions: [_toolbar(language, iconOnly: true)],
       child: content,
     );
   }
@@ -359,11 +360,11 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
     },
   );
 
-  Widget _toolbar(String language) => LayoutBuilder(
+  Widget _toolbar(String language, {bool iconOnly = false}) => LayoutBuilder(
     builder: (context, constraints) {
       final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-      final showIcons = constraints.maxWidth >= 380 * scale;
-      final compact = constraints.maxWidth < 300 * scale;
+      final showIcons = iconOnly || constraints.maxWidth >= 380 * scale;
+      final compact = iconOnly || constraints.maxWidth < 300 * scale;
       return Wrap(
         alignment: WrapAlignment.end,
         spacing: compact ? 4 : 8,
@@ -377,6 +378,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
             'button-pipe-check',
             _idle ? _checkTap : null,
             icon: showIcons ? Icons.check : null,
+            iconOnly: iconOnly,
             operation: 'check',
           ),
           _tool(
@@ -386,6 +388,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
             'button-pipe-save',
             _idle ? _save : null,
             icon: showIcons ? Icons.save_outlined : null,
+            iconOnly: iconOnly,
             operation: 'save',
             primary: true,
           ),
@@ -489,9 +492,11 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
     IconData? icon,
     String? operation,
     bool primary = false,
+    bool iconOnly = false,
   }) => CatalogButton(
     label: localized(language, ru, en),
     icon: icon,
+    iconOnly: iconOnly,
     hint: hint,
     onPressed: onTap,
     primary: primary,

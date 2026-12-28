@@ -160,36 +160,22 @@ class _RepositoryTagsPageState extends State<RepositoryTagsPage>
     String language,
     Widget search,
     CatalogPagination? pagination,
-  ) => LayoutBuilder(
-    builder: (context, constraints) {
-      final compact = constraints.maxWidth < 440;
-      final filter = CatalogButton(
-        label: localized(language, 'Фильтры', 'Filters'),
-        hint: 'catalog-filters',
-        icon: Icons.tune,
-        iconOnly: compact,
-        selected: _showFilters || _releasesOnly || _branch != widget.branch,
-        onPressed: () => setState(() => _showFilters = !_showFilters),
-      );
-      final narrow =
-          constraints.maxWidth < 296 ||
-          (compact && MediaQuery.textScalerOf(context).scale(16) > 22);
-      return narrow
-          ? CatalogToolbar(
-              search: search,
-              controls: [filter],
-              pagination: pagination,
-            )
-          : Row(
-              spacing: 8,
-              children: [
-                Expanded(child: search),
-                filter,
-                ?pagination,
-              ],
-            );
-    },
-  );
+  ) {
+    CatalogButton filter({bool compact = false}) => CatalogButton(
+      label: localized(language, 'Фильтры', 'Filters'),
+      hint: 'catalog-filters',
+      icon: Icons.tune,
+      iconOnly: compact,
+      selected: _showFilters || _releasesOnly || _branch != widget.branch,
+      onPressed: () => setState(() => _showFilters = !_showFilters),
+    );
+    return CatalogToolbar(
+      search: search,
+      controls: [filter()],
+      compactControls: [filter(compact: true)],
+      pagination: pagination,
+    );
+  }
 
   List<Widget> _filters(String language) {
     final branchLabel = localized(language, 'Ветка', 'Branch');

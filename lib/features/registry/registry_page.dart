@@ -41,28 +41,26 @@ class _RegistryPageState extends State<RegistryPage>
     final repositories = page?.repos ?? const <RegistryRepo>[];
     final count = page?.count ?? 0;
     final limit = model.cappedLimit(catalogPageSize);
+    final canAdd = !widget.forUnit && model.signedIn;
+    CatalogButton addRepository({bool compact = false}) => CatalogButton(
+      label: localized(language, 'Добавить репозиторий', 'Add repository'),
+      icon: Icons.add,
+      iconOnly: compact,
+      hint: 'catalog-create',
+      primary: true,
+      onPressed: () async {
+        await context.push('/registry/new');
+        if (mounted) retune();
+      },
+    );
     return CatalogPage(
       language: language,
       title: widget.forUnit
           ? localized(language, 'Выбор репозитория', 'Choose a repository')
           : localized(language, 'Репозитории', 'Repositories'),
       onBack: widget.forUnit ? () => givePick(context, null) : null,
-      primaryAction: !widget.forUnit && model.signedIn
-          ? CatalogButton(
-              label: localized(
-                language,
-                'Добавить репозиторий',
-                'Add repository',
-              ),
-              icon: Icons.add,
-              hint: 'catalog-create',
-              primary: true,
-              onPressed: () async {
-                await context.push('/registry/new');
-                if (mounted) retune();
-              },
-            )
-          : null,
+      primaryAction: canAdd ? addRepository() : null,
+      compactActions: canAdd ? [addRepository(compact: true)] : null,
       search: CatalogSearchField(
         label: localized(
           language,

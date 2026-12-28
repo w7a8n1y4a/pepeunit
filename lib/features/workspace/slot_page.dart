@@ -54,7 +54,13 @@ class SlotPageContent extends StatelessWidget {
       children: [
         for (final slot in errors) ...[_tile(slot), const SizedBox(height: 12)],
         if (card != null) ...[
-          _tile(card, summary: true),
+          LayoutBuilder(
+            builder: (context, bounds) => _tile(
+              card,
+              summary: true,
+              compact: bounds.maxWidth < 480 * workspaceLabelScale(context),
+            ),
+          ),
           const SizedBox(height: 16),
         ],
         if (controls.isNotEmpty) ...[
@@ -144,7 +150,12 @@ class SlotPageContent extends StatelessWidget {
     ),
   );
 
-  Widget _tile(HexSlot slot, {bool card = false, bool summary = false}) {
+  Widget _tile(
+    HexSlot slot, {
+    bool card = false,
+    bool summary = false,
+    bool compact = false,
+  }) {
     final activate = slot.enabled && slot.tappable && slot.body == null
         ? () => onTap(slot.id)
         : null;
@@ -219,7 +230,14 @@ class SlotPageContent extends StatelessWidget {
                     const SizedBox(width: 14),
                   ],
                   Expanded(child: text),
-                  if (summary && interactive)
+                  if (summary && interactive && compact)
+                    IconButton(
+                      onPressed: activate,
+                      tooltip: localized(language, 'Обновить', 'Refresh'),
+                      color: accent,
+                      icon: const Icon(Icons.refresh),
+                    )
+                  else if (summary && interactive)
                     Padding(
                       padding: const EdgeInsets.only(left: 12),
                       child: TextButton.icon(

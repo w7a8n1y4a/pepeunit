@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pepeunit_client/account/icon_file.dart';
 import 'package:pepeunit_client/account/key_file_port.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
@@ -18,6 +19,8 @@ import 'package:pepeunit_client/features/network/setting_category_page.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
+
+import 'support/avatar.dart';
 
 void main() {
   const patKey = 'pu_instance_github_token_pat';
@@ -328,7 +331,7 @@ void main() {
     font.addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf'));
     await font.load();
     final api = _SettingsApi();
-    final bytes = File('web/icons/Icon-192.png').readAsBytesSync();
+    final bytes = base64Decode(losslessWebpAvatar);
     final files = MemoryKeyFilePort()..nextPick = bytes;
     final model = AppModel(
       store: MemoryVaultStore(),
@@ -450,8 +453,8 @@ void main() {
     }
 
     await tester.tap(avatar);
-    await tester.pumpAndSettle();
-    expect(api.uploadedIcon, bytes);
+    await waitForAvatar(tester, () => api.uploadedIcon != null);
+    expect(iconProblem(api.uploadedIcon!), isNull);
     expect(find.text('Аватар сохранён'), findsOneWidget);
 
     target.role = 'Admin';

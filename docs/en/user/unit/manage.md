@@ -6,7 +6,7 @@ Section or action | What it does | Who can use it
 -- | -- | --
 `Overview` | Device state, selected firmware, and the latest update. Shows the operation guide and diagram from `unit.yml` when provided | Anyone who can see the Unit
 `Repository` | The link below the avatar opens the parent repository | Subject to repository access
-`Avatar` | Click the image to upload a 192 × 192 PNG | Creator
+`Avatar` | Select or drop a square PNG, JPEG or WebP image. The same limits apply as for the [account avatar](/user/account) | Creator
 `Installation` | The guide for the selected version and downloads for the [release asset, environment, and topic map](/developer/files/struct-archive-update) | Creator
 `Environment variables` | [.env editor](/user/unit/create-physic-unit#environment-variables) with one `KEY=value` per line | Creator
 `Inputs and outputs` | Lists [UnitIO](/user/unit/io). Topic search, direction filters, and page controls are above the list | Anyone who can see the Unit

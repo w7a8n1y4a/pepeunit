@@ -14,6 +14,7 @@ import 'package:pepeunit_client/features/dashboards/dashboard_tile_editor.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_unit_picker.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_visualization_picker.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/features/workspace/workspace_switch.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/units/unit.dart';
@@ -461,9 +462,9 @@ void main() {
       await _selectEditorTab(tester, 'settings');
       expect(deviceSearch, findsNothing);
       expect(latest, findsNothing);
-      expect(find.widgetWithText(SwitchListTile, 'Show time'), findsNothing);
+      expect(find.widgetWithText(WorkspaceSwitch, 'Show time'), findsNothing);
       expect(
-        find.widgetWithText(SwitchListTile, 'Show source'),
+        find.widgetWithText(WorkspaceSwitch, 'Show source'),
         findsOneWidget,
       );
       final chart = find.widgetWithText(TextButton, 'Histogram (distribution)');
@@ -474,10 +475,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(table);
       await tester.pumpAndSettle();
-      final showTime = find.widgetWithText(SwitchListTile, 'Show time');
-      final showSource = find.widgetWithText(SwitchListTile, 'Show source');
-      expect(tester.widget<SwitchListTile>(showTime).value, isTrue);
-      expect(tester.widget<SwitchListTile>(showSource).value, isFalse);
+      final showTime = find.widgetWithText(WorkspaceSwitch, 'Show time');
+      final showSource = find.widgetWithText(WorkspaceSwitch, 'Show source');
+      expect(tester.widget<WorkspaceSwitch>(showTime).value, isTrue);
+      expect(tester.widget<WorkspaceSwitch>(showSource).value, isFalse);
       await tester.ensureVisible(showTime);
       await tester.pumpAndSettle();
       await tester.tap(showTime);
@@ -495,8 +496,8 @@ void main() {
       await tester.tap(find.widgetWithText(ListTile, 'Logs'));
       await tester.pumpAndSettle();
       expect(previews.last.type, 'logs');
-      expect(tester.widget<SwitchListTile>(showTime).value, isFalse);
-      expect(tester.widget<SwitchListTile>(showSource).value, isTrue);
+      expect(tester.widget<WorkspaceSwitch>(showTime).value, isFalse);
+      expect(tester.widget<WorkspaceSwitch>(showSource).value, isTrue);
       await tester.ensureVisible(showTime);
       await tester.pumpAndSettle();
       await tester.tap(showTime);

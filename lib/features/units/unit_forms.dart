@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../account/icon_file.dart';
+import '../../account/avatar_image.dart';
 import '../../app_scope.dart';
 import '../../locale/failure.dart';
 import '../../navigation/back.dart';
@@ -481,8 +481,9 @@ class _UnitAvatarState extends State<UnitAvatar> {
           busy: _uploading,
           onPick: enabled
               ? () => _upload(
-                  () => model.files.pick(
-                    dialogTitle: localized(language, 'Аватар', 'Avatar'),
+                  () => pickAvatarFile(
+                    model.files,
+                    localized(language, 'Аватар', 'Avatar'),
                   ),
                 )
               : null,
@@ -508,16 +509,11 @@ class _UnitAvatarState extends State<UnitAvatar> {
       _failure = null;
     });
     try {
-      final bytes = await getBytes();
-      if (bytes == null || !current() || !widget.editable) return;
-      final problem = iconProblem(bytes);
-      if (problem != null) {
-        throw LocalFailure(
-          iconProblemText(problem, 'ru') ?? problem,
-          iconProblemText(problem, 'en') ?? problem,
-        );
+      final png = await loadAvatar(getBytes);
+      if (png == null || !current() || !widget.editable || !widget.enabled) {
+        return;
       }
-      await model.uploadEntityIcon(uuid, 'Unit', bytes);
+      await model.uploadEntityIcon(uuid, 'Unit', png);
       if (!current()) return;
       final updated = await model.readUnit(uuid);
       if (current()) widget.onSaved(updated);

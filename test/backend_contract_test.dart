@@ -23,6 +23,7 @@ import 'package:pepeunit_client/features/units/unit_io_settings_page.dart';
 import 'package:pepeunit_client/features/units/unit_forms.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/detail_layout.dart';
+import 'package:pepeunit_client/features/workspace/workspace_switch.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/instances/settings_catalog.dart';
@@ -1241,14 +1242,14 @@ void main() {
         ]);
         expect(tester.widget<CatalogButton>(private).selected, isTrue);
         final rewrite = find.widgetWithText(
-          SwitchListTile,
+          WorkspaceSwitch,
           'Разрешить перезапись входа',
         );
         if (input) {
-          expect(tester.widget<SwitchListTile>(rewrite).value, isFalse);
+          expect(tester.widget<WorkspaceSwitch>(rewrite).value, isFalse);
           await tester.tap(rewrite);
           await tester.pumpAndSettle();
-          expect(tester.widget<SwitchListTile>(rewrite).value, isTrue);
+          expect(tester.widget<WorkspaceSwitch>(rewrite).value, isTrue);
         } else {
           expect(rewrite, findsNothing);
         }

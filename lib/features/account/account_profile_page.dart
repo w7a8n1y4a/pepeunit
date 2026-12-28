@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../account/alerts.dart';
+import '../../account/avatar_image.dart';
 import '../../account/icon_file.dart';
 import '../../account/key_mark.dart';
 import '../../account/login_name.dart';
@@ -328,9 +328,9 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 8,
           children: [
-            const Text(
-              'PNG · $iconSide × $iconSide',
-              style: TextStyle(color: workspaceSecondary),
+            Text(
+              avatarFormats(language),
+              style: const TextStyle(color: workspaceSecondary),
             ),
             if (fingerprint != null)
               SelectableText(
@@ -341,10 +341,13 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                   fontSize: 12,
                 ),
               ),
-            if (iconProblemText(_avatarProblem, language) case final problem?)
+            if (_avatarProblem case final problem?)
               Semantics(
                 liveRegion: true,
-                child: Text(problem, style: const TextStyle(color: errorColor)),
+                child: Text(
+                  describeFailure(problem, language),
+                  style: const TextStyle(color: errorColor),
+                ),
               ),
           ],
         ),
@@ -655,12 +658,9 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
   Future<void> _pickAvatar() {
     final model = AppScope.of(context);
     return _changeAvatar(
-      () => model.files.pick(
-        dialogTitle: localized(
-          model.vault.language,
-          'Выбрать аватар',
-          'Choose an avatar',
-        ),
+      () => pickAvatarFile(
+        model.files,
+        localized(model.vault.language, 'Выбрать аватар', 'Choose an avatar'),
       ),
     );
   }
@@ -670,40 +670,18 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     final identity = model.vault.publicKey;
     await _run(_ProfileAction.avatar, () async {
       setState(() => _avatarProblem = null);
-      final Uint8List? bytes;
+      final Uint8List? png;
       try {
-        bytes = await getBytes();
-      } catch (_) {
-        if (mounted) setState(() => _avatarProblem = 'read');
+        png = await loadAvatar(getBytes);
+      } on LocalFailure catch (error) {
+        if (mounted && identity == model.vault.publicKey) {
+          setState(() => _avatarProblem = '$error');
+        }
         return;
       }
-      if (!mounted || bytes == null || identity != model.vault.publicKey) {
-        return;
-      }
-      final problem = iconProblem(bytes) ?? await _decodeAvatar(bytes);
-      if (!mounted || identity != model.vault.publicKey) return;
-      if (problem != null) {
-        setState(() => _avatarProblem = problem);
-        return;
-      }
-      await model.setIcon(bytes);
+      if (!mounted || png == null || identity != model.vault.publicKey) return;
+      await model.setIcon(png);
     });
-  }
-
-  Future<String?> _decodeAvatar(Uint8List bytes) async {
-    try {
-      final codec = await ui.instantiateImageCodec(bytes);
-      try {
-        final image = (await codec.getNextFrame()).image;
-        final correctSize = image.width == iconSide && image.height == iconSide;
-        image.dispose();
-        return correctSize ? null : 'size';
-      } finally {
-        codec.dispose();
-      }
-    } catch (_) {
-      return 'png';
-    }
   }
 
   Future<void> _download() {

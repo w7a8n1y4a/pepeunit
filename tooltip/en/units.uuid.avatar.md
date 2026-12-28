@@ -1,1 +1,1 @@
-Selects a PNG avatar for the Unit. You can also drag an image onto the cell.
+Click the Unit avatar or drop a square PNG, JPEG or WebP image onto it.

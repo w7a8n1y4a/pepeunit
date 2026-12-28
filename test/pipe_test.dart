@@ -20,6 +20,7 @@ import 'package:pepeunit_client/features/units/unit_io_list_page.dart';
 import 'package:pepeunit_client/features/units/unit_io_page.dart';
 import 'package:pepeunit_client/features/workspace/app_shell.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/features/workspace/workspace_switch.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/units/pipe.dart';
@@ -304,7 +305,7 @@ list:
 
     const actions = ['editor', 'data', 'import', 'export', 'clear'];
     final processing = find.widgetWithText(
-      SwitchListTile,
+      WorkspaceSwitch,
       'Обработка DataPipe',
     );
 
@@ -312,7 +313,7 @@ list:
       tester,
     ) async {
       final (_, api, _) = await open(tester, _PipeApi());
-      final flag = tester.widget<SwitchListTile>(processing);
+      final flag = tester.widget<WorkspaceSwitch>(processing);
       expect(flag.value, isFalse);
       expect(flag.onChanged, isNotNull);
       for (final id in actions) {
@@ -330,7 +331,7 @@ list:
       await tester.tap(processing);
       await tester.pumpAndSettle();
       expect(api.patch, {'is_data_pipe_active': true});
-      expect(tester.widget<SwitchListTile>(processing).value, isTrue);
+      expect(tester.widget<WorkspaceSwitch>(processing).value, isTrue);
       for (final id in actions) {
         expect(action(tester, id).onPressed, isNotNull, reason: id);
       }
@@ -731,6 +732,12 @@ list:
       final file = toolbarAction('file');
       expect(tester.widget<CatalogButton>(file).iconOnly, isTrue);
       expect(find.byTooltip('Файл YAML'), findsOneWidget);
+      expect(find.byTooltip('Проверить'), findsOneWidget);
+      expect(find.byTooltip('Сохранить'), findsOneWidget);
+      expect(
+        tester.getCenter(file).dy,
+        tester.getCenter(find.byKey(const ValueKey('workspace-back'))).dy,
+      );
       await tester.tap(file);
       await tester.pumpAndSettle();
       expect(find.text('Загрузить'), findsOneWidget);

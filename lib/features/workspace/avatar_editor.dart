@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../account/avatar_image.dart';
 import '../../account/icon_file.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
@@ -84,9 +85,14 @@ class _AvatarEditorState extends State<AvatarEditor> {
                     onHot: (value) => setState(() => _hot = value),
                     onDrop: (details) {
                       if (_hot) setState(() => _hot = false);
-                      if (details.files.isNotEmpty) {
-                        drop?.call(details.files.first.readAsBytes);
-                      }
+                      if (details.files.isEmpty) return;
+                      final file = details.files.first;
+                      drop?.call(() async {
+                        if (await file.length() > avatarMaxBytes) {
+                          throw avatarTooLarge;
+                        }
+                        return file.readAsBytes();
+                      });
                     },
                     child: HintTarget(
                       id: widget.hint,

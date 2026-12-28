@@ -9,6 +9,7 @@ import '../workspace/detail_layout.dart';
 import '../workspace/workspace_input.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
+import '../workspace/workspace_switch.dart';
 import 'unit_form_parts.dart';
 
 class UnitNameField extends StatelessWidget {
@@ -160,7 +161,7 @@ class UnitReleaseFields extends StatelessWidget {
               ),
             ),
     );
-    final mode = SwitchListTile(
+    final mode = WorkspaceSwitch(
       contentPadding: EdgeInsets.zero,
       title: Text(localized(language, 'Автообновление', 'Auto-update')),
       subtitle: Text(

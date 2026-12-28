@@ -11,6 +11,7 @@ import '../../locale/time_zones.dart';
 import '../workspace/workspace_input.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
+import '../workspace/workspace_switch.dart';
 
 class ProfileNotifications extends StatelessWidget {
   const ProfileNotifications({this.enabled = true, super.key});
@@ -119,7 +120,7 @@ class ProfileNotifications extends StatelessWidget {
       id: hint,
       title: title,
       color: workspaceSecondary,
-      child: SwitchListTile(
+      child: WorkspaceSwitch(
         contentPadding: const EdgeInsets.symmetric(horizontal: 2),
         title: Text(title),
         value: value,

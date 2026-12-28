@@ -15,6 +15,13 @@ const workspaceBorder = Color(0xFF414149);
 const workspaceSecondary = Color(0xFFC0C0C9);
 const workspaceFillOpacity = .84;
 
+/// Keep room for larger labels without shrinking the touch targets.
+double workspaceLabelScale(BuildContext context) =>
+    (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(
+      1.0,
+      double.infinity,
+    );
+
 void forwardWorkspaceWheel(
   ScrollController controller,
   PointerSignalEvent signal,
@@ -232,6 +239,7 @@ class WorkspacePage extends StatelessWidget {
   const WorkspacePage({
     required this.title,
     required this.child,
+    this.compactTitle,
     this.subtitle,
     this.subtitleContent,
     this.actions = const [],
@@ -250,6 +258,7 @@ class WorkspacePage extends StatelessWidget {
   });
 
   final String title;
+  final String? compactTitle;
   final String? subtitle;
   final Widget? subtitleContent;
   final List<Widget> actions;
@@ -287,8 +296,13 @@ class WorkspacePage extends StatelessWidget {
     Widget heading({bool compact = false}) => Semantics(
       header: true,
       child: Text(
-        title,
-        maxLines: dense || compact ? 1 : null,
+        compact ? compactTitle ?? title : title,
+        semanticsLabel: compact && compactTitle != null ? title : null,
+        maxLines: dense
+            ? 1
+            : compact
+            ? (compactTitle == null ? 1 : 2)
+            : null,
         overflow: dense || compact ? TextOverflow.ellipsis : null,
         style:
             (dense || compact
@@ -320,21 +334,25 @@ class WorkspacePage extends StatelessWidget {
                     )
                   : EdgeInsets.fromLTRB(gap, gap, gap, gap + 12 + bottom);
               final pageWidth = constraints.maxWidth.clamp(0.0, maxWidth);
+              final labelScale = workspaceLabelScale(context);
+              final compact =
+                  pageWidth < (preferActionWidth ? 560 : 740) * labelScale
+                  ? compactActions
+                  : null;
               final inlineActions =
+                  compact == null &&
                   headerActions.isNotEmpty &&
                   pageWidth >= (preferActionWidth ? 860 : 740);
               final separateActions =
+                  compact == null &&
                   preferActionWidth &&
                   headerActions.isNotEmpty &&
                   pageWidth >= 560 &&
                   !inlineActions;
-              final compact = inlineActions || separateActions
-                  ? null
-                  : compactActions;
               final header = heading();
               final innerWidth = pageWidth - padding.horizontal;
               const compactGap = 6.0;
-              const compactTitleWidth = 80.0;
+              final compactTitleWidth = innerWidth < 280 ? 48.0 : 80.0;
               const titleGap = 20.0;
               const minimumTitleWidth = 120.0;
               final actionRow = Wrap(
@@ -370,7 +388,14 @@ class WorkspacePage extends StatelessWidget {
                     Row(
                       spacing: compactGap,
                       children: [
-                        Expanded(child: heading(compact: true)),
+                        Expanded(
+                          child: Tooltip(
+                            message: title,
+                            triggerMode: TooltipTriggerMode.manual,
+                            excludeFromSemantics: true,
+                            child: heading(compact: true),
+                          ),
+                        ),
                         ConstrainedBox(
                           constraints: BoxConstraints(
                             maxWidth:

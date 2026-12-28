@@ -19,6 +19,8 @@ import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/registry/repo.dart';
 import 'package:pepeunit_client/units/unit.dart';
 
+import 'support/avatar.dart';
+
 void main() {
   testWidgets('the unit IO section can clear and restore all node directions', (
     tester,
@@ -142,12 +144,12 @@ void main() {
         (tester.widget<Image>(photo).image as MemoryImage).bytes;
     expect(tester.widget<UnitAvatar>(editor).unit.iconUuid, 'old-icon');
     expect(tester.getSize(picker), const Size.square(192));
-    expect(find.text('PNG · 192 × 192'), findsOneWidget);
+    expect(find.text('Квадратный PNG, JPEG или WebP'), findsOneWidget);
     expect(shownBytes(), original);
 
     await tester.ensureVisible(picker);
     await tester.tap(picker);
-    await tester.pumpAndSettle();
+    await waitForAvatar(tester, () => uploaded);
     expect(uploaded, isTrue);
     expect(tester.widget<UnitAvatar>(editor).unit.iconUuid, 'new-icon');
     expect(shownBytes(), replacement);
@@ -156,7 +158,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<UnitAvatar>(editor).editable, isFalse);
     expect(picker, findsNothing);
-    expect(find.text('PNG · 192 × 192'), findsNothing);
+    expect(find.text('Квадратный PNG, JPEG или WebP'), findsNothing);
     expect(shownBytes(), original);
     expect(tester.takeException(), isNull);
   });

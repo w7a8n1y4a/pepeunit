@@ -3,6 +3,7 @@ import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/alerts.dart';
@@ -247,6 +248,9 @@ void main() {
   testWidgets('account actions fill two columns or stack on a phone', (
     tester,
   ) async {
+    final font = FontLoader('OpenGost Type B')
+      ..addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf'));
+    await font.load();
     final model = AppModel(
       store: MemoryVaultStore(),
       hostedUrl: () async => null,
@@ -273,6 +277,13 @@ void main() {
     expect(wideLogin.size, wideRegistration.size);
     expect(wideLogin.top, wideRegistration.top);
     expect(wideLogin.right, lessThan(wideRegistration.left));
+
+    tester.view.physicalSize = const Size(1050, 780);
+    await tester.pumpAndSettle();
+    double iconCenter(Finder card) => tester
+        .getCenter(find.descendant(of: card, matching: find.byType(SvgPicture)))
+        .dy;
+    expect(iconCenter(registration), iconCenter(login));
 
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();

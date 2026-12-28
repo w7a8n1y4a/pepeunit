@@ -444,6 +444,77 @@ void main() {
     expect(find.text('bob'), findsOneWidget);
   });
 
+  testWidgets('repo actions stay accessible in one row on narrow screens', (
+    tester,
+  ) async {
+    final api = _RepoApi();
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    addTearDown(model.dispose);
+    await model.load();
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 't',
+        role: 'User',
+        active: true,
+      ),
+    );
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final back = find.byKey(const ValueKey('workspace-back'));
+    Finder action(String hint) => find.byWidgetPredicate(
+      (widget) => widget is CatalogButton && widget.hint == hint,
+    );
+    for (final (width, scale, compact) in [
+      (320.0, 1.0, true),
+      (360.0, 1.0, true),
+      (540.0, 1.0, true),
+      (800.0, 1.5, true),
+      (1100.0, 1.0, false),
+    ]) {
+      tester.view.physicalSize = Size(width, 844);
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: const RepoPage(uuid: 'r1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(back.hitTestable(), findsOneWidget);
+      expect(
+        find.text(compact ? 'unit' : 'gitlab.com/pepe/unit'),
+        findsOneWidget,
+      );
+      for (final hint in ['sync', 'card', 'unit']) {
+        final control = action(hint);
+        final button = tester.widget<CatalogButton>(control);
+        expect(button.iconOnly, compact);
+        expect(control.hitTestable(), findsOneWidget);
+        if (compact) {
+          expect(tester.getSize(control), const Size.square(44));
+          expect(tester.getCenter(control).dy, tester.getCenter(back).dy);
+          expect(find.byTooltip(button.label), findsOneWidget);
+        } else {
+          expect(find.text(button.label), findsOneWidget);
+        }
+      }
+      if (width == 360) {
+        final reads = api.repoReads;
+        await tester.tap(action('card'));
+        await tester.pumpAndSettle();
+        expect(api.repoReads, reads + 1);
+      }
+    }
+  });
+
   testWidgets(
     'the repo workspace groups sync and firmware and hides version filters',
     (tester) async {
@@ -537,6 +608,10 @@ void main() {
       expect(tester.getCenter(search).dy, tester.getCenter(filters).dy);
       expect(tester.getCenter(filters).dy, tester.getCenter(pagination).dy);
       expect(tester.getSize(search).width, greaterThan(140));
+      expect(
+        find.byTooltip('Добавить репозиторий').hitTestable(),
+        findsOneWidget,
+      );
       await tester.binding.setSurfaceSize(null);
 
       await tester.pumpWidget(
