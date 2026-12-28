@@ -39,20 +39,6 @@ bool menuSectionEnabled(
   return true;
 }
 
-class InstancePolicy {
-  const InstancePolicy({this.allow = const [], this.deny = const []});
-
-  final List<String> allow;
-  final List<String> deny;
-
-  /// An empty allow list admits every url that is not denied.
-  bool admits(String url) {
-    if (deny.contains(url)) return false;
-    if (allow.isEmpty) return true;
-    return allow.contains(url);
-  }
-}
-
 class NetworkQuery {
   String text = '';
 
@@ -399,7 +385,7 @@ NetworkBoard networkBoard({required String? target, bool wide = false}) {
   );
 }
 
-/// Filter, then search settings, then peer cards.
+/// Search field followed by peer cards.
 /// Back stays in the center. The last tick may give its tail to a pager.
 NetworkBoard searchBoard({
   required int tick,
@@ -410,23 +396,9 @@ NetworkBoard searchBoard({
   tick: tick,
   page: page,
   items: urls,
-  head: const ['text', 'settings'],
+  head: const ['text'],
   slot: (url, _, at) => BoardSlot('instance', at.$1, at.$2, url: url),
   zoomOnlyOverflow: false,
-  wide: wide,
-);
-
-/// One url per free cell. Back sits in the center. A pager takes the tail.
-NetworkBoard catalogBoard({
-  required int tick,
-  required List<String> urls,
-  required int page,
-  bool wide = false,
-}) => pagedBoard<String>(
-  tick: tick,
-  page: page,
-  items: urls,
-  slot: (url, _, at) => BoardSlot('url', at.$1, at.$2, url: url),
   wide: wide,
 );
 

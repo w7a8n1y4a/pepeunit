@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../account/alerts.dart';
 import '../../account/icon_file.dart';
@@ -17,20 +18,41 @@ import '../../instances/instance.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
+import '../../navigation/sections.dart';
 import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
+import '../workspace/detail_tabs.dart';
 import '../workspace/workspace_page.dart';
 import 'account_transfer_panel.dart';
 import 'error_reader.dart';
+import 'profile_overview.dart';
 import 'profile_preferences.dart';
 
-enum ProfileSection { identity, notifications, application }
+enum ProfileSection {
+  overview('Обзор', 'Overview', Icons.dashboard_outlined),
+  monitoring('Мониторинг', 'Monitoring', Icons.monitor_heart_outlined),
+  identity('Настройки', 'Settings', Icons.manage_accounts_outlined),
+  notifications('Уведомления', 'Notifications', Icons.notifications_outlined),
+  application('Приложение', 'Application', Icons.tune),
+  sync('Обмен профилем', 'Profile sync', Icons.sync),
+  transfer(
+    'Перенос аккаунта',
+    'Account transfer',
+    Icons.drive_file_move_outline,
+  );
+
+  const ProfileSection(this.ru, this.en, this.icon);
+  final String ru;
+  final String en;
+  final IconData icon;
+  String label(String language) => localized(language, ru, en);
+}
 
 enum _ProfileAction { avatar, login, send, receive, download, signOut }
 
 class AccountProfilePage extends StatefulWidget {
-  const AccountProfilePage({this.section = ProfileSection.identity, super.key});
+  const AccountProfilePage({this.section = ProfileSection.overview, super.key});
 
   final ProfileSection section;
 
@@ -40,7 +62,8 @@ class AccountProfilePage extends StatefulWidget {
 
 class _AccountProfilePageState extends State<AccountProfilePage> {
   final _login = TextEditingController();
-  final _requestedSection = GlobalKey();
+  final _contentScroll = ScrollController();
+  late ProfileSection _section = widget.section;
   String _savedLogin = '';
   String? _identity;
   _ProfileAction? _pending;
@@ -52,16 +75,16 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
   bool get _busy => _pending != null;
   bool get _maySave => !_busy && _dirty && loginStorable(_login.text);
 
+  void _select(ProfileSection section) {
+    if (section == _section) return;
+    if (_contentScroll.hasClients) _contentScroll.jumpTo(0);
+    setState(() => _section = section);
+  }
+
   @override
-  void initState() {
-    super.initState();
-    if (widget.section != ProfileSection.identity) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_requestedSection.currentContext case final section?) {
-          Scrollable.ensureVisible(section);
-        }
-      });
-    }
+  void didUpdateWidget(AccountProfilePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.section != oldWidget.section) _section = widget.section;
   }
 
   @override
@@ -81,6 +104,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
   @override
   void dispose() {
     _cooldown?.cancel();
+    _contentScroll.dispose();
     _login.dispose();
     super.dispose();
   }
@@ -89,20 +113,25 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
-    final key = keyMarkFromBase64(model.vault.publicKey);
+    final hash = publicKeyHashFromBase64(model.vault.publicKey);
+    final key = hash == null ? null : shortKeyHash(hash);
     final png = iconBytes(model.vault.iconPng);
     final target = model.target;
     final host = target == null ? null : instanceHost(target.url);
-    final notifications = ProfileNotifications(
-      enabled: !_busy,
-      key: widget.section == ProfileSection.notifications
-          ? _requestedSection
-          : null,
-    );
-    final preferences = ProfileApplication(
-      key: widget.section == ProfileSection.application
-          ? _requestedSection
-          : null,
+    final navigation = DetailTabs<ProfileSection>(
+      label: localized(language, 'Раздел профиля', 'Profile section'),
+      value: _section,
+      tabs: [
+        for (final section in ProfileSection.values)
+          DetailTab(
+            value: section,
+            label: section.label(language),
+            hint: 'profile-tab-${section.name}',
+            icon: section.icon,
+            accent: section == _section ? peopleColor : null,
+          ),
+      ],
+      onChanged: _select,
     );
     Widget downloadKey({bool compact = false}) => _button(
       localized(language, 'Скачать ключ', 'Download key'),
@@ -130,9 +159,16 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
       compactActions: [downloadKey(compact: true), signOut(compact: true)],
       scrollable: false,
       child: DetailViewport(
-        minimumWidth: detailPortraitWidth + 16 + 490,
-        gap: 16,
-        side: _avatar(language, png, key),
+        controller: _contentScroll,
+        side: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [_avatar(language, png, key), navigation.sidebar()],
+        ),
+        compactNavigation: navigation.selector(
+          key: const ValueKey('profile-sections'),
+          hintColor: peopleColor,
+        ),
         content: (context, bounds, compact) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 16,
@@ -147,30 +183,68 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                 padding: const EdgeInsets.all(14),
                 child: feedback,
               ),
-            if (compact) _avatar(language, png, key),
-            _identityPanel(language, inlineSave: bounds.maxWidth >= 396),
-            _transferPanel(language, host, compact: bounds.maxWidth < 356),
-            if (model.signedIn && model.federationApiAvailable)
-              AccountTransferPanel(
-                key: ValueKey((target?.url, target?.userUuid)),
+            if (compact && _section == ProfileSection.overview)
+              _avatar(language, png, key),
+            switch (_section) {
+              ProfileSection.overview ||
+              ProfileSection.monitoring => ProfileOverview(
+                key: ValueKey((
+                  target?.url,
+                  target?.userUuid,
+                  model.signedIn,
+                  model.federationApiAvailable,
+                )),
+                monitoring: _section == ProfileSection.monitoring,
+                publicKeyHash: hash,
               ),
-            if (compact) ...[
-              notifications,
-              preferences,
-            ] else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 16,
-                children: [
-                  Expanded(child: notifications),
-                  Expanded(child: preferences),
-                ],
+              ProfileSection.identity => _identityPanel(
+                language,
+                inlineSave: bounds.maxWidth >= 396,
               ),
+              ProfileSection.notifications => ProfileNotifications(
+                enabled: !_busy,
+              ),
+              ProfileSection.application => const ProfileApplication(),
+              ProfileSection.sync => _transferPanel(
+                language,
+                host,
+                compact: bounds.maxWidth < 356,
+              ),
+              ProfileSection.transfer
+                  when model.signedIn && model.federationApiAvailable =>
+                AccountTransferPanel(
+                  key: ValueKey((target?.url, target?.userUuid)),
+                ),
+              ProfileSection.transfer => _transferUnavailable(language),
+            },
           ],
         ),
       ),
     );
   }
+
+  Widget _transferUnavailable(String language) => DetailSection(
+    title: ProfileSection.transfer.label(language),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        Text(
+          localized(
+            language,
+            'Для переноса аккаунта войдите на инстанс версии 1.7 или новее.',
+            'Sign in to an instance running version 1.7 or later to transfer your account.',
+          ),
+        ),
+        CatalogButton(
+          label: localized(language, 'Выбрать инстанс', 'Choose instance'),
+          icon: Icons.dns_outlined,
+          hint: 'shell-instance',
+          onPressed: () => context.go('/peers/search'),
+        ),
+      ],
+    ),
+  );
 
   Widget _avatar(String language, Uint8List? bytes, String? fingerprint) =>
       DetailPortrait(
@@ -356,6 +430,17 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
             localized(language, 'Обмен профилем', 'Profile sync'),
             style: Theme.of(context).textTheme.titleLarge,
           ),
+          Text(
+            localized(
+              language,
+              model.legacyProfile
+                  ? 'В версии 1.6 передаются логин, аватар и настройки уведомлений. Язык и часовой пояс остаются на устройстве.'
+                  : 'При обмене передаются логин, аватар, настройки уведомлений, язык интерфейса и часовой пояс.',
+              model.legacyProfile
+                  ? 'Version 1.6 syncs your login, avatar and notifications. Language and time zone stay on this device.'
+                  : 'Sync includes your login, avatar, notification settings, interface language and time zone.',
+            ),
+          ),
           if (host != null)
             Row(
               spacing: 8,
@@ -488,10 +573,10 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     if (_dirty || model.target == null || (send && !model.canSendProfile)) {
       return;
     }
-    final language = model.vault.language;
     await _run(send ? _ProfileAction.send : _ProfileAction.receive, () async {
       final report = await (send ? model.broadcast() : model.recall());
       if (!mounted) return;
+      final language = model.vault.language;
       if (!send) {
         _savedLogin = model.vault.login;
         _putLogin(_savedLogin);

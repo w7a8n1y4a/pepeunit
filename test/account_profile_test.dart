@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pepeunit_client/account/alerts.dart';
@@ -24,6 +25,7 @@ import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/locale/languages.dart';
 import 'package:pepeunit_client/locale/time_zones.dart';
 import 'package:pepeunit_client/features/workspace/workspace_select.dart';
+import 'package:pepeunit_client/features/workspace/detail_layout.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/features/account/account_profile_page.dart';
@@ -145,6 +147,8 @@ void main() {
     origins.clear();
     await model.adoptIdentity(Identity.generate());
     model.vault.login = 'pepe';
+    await model.setLanguage('en');
+    await model.setTimeZone(-570);
     model.vault.iconPng = base64.encode(Uint8List.fromList(const [1, 2, 3]));
     model.vault.alerts = const AlertPrefs(scheduled: false, time: '07:30');
     model.vault.instances.add(
@@ -159,6 +163,7 @@ void main() {
     expect(report.reached, 1);
     expect(origins, ['https://unit.pepeunit.com']);
     expect(api.logins, ['pepe']);
+    expect(api.preferences.single, (language: 'en', timeZone: -570));
     expect(api.icons, [3]);
     expect(api.alerts.single, {
       'is_scheduled_alert_enable': false,
@@ -186,7 +191,56 @@ void main() {
     expect(model.canSendProfile, isFalse);
   });
 
-  test('profile pull copies the favorite avatar, login and alerts', () async {
+  test('profile sync keeps the login-only patch on 1.6', () async {
+    final api = _LoginProfileApi();
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      api: (_) => api,
+      hostedUrl: () async => _favorite,
+    );
+    addTearDown(model.dispose);
+    await model.load();
+    await model.adoptIdentity(Identity.generate());
+    await model.setLogin('local');
+    await model.setLanguage('en');
+    await model.setTimeZone(345);
+    expect((await model.broadcast()).reached, 1);
+    expect(api.logins.single, 'local');
+    expect(api.preferences.single, (language: null, timeZone: null));
+    expect((await model.recall()).reached, 1);
+    expect(model.vault.login, 'kept');
+    expect(model.vault.language, 'en');
+    expect(model.vault.timeZone, '345');
+  });
+
+  test('profile send uses the values chosen before sign-in started', () async {
+    final api = _LoginProfileApi()..challengeBarrier = Completer<void>();
+    final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
+    addTearDown(model.dispose);
+    await model.adoptIdentity(Identity.generate());
+    model.vault.instances.add(InstanceRecord(url: _favorite, active: true));
+    model.portraits[_favorite] = const InstancePortrait(
+      url: _favorite,
+      version: '1.7.0',
+    );
+    await model.setLogin('first');
+    await model.setLanguage('en');
+    await model.setTimeZone(345);
+    final sending = model.broadcast();
+    await api.challengeStarted.future.timeout(const Duration(seconds: 5));
+    await model.setLogin('edited');
+    await model.setLanguage('ru');
+    await model.setTimeZone(180);
+    api.challengeBarrier!.complete();
+    expect((await sending).reached, 1);
+    expect(api.logins.single, 'first');
+    expect(api.preferences.single, (language: 'en', timeZone: 345));
+    expect(model.vault.login, 'edited');
+    expect(model.vault.language, 'ru');
+    expect(model.vault.timeZone, '180');
+  });
+
+  test('profile pull keeps local values for missing fields', () async {
     final api = _ProfileApi();
     final store = MemoryVaultStore();
     final model = AppModel(
@@ -197,6 +251,9 @@ void main() {
     await model.load();
     await model.adoptIdentity(Identity.generate());
     model.vault.login = 'local';
+    model.vault.docsLanguage = 'ru';
+    await model.setTimeZone(345);
+    api.remoteLogin = null;
     model.vault.alerts = const AlertPrefs(scheduled: true, time: '16:00');
     model.vault.instances.add(
       InstanceRecord(url: 'https://unit.pepeunit.com', active: true),
@@ -204,9 +261,14 @@ void main() {
 
     final idle = await model.recall();
     expect(idle.empty, isFalse);
+    expect(model.vault.login, 'local');
+    expect(model.vault.language, 'ru');
+    expect(model.vault.timeZone, '345');
 
     final png = _png(64, 64);
     api.remoteLogin = 'remote';
+    api.remoteLanguage = 'en';
+    api.remoteTimeZone = 0;
     api.remoteIcon = png;
     api.remoteAlerts = {
       'is_scheduled_alert_enable': false,
@@ -225,6 +287,9 @@ void main() {
     expect(model.vault.alerts.telegram, isTrue);
     expect((await store.read()).login, 'remote');
     expect((await store.read()).alerts.time, '09:15');
+    expect((await store.read()).language, 'en');
+    expect((await store.read()).timeZone, '0');
+    expect((await store.read()).docsLanguage, 'ru');
 
     model.vault.instances.clear();
     final missing = await model.recall();
@@ -268,12 +333,12 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Вход'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Загрузка ключа'));
-    final login = find.byKey(const ValueKey('login-field'));
+    final overview = find.byKey(const ValueKey('profile-overview'));
     await _until(
       tester,
-      () => login.evaluate().isNotEmpty && api.profileStarted.isCompleted,
+      () => overview.evaluate().isNotEmpty && api.profileStarted.isCompleted,
     );
-    expect(tester.widget<TextField>(login).controller?.text, isEmpty);
+    expect(model.vault.login, isEmpty);
     expect(model.profileLoading, isTrue);
     expect(model.signedIn, isTrue);
 
@@ -282,7 +347,7 @@ void main() {
       tester,
       () =>
           !model.profileLoading &&
-          tester.widget<TextField>(login).controller?.text == 'stored-profile',
+          find.text('stored-profile').evaluate().isNotEmpty,
     );
 
     expect(api.profileReads, 1);
@@ -301,6 +366,8 @@ void main() {
   test('refreshing during sign-in keeps the pending profile import', () async {
     final api = _LoginProfileApi()
       ..remoteLogin = 'stored-profile'
+      ..remoteLanguage = 'en'
+      ..remoteTimeZone = 765
       ..challengeBarrier = Completer<void>();
     final model = AppModel(
       store: MemoryVaultStore(),
@@ -322,6 +389,8 @@ void main() {
 
     expect(api.profileReads, 1);
     expect(model.vault.login, 'stored-profile');
+    expect(model.vault.language, 'en');
+    expect(model.vault.timeZone, '765');
     expect(model.signedIn, isTrue);
     expect(model.profileLoadFailure, isNull);
   });
@@ -413,11 +482,73 @@ void main() {
     expect((await store.read()).hasKey, isTrue);
   });
 
+  for (final automatic in [false, true]) {
+    test('a pending ${automatic ? 'sign-in' : 'manual'} profile read '
+        'preserves edits to individual preferences', () async {
+      final api = _LoginProfileApi()
+        ..remoteLogin = 'loaded'
+        ..remoteLanguage = automatic ? 'en' : 'ru'
+        ..remoteTimeZone = -570
+        ..profileBarrier = Completer<void>();
+      final store = MemoryVaultStore();
+      final model = AppModel(
+        store: store,
+        api: (_) => api,
+        hostedUrl: () async => _favorite,
+      );
+      addTearDown(model.dispose);
+      await model.load();
+      await model.adoptIdentity(Identity.generate(), loadProfile: automatic);
+      final manual = automatic ? null : model.recall();
+      await api.profileStarted.future.timeout(const Duration(seconds: 5));
+      await model.setLanguage('en');
+      if (automatic) {
+        await model.setLanguage('ru');
+        await model.setTimeZone(765);
+      }
+      api.profileBarrier!.complete();
+      if (manual != null) {
+        expect((await manual).reached, 1);
+      } else {
+        await _waitForProfile(model);
+      }
+      final saved = await store.read();
+      expect(saved.login, 'loaded');
+      expect(saved.language, automatic ? 'ru' : 'en');
+      expect(saved.timeZone, automatic ? '765' : '-570');
+    });
+  }
+
+  test('a late manual profile read cannot replace a newer read', () async {
+    final barrier = Completer<void>();
+    final api = _LoginProfileApi()..profileBarrier = barrier;
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      api: (_) => api,
+      hostedUrl: () async => _favorite,
+    );
+    addTearDown(model.dispose);
+    await model.load();
+    await model.adoptIdentity(Identity.generate());
+    final first = model.recall();
+    await api.profileStarted.future.timeout(const Duration(seconds: 5));
+    api.profileBarrier = null;
+    expect((await model.recall()).reached, 1);
+    api.remoteLanguage = 'en';
+    api.remoteTimeZone = 210;
+    barrier.complete();
+    expect((await first).empty, isTrue);
+    expect(model.vault.language, 'ru');
+    expect(model.vault.timeZone, '0');
+  });
+
   for (final signOut in [true, false]) {
     test('a late profile cannot overwrite the vault after '
         '${signOut ? 'sign-out' : 'switching instances'}', () async {
       final old = _LoginProfileApi()
         ..remoteLogin = 'old-profile'
+        ..remoteLanguage = 'en'
+        ..remoteTimeZone = 330
         ..remoteIcon = _png(192, 192)
         ..remoteAlerts = {'scheduled_notification_time': '09:15'}
         ..profileBarrier = Completer<void>();
@@ -444,6 +575,8 @@ void main() {
 
       final saved = await store.read();
       expect(saved.login, signOut ? '' : 'active-profile');
+      expect(saved.language, 'ru');
+      expect(saved.timeZone, '0');
       expect(saved.iconPng, isNull);
       expect(saved.alerts.toJson(), const AlertPrefs().toJson());
       expect(saved.target?.url, signOut ? _favorite : _other);
@@ -516,37 +649,50 @@ void main() {
       final picture = tester.getRect(avatar);
       expect(picture.top - frame.top, picture.left - frame.left);
       expect(picture.top - frame.top, frame.right - picture.right);
-      final identityPanel = find.byKey(const ValueKey('profile-identity'));
-      final transferPanel = find.byKey(const ValueKey('profile-transfer'));
-      final identityRect = tester.getRect(identityPanel);
-      final transferRect = tester.getRect(transferPanel);
-      final notificationsRect = tester.getRect(notifications);
-      final preferencesRect = tester.getRect(preferences);
-      expect(frame.top, identityRect.top);
-      expect(frame.right, lessThan(identityRect.left));
-      expect(transferRect.left, identityRect.left);
-      expect(transferRect.right, identityRect.right);
-      expect(notificationsRect.left, identityRect.left);
-      expect(preferencesRect.right, identityRect.right);
-      expect(notificationsRect.width, preferencesRect.width);
-      expect(notificationsRect.top, preferencesRect.top);
-      expect(notificationsRect.top, greaterThan(transferRect.bottom));
+      final overview = find.byKey(const ValueKey('profile-overview'));
+      final navigation = find.byType(DetailNavigation);
+      expect(
+        find.byType(DetailLink),
+        findsNWidgets(ProfileSection.values.length),
+      );
+      expect(frame.top, tester.getRect(overview).top);
+      expect(frame.right, lessThan(tester.getRect(overview).left));
+      expect(tester.getRect(navigation).top, greaterThan(frame.bottom));
+      expect(login, findsNothing);
+      expect(notifications, findsNothing);
+      expect(preferences, findsNothing);
+      for (final id in ['units', 'repos', 'links', 'dashboards']) {
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('profile-stat-$id')),
+            matching: find.text('0'),
+          ),
+          findsOneWidget,
+        );
+      }
+      final messenger = tester.binding.defaultBinaryMessenger;
+      String? clipboard;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard = call.arguments['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tapVisible(find.byKey(const ValueKey('profile-copy-hash')));
+      expect(clipboard, publicKeyHashHex(publicKey));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
       tester.view.physicalSize = const Size(1440, 560);
       await tester.pumpAndSettle();
-      final pinnedPortrait = tester.getRect(portrait);
-      final identityTop = tester.getTopLeft(identityPanel).dy;
-      await tester.ensureVisible(preferences);
-      await tester.pumpAndSettle();
-      expect(tester.getRect(portrait), pinnedPortrait);
-      expect(tester.getTopLeft(identityPanel).dy, lessThan(identityTop));
+      await _profileTab(tester, 'Перенос аккаунта');
+      expect(find.text('Выбрать инстанс'), findsWidgets);
       tester.view.physicalSize = const Size(1440, 900);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(identityPanel);
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(of: transferPanel, matching: find.text('Отправить')),
-        findsOneWidget,
-      );
+      await _profileTab(tester, 'Обмен профилем');
+      expect(find.byKey(const ValueKey('profile-transfer')), findsOneWidget);
       final download = find.widgetWithText(CatalogButton, 'Скачать ключ');
       final signOut = find.widgetWithText(CatalogButton, 'Выход');
       final back = find.byKey(const ValueKey('workspace-back'));
@@ -573,8 +719,9 @@ void main() {
             .onPressed,
         isNull,
       );
-      expect(preferences.hitTestable(), findsOneWidget);
-      expect(notifications.hitTestable(), findsOneWidget);
+      await _profileTab(tester, 'Настройки');
+      expect(tester.getRect(portrait), frame);
+      expect(login, findsOneWidget);
 
       await model.setLogin('remote');
       await tester.pump();
@@ -600,6 +747,8 @@ void main() {
       await tapVisible(find.widgetWithText(TextButton, 'Сбросить'));
       expect(tester.widget<TextField>(login).controller!.text, 'pepe');
 
+      await _profileTab(tester, 'Приложение');
+      expect(login, findsNothing);
       final zone = find.descendant(
         of: preferences,
         matching: find.byType(WorkspaceSelect<int>),
@@ -607,6 +756,8 @@ void main() {
       await select(zone, 'Лагос +1');
       expect((await store.read()).timeZone, '60');
 
+      await _profileTab(tester, 'Уведомления');
+      expect(preferences, findsNothing);
       await tapVisible(
         find.widgetWithText(SwitchListTile, 'Ежедневные сводки'),
       );
@@ -620,6 +771,7 @@ void main() {
       await select(hour, '17');
       expect((await store.read()).alerts.time, '17:00');
 
+      await _profileTab(tester, 'Приложение');
       await select(find.byType(WorkspaceSelect<String>), 'English');
       expect((await store.read()).language, 'en');
       expect(tester.widget<WorkspaceSelect<int>>(zone).value, 60);
@@ -676,23 +828,32 @@ void main() {
     final login = find.byKey(const ValueKey('login-field'));
     final send = find.widgetWithText(TextButton, 'Отправить');
     final pull = find.widgetWithText(TextButton, 'Загрузить');
-    expect(find.text('unit.pepeunit.com'), findsWidgets);
-
+    await _profileTab(tester, 'Настройки');
     await tester.enterText(login, 'saved-login');
-    await tester.pump();
+    await _profileTab(tester, 'Обмен профилем');
+    expect(find.text('unit.pepeunit.com'), findsWidgets);
     expect(tester.widget<TextButton>(send).onPressed, isNull);
     expect(tester.widget<TextButton>(pull).onPressed, isNull);
+    await _profileTab(tester, 'Настройки');
+    expect(tester.widget<TextField>(login).controller!.text, 'saved-login');
     await tester.tap(find.widgetWithText(TextButton, 'Сохранить'));
     await tester.pumpAndSettle();
-
+    await _profileTab(tester, 'Обмен профилем');
     await tester.tap(send);
     await tester.pumpAndSettle();
     expect(api.logins, ['saved-login']);
+    expect(api.preferences.single, (language: 'ru', timeZone: 0));
     expect(tester.widget<TextButton>(send).onPressed, isNull);
 
     api.remoteLogin = 'remote-login';
+    api.remoteLanguage = 'en';
+    api.remoteTimeZone = 345;
     await tester.tap(pull);
     await tester.pumpAndSettle();
+    expect(find.text('Profile loaded from unit.pepeunit.com.'), findsOneWidget);
+    await _profileTab(tester, 'Application');
+    expect(find.text('Kathmandu +5:45'), findsOneWidget);
+    await _profileTab(tester, 'Settings');
     expect(tester.widget<TextField>(login).controller!.text, 'remote-login');
     expect(model.vault.login, 'remote-login');
     expect(tester.takeException(), isNull);
@@ -725,7 +886,15 @@ void main() {
         find.widgetWithText(SwitchListTile, 'Ежедневные сводки').hitTestable(),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('profile-avatar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('profile-avatar')), findsNothing);
+      final selector = find.byKey(const ValueKey('profile-sections'));
+      expect(selector, findsOneWidget);
+      await tester.tap(selector);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Приложение').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfileApplication), findsOneWidget);
+      expect(find.byType(ProfileNotifications), findsNothing);
       final workspace = tester.element(find.byType(AccountProfilePage).first);
       GoRouter.of(workspace).go('/people');
       await tester.pumpAndSettle();
@@ -739,17 +908,23 @@ void main() {
       final portrait = tester.getRect(
         find.byKey(const ValueKey('profile-portrait')),
       );
-      final identity = tester.getRect(
-        find.byKey(const ValueKey('profile-identity')),
+      final overview = tester.getRect(
+        find.byKey(const ValueKey('profile-overview')),
       );
-      final notifications = tester.getRect(find.byType(ProfileNotifications));
-      final application = tester.getRect(find.byType(ProfileApplication));
-      expect(portrait.bottom, lessThan(identity.top));
-      expect(notifications.left, identity.left);
-      expect(notifications.bottom, lessThan(application.top));
+      expect(portrait.bottom, lessThan(overview.top));
+      expect(find.byType(ProfileApplication), findsNothing);
+      expect(find.byType(ProfileNotifications), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+Future<void> _profileTab(WidgetTester tester, String label) async {
+  final link = find.widgetWithText(DetailLink, label);
+  await tester.ensureVisible(link);
+  await tester.pumpAndSettle();
+  await tester.tap(link);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _until(WidgetTester tester, bool Function() ready) async {
@@ -817,9 +992,12 @@ class _ProfileApi extends PepeunitApi {
   _ProfileApi() : super('https://example.test');
 
   final logins = <String>[];
+  final preferences = <({String? language, int? timeZone})>[];
   final icons = <int>[];
   final alerts = <Map<String, Object?>>[];
   String? remoteLogin = 'kept';
+  String? remoteLanguage;
+  int? remoteTimeZone;
   Uint8List? remoteIcon;
   Map<String, Object?> remoteAlerts = {
     'is_scheduled_alert_enable': true,
@@ -843,8 +1021,15 @@ class _ProfileApi extends PepeunitApi {
   }
 
   @override
-  Future<void> updateLogin(String token, String userUuid, String login) async {
+  Future<void> updateLogin(
+    String token,
+    String userUuid,
+    String login, {
+    String? language,
+    int? timeZone,
+  }) async {
     logins.add(login);
+    preferences.add((language: language, timeZone: timeZone));
   }
 
   @override
@@ -865,6 +1050,8 @@ class _ProfileApi extends PepeunitApi {
       status: 'Active',
       publicKey: 'key',
       login: remoteLogin,
+      language: remoteLanguage,
+      timeZone: remoteTimeZone,
       iconUuid: remoteIcon == null ? null : 'icon-remote',
     );
   }

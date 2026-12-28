@@ -306,8 +306,8 @@ void main() {
 
     expect(model.vault.hasKey, isTrue);
     expect(find.bySemanticsLabel('Вход'), findsNothing);
-    expect(find.bySemanticsLabel('Отправить в избранный'), findsOneWidget);
-    expect(find.text('Логин'), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-overview')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-copy-hash')), findsOneWidget);
     expect(find.bySemanticsLabel('Скачать ключ'), findsOneWidget);
     expect(find.bySemanticsLabel('Выход'), findsOneWidget);
     expect(find.bySemanticsLabel('Регистрация'), findsNothing);

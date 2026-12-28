@@ -1,1 +1,1 @@
-Selects the PNG avatar of the profile. You can also drop the image onto the cell.
+Choose a 192 × 192 pixel PNG or drop it onto your avatar.

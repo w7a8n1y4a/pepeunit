@@ -113,7 +113,7 @@ void main() {
     ]);
   });
 
-  test('allow list, moderation access and the local identity affect peer selection independently', () async {
+  test('peer selection respects trust, role and local identity', () async {
     final fixture = FederationFixture();
     final model = fixture.model;
     model.federationPeers = [
@@ -146,8 +146,7 @@ void main() {
     ];
     expect(model.trustedInstances.map((p) => p.uuid), [peerId, 'noUrl']);
     expect(model.directoryPeers('42  LOCAL Lab').single.uuid, 'noUrl');
-    model.vault.allow.add(devInstanceUrl);
-    expect(model.trustedInstances.single.uuid, 'noUrl');
+    expect(model.directoryPeers('other').single.uuid, peerId);
     expect(model.directoryPeers('other', moderation: true).single.uuid, peerId);
     expect(model.directoryPeers('disabled', moderation: true), isEmpty);
     model.target!.role = 'Admin';

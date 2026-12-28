@@ -502,12 +502,18 @@ class PepeunitApi {
     await _send('POST', '/maintenance/test-runs', token: token);
   }
 
-  Future<void> updateLogin(String token, String userUuid, String login) async {
+  Future<void> updateLogin(
+    String token,
+    String userUuid,
+    String login, {
+    String? language,
+    int? timeZone,
+  }) async {
     await _send(
       'PATCH',
       '/users/$userUuid',
       token: token,
-      body: {'login': login},
+      body: {'login': login, 'language': ?language, 'time_zone': ?timeZone},
     );
   }
 
@@ -661,6 +667,7 @@ class PepeunitApi {
     required int limit,
     required String search,
     required String order,
+    String? creatorUuid,
     bool? public,
     bool? hasManifest,
   }) async {
@@ -676,6 +683,7 @@ class PepeunitApi {
         else
           'order_by_repository_url': order,
         if (search.trim().isNotEmpty) 'search_string': search.trim(),
+        'creator_uuid': ?creatorUuid,
         'is_public_repository': ?public,
         'is_have_front_unit_yml': ?hasManifest,
       },

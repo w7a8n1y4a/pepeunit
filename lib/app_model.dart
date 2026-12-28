@@ -37,6 +37,7 @@ import 'instances/session.dart';
 import 'library/updates.dart';
 import 'locale/failure.dart';
 import 'locale/languages.dart';
+import 'locale/time_zones.dart';
 import 'registry/registry_view.dart';
 import 'registry/repo.dart';
 import 'units/manifest.dart';
@@ -56,16 +57,24 @@ class SyncReport {
   bool get empty => reached == 0 && problems.isEmpty;
 }
 
-class _SignInProfile {
-  _SignInProfile(Vault vault)
+/// One transfer keeps the values from before its first asynchronous operation.
+class _ProfileSync {
+  _ProfileSync(Vault vault, {this.atSignIn = false})
     : login = vault.login,
+      language = vault.language,
+      timeZone = vault.timeZone,
       icon = vault.iconPng,
       alerts = vault.alerts;
 
+  final bool atSignIn;
   final String login;
+  final String language;
+  final String timeZone;
   final String? icon;
   final AlertPrefs alerts;
   bool started = false;
+  bool languageEdited = false;
+  bool timeZoneEdited = false;
 }
 
 /// One row of a name picker: the value it answers with and its label.
@@ -108,7 +117,7 @@ class AppModel extends ChangeNotifier {
       _checkingTargetProfile && _targetProfileFailure == null;
 
   String? profileLoadFailure;
-  bool get profileLoading => _signInProfile != null && target != null;
+  bool get profileLoading => _profileSync?.atSignIn == true && target != null;
 
   /// One HTTP client is shared by every origin the model talks to, so a
   /// page or an icon does not open a fresh pool and handshake per call.
@@ -192,7 +201,7 @@ class AppModel extends ChangeNotifier {
   var _targetEpoch = 0;
   var _accountEpoch = 0;
   ({int epoch, Future<void> ready})? _sessionRefresh;
-  _SignInProfile? _signInProfile;
+  _ProfileSync? _profileSync;
   var _disposed = false;
   var _notifyScheduled = false;
 
@@ -230,6 +239,9 @@ class AppModel extends ChangeNotifier {
 
   bool get canSendProfile =>
       vault.target != null && profileCooldownLeft == Duration.zero;
+
+  bool get legacyProfile =>
+      portraitOf(target?.url ?? '')?.version.startsWith('1.6.') == true;
 
   InstancePortrait? portraitOf(String url) =>
       portraits[url] ?? peers[url]?.portrait;
@@ -289,7 +301,7 @@ class AppModel extends ChangeNotifier {
 
   bool get canSeeBlockedPeers => signedIn && target!.managesPeers;
 
-  /// Urls the client knows, after the allow and deny lists and the search.
+  /// Known instance URLs visible to the current session.
   List<String> visibleInstances({bool searched = true}) {
     final known = <String>{
       ...defaultInstanceUrls,
@@ -297,27 +309,12 @@ class AppModel extends ChangeNotifier {
       ...vault.pinned,
       if (target != null) target!.url,
     };
-    final admitted =
-        known.where((url) => vault.admits(url) && _peerVisible(url)).toList()
-          ..sort();
-    if (!searched) return admitted;
     return [
-      for (final url in admitted)
-        if (query.matches(url, peers[url]?.trust)) url,
-    ];
-  }
-
-  List<String> catalog() {
-    final known = <String>{
-      ...defaultInstanceUrls,
-      ...discovered,
-      ...vault.pinned,
-      ...vault.allow,
-      ...vault.deny,
-      if (target != null) target!.url,
-    };
-    final urls = known.where(_peerVisible).toList()..sort();
-    return urls;
+      for (final url in known)
+        if (_peerVisible(url) &&
+            (!searched || query.matches(url, peers[url]?.trust)))
+          url,
+    ]..sort();
   }
 
   bool _peerVisible(String url) =>
@@ -381,7 +378,7 @@ class AppModel extends ChangeNotifier {
     }
     vault.publicKey = publicKey;
     vault.secretKey = identity.secretKeyBase64;
-    _signInProfile = loadProfile ? _SignInProfile(vault) : null;
+    _profileSync = loadProfile ? _ProfileSync(vault, atSignIn: true) : null;
     profileLoadFailure = null;
     final epoch = _targetEpoch;
     await _commit();
@@ -410,7 +407,7 @@ class AppModel extends ChangeNotifier {
     _clearCatalogs();
     vault.clearSession();
     targetSettings = null;
-    _signInProfile = null;
+    _profileSync = null;
     profileLoadFailure = null;
     networkBusy = false;
     networkFailure = null;
@@ -432,6 +429,7 @@ class AppModel extends ChangeNotifier {
     if (!knownLanguage(code) || vault.language == code) {
       return Future<void>.value();
     }
+    _profileSync?.languageEdited = true;
     vault.language = code;
     return _commit();
   }
@@ -443,8 +441,10 @@ class AppModel extends ChangeNotifier {
   }
 
   Future<void> setTimeZone(int minutes) {
+    if (!knownTimeZone(minutes)) return Future<void>.value();
     final stored = minutes.toString();
     if (vault.timeZone == stored) return Future<void>.value();
+    _profileSync?.timeZoneEdited = true;
     vault.timeZone = stored;
     return _commit();
   }
@@ -807,7 +807,7 @@ class AppModel extends ChangeNotifier {
     _notifySoon();
   }
 
-  void _syncDashboardTotal() {
+  void syncDashboardTotal({bool refresh = false}) {
     final current = target;
     if (current == null || !current.signedIn || !dataPipeEnabled) {
       if (_dashboardKey == null) return;
@@ -819,7 +819,7 @@ class AppModel extends ChangeNotifier {
       return;
     }
     final key = '${current.url}|${current.token}';
-    if (key == _dashboardKey) return;
+    if (key == _dashboardKey && !refresh) return;
     _dashboardKey = key;
     dashboardTotal = null;
     final ticket = ++_dashboardTicket;
@@ -846,7 +846,7 @@ class AppModel extends ChangeNotifier {
   }
 
   void _syncNoticeStream() {
-    _syncDashboardTotal();
+    syncDashboardTotal();
     final current = target;
     if (current == null ||
         !current.signedIn ||
@@ -1052,6 +1052,21 @@ class AppModel extends ChangeNotifier {
     public: public,
     hasManifest: hasManifest,
   );
+
+  Future<int> profileRepositoryCount() async {
+    final current = _signedTarget();
+    final creator = current.userUuid;
+    if (creator == null || creator.isEmpty) throw StateError('user');
+    final page = await _api.repos(
+      token: current.token!,
+      creatorUuid: creator,
+      offset: 0,
+      limit: 0,
+      order: 'asc',
+      search: '',
+    );
+    return page.count;
+  }
 
   Future<UnitOverview> unitOverview() {
     final current = _signedTarget();
@@ -1996,33 +2011,13 @@ class AppModel extends ChangeNotifier {
       instance.active = false;
     }
     targetSettings = null;
-    _signInProfile = null;
+    _profileSync = null;
     profileLoadFailure = null;
     networkFailure = null;
     _checkingTargetProfile = false;
     _targetProfileFailure = null;
     networkBusy = false;
     _syncNoticeStream();
-    await _commit();
-  }
-
-  Future<void> allowInstance(String raw) async {
-    final url = canonicalInstanceUrl(raw);
-    vault.deny.remove(url);
-    if (!vault.allow.contains(url)) vault.allow.add(url);
-    await _commit();
-  }
-
-  Future<void> denyInstance(String raw) async {
-    final url = canonicalInstanceUrl(raw);
-    vault.allow.remove(url);
-    if (!vault.deny.contains(url)) vault.deny.add(url);
-    await _commit();
-  }
-
-  Future<void> forgetList(String raw, {required bool deny}) async {
-    final url = canonicalInstanceUrl(raw);
-    (deny ? vault.deny : vault.allow).remove(url);
     await _commit();
   }
 
@@ -2086,8 +2081,9 @@ class AppModel extends ChangeNotifier {
       unawaited(_learnErrorCodes(client));
       await _ensureTargetSession(current, client);
       if (ticket != _ticket || _disposed) return;
-      final profile = _signInProfile;
+      final profile = _profileSync;
       if (profile != null &&
+          profile.atSignIn &&
           !profile.started &&
           current.signedIn &&
           current.userUuid != null) {
@@ -2161,8 +2157,8 @@ class AppModel extends ChangeNotifier {
         _targetProfileFailure = networkFailure;
         _notifySoon();
       }
-      if (_signInProfile case _SignInProfile(started: false)) {
-        _signInProfile = null;
+      if (_profileSync case _ProfileSync(atSignIn: true, started: false)) {
+        _profileSync = null;
         profileLoadFailure = _problem(instanceHost(current.url), error);
       }
     } finally {
@@ -2176,41 +2172,58 @@ class AppModel extends ChangeNotifier {
   }
 
   Future<void> _restoreProfile(
-    _SignInProfile profile,
+    _ProfileSync profile,
     InstanceRecord record,
     PepeunitApi client,
   ) async {
-    final report = await _receiveProfile(record, client, restore: profile);
-    if (_disposed || !identical(_signInProfile, profile)) return;
-    _signInProfile = null;
+    final report = await _receiveProfile(record, client, profile);
+    if (_disposed || !identical(_profileSync, profile)) return;
+    _profileSync = null;
     profileLoadFailure = report.problems.isEmpty
         ? null
         : report.problems.join('\n');
     notifyListeners();
   }
 
-  /// Pushes the avatar, login, and notification prefs to the favorite instance.
-  ///
-  /// The avatar is sent when one is stored. A minute must pass before the
-  /// next send, counting from the moment this starts.
-  Future<SyncReport> broadcast() async {
+  /// Pushes the local profile to the favorite instance at most once a minute.
+  Future<SyncReport> broadcast() => _transferProfile(send: true);
+
+  /// Copies the favorite instance's profile onto this device.
+  Future<SyncReport> recall() => _transferProfile(send: false);
+
+  Future<SyncReport> _transferProfile({required bool send}) async {
     if (!vault.hasKey) return const SyncReport(0, ['no-key']);
     final current = vault.target;
-    if (current == null || profileCooldownLeft != Duration.zero) {
+    if (current == null || (send && profileCooldownLeft != Duration.zero)) {
       return const SyncReport(0, []);
     }
-    vault.profileSentAt = DateTime.now().millisecondsSinceEpoch;
-    await _commit();
+    final profile = _profileSync = _ProfileSync(vault);
+    final epoch = _targetEpoch;
     final url = current.url;
     final host = instanceHost(url);
+    bool active() =>
+        !_disposed &&
+        epoch == _targetEpoch &&
+        identical(target, current) &&
+        identical(_profileSync, profile);
     try {
-      final identity = Identity.fromParts(vault.publicKey!, vault.secretKey!);
-      final record = _ensureRecord(url);
+      if (send) {
+        vault.profileSentAt = DateTime.now().millisecondsSinceEpoch;
+        await _commit();
+        if (!active()) return const SyncReport(0, []);
+      } else {
+        profileLoadFailure = null;
+      }
       final client = _clientFor(url);
-      await _open(record, client, identity);
-      final token = record.token!;
-      final userUuid = record.userUuid!;
-      final png = iconBytes(vault.iconPng);
+      await _ensureTargetSession(current, client);
+      if (!active()) return const SyncReport(0, []);
+      if (!send) return await _receiveProfile(current, client, profile);
+
+      final token = current.token!;
+      final userUuid = current.userUuid!;
+      final png = iconBytes(profile.icon);
+      final legacy = legacyProfile;
+      final minutes = int.tryParse(profile.timeZone);
       final problems = <String>[];
       Future<void> run(Future<void> job) async {
         try {
@@ -2222,44 +2235,38 @@ class AppModel extends ChangeNotifier {
 
       await Future.wait([
         if (png != null) run(client.uploadIcon(token, userUuid, png)),
-        run(client.updateLogin(token, userUuid, vault.login)),
-        run(client.updateNotificationSettings(token, vault.alerts.toPatch())),
+        run(
+          client.updateLogin(
+            token,
+            userUuid,
+            profile.login,
+            language: !legacy && knownLanguage(profile.language)
+                ? profile.language
+                : null,
+            timeZone: !legacy && minutes != null && knownTimeZone(minutes)
+                ? minutes
+                : null,
+          ),
+        ),
+        run(client.updateNotificationSettings(token, profile.alerts.toPatch())),
       ]);
+      if (!active()) return const SyncReport(0, []);
       await _commit();
       return SyncReport(problems.isEmpty ? 1 : 0, problems);
     } catch (error) {
+      if (!active()) return const SyncReport(0, []);
       return SyncReport(0, [_problem(host, error)]);
+    } finally {
+      if (identical(_profileSync, profile)) _profileSync = null;
     }
   }
 
-  /// Copies the avatar, login, and notification prefs from the favorite
-  /// instance onto this device.
-  Future<SyncReport> recall() async {
-    if (!vault.hasKey) return const SyncReport(0, ['no-key']);
-    final current = vault.target;
-    if (current == null) return const SyncReport(0, []);
-    _signInProfile = null;
-    profileLoadFailure = null;
-    final epoch = _targetEpoch;
-    final url = current.url;
-    try {
-      final identity = Identity.fromParts(vault.publicKey!, vault.secretKey!);
-      final client = _clientFor(url);
-      await _open(current, client, identity);
-      if (_disposed || epoch != _targetEpoch) return const SyncReport(0, []);
-      return await _receiveProfile(current, client);
-    } catch (error) {
-      return SyncReport(0, [_problem(instanceHost(url), error)]);
-    }
-  }
-
-  /// Reads the profile using a session that already belongs to this account.
-  /// A pull started at sign-in also leaves any edits made while it ran intact.
+  /// Each field keeps any local edit made while the profile was in flight.
   Future<SyncReport> _receiveProfile(
     InstanceRecord record,
-    PepeunitApi client, {
-    _SignInProfile? restore,
-  }) async {
+    PepeunitApi client,
+    _ProfileSync profile,
+  ) async {
     final epoch = _targetEpoch;
     final token = record.token!;
     final userUuid = record.userUuid!;
@@ -2271,7 +2278,7 @@ class AppModel extends ChangeNotifier {
         epoch == _targetEpoch &&
         identical(target, record) &&
         vault.publicKey == publicKey &&
-        (restore == null || identical(_signInProfile, restore)) &&
+        identical(_profileSync, profile) &&
         record.token == token &&
         record.userUuid == userUuid;
 
@@ -2291,9 +2298,9 @@ class AppModel extends ChangeNotifier {
             fetch: () => client.icon(iconUuid),
           );
           if (pngSize(bytes) == null) return;
-          if (restore == null) {
+          if (!profile.atSignIn) {
             png = bytes;
-          } else if (active() && vault.iconPng == restore.icon) {
+          } else if (active() && vault.iconPng == profile.icon) {
             vault.iconPng = base64.encode(bytes);
             await _commit();
           }
@@ -2314,21 +2321,29 @@ class AppModel extends ChangeNotifier {
 
       await Future.wait([pullIcon(), pullAlerts()]);
       if (!active()) return const SyncReport(0, []);
-      if (restore == null || vault.login == restore.login) {
-        vault.login = user.login ?? '';
+      if (user.login case final login? when vault.login == profile.login) {
+        vault.login = login;
+      }
+      if (user.language case final language?
+          when !profile.languageEdited && vault.language == profile.language) {
+        vault.language = language;
+      }
+      if (user.timeZone case final minutes?
+          when !profile.timeZoneEdited && vault.timeZone == profile.timeZone) {
+        vault.timeZone = minutes.toString();
       }
       final savedPng = png;
-      if (savedPng != null) {
+      if (savedPng != null && vault.iconPng == profile.icon) {
         vault.iconPng = base64.encode(savedPng);
       }
       final savedAlerts = alerts;
-      if (savedAlerts != null &&
-          (restore == null || vault.alerts == restore.alerts)) {
+      if (savedAlerts != null && vault.alerts == profile.alerts) {
         vault.alerts = savedAlerts;
       }
       await _commit();
       return SyncReport(problems.isEmpty ? 1 : 0, problems);
     } catch (error) {
+      if (!active()) return const SyncReport(0, []);
       return SyncReport(0, [_problem(host, error)]);
     }
   }
@@ -2861,7 +2876,7 @@ class AppModel extends ChangeNotifier {
       _clearCatalogs();
       peers.clear();
       discovered.clear();
-      if (target != null) _signInProfile = null;
+      if (target != null) _profileSync = null;
       profileLoadFailure = null;
       _checkingTargetProfile = true;
       _targetProfileFailure = null;

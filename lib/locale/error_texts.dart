@@ -368,6 +368,8 @@ const _ru = <String, String>{
   'USER_NOT_FOUND': 'Пользователь не найден.',
   'USER_LOGIN_INVALID':
       'Логин должен быть от 4 до 20 символов: латинские буквы, цифры и _ - .',
+  'USER_LANGUAGE_INVALID': 'Выберите русский или английский язык интерфейса.',
+  'USER_TIME_ZONE_INVALID': 'Выберите часовой пояс из списка в профиле.',
   'USER_TELEGRAM_ALREADY_LINKED': 'Этот Telegram уже привязан к аккаунту.',
   'USER_PUBLIC_KEY_NOT_UNIQUE':
       'Пользователь с таким ключом уже есть. Войдите вместо регистрации.',
@@ -768,6 +770,8 @@ const _en = <String, String>{
   'USER_NOT_FOUND': 'User not found.',
   'USER_LOGIN_INVALID':
       'The login must be 4 to 20 characters: Latin letters, digits and _ - .',
+  'USER_LANGUAGE_INVALID': 'Choose Russian or English for the interface.',
+  'USER_TIME_ZONE_INVALID': 'Choose a time zone from the list in your profile.',
   'USER_TELEGRAM_ALREADY_LINKED':
       'This Telegram is already linked to an account.',
   'USER_PUBLIC_KEY_NOT_UNIQUE':

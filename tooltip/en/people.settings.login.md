@@ -1,1 +1,1 @@
-Lets you enter a new login and send it to the favorite instance.
+Save the new login on your device, then use Profile sync to send it to your favorite instance.

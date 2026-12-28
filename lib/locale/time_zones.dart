@@ -63,6 +63,9 @@ String formatUtcOffset(int minutes) {
 
 int zoneMinutes(String stored) => int.tryParse(stored) ?? 0;
 
+bool knownTimeZone(int minutes) =>
+    timeZones.any((option) => option.minutes == minutes);
+
 String zoneLabel(String stored, String language) {
   final minutes = zoneMinutes(stored);
   for (final zone in timeZones) {

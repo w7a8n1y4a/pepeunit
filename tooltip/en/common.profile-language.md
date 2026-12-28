@@ -1,1 +1,1 @@
-Changes the interface language on this device.
+Choose the interface language. You can set the language of the bundled documentation separately.

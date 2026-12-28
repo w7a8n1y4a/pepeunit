@@ -12,7 +12,7 @@ The time is shown in the time zone from `Account` → `Application`.
 
 ## Settings
 
-`Account` → `Notifications`:
+Open `Account` → `Notifications`. To apply your changes on your favorite instance, open [Profile sync](/user/account#profile-sync) and select `Send`.
 
 Setting | What it means
 -- | --

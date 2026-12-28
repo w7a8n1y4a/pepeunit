@@ -1,7 +1,7 @@
 import '../locale/languages.dart';
 import '../units/manifest.dart';
 
-/// One row of `GET /repos`. `creator_uuid` is not a search filter.
+/// One row of `GET /repos`.
 class RegistryRepo {
   const RegistryRepo({
     required this.uuid,
@@ -30,7 +30,7 @@ class RegistryRepo {
   final bool public;
   final bool creationBlocked;
 
-  /// Set only so the creator can delete this repo. Not sent as a filter.
+  /// Identifies the creator of this repository.
   final String creatorUuid;
 
   /// Units linked to this repository.

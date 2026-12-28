@@ -103,6 +103,7 @@ void main() {
       }
       await tester.pumpWidget(_directory(fixture));
       await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Search settings'), findsNothing);
       for (final (tile, value) in [
         ('users', '321'),
         ('units', '40'),

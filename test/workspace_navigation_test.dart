@@ -508,10 +508,10 @@ void main() {
       expect(table, findsOneWidget);
       expect(horizontalPan, findsOneWidget);
       final title = find.text('Инстансы');
+      expect(find.bySemanticsLabel('Настройки поиска'), findsNothing);
       for (final label in [
         'Обновить сводку',
         'Модерация',
-        'Настройки поиска',
         'Добавить инстанс',
       ]) {
         expect(
@@ -1058,14 +1058,8 @@ void main() {
     expect(page, findsOneWidget);
     final router = GoRouter.of(tester.element(page));
     final add = find.widgetWithText(TextButton, 'Добавить инстанс');
-    final settings = find.widgetWithText(TextButton, 'Настройки поиска');
-    final addRect = tester.getRect(add);
-    final settingsRect = tester.getRect(settings);
-    expect(addRect.right, 1440 - 28);
-    expect(
-      settingsRect.right < addRect.left || settingsRect.bottom < addRect.top,
-      isTrue,
-    );
+    expect(find.text('Настройки поиска'), findsNothing);
+    expect(tester.getRect(add).right, 1440 - 28);
 
     await model.selectTarget(devInstanceUrl);
     await tester.pumpAndSettle();

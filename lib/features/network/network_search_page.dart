@@ -13,35 +13,23 @@ import '../workspace/instance_statistics_strip.dart';
 import '../workspace/workspace_page.dart';
 import 'network_chrome.dart';
 import 'network_instances_table.dart';
-import 'network_lists_page.dart';
 import 'network_version_history.dart';
 
 class NetworkSearchPage extends StatefulWidget {
-  const NetworkSearchPage({
-    required this.scope,
-    this.initialSettings,
-    super.key,
-  });
+  const NetworkSearchPage({required this.scope, super.key});
 
   final int scope;
-  final String? initialSettings;
 
   @override
   State<NetworkSearchPage> createState() => _NetworkSearchPageState();
 }
 
 class _NetworkSearchPageState extends State<NetworkSearchPage> {
-  late var _showSettings = _opensSettings;
   (String, String?, bool)? _dashboardSession;
   String? get _dashboardUrl => _dashboardSession?.$1;
   Future<PublicInstanceDashboard>? _dashboard;
   Future<List<NetworkVersionDay>?>? _versions;
   var _avatarRefresh = 0;
-
-  bool get _opensSettings => switch (widget.initialSettings) {
-    '1' || 'allow' || 'deny' => true,
-    _ => false,
-  };
 
   @override
   void didChangeDependencies() {
@@ -54,14 +42,6 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
     if (_dashboardSession != session) {
       _dashboardSession = session;
       _loadOverview(model);
-    }
-  }
-
-  @override
-  void didUpdateWidget(NetworkSearchPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.initialSettings != oldWidget.initialSettings) {
-      _showSettings = _opensSettings;
     }
   }
 
@@ -85,8 +65,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
         continue;
       }
       final trust = model.peers[url]?.trust;
-      if (model.vault.admits(url) &&
-          (trust != 'Blocking' || model.canSeeBlockedPeers) &&
+      if ((trust != 'Blocking' || model.canSeeBlockedPeers) &&
           model.query.matches(url, trust)) {
         rows[url] = row;
       }
@@ -161,14 +140,6 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
                 '&section=moderation',
               ),
             ),
-          CatalogButton(
-            label: t('Настройки поиска', 'Search settings'),
-            icon: Icons.settings_outlined,
-            hint: 'settings',
-            iconOnly: compact,
-            selected: _showSettings,
-            onPressed: () => setState(() => _showSettings = !_showSettings),
-          ),
         ];
         return WorkspacePage(
           title: t('Инстансы', 'Instances'),
@@ -210,20 +181,11 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
                   error: '${snapshot.error}',
                   retry: () => _refresh(model),
                 ),
-              if (federation) ...[
-                if (_showSettings)
-                  NetworkSearchSettings(
-                    key: ValueKey(widget.initialSettings),
-                    initialDeny: switch (widget.initialSettings) {
-                      'allow' => false,
-                      'deny' => true,
-                      _ => null,
-                    },
-                  ),
+              if (federation)
                 FederationDirectory(
                   key: ValueKey((target?.url, target?.userUuid)),
-                ),
-              ] else
+                )
+              else
                 CatalogPage(
                   embedded: true,
                   language: language,
@@ -248,16 +210,6 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
                       ],
                     ),
                   ],
-                  beforeResults: _showSettings
-                      ? NetworkSearchSettings(
-                          key: ValueKey(widget.initialSettings),
-                          initialDeny: switch (widget.initialSettings) {
-                            'allow' => false,
-                            'deny' => true,
-                            _ => null,
-                          },
-                        )
-                      : null,
                   results: NetworkInstancesTable(
                     language: language,
                     currentUrl: target?.url,

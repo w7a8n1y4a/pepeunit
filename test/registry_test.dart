@@ -917,6 +917,7 @@ class _RepoApi extends PepeunitApi {
     required int limit,
     required String search,
     required String order,
+    String? creatorUuid,
     bool? public,
     bool? hasManifest,
   }) async {

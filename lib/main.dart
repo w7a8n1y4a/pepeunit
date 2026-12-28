@@ -245,24 +245,8 @@ class _PepeunitAppState extends State<PepeunitApp> {
           ),
           GoRoute(
             path: 'search',
-            builder: (context, state) => NetworkSearchPage(
-              scope: workspaceListScope,
-              initialSettings: state.uri.queryParameters['settings'],
-            ),
-            routes: [
-              GoRoute(
-                path: 'settings',
-                redirect: (_, _) => '/peers/search?settings=1',
-              ),
-            ],
-          ),
-          GoRoute(
-            path: 'allow',
-            redirect: (_, _) => '/peers/search?settings=allow',
-          ),
-          GoRoute(
-            path: 'deny',
-            redirect: (_, _) => '/peers/search?settings=deny',
+            builder: (_, _) =>
+                const NetworkSearchPage(scope: workspaceListScope),
           ),
           GoRoute(
             path: 'add',

@@ -1,1 +1,1 @@
-Loads the login, avatar, and notification preferences from the named instance onto this device.
+Load your login, avatar, and notification settings from your favorite instance. Version 1.7 also loads the language and time zone saved there.

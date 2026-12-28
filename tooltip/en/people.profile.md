@@ -1,1 +1,1 @@
-Shows the login, the avatar, and the public key fingerprint of the current account. This is an informational cell.
+Open the profile overview to copy your public key fingerprint and see your statistics on your favorite instance.

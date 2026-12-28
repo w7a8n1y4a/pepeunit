@@ -1,14 +1,16 @@
 # Network
 
-Use `Network` to find Pepeunit instances and open their cards. Enable the `Blocked` filter to see blocked instances. See how instances learn about each other in [Federation](/development-pepeunit/mechanics/federation).
+Open `Federation` to search for Pepeunit instances by address and filter them by trust status. Only instance admins and owners can use the `Blocked` filter. [How instances discover each other](/development-pepeunit/mechanics/federation).
+
+If the instance you need is missing from the search results, select `Add instance` and enter its address, for example `https://instance.example`.
 
 ## Favorite instance
 
-The favorite instance is the one the app works with. It holds your account, `Unit`, `Repo`, and `Dashboard`. A web deployment can set the initial address with `INSTANCE_URL`. The card shows the server version. This client works with 1.6.x.
+The favorite instance is the one the app works with. It holds your account, `Unit`, `Repo`, and `Dashboard`. A web deployment can set the initial address with `INSTANCE_URL`. The card shows the server version. This client works with 1.6.x and 1.7.x.
 
 The button above your account in the menu shows the favorite instance's address and opens its card. If you haven't chosen one yet, `Choose instance` opens the search.
 
-1. Open `Network` and search by address. The card shows the version and trust status when available
+1. Open `Federation` and search by address. The card shows the version and trust status when available
 1. Select the instance's row to open its card. The favorite instance's domain is green
 1. `Make favorite`. If you have no account on it, the client registers one with the same key
 
@@ -26,15 +28,6 @@ Section or action | Purpose
 `Settings` | Configuration groups available to the [Owner](/development-pepeunit/mechanics/roles#owner)
 `Commands` | Operations available to administrators and owners
 `Moderation` | The favorite instance’s server-side peer list. Available to [Admin](/development-pepeunit/mechanics/roles#admin) and `Owner`
-
-## Your own instance lists
-
-Open `Search settings` in `Network`. The lists expand above the results and are stored only in the app.
-
-- `Allow list` shows only the listed instances when the list has entries
-- `Deny list` hides the listed instances
-
-Open a list and select an address to add or remove it. Select `Add instance` in the upper right and enter its domain, for example `https://instance.example`.
 
 ## Instance federation
 

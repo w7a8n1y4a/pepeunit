@@ -12,7 +12,6 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
-import 'package:pepeunit_client/features/network/network_lists_page.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
@@ -30,16 +29,22 @@ const _unit = 'https://unit.pepeunit.com$instancePath';
 const _dc = 'https://dcunit.pepeunit.com$instancePath';
 
 void main() {
-  test('allow list narrows the directory and deny wins', () {
-    const open = InstancePolicy();
-    expect(open.admits(_unit), isTrue);
-    expect(const InstancePolicy(deny: [_unit]).admits(_unit), isFalse);
-    expect(const InstancePolicy(allow: [_dc]).admits(_unit), isFalse);
-    expect(const InstancePolicy(allow: [_dc]).admits(_dc), isTrue);
+  test('legacy search lists are ignored without losing saved addresses', () {
+    final vault = Vault.fromJson({
+      'allow': [mainInstanceUrl],
+      'deny': [devInstanceUrl],
+      'pinned': [_dc],
+    });
+    final model = AppModel(store: MemoryVaultStore())..vault = vault;
+    addTearDown(model.dispose);
     expect(
-      const InstancePolicy(allow: [_unit], deny: [_unit]).admits(_unit),
-      isFalse,
+      model.visibleInstances(),
+      containsAll([...defaultInstanceUrls, _dc]),
     );
+    final saved = vault.copy().toJson();
+    expect(saved['pinned'], [_dc]);
+    expect(saved.containsKey('allow'), isFalse);
+    expect(saved.containsKey('deny'), isFalse);
   });
 
   test('search hides blocked by default and allows clearing all statuses', () {
@@ -165,13 +170,13 @@ void main() {
       devInstanceUrl,
     );
     final first = searchBoard(tick: 1, urls: many, page: 0);
-    expect(first.slots.any((slot) => slot.id == 'settings'), isTrue);
+    expect(first.slots.any((slot) => slot.id == 'settings'), isFalse);
     expect(first.slots.any((slot) => slot.id == 'add'), isFalse);
     expect(first.slots.any((slot) => slot.id == 'scan-all'), isFalse);
-    expect(first.slots.where((slot) => slot.id == 'instance').length, 4);
+    expect(first.slots.where((slot) => slot.id == 'instance').length, 5);
     expect(first.canZoomIn, isTrue);
     final opened = searchBoard(tick: searchScaleTick, urls: many, page: 0);
-    expect(opened.slots.where((slot) => slot.id == 'instance').length, 10);
+    expect(opened.slots.where((slot) => slot.id == 'instance').length, 11);
     expect(opened.slots.length, scaleTickCells(searchScaleTick));
     final outer = searchBoard(tick: scaleTickMax, urls: many, page: 0);
     expect(outer.pages, greaterThan(1));
@@ -763,10 +768,6 @@ void main() {
     await model.load();
     expect(model.target, isNull);
     expect(model.visibleInstances(), containsAll(defaultInstanceUrls));
-    expect(model.catalog(), containsAll(defaultInstanceUrls));
-    await model.denyInstance(devInstanceUrl);
-    expect(model.visibleInstances(), isNot(contains(devInstanceUrl)));
-    expect(model.visibleInstances(), contains(mainInstanceUrl));
   });
 
   test('a hosted address is the favorite, an empty one is not', () async {
@@ -1107,20 +1108,11 @@ void main() {
     );
     expect(find.text('Фильтры'), findsOneWidget);
     expect(find.byKey(const ValueKey('network-column:users')), findsOneWidget);
-    final settingsButton = find.text('Настройки поиска');
-    final createButton = find.text('Добавить инстанс');
+    expect(find.text('Настройки поиска'), findsNothing);
     final createBounds = tester.getRect(
       find.widgetWithText(CatalogButton, 'Добавить инстанс'),
     );
-    final settingsBounds = tester.getRect(
-      find.widgetWithText(CatalogButton, 'Настройки поиска'),
-    );
     expect(createBounds.right, closeTo(1400 - 28, 1));
-    expect(
-      settingsBounds.right <= createBounds.left ||
-          settingsBounds.bottom <= createBounds.top,
-      isTrue,
-    );
 
     model.target!.role = 'Admin';
     model.notifyListeners();
@@ -1140,63 +1132,7 @@ void main() {
 
     final search = find.byKey(const ValueKey('network-search'));
     final router = GoRouter.of(tester.element(search));
-    await tester.tap(settingsButton);
-    await tester.pumpAndSettle();
     expect(router.state.uri.toString(), '/peers/search');
-    expect(search, findsOneWidget);
-    expect(unitCard, findsOneWidget);
-    final allow = find.text('Белый список · все');
-    final deny = find.text('Чёрный список · 0');
-    expect(allow, findsOneWidget);
-    expect(deny, findsOneWidget);
-    expect(createButton, findsOneWidget);
-    await tester.tap(allow);
-    await tester.pumpAndSettle();
-
-    final unitInList = find.descendant(
-      of: find.byType(NetworkSearchSettings),
-      matching: find.widgetWithText(CatalogButton, 'unit.pepeunit.com'),
-    );
-    await tester.tap(unitInList);
-    await tester.pumpAndSettle();
-    expect(model.vault.allow, [_unit]);
-    expect(unitCard, findsOneWidget);
-    expect(dcCard, findsNothing);
-    await tester.tap(unitInList);
-    await tester.pumpAndSettle();
-    expect(model.vault.allow, isEmpty);
-    expect(dcCard, findsOneWidget);
-
-    await tester.tap(deny);
-    await tester.pumpAndSettle();
-    await tester.tap(unitInList);
-    await tester.pumpAndSettle();
-    expect(model.vault.deny, [_unit]);
-    expect(unitCard, findsNothing);
-    await tester.tap(unitInList);
-    await tester.pumpAndSettle();
-    expect(model.vault.deny, isEmpty);
-
-    await tester.tap(settingsButton);
-    await tester.pumpAndSettle();
-    expect(unitInList, findsNothing);
-    expect(allow, findsNothing);
-    expect(router.state.uri.toString(), '/peers/search');
-
-    for (final (oldLocation, settings) in [
-      ('/peers/search/settings', '1'),
-      ('/peers/allow', 'allow'),
-      ('/peers/deny', 'deny'),
-    ]) {
-      router.go(oldLocation);
-      await tester.pumpAndSettle();
-      expect(router.state.uri.toString(), '/peers/search?settings=$settings');
-      expect(search, findsOneWidget);
-      expect(allow, findsOneWidget);
-      expect(unitInList, settings == '1' ? findsNothing : findsOneWidget);
-    }
-    router.go('/peers/search');
-    await tester.pumpAndSettle();
     await tester.enterText(search, 'dcunit');
     await tester.pumpAndSettle();
     expect(unitCard, findsNothing);

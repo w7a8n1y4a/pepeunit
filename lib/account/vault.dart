@@ -22,13 +22,9 @@ class Vault {
     this.libraryRaw = false,
     this.controlShortcut,
     Map<String, List<DashboardShortcutBinding>>? dashboardShortcuts,
-    List<String>? allow,
-    List<String>? deny,
     List<String>? pinned,
     List<InstanceRecord>? instances,
   }) : dashboardShortcuts = dashboardShortcuts ?? {},
-       allow = allow ?? [],
-       deny = deny ?? [],
        pinned = pinned ?? [],
        instances = instances ?? [];
 
@@ -55,9 +51,6 @@ class Vault {
   String? controlShortcut;
   final Map<String, List<DashboardShortcutBinding>> dashboardShortcuts;
 
-  /// Empty means every discovered instance is admitted.
-  final List<String> allow;
-  final List<String> deny;
   final List<String> pinned;
   final List<InstanceRecord> instances;
 
@@ -96,12 +89,6 @@ class Vault {
     return null;
   }
 
-  bool admits(String url) {
-    if (deny.contains(url)) return false;
-    if (allow.isEmpty) return true;
-    return allow.contains(url);
-  }
-
   factory Vault.fresh() => Vault();
 
   Vault copy() {
@@ -119,8 +106,6 @@ class Vault {
       libraryRaw: libraryRaw,
       controlShortcut: controlShortcut,
       dashboardShortcuts: Map.of(dashboardShortcuts),
-      allow: [...allow],
-      deny: [...deny],
       pinned: [...pinned],
       instances: [for (final instance in instances) instance.copy()],
     );
@@ -147,8 +132,6 @@ class Vault {
           for (final entry in dashboardShortcuts.entries)
             entry.key: [for (final binding in entry.value) binding.toJson()],
         },
-      'allow': allow,
-      'deny': deny,
       'pinned': pinned,
       'instances': [for (final instance in instances) instance.toJson()],
     };
@@ -176,8 +159,6 @@ class Vault {
         _ => null,
       },
       dashboardShortcuts: _dashboardShortcuts(json['dashboardShortcuts']),
-      allow: _urls(json['allow']),
-      deny: _urls(json['deny']),
       pinned: _urls(json['pinned']),
       instances: [
         for (final item in rawInstances)

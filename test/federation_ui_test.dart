@@ -41,8 +41,7 @@ void main() {
       role: 'Owner',
       active: true,
     );
-    final store = MemoryVaultStore()
-      ..vault = Vault(instances: [instance], deny: [_pending]);
+    final store = MemoryVaultStore()..vault = Vault(instances: [instance]);
     final peers = {
       devInstanceUrl: 'Trust',
       _pending: 'Pending',
@@ -140,7 +139,7 @@ void main() {
     expect(moderationButton, findsNothing);
     expect(find.text('Отслеживать инстанс'), findsNothing);
     expect(self, findsOneWidget);
-    expect(pending, findsNothing);
+    expect(pending, findsOneWidget);
     expect(moderationReads, 0);
 
     await tester.tap(find.widgetWithText(CatalogButton, 'Модерация'));
@@ -248,7 +247,6 @@ void main() {
     await tester.tap(find.widgetWithText(CatalogButton, 'Заблокирован'));
     await tester.pumpAndSettle();
     expect(pending, findsOneWidget);
-    expect(model.vault.deny, [_pending]);
 
     model.toggleTrust('Blocking');
     model.target!.role = 'User';
@@ -259,13 +257,13 @@ void main() {
     router.go('/peers/search');
     await tester.pumpAndSettle();
     expect(add, findsOneWidget);
-    expect(find.text('Настройки поиска'), findsOneWidget);
+    expect(find.text('Настройки поиска'), findsNothing);
     expect(blocked, findsNothing);
     await tester.tap(find.text('Фильтры'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(CatalogButton, 'Заблокирован'), findsNothing);
     expect(blocked, findsNothing);
     expect(pending, findsNothing);
-    expect(model.catalog(), isNot(contains(_blocked)));
+    expect(model.visibleInstances(searched: false), isNot(contains(_blocked)));
   });
 }

@@ -6,6 +6,8 @@ class UnitOverview {
     required this.updatesAvailable,
     required this.updateFailed,
     this.offline,
+    this.lowMemory,
+    this.memoryReporting,
     required this.statusNeedsAttention,
   });
 
@@ -13,6 +15,8 @@ class UnitOverview {
   final int updatesAvailable;
   final int updateFailed;
   final int? offline;
+  final int? lowMemory;
+  final int? memoryReporting;
   final int? statusNeedsAttention;
 
   factory UnitOverview.fromJson(Map<String, Object?> json) {
@@ -23,6 +27,8 @@ class UnitOverview {
       updatesAvailable: available,
       updateFailed: failed,
       offline: json['offline'] as int?,
+      lowMemory: json['low_memory'] as int?,
+      memoryReporting: json['memory_reporting'] as int?,
       statusNeedsAttention:
           json['status_needs_attention'] as int? ??
           (available == 0 || failed == 0 ? available + failed : null),

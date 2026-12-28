@@ -12,10 +12,7 @@ extension FederationSession on AppModel {
     final terms = query.toLowerCase().split(RegExp(r'\s+'));
     return federationPeers.where((peer) {
       if (!signedIn || peer.blocked && !canSeeBlockedPeers) return false;
-      if (!moderation &&
-          !peer.local &&
-          (instanceSite(peer.url) == null ||
-              !vault.admits(canonicalInstanceUrl(peer.url)))) {
+      if (!moderation && !peer.local && instanceSite(peer.url) == null) {
         return false;
       }
       final text = [

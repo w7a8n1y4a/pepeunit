@@ -47,7 +47,6 @@ void main() {
 
     await model.load();
     expect(model.networkFailure, contains('503'));
-    await model.denyInstance(_pending);
     model.setSearch('no matching address');
     expect(model.visibleInstances(), isEmpty);
 
