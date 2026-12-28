@@ -366,7 +366,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final fixture = FederationFixture();
     for (final kind in ['units', 'users']) {
-      fixture.replies['POST /peers/$peerId/search-$kind'] = (_) => {
+      fixture.replies['POST /federation/$peerId/search-$kind'] = (_) => {
         'count': 0,
         kind: [],
       };
@@ -384,8 +384,8 @@ void main() {
       );
     }
     expect(fixture.routes, [
-      'POST /peers/$peerId/search-units',
-      'POST /peers/$peerId/search-users',
+      'POST /federation/$peerId/search-units',
+      'POST /federation/$peerId/search-users',
     ]);
     expect(tester.takeException(), isNull);
   });
@@ -447,7 +447,7 @@ void main() {
   ) async {
     final fixture = FederationFixture();
     final slow = Completer<Object?>();
-    fixture.replies['POST /peers/$peerId/search-units'] = (_) => slow.future;
+    fixture.replies['POST /federation/$peerId/search-units'] = (_) => slow.future;
     await tester.pumpWidget(fixture.screen(const PeerPage(uuid: peerId)));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Units'));
@@ -599,7 +599,7 @@ void main() {
     (tester) async {
       final fixture = FederationFixture();
       final slow = Completer<Object?>();
-      fixture.replies['POST /peers/$peerId/search-units'] = (r) {
+      fixture.replies['POST /federation/$peerId/search-units'] = (r) {
         final body = r.json;
         if (body['search_string'] == 'slow') return slow.future;
         final start = body['offset'] as int;
@@ -653,7 +653,7 @@ void main() {
     'mismatched ownership hides the input, retry handles an empty topic list',
     (tester) async {
       final fixture = FederationFixture();
-      fixture.replies['POST /peers/$peerId/search-users'] = (_) => {
+      fixture.replies['POST /federation/$peerId/search-users'] = (_) => {
         'count': 1,
         'users': [
           {
@@ -663,13 +663,13 @@ void main() {
           },
         ],
       };
-      fixture.replies['POST /peers/$peerId/search-units'] = (_) => {
+      fixture.replies['POST /federation/$peerId/search-units'] = (_) => {
         'count': 1,
         'units': [
           {'uuid': inputUnit, 'name': 'Lamp'},
         ],
       };
-      final list = 'POST /peers/$peerId/list-unit-io';
+      final list = 'POST /federation/$peerId/list-unit-io';
       fixture.replies[list] = (_) => {
         'owner_key_hash': destination.owner,
         'unit_ios': [

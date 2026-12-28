@@ -444,6 +444,24 @@ class DashboardPanel {
 
   DashboardTileGeometry get geometry => (x: x, y: y, w: w, h: h);
 
+  /// Order determines XY axes. A conversion can survive a change from
+  /// historical to latest samples, while a data read must match both.
+  bool matchesSources(
+    Iterable<DashboardSource> other, {
+    bool includeSamplePolicy = true,
+  }) {
+    if (sources.length != other.length) return false;
+    for (final (index, item) in other.indexed) {
+      final source = sources[index];
+      if (source.unitIoUuid != item.unitIoUuid ||
+          source.fieldPath != item.fieldPath ||
+          includeSamplePolicy && source.lastOnly != item.lastOnly) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   bool get fitsGrid =>
       x.abs() <= gridCoordinateLimit &&
       y.abs() <= gridCoordinateLimit &&
@@ -990,13 +1008,12 @@ class DashboardField {
   final double? max;
   final bool addressable;
 
-  bool get isNumeric => _numericTypes.contains(dataType?.toLowerCase());
+  static const numericTypes = {'int', 'float', 'number'};
+
+  bool get isNumeric => numericTypes.contains(dataType?.toLowerCase());
 
   bool get isNumericArray =>
-      dataType == 'array' &&
-      _numericTypes.contains(itemDataType?.toLowerCase());
-
-  static const _numericTypes = {'int', 'float', 'number'};
+      dataType == 'array' && numericTypes.contains(itemDataType?.toLowerCase());
 
   factory DashboardField.fromDefinition(
     String path,
@@ -1077,6 +1094,14 @@ class DashboardSourceSchema {
       max: root.max,
       fields: fields.values.toList(),
     );
+  }
+
+  String? get defaultChartField {
+    if (dataType != 'object') return null;
+    final numeric = fields.where(
+      (field) => field.isNumeric || field.isNumericArray,
+    );
+    return numeric.length == 1 ? numeric.single.path : null;
   }
 
   DashboardField? field(String? path) {

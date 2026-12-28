@@ -25,6 +25,25 @@ extension FederationApi on PepeunitApi {
     );
   }
 
+  Future<http.Response> _lookup(
+    String token,
+    String peer,
+    String action,
+    Map<String, Object?> body,
+  ) async {
+    Future<http.Response> post(String group) =>
+        _send('POST', '/$group/$peer/$action', token: token, body: body);
+    if (_legacyDirectory) return post('peers');
+    try {
+      return await post('federation');
+    } on ApiException catch (error) {
+      if (!error._unknownRoute) rethrow;
+      final response = await post('peers');
+      _legacyDirectory = true;
+      return response;
+    }
+  }
+
   Future<({int count, List<PeerUser> rows})> peerUsers(
     String token,
     String peer, {
@@ -32,16 +51,11 @@ extension FederationApi on PepeunitApi {
     required int limit,
     required String text,
   }) async {
-    final response = await _send(
-      'POST',
-      '/peers/$peer/search-users',
-      token: token,
-      body: {
-        ...directoryFilter(text, user: true),
-        'offset': offset,
-        'limit': limit,
-      },
-    );
+    final response = await _lookup(token, peer, 'search-users', {
+      ...directoryFilter(text, user: true),
+      'offset': offset,
+      'limit': limit,
+    });
     return _page(response, 'users', PeerUser.fromJson);
   }
 
@@ -55,28 +69,20 @@ extension FederationApi on PepeunitApi {
     String? repository,
     bool byIo = false,
   }) async {
-    final response = await _send(
-      'POST',
-      '/peers/$peer/search-units',
-      token: token,
-      body: {
-        ...directoryFilter(text, byIo: byIo),
-        'creator_uuid': ?creator,
-        'repository_url': ?repository,
-        'offset': offset,
-        'limit': limit,
-      },
-    );
+    final response = await _lookup(token, peer, 'search-units', {
+      ...directoryFilter(text, byIo: byIo),
+      'creator_uuid': ?creator,
+      'repository_url': ?repository,
+      'offset': offset,
+      'limit': limit,
+    });
     return _page(response, 'units', PeerUnit.fromJson);
   }
 
   Future<PeerTopics> peerTopics(String token, String peer, String unit) async {
-    final response = await _send(
-      'POST',
-      '/peers/$peer/list-unit-io',
-      token: token,
-      body: {'unit_uuid': unit},
-    );
+    final response = await _lookup(token, peer, 'list-unit-io', {
+      'unit_uuid': unit,
+    });
     final json = _object(response);
     return (
       owner: json['owner_key_hash'] as String? ?? '',

@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../api/pepeunit_api.dart';
 import '../../app_scope.dart';
 import '../../dashboards/dashboard.dart';
+import '../../dashboards/dashboard_chart_data.dart';
 import '../../dashboards/dashboard_shortcut.dart';
 import '../../dashboards/dashboard_transfer.dart';
 import '../../desktop/desktop_channel.dart';
@@ -52,14 +53,10 @@ class _DashboardPageState extends State<DashboardPage>
   final _shortcutDrafts = <String, Map<DashboardShortcutTarget, String>>{};
   Dashboard? _dashboard;
   Dashboard? _draft;
-  Map<String, DashboardPanel> _seriesTiles = const {};
-  Map<String, List<DashboardSeries>> _series = const {};
-  int? _seriesRange;
+  DashboardChartData? _chartData;
   String? _failure;
   String? _dataFailure;
   Timer? _timer;
-  DateTime? _from;
-  DateTime? _to;
   (String?, String?, bool)? _session;
   int _boardRequest = 0;
   int _dataRequest = 0;
@@ -133,17 +130,13 @@ class _DashboardPageState extends State<DashboardPage>
     _dataRequest++;
     _dashboard = null;
     _draft = null;
-    _seriesTiles = const {};
-    _series = const {};
-    _seriesRange = null;
+    _chartData = null;
     _schemas.clear();
     _schemaRequests.clear();
     _chartContents.clear();
     _shortcutDrafts.clear();
     _failure = null;
     _dataFailure = null;
-    _from = null;
-    _to = null;
     _loading = true;
     _reading = false;
     _saving = false;
@@ -221,7 +214,7 @@ class _DashboardPageState extends State<DashboardPage>
     if (!_appVisible ||
         dashboard == null ||
         dashboard.refreshSeconds <= 0 ||
-        !dashboard.tiles.any(_readsData)) {
+        !dashboard.tiles.any((tile) => tile.readsData)) {
       return false;
     }
     _timer = Timer.periodic(
@@ -299,23 +292,21 @@ class _DashboardPageState extends State<DashboardPage>
     if (dashboard == null || (!replace && _reading)) return;
     final preview = _draft != null;
     final request = ++_dataRequest;
-    final charts = dashboard.tiles.where(_readsData).toList();
+    final charts = dashboard.tiles.where((tile) => tile.readsData).toList();
     if (charts.isEmpty) {
       setState(() {
         _reading = false;
         _dataFailure = null;
-        _seriesTiles = const {};
-        _series = const {};
-        _seriesRange = null;
+        _chartData = null;
       });
       return;
     }
     final to = DateTime.now().toUtc();
     final from = to.subtract(Duration(seconds: dashboard.timeRangeSeconds));
-    final previous = _series;
+    final previous = _chartData;
     _reading = true;
     if (!quiet ||
-        _seriesRange != dashboard.timeRangeSeconds ||
+        previous?.timeRangeSeconds != dashboard.timeRangeSeconds ||
         _dataFailure != null) {
       setState(() => _dataFailure = null);
     }
@@ -328,50 +319,31 @@ class _DashboardPageState extends State<DashboardPage>
               timeRangeSeconds: dashboard.timeRangeSeconds,
               from: from,
               to: to,
-              previous: previous,
+              previous: previous?.series ?? const {},
             )
           : model.dashboardData(
               dashboard.uuid,
               from: from,
               to: to,
-              previous: previous,
+              previous: previous?.series ?? const {},
             ));
       if (!mounted || request != _dataRequest) return;
-      final rangeChanged = _seriesRange != dashboard.timeRangeSeconds;
-      final windowChanged = _from != from || _to != to;
-      if (quiet &&
-          identical(data, previous) &&
-          !rangeChanged &&
-          _seriesTiles.length == charts.length &&
-          charts.every((tile) {
-            final prior = _seriesTiles[tile.uuid];
-            return prior != null &&
-                _sameTileData(tile, prior) &&
-                !(windowChanged && _usesTimeBounds(tile, data[tile.uuid]));
-          })) {
-        _from = from;
-        _to = to;
-        _reading = false;
-        return;
-      }
+      final next = DashboardChartData(
+        tiles: charts,
+        series: data,
+        timeRangeSeconds: dashboard.timeRangeSeconds,
+        from: from,
+        to: to,
+      );
+      _chartData = next;
+      _reading = false;
+      if (quiet && previous != null && next.canSkipRefresh(previous)) return;
       setState(() {
-        final nextTiles = {for (final tile in charts) tile.uuid: tile};
-        _chartContents.removeWhere((uuid, _) {
-          if (!_seriesTiles.containsKey(uuid)) return false;
-          final old = _seriesTiles[uuid]!;
-          final tile = nextTiles[uuid];
-          return tile == null ||
-              rangeChanged ||
-              !_sameTileData(tile, old) ||
-              !identical(previous[uuid], data[uuid]) ||
-              windowChanged && _usesTimeBounds(tile, data[uuid]);
-        });
-        _seriesTiles = nextTiles;
-        _seriesRange = dashboard.timeRangeSeconds;
-        _series = data;
-        _from = from;
-        _to = to;
-        _reading = false;
+        if (previous != null) {
+          _chartContents.removeWhere(
+            (uuid, _) => next.invalidates(previous, uuid),
+          );
+        }
       });
     } catch (error) {
       if (mounted && request == _dataRequest) {
@@ -548,7 +520,8 @@ class _DashboardPageState extends State<DashboardPage>
           inspect: _inspect,
           sourceNames: {
             for (final series
-                in _series[existing?.uuid] ?? const <DashboardSeries>[])
+                in _chartData?.series[existing?.uuid] ??
+                    const <DashboardSeries>[])
               series.unitIoUuid: series.name,
           },
           preview: (tile) => _DashboardTilePreview(
@@ -651,20 +624,14 @@ class _DashboardPageState extends State<DashboardPage>
       return DashboardTileContent(DashboardNoteTile(text: tile.note ?? ''));
     }
     final isAction = tile.control != null || tile.link != null;
-    final prior = _seriesTiles[tile.uuid];
-    final matching =
-        !isAction &&
-        _seriesRange == _visible?.timeRangeSeconds &&
-        prior != null &&
-        _sameTileData(tile, prior);
-    final loading = !isAction && _reading && !matching;
+    final samples = isAction
+        ? null
+        : _chartData?.forTile(tile, _visible?.timeRangeSeconds);
+    final loading = !isAction && _reading && samples == null;
     final enabled = isAction && _draft == null && !_busy;
-    final data = matching
-        ? _series[tile.uuid] ?? const <DashboardSeries>[]
-        : const <DashboardSeries>[];
-    final hasTimeBounds = matching && _usesTimeBounds(tile, data);
-    final start = hasTimeBounds ? _from : null;
-    final end = hasTimeBounds ? _to : null;
+    final data = samples?.series ?? const <DashboardSeries>[];
+    final start = samples?.start;
+    final end = samples?.end;
     final inputs = (tile, language, loading, enabled, data, start, end);
     final cached = _chartContents[tile.uuid];
     if (cached != null && cached.inputs == inputs) return cached.content;
@@ -1341,42 +1308,6 @@ class _DashboardPageState extends State<DashboardPage>
   );
 }
 
-bool _readsData(DashboardPanel tile) =>
-    tile.pendingBindings.isEmpty && tile.sources.isNotEmpty;
-
-bool _sameTileData(DashboardPanel a, DashboardPanel b) {
-  if (a.statistic != b.statistic || a.sources.length != b.sources.length) {
-    return false;
-  }
-  return a.sources.indexed.every((entry) {
-    final (index, current) = entry;
-    final previous = b.sources[index];
-    return current.unitIoUuid == previous.unitIoUuid &&
-        current.fieldPath == previous.fieldPath &&
-        current.lastOnly == previous.lastOnly;
-  });
-}
-
-bool _usesTimeBounds(DashboardPanel tile, List<DashboardSeries>? data) {
-  if (data == null || !data.any((series) => series.points.isNotEmpty)) {
-    return false;
-  }
-  return switch (tile.type) {
-    'stat' ||
-    'text' ||
-    'table' ||
-    'logs' ||
-    'image' ||
-    'gauge' ||
-    'bargauge' ||
-    'piechart' ||
-    'xychart' ||
-    'histogram' ||
-    'trend' => false,
-    _ => true,
-  };
-}
-
 typedef _TilePreviewData = ({
   List<DashboardSeries> series,
   DateTime from,
@@ -1415,7 +1346,7 @@ class _DashboardTilePreviewState extends State<_DashboardTilePreview> {
   @override
   void didUpdateWidget(_DashboardTilePreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final same = _sameTileData(oldWidget.tile, widget.tile);
+    final same = oldWidget.tile.readsSameData(widget.tile);
     if (!same) _data = null;
     if (!same || oldWidget.tile.type != widget.tile.type) _queueRead();
   }

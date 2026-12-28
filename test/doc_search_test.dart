@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pepeunit_client/features/library/search_panel.dart';
+import 'package:pepeunit_client/library/article_find.dart'
+    show ArticleFindIndex;
 import 'package:pepeunit_client/library/doc_search.dart';
 import 'package:pepeunit_client/library/library.dart';
+import 'package:pepeunit_client/library/markdown.dart';
 
 DocsTree _tree(Map<String, String> files) {
   return DocsTree.build(
@@ -50,6 +53,61 @@ Pepeunit соединяет устройства с сервером.
 };
 
 void main() {
+  test('article matches map nested and repeated text to the outer row', () {
+    const doc = MdDoc(
+      meta: {},
+      blocks: [
+        MdParagraph([MdText('Ёж Ёж')]),
+        MdQuote([
+          MdAdmonition(MdAdmonitionKind.details, 'Ёж', [
+            MdListBlock(
+              ordered: false,
+              start: 1,
+              items: [
+                [
+                  MdHeading(2, [MdText('Ёж')], 'Ёж', 'ёж'),
+                ],
+                [
+                  MdParagraph([
+                    MdLink('url', [
+                      MdMarked(MdMark.bold, [MdText('Ёж')]),
+                    ]),
+                    MdBreak(),
+                    MdCodeSpan('Ёж'),
+                  ]),
+                ],
+              ],
+            ),
+          ]),
+        ]),
+        MdCodeBlock('text', 'Ёж'),
+        MdTable(
+          header: [
+            [MdText('Ёж')],
+          ],
+          aligns: [MdAlign.left],
+          rows: [
+            [
+              [MdInlineImage('', 'Ёж.png')],
+            ],
+          ],
+        ),
+      ],
+    );
+    expect(doc.headings.single.slug, 'ёж');
+    expect(doc.headingRows, {'ёж': 1});
+    final index = ArticleFindIndex(doc);
+    final hits = index.find('еЖ');
+    expect(hits.count, 7);
+    expect(hits.firstIn, {0: 0, 1: 2, 3: 5});
+    expect(List.generate(hits.count, hits.blockOf), [0, 0, 1, 1, 1, 3, 3]);
+    expect(hits.blockOf(-1), isNull);
+    expect(hits.blockOf(7), isNull);
+    expect(hits.ranges['Ёж Ёж'], [(start: 0, end: 2), (start: 3, end: 5)]);
+    expect(index.find('.png').blockOf(0), 3);
+    expect(index.find('').count, 0);
+  });
+
   group('sections', () {
     test('an article is cut at its headings, the title is not a section', () {
       final tree = _tree(_files);

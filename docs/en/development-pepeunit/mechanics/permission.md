@@ -1,10 +1,23 @@
 # Access to Units and UnitIOs
 
-## What a Permission is
+## Access in 1.7
 
-A `Permission` connects an agent (`User` or `Unit`) to a resource (`Unit` or `UnitIO`). The creator grants access so the agent can see a private resource. What the agent can do depends on [visibility and the operation](/development-pepeunit/mechanics/visibility).
+The server checks the token type, role and resource ownership on each request. Version 1.7 removes the `Permissions` section. Requests to `/api/v1/permissions` return `404`.
 
-## Granting access
+| Caller | Access |
+| --- | --- |
+| Guest | Cannot read Unit or topic lists and cards |
+| User | Sees only a [summary](/development-pepeunit/mechanics/visibility) of another user's Unit or topic. This also applies to `Admin` and `Owner` |
+| Creator | Reads state, changes settings and manages their own Units and topics |
+| Unit | Reads its own data and topics with a `Unit` token |
+
+## What a link allows
+
+On one instance, the creator of both Units can [link an output to an input](/user/unit/io#links) directly. If the creators or instances differ, the output creator signs a proposal and the input creator countersigns it. The link allows messages to travel along that route. The creators retain control of their Units and access to their secrets.
+
+## Access grants in 1.6
+
+In 1.6 a `Permission` connects an agent (`User` or `Unit`) to a private resource (`Unit` or `UnitIO`). The resource creator can grant the agent read access. Other actions depend on [visibility and the operation](/development-pepeunit/mechanics/visibility).
 
 1. Open a Unit you created or its IO and choose `Access`.
 2. Tap `Add`.
@@ -12,26 +25,4 @@ A `Permission` connects an agent (`User` or `Unit`) to a resource (`Unit` or `Un
 
 The `POST /permissions` API takes `agent_uuid`, `agent_type`, `resource_uuid`, and `resource_type`. The resource creator reads grants through `GET /permissions`.
 
-## Revoking access
-
-Tap a grant in the list to revoke it. Users can also remove grants made to them. To use `DELETE /permissions`, specify `agent_uuid` and `resource_uuid` in the query string.
-
-## Permissions that are always present
-
-The creator has access to their Units and IOs. A device has access to itself and its IOs. The server resolves these rights from ownership, independently of `Permission` records.
-
-## Permission from Link
-
-A `Link` supplies an MQTT route and is considered by linked device queries. It is stored separately from `Permission`. A Unit token can find inputs connected to its output via `GET /unit-io?output_uuid=...` and query linked Units by IO. Creating a link to a system input requires the input's creator.
-
-Direct reads of a private resource follow the usual visibility rules. If a device needs direct access to someone else's private resource, grant it separately.
-
-## Access checks on requests
-
-| Visibility | Access |
-| --- | --- |
-| `Public` | Public reads |
-| `Internal` | A signed-in user or Unit in this instance |
-| `Private` | The creator, the Unit itself, and an agent with a grant |
-
-The rules apply to details and search. An administrator role alone does not grant creator rights.
+Tap an entry to revoke access. Recipients can also remove their own grants. For `DELETE /permissions`, pass `agent_uuid` and `resource_uuid` in the query string.

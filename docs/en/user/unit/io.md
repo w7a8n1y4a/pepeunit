@@ -2,7 +2,7 @@
 
 A UnitIO is an `Input` or `Output` of a Unit. The server creates them from the `input` and `output` sections of the [manifest](/developer/files/struct-unit-yml) and the standard declarations in the dictionary. Each topic has a type, codec, and QoS.
 
-Open `Units` → the Unit card → `Inputs and outputs` and select a topic.
+Open `Units` → the Unit card → `Inputs and outputs` and select a topic. In version 1.7 you can only see a [summary](/development-pepeunit/mechanics/visibility) for another user's topics.
 
 Section | What it shows or does
 -- | --
@@ -10,12 +10,12 @@ Section | What it shows or does
 `Value` | The full latest value and any message processing error
 `Type` | The full YAML message type declaration with fields and constraints
 `Send` | Sends a message to an input you have permission to control
-`Settings` | Visibility and input write access. Available to the creator
+`Settings` | Visibility (1.6) and input write access. Available to the creator
 `DataPipe` | [Processing and storage](/user/datapipe/datapipe) for the creator when the instance enables it
 `Links` | On 1.6 instances, lists [linked topics](/user/unit/io#links)
-`Access` | Grants on a private topic. The creator manages them
+`Access` (1.6) | Grants on a private topic. The creator manages them
 
-The card shows the topic name, direction, and visibility. Use `Refresh` in the header to reload it.
+The card shows the topic name and direction. In 1.6 it also shows visibility. Use `Refresh` in the header to reload it.
 
 ## Commands
 
@@ -31,8 +31,8 @@ When MQTT message processing fails, the card marks the failure and the value win
 
 ## Settings
 
-- `Visibility` follows the limits of the parent Unit. [Visibility rules](/development-pepeunit/mechanics/visibility#unit-and-unitio).
-- `Rewritable` allows other Units with access to send values to the input through REST. Tap `Save` after changing the settings.
+- In 1.6, `Visibility` follows the limits of the parent Unit. [Visibility rules](/development-pepeunit/mechanics/visibility#unit-and-unitio).
+- In 1.7, `Rewritable` lets the Unit send values to its own custom input over REST. Tap `Save` after making changes.
 
 ## Links
 
@@ -48,8 +48,10 @@ The server checks compatible types, constraints, and units of measurement. If co
 
 A link updates the forwarding route on the server. Devices continue subscribing to their own inputs and publishing to their own outputs. To refresh the map after the Unit's topics change, send the standard `io_topics_update` command from a dashboard control.
 
-On 1.7 instances, open **Links** from the main menu to see existing links. On 1.6 instances, open **Links** on the input or output card. There the link creator or the input creator can remove the link from either side. A link lets a device [find its linked inputs](/development-pepeunit/mechanics/permission#permission-from-link).
+On 1.7 instances, open **Links** from the main menu to see existing links. On 1.6 instances, open **Links** on the input or output card. There the link creator or the input creator can remove the link from either side.
 
 ## Access
 
-In `Access`, select `Grant access` and choose a user or a unit. To revoke access, open the relevant card under `Granted access` and confirm. [Access grants and their scope](/development-pepeunit/mechanics/permission).
+In 1.7, a [link](/development-pepeunit/mechanics/permission#what-a-link-allows) allows messages to pass between topics. The creator retains control over the settings.
+
+On 1.6 instances, in `Access`, select `Grant access` and choose a user or a unit. To revoke access, open the relevant card under `Granted access` and confirm. [Access grants and their scope](/development-pepeunit/mechanics/permission).

@@ -8,8 +8,8 @@
 | `Repo` | Git-репозиторий с ветками, тегами, манифестами и файлами релизов |
 | `Unit` | Аппарат или программа, созданные из `Repo`. У него есть создатель, целевая версия, окружение и токен |
 | `UnitIO` | Типизированный вход или выход из манифеста или словаря стандартных топиков |
-| `Link` | Маршрут сообщений от `Output` к `Input` внутри инстанса |
-| `Permission` | Выданный создателем [доступ](/development-pepeunit/mechanics/permission) к аппарату или IO |
+| `Link` | Маршрут сообщений от `Output` к `Input` внутри одного инстанса или между инстансами |
+| `Permission` (1.6) | Выданный создателем [доступ](/development-pepeunit/mechanics/permission) к аппарату или IO |
 | `Dashboard`, `DashboardPanel` | Панель Pepeunit и её плитка с привязками к IO |
 | `Peer` | Соседний инстанс, известный серверу |
 | `Notification`, `NotificationSettings` | Уведомления и параметры доставки для конкретного пользователя |
@@ -19,7 +19,7 @@
 
 ## Как сущности связаны
 
-Каждый Unit связан с одним Repo и имеет своего создателя. Его IO создаются из [`unit.yml`](/developer/files/struct-unit-yml), включая служебные объявления словаря. Видимость IO ограничивается видимостью Unit. Связи и доступы удаляются с сущностями, на которые ссылаются. Перед удалением Repo удалите связанные Unit.
+Каждый Unit связан с одним Repo и имеет своего создателя. Его IO создаются из [`unit.yml`](/developer/files/struct-unit-yml), включая служебные объявления словаря. Создатель управляет своими аппаратами и IO с учётом [прав доступа](/development-pepeunit/mechanics/permission). Перед удалением Repo удалите связанные Unit.
 
 Конфигурации DataPipe и значения `LastValue` хранятся в PostgreSQL. История DataPipe, включая пакеты логов Unit, и показатели ресурсов хранятся в ClickHouse.
 
@@ -32,14 +32,14 @@
 | Поле | Назначение |
 | --- | --- |
 | `type`, `topic_name` | Направление и имя из манифеста |
-| `visibility_level` | [Видимость](/development-pepeunit/mechanics/visibility) |
-| `is_rewritable_input` | Разрешение другому Unit отправлять значение во вход при наличии доступа |
+| `visibility_level` (1.6) | [Видимость](/development-pepeunit/mechanics/visibility) |
+| `is_rewritable_input` | В 1.7 разрешает аппарату передавать значение в свой обычный вход через REST |
 | `last_message_error` | Последняя ошибка обработки MQTT-сообщения |
 | `is_data_pipe_active` | Флаг сбора данных этим [конвейером](/user/datapipe/datapipe) |
 
 ## Peer
 
-`Trust` разрешает опрос, `Pending` ожидает решения администратора, `Blocking` запрещает обмен. [Федерация](/development-pepeunit/mechanics/federation).
+В 1.7 новый сосед получает статус `New`. При `Pending` владелец сверяет отпечаток ключа. `Trust` разрешает обмен, `Blocked` блокирует соседа. [Федерация](/development-pepeunit/mechanics/federation).
 
 ## Агенты и сущности
 

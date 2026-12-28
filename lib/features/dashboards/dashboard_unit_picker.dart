@@ -10,53 +10,65 @@ String dashboardUnitChoice(String code, String language) {
   return label.isEmpty || label == code ? code : '$label · $code';
 }
 
-class DashboardUnitPicker extends StatefulWidget {
-  const DashboardUnitPicker({
+class DashboardValuePicker extends StatefulWidget {
+  const DashboardValuePicker.units({
     required this.language,
     required this.targets,
     required this.selected,
-    required this.compatible,
+    required bool Function(String) this.compatible,
     super.key,
   });
+
+  const DashboardValuePicker.fields({
+    required this.language,
+    required this.targets,
+    super.key,
+  }) : selected = null,
+       compatible = null;
 
   final String language;
   final List<String> targets;
   final String? selected;
-  final bool Function(String) compatible;
+  final bool Function(String)? compatible;
 
   @override
-  State<DashboardUnitPicker> createState() => _DashboardUnitPickerState();
+  State<DashboardValuePicker> createState() => _DashboardValuePickerState();
 }
 
-class _DashboardUnitPickerState extends State<DashboardUnitPicker> {
+class _DashboardValuePickerState extends State<DashboardValuePicker> {
   String _query = '';
 
+  bool get _units => widget.compatible != null;
   String _t(String ru, String en) => localized(widget.language, ru, en);
+  String _label(String value) =>
+      _units ? dashboardUnitChoice(value, widget.language) : value;
+
+  bool _customUnit(String value) =>
+      value.isNotEmpty &&
+      value.length <= 32 &&
+      widget.compatible?.call(value) == true;
 
   @override
   Widget build(BuildContext context) {
     final query = _query.toLowerCase();
     final selected = widget.selected;
     final targets = <String>{
-      if (_query.isNotEmpty && _query.length <= 32 && widget.compatible(_query))
-        _query,
-      if (query.isEmpty && selected != null && widget.compatible(selected))
+      if (_customUnit(_query)) _query,
+      if (query.isEmpty &&
+          selected != null &&
+          widget.compatible?.call(selected) == true)
         selected,
-      for (final unit in widget.targets)
-        if (query.isEmpty ||
-            dashboardUnitChoice(
-              unit,
-              widget.language,
-            ).toLowerCase().contains(query))
-          unit,
+      for (final item in widget.targets)
+        if (query.isEmpty || _label(item).toLowerCase().contains(query)) item,
     }.toList(growable: false);
+    final height = MediaQuery.sizeOf(context).height;
     return Dialog(
       insetPadding: const EdgeInsets.all(16),
-      constraints: const BoxConstraints(maxWidth: 480),
+      constraints: _units ? const BoxConstraints(maxWidth: 480) : null,
       backgroundColor: Colors.transparent,
       child: SizedBox(
-        width: 480,
-        height: (MediaQuery.sizeOf(context).height * .72).clamp(240, 600),
+        width: _units ? 480 : 440,
+        height: _units ? (height * .72).clamp(240, 600) : height * .6,
         child: WorkspaceSurface(
           opacity: modalFillOpacity,
           padding: const EdgeInsets.all(14),
@@ -70,7 +82,9 @@ class _DashboardUnitPickerState extends State<DashboardUnitPicker> {
                     child: Semantics(
                       header: true,
                       child: Text(
-                        _t('Единица измерения', 'Measurement unit'),
+                        _units
+                            ? _t('Единица измерения', 'Measurement unit')
+                            : _t('Вставить поле', 'Insert field'),
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
@@ -85,40 +99,60 @@ class _DashboardUnitPickerState extends State<DashboardUnitPicker> {
               TextField(
                 autofocus: true,
                 autocorrect: false,
-                enableSuggestions: false,
+                enableSuggestions: !_units,
                 onChanged: (value) => setState(() => _query = value.trim()),
                 onSubmitted: (value) {
-                  final target = value.trim();
-                  if (target.isNotEmpty &&
-                      target.length <= 32 &&
-                      widget.compatible(target)) {
-                    Navigator.pop(context, target);
+                  if (_units) {
+                    final target = value.trim();
+                    if (_customUnit(target)) Navigator.pop(context, target);
+                  } else if (targets.length == 1) {
+                    Navigator.pop(context, targets.single);
                   }
                 },
-                decoration: InputDecoration(
-                  labelText: _t('Название или код UCUM', 'Name or UCUM code'),
-                  prefixIcon: const Icon(Icons.search),
-                ),
+                decoration: _units
+                    ? InputDecoration(
+                        labelText: _t(
+                          'Название или код UCUM',
+                          'Name or UCUM code',
+                        ),
+                        prefixIcon: const Icon(Icons.search),
+                      )
+                    : InputDecoration(
+                        hintText: _t('Поиск полей', 'Search fields'),
+                        isCollapsed: false,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                        ),
+                        prefixIcon: const Icon(Icons.search),
+                      ),
               ),
               Expanded(
                 child: targets.isEmpty
                     ? Center(
                         child: Text(
-                          _t('Нет подходящих единиц', 'No compatible units'),
+                          _units
+                              ? _t(
+                                  'Нет подходящих единиц',
+                                  'No compatible units',
+                                )
+                              : _t('Поля не найдены', 'No matching fields'),
                         ),
                       )
                     : ListView.builder(
                         itemCount: targets.length,
                         itemBuilder: (context, index) {
-                          final unit = targets[index];
+                          final target = targets[index];
                           return ListTile(
                             title: Text(
-                              dashboardUnitChoice(unit, widget.language),
+                              _label(target),
+                              style: _units
+                                  ? null
+                                  : const TextStyle(fontFamily: 'monospace'),
                             ),
-                            trailing: unit == widget.selected
+                            trailing: target == widget.selected
                                 ? const Icon(Icons.check)
                                 : null,
-                            onTap: () => Navigator.pop(context, unit),
+                            onTap: () => Navigator.pop(context, target),
                           );
                         },
                       ),

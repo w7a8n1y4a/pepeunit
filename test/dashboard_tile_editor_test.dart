@@ -10,6 +10,7 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/dashboards/dashboard.dart';
 import 'package:pepeunit_client/dashboards/dashboard_units.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_link.dart';
+import 'package:pepeunit_client/features/dashboards/dashboard_note.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_tile_editor.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_unit_picker.dart';
 import 'package:pepeunit_client/features/dashboards/dashboard_visualization_picker.dart';
@@ -104,6 +105,50 @@ void main() {
     expect(router.state.uri.path, '/');
     expect(find.byType(DashboardTileEditor), findsOneWidget);
     expect(pipe, findsNothing);
+  });
+
+  testWidgets('cancel and remove remain distinct in both short tile editors', (
+    tester,
+  ) async {
+    const tile = DashboardPanel(
+      uuid: 'tile',
+      title: 'Title',
+      type: 'note',
+      note: 'Body',
+      x: 0,
+      y: 0,
+      w: 6,
+      h: 4,
+    );
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final context = tester.element(find.byType(Scaffold));
+    for (final editor in [
+      DashboardNoteEditor(language: 'en', position: tile.geometry, panel: tile),
+      DashboardLinkEditor(
+        language: 'en',
+        position: tile.geometry,
+        panel: tile.copyWith(
+          type: 'link',
+          link: const DashboardLink(url: '/units/search'),
+        ),
+      ),
+    ]) {
+      Future<DashboardTileEdit?> choose(String label) async {
+        final result = showDialog<DashboardTileEdit>(
+          context: context,
+          builder: (_) => editor,
+        );
+        await tester.pumpAndSettle();
+        final button = find.widgetWithText(CatalogButton, label);
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        return result;
+      }
+
+      expect(await choose('Cancel'), isNull);
+      expect(await choose('Remove'), (tile: null, remove: true));
+    }
   });
 
   testWidgets('a website link can be saved on a narrow editor', (tester) async {

@@ -41,7 +41,6 @@ class FileIconDisk implements IconDisk {
   @override
   Future<Uint8List?> read(String key) async {
     final file = _file(key);
-    if (!await file.exists()) return null;
     try {
       final bytes = await file.readAsBytes();
       if (bytes.isEmpty) return null;

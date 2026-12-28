@@ -8,8 +8,8 @@
 | `Repo` | Git repository with synchronized tags, release assets, branches, and `unit.yml` metadata |
 | `Unit` | Device or program created from a `Repo`, with a creator, target version, environment, and token |
 | `UnitIO` | Typed input or output from the manifest or standard topic dictionary |
-| `Link` | Message route from an `Output` to an `Input` within an instance |
-| `Permission` | Creator-granted [access](/development-pepeunit/mechanics/permission) to a Unit or IO |
+| `Link` | Message route from an `Output` to an `Input` within or between instances |
+| `Permission` (1.6) | Creator-granted [access](/development-pepeunit/mechanics/permission) to a Unit or IO |
 | `Dashboard`, `DashboardPanel` | A Pepeunit dashboard and a visualization tile with IO assignments |
 | `Peer` | A neighboring instance known to the server |
 | `Notification`, `NotificationSettings` | Notifications and delivery preferences for one user |
@@ -19,7 +19,7 @@
 
 ## How entities relate
 
-Each Unit uses one Repo and has its own creator. Its IOs are created from [`unit.yml`](/developer/files/struct-unit-yml), including standard dictionary declarations. Unit visibility bounds IO visibility. Links and permissions are deleted with the entities they reference. Remove linked Units before deleting a Repo.
+Each Unit uses one Repo and has its own creator. Its IOs are created from [`unit.yml`](/developer/files/struct-unit-yml), including standard dictionary declarations. The creator manages their own Units and IOs under the [access rules](/development-pepeunit/mechanics/permission). Remove linked Units before deleting a Repo.
 
 PostgreSQL stores DataPipe configurations and `LastValue` samples. ClickHouse stores DataPipe history, including Unit log batches, and resource measurements.
 
@@ -32,14 +32,14 @@ After signing in, you can see both public and private repositories in the list. 
 | Field | Purpose |
 | --- | --- |
 | `type`, `topic_name` | Direction and manifest name |
-| `visibility_level` | [Visibility](/development-pepeunit/mechanics/visibility) |
-| `is_rewritable_input` | Allows another Unit to send a value to the input if it has access |
+| `visibility_level` (1.6) | [Visibility](/development-pepeunit/mechanics/visibility) |
+| `is_rewritable_input` | In 1.7 allows the Unit to write to its own custom input over REST |
 | `last_message_error` | Latest MQTT processing error |
 | `is_data_pipe_active` | Enables sample collection by the [pipeline](/user/datapipe/datapipe) |
 
 ## Peer
 
-`Trust` permits polling, `Pending` awaits an administrator's decision, and `Blocking` disables the exchange. [Federation](/development-pepeunit/mechanics/federation).
+In 1.7 a new peer starts as `New`. At `Pending`, the owner verifies the key fingerprint. `Trust` allows data exchange and `Blocked` blocks the peer. See [federation](/development-pepeunit/mechanics/federation).
 
 ## Agents and entities
 

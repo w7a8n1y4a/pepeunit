@@ -1,5 +1,13 @@
 # Unit and UnitIO visibility
 
+## Visibility in 1.7
+
+Once signed in, you can see another Unit's name, icon, Unit and creator IDs, creation time, offline status and last update time. Topics show the name, direction and IDs of the topic, Unit and creator. Search results follow the same rules. The creator and the Unit itself can read Unit state and topic values.
+
+Version 1.7 omits the `visibility_level` setting. See [creator rights and links](/development-pepeunit/mechanics/permission).
+
+## Visibility in 1.6
+
 | Level | Who can see it |
 | --- | --- |
 | `Public` | All agents allowed to read through the corresponding API endpoint |
@@ -16,12 +24,12 @@ Repositories have a separate [publicity rule](/development-pepeunit/mechanics/en
 | `Internal` | `Internal`, `Private` |
 | `Private` | `Private` |
 
-When tightening a Unit's visibility, the server applies the same level to any IOs that previously had wider visibility. When widening it, adjust IOs individually. Open `Settings` for the Unit or IO to change its level.
+In 1.6, when tightening a Unit's visibility, the server applies the same level to any IOs that previously had wider visibility. When widening it, adjust IOs individually. Open `Settings` for the Unit or IO to change its level.
 
 ## What creators can do
 
-Creators manage their Units, IOs, and grants. Unit operations cover the [environment](/developer/files/struct-env-json), [logs](/developer/mqtt/state-mqtt-send#log), [commands](/developer/mqtt/default-mqtt-command), state storage, and firmware. IO operations cover settings, DataPipe collection, clearing samples, and resource usage.
+Creators manage their Units and IOs. Unit operations cover the [environment](/developer/files/struct-env-json), [logs](/developer/mqtt/state-mqtt-send#log), [commands](/developer/mqtt/default-mqtt-command), state storage, and firmware. IO operations cover settings, DataPipe collection, clearing samples, and resource usage.
 
 ## What agents can do with visible entities
 
-Agents can open visible Units for inspection. For visible custom IOs, users can check and send input values or [link an output to an input](/user/unit/io#links) if they have compatible types and free slots. A Unit can write through REST to a visible custom input with `is_rewritable_input` enabled. The server checks ownership for system inputs. Editing someone else's Units or IOs and managing their secrets requires creator rights.
+To forward messages between Units, [link an output to an input](/user/unit/io#links). In 1.7 the server checks ownership when a user writes directly via REST. A Unit can write to its own custom input with a `Unit` token when `is_rewritable_input` is enabled.

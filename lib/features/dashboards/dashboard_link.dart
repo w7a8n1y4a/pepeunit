@@ -3,13 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../dashboards/dashboard.dart';
-import '../../hive/hex_scene.dart';
 import '../../locale/languages.dart';
-import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 import 'dashboard_editor_chrome.dart';
-import 'dashboard_tile_editor.dart';
 
 final _invalidUrlCharacters = RegExp(r'[\s\x00-\x1f\x7f-\x9f\\]');
 final _tileFragment = RegExp(
@@ -279,121 +276,73 @@ class _DashboardLinkEditorState extends State<DashboardLinkEditor> {
   );
 
   @override
-  Widget build(BuildContext context) => Theme(
-    data: dashboardEditorTheme(context),
-    child: Dialog(
-      insetPadding: const EdgeInsets.all(16),
-      constraints: const BoxConstraints(maxWidth: 560),
-      backgroundColor: Colors.transparent,
-      child: WorkspaceSurface(
-        opacity: modalFillOpacity,
-        padding: const EdgeInsets.all(20),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 16,
-            children: [
-              Text(
-                _t('Ссылка', 'Link'),
-                style: Theme.of(context).textTheme.titleLarge,
+  Widget build(BuildContext context) => DashboardEditorDialog(
+    language: widget.language,
+    title: _t('Ссылка', 'Link'),
+    editing: widget.panel != null,
+    onApply: _apply,
+    children: [
+      _field(_title, _t('Название плитки', 'Tile title')),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          Text(
+            _t('Куда ведёт ссылка', 'Link destination'),
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          WorkspaceSelect<_LinkDestination>(
+            label: _t('Куда ведёт ссылка', 'Link destination'),
+            value: _destination,
+            accent: dashboardEditorAccent,
+            options: [
+              WorkspaceSelectOption(
+                _LinkDestination.website,
+                _t('Веб-сайт', 'Website'),
               ),
-              _field(_title, _t('Название плитки', 'Tile title')),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 6,
-                children: [
-                  Text(
-                    _t('Куда ведёт ссылка', 'Link destination'),
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  WorkspaceSelect<_LinkDestination>(
-                    label: _t('Куда ведёт ссылка', 'Link destination'),
-                    value: _destination,
-                    accent: dashboardEditorAccent,
-                    options: [
-                      WorkspaceSelectOption(
-                        _LinkDestination.website,
-                        _t('Веб-сайт', 'Website'),
-                      ),
-                      WorkspaceSelectOption(
-                        _LinkDestination.appPath,
-                        _t('Страница Pepeunit', 'Pepeunit page'),
-                      ),
-                      WorkspaceSelectOption(
-                        _LinkDestination.tile,
-                        _t('Плитка этой панели', 'Tile on this dashboard'),
-                        enabled: _targets.isNotEmpty,
-                      ),
-                    ],
-                    onChanged: (destination) => setState(() {
-                      _destination = destination;
-                      _showError = false;
-                    }),
-                  ),
-                ],
+              WorkspaceSelectOption(
+                _LinkDestination.appPath,
+                _t('Страница Pepeunit', 'Pepeunit page'),
               ),
-              switch (_destination) {
-                _LinkDestination.website => _field(
-                  _website,
-                  _t('Адрес сайта', 'Website address'),
-                  hint: 'https://example.com',
-                  error: _t(
-                    'Укажите адрес, который начинается с https:// или http://.',
-                    'Enter an address that starts with https:// or http://.',
-                  ),
-                  maxLength: 2048,
-                  address: true,
-                ),
-                _LinkDestination.appPath => _field(
-                  _appPath,
-                  _t('Путь в Pepeunit', 'Path in Pepeunit'),
-                  hint: '/dashboards/search',
-                  error: _t(
-                    'Укажите путь внутри приложения, который начинается с /.',
-                    'Enter an application path that starts with /.',
-                  ),
-                  maxLength: 2048,
-                  address: true,
-                ),
-                _LinkDestination.tile => _tileDestination(),
-              },
-              _field(_label, _t('Текст кнопки', 'Button text')),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  if (widget.panel != null)
-                    CatalogButton(
-                      label: _t('Удалить', 'Remove'),
-                      icon: Icons.delete_outline,
-                      hint: 'delete',
-                      danger: true,
-                      onPressed: () => Navigator.pop<DashboardTileEdit>(
-                        context,
-                        (tile: null, remove: true),
-                      ),
-                    ),
-                  CatalogButton(
-                    label: _t('Отмена', 'Cancel'),
-                    icon: Icons.close,
-                    hint: 'button-close',
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                  CatalogButton(
-                    label: _t('Применить', 'Apply'),
-                    icon: Icons.check,
-                    hint: 'save-layout',
-                    primary: true,
-                    onPressed: _apply,
-                  ),
-                ],
+              WorkspaceSelectOption(
+                _LinkDestination.tile,
+                _t('Плитка этой панели', 'Tile on this dashboard'),
+                enabled: _targets.isNotEmpty,
               ),
             ],
+            onChanged: (destination) => setState(() {
+              _destination = destination;
+              _showError = false;
+            }),
           ),
-        ),
+        ],
       ),
-    ),
+      switch (_destination) {
+        _LinkDestination.website => _field(
+          _website,
+          _t('Адрес сайта', 'Website address'),
+          hint: 'https://example.com',
+          error: _t(
+            'Укажите адрес, который начинается с https:// или http://.',
+            'Enter an address that starts with https:// or http://.',
+          ),
+          maxLength: 2048,
+          address: true,
+        ),
+        _LinkDestination.appPath => _field(
+          _appPath,
+          _t('Путь в Pepeunit', 'Path in Pepeunit'),
+          hint: '/dashboards/search',
+          error: _t(
+            'Укажите путь внутри приложения, который начинается с /.',
+            'Enter an application path that starts with /.',
+          ),
+          maxLength: 2048,
+          address: true,
+        ),
+        _LinkDestination.tile => _tileDestination(),
+      },
+      _field(_label, _t('Текст кнопки', 'Button text')),
+    ],
   );
 }

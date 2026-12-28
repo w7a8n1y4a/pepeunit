@@ -8,7 +8,7 @@ import '../../app_model.dart';
 import '../../dashboards/dashboard.dart';
 import '../../dashboards/dashboard_control_values.dart';
 import '../../dashboards/dashboard_shortcut.dart';
-import '../../hive/hex_scene.dart' show errorColor, modalFillOpacity;
+import '../../hive/hex_scene.dart' show errorColor;
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../units/unit.dart';
@@ -19,7 +19,6 @@ import '../workspace/workspace_select.dart';
 import 'dashboard_control_tile.dart';
 import 'dashboard_editor_chrome.dart';
 import 'dashboard_source_picker.dart';
-import 'dashboard_tile_editor.dart';
 
 part 'dashboard_control_payload_editor.dart';
 
@@ -476,120 +475,58 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.panel != null;
-    return Theme(
-      data: dashboardEditorTheme(context),
-      child: Dialog(
-        insetPadding: const EdgeInsets.all(14),
-        constraints: const BoxConstraints(maxWidth: 1200),
-        backgroundColor: Colors.transparent,
-        child: SizedBox(
-          width: 1200,
-          height: (MediaQuery.sizeOf(context).height * .92).clamp(240, 900),
-          child: WorkspaceSurface(
-            opacity: modalFillOpacity,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
-              children: [
-                Row(
-                  children: [
+    return DashboardEditorDialog(
+      layout: DashboardEditorLayout.control,
+      language: widget.language,
+      title: editing
+          ? _t('Настройки управления', 'Control settings')
+          : _t('Добавить управление', 'Add controls'),
+      editing: editing,
+      busy: _validating,
+      onApply: _input == null || _loading ? null : _apply,
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final sidePreview = bounds.maxWidth >= 820;
+              final activeTab = sidePreview && _tab == _ControlTab.preview
+                  ? _ControlTab.commands
+                  : _tab;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 18,
+                children: [
+                  Expanded(child: _form(activeTab, sidePreview)),
+                  if (sidePreview)
                     Expanded(
-                      child: Text(
-                        editing
-                            ? _t('Настройки управления', 'Control settings')
-                            : _t('Добавить управление', 'Add controls'),
-                        style: const TextStyle(fontSize: 24),
+                      child: SingleChildScrollView(
+                        primary: false,
+                        child: _preview(),
                       ),
                     ),
-                    IconButton(
-                      tooltip: _t('Закрыть', 'Close'),
-                      onPressed: _validating
-                          ? null
-                          : () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, bounds) {
-                      final sidePreview = bounds.maxWidth >= 820;
-                      final activeTab =
-                          sidePreview && _tab == _ControlTab.preview
-                          ? _ControlTab.commands
-                          : _tab;
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 18,
-                        children: [
-                          Expanded(child: _form(activeTab, sidePreview)),
-                          if (sidePreview)
-                            Expanded(
-                              child: SingleChildScrollView(
-                                primary: false,
-                                child: _preview(),
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-                if (_formError case final error?) ...[
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 120),
-                    child: SingleChildScrollView(
-                      primary: false,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 6,
-                        children: [
-                          if (_commandError case final label?)
-                            Text(
-                              label,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          CatalogError(language: widget.language, error: error),
-                        ],
-                      ),
-                    ),
-                  ),
                 ],
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.end,
-                  children: [
-                    if (editing)
-                      CatalogButton(
-                        label: _t('Удалить плитку', 'Remove tile'),
-                        icon: Icons.delete_outline,
-                        danger: true,
-                        onPressed: _validating
-                            ? null
-                            : () => Navigator.pop<DashboardTileEdit>(context, (
-                                tile: null,
-                                remove: true,
-                              )),
-                      ),
-                    CatalogButton(
-                      label: _t('Применить', 'Apply'),
-                      icon: Icons.check,
-                      primary: true,
-                      busy: _validating,
-                      onPressed: _input == null || _loading || _validating
-                          ? null
-                          : _apply,
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              );
+            },
           ),
         ),
-      ),
+        if (_formError case final error?) ...[
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 120),
+            child: SingleChildScrollView(
+              primary: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
+                children: [
+                  if (_commandError case final label?)
+                    Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  CatalogError(language: widget.language, error: error),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 

@@ -4,11 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
 import '../../dashboards/dashboard.dart';
+import '../../dashboards/dashboard_chart_inputs.dart';
 import '../../dashboards/dashboard_formula.dart';
 import '../../dashboards/dashboard_units.dart';
 import '../../dashboards/dashboard_values.dart';
 import '../../hive/bevel.dart';
-import '../../hive/hex_scene.dart' show modalFillOpacity;
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../units/unit.dart';
@@ -22,15 +22,13 @@ import 'dashboard_source_picker.dart';
 import 'dashboard_unit_picker.dart';
 import 'dashboard_visualization_picker.dart';
 
-typedef DashboardTileEdit = ({DashboardPanel? tile, bool remove});
+export 'dashboard_editor_chrome.dart' show DashboardTileEdit;
 
 enum _ColorMode { automatic, solid, gradient }
 
 enum _DataTab { devices, selected, settings }
 
 enum _TransformMode { unchanged, formula, unit }
-
-enum _Axis { x, y }
 
 class _TransformDraft {
   _TransformDraft(DashboardValueTransform? transform)
@@ -146,6 +144,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       source.unitIoUuid: source,
   };
   final _schemas = <String, DashboardSourceSchema>{};
+  late final _inputs = DashboardChartInputs(_sources.values, _schemas);
   final _schemaLoading = <String>{};
   final _sourcesRead = <String, ({String unit, UnitIo io, String policy})>{};
   late final (String?, String?) _sourceSession;
@@ -259,7 +258,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         _schemas[uuid] = schema;
         final source = _sources[uuid];
         if (chooseField && source != null && source.fieldPath == null) {
-          final path = _defaultField(schema);
+          final path = schema.defaultChartField;
           if (path != null) {
             _sources[uuid] = DashboardSource(
               unitIoUuid: uuid,
@@ -277,80 +276,18 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     }
   }
 
-  String? _defaultField(DashboardSourceSchema? schema) {
-    if (schema?.dataType != 'object') return null;
-    final fields = schema!.fields.where(
-      (field) => _numeric(field.dataType) || field.isNumericArray,
-    );
-    return fields.length == 1 ? fields.single.path : null;
-  }
-
   String _name(String uuid) =>
       _sourcesRead[uuid]?.io.topic ?? widget.sourceNames[uuid] ?? uuid;
 
-  DashboardField? _field(DashboardSource source) =>
-      _schemas[source.unitIoUuid]?.field(source.fieldPath);
-
-  _TransformDraft _transform(_Axis axis) => switch (axis) {
-    _Axis.x => _xTransform,
-    _Axis.y => _yTransform,
+  _TransformDraft _transform(DashboardAxis axis) => switch (axis) {
+    DashboardAxis.x => _xTransform,
+    DashboardAxis.y => _yTransform,
   };
-
-  List<DashboardField?> _transformFields(_Axis axis) {
-    final sources = _sources.values;
-    if (_type != 'xychart') return sources.map(_field).toList();
-    if (sources.length == 2) return [_field(sources.elementAt(axis.index))];
-    if (sources.length != 1) return const [];
-    final source = sources.single;
-    final prefix = source.fieldPath;
-    final path = prefix == null || prefix.isEmpty
-        ? axis.name
-        : '$prefix.${axis.name}';
-    return [_schemas[source.unitIoUuid]?.field(path)];
-  }
-
-  bool _canTransform(_Axis axis) {
-    final fields = _transformFields(axis);
-    return fields.isNotEmpty &&
-        fields.every(
-          (field) =>
-              _canBeNumeric(field?.dataType) ||
-              (_type != 'xychart' &&
-                  field?.dataType == 'array' &&
-                  _canBeNumeric(field?.itemDataType)),
-        );
-  }
-
-  bool get _canUseFieldFormula =>
-      _sources.isNotEmpty && _sources.values.every(_isNumericObject);
-
-  bool _isNumericObject(DashboardSource source) =>
-      _field(source)?.dataType == 'object' &&
-      _schemas[source.unitIoUuid]!.hasNumericDescendants(source.fieldPath);
-
-  bool get _requiresFieldFormula =>
-      _canUseFieldFormula &&
-      _supportsType(_type) &&
-      !_supportsType(_type, allowFieldFormula: false);
 
   String get _fieldFormulaRequired => _t(
     'Выберите «Формула» в настройках, чтобы вычислить число из полей объекта.',
     'Choose Formula in Settings to calculate a number from the object.',
   );
-
-  List<String> _sourceUnits(_Axis axis) {
-    final fields = _transformFields(axis);
-    if (fields.any(
-      (field) =>
-          field == null ||
-          !(field.isNumeric || (_type != 'xychart' && field.isNumericArray)) ||
-          field.unit == null ||
-          field.unit!.isEmpty,
-    )) {
-      return const [];
-    }
-    return fields.map((field) => field!.unit!).toSet().toList()..sort();
-  }
 
   List<String> _compatibleTargets(List<String> sources) {
     final units = _dashboardUnits;
@@ -367,32 +304,15 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     );
   }
 
-  bool _keepsSavedUnit(_Axis axis, String unit) {
-    final saved = widget.panel;
-    if (saved == null ||
-        saved.type != _type ||
-        saved.sources.length != _sources.length) {
-      return false;
-    }
-    final transform = axis == _Axis.x ? saved.xTransform : saved.yTransform;
-    final sources = _sources.values.toList();
-    return transform?.unit == unit &&
-        saved.sources.indexed.every((entry) {
-          final (index, original) = entry;
-          return original.unitIoUuid == sources[index].unitIoUuid &&
-              original.fieldPath == sources[index].fieldPath;
-        });
-  }
-
-  String? _transformError(_Axis axis) {
+  String? _transformError(DashboardAxis axis) {
     final draft = _transform(axis);
     if (draft.mode == _TransformMode.unchanged) {
-      return _requiresFieldFormula ? _fieldFormulaRequired : null;
+      return _inputs.requiresFieldFormula(_type) ? _fieldFormulaRequired : null;
     }
     if (draft.mode == _TransformMode.formula) {
       final formula = draft.parsedFormula;
       if (formula == null) {
-        return _canUseFieldFormula
+        return _inputs.canUseFieldFormula
             ? _t(
                 r'Введите формулу с путями к полям, например $.field / 1024.',
                 r'Enter an expression with field paths, for example $.field / 1024.',
@@ -403,28 +323,28 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
               );
       }
       if (formula.usesFields) {
-        return _canUseFieldFormula
+        return _inputs.canUseFieldFormula
             ? null
             : _t(
                 'Выберите объект с числовыми полями.',
                 'Choose an object with numeric fields.',
               );
       }
-      if (_requiresFieldFormula) {
+      if (_inputs.requiresFieldFormula(_type)) {
         return _t(
           'Используйте пути к числовым полям объекта.',
           'Use paths to numeric fields in the object.',
         );
       }
-      if (_canTransform(axis)) return null;
     }
-    if (!_canTransform(axis)) {
+    if (!_inputs.canTransform(_type, axis)) {
       return _t(
         'Выберите числовое поле источника.',
         'Choose a numeric source field.',
       );
     }
-    final sources = _sourceUnits(axis);
+    if (draft.mode == _TransformMode.formula) return null;
+    final sources = _inputs.sourceUnits(_type, axis);
     final units = _dashboardUnits;
     final target = draft.unit;
     if (target != null) {
@@ -434,7 +354,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         )) {
           return null;
         }
-      } else if (_keepsSavedUnit(axis, target)) {
+      } else if (_inputs.keepsSavedUnit(widget.panel, _type, axis, target)) {
         return null;
       }
     }
@@ -446,130 +366,27 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
 
   String? _axesError() {
     if (!_hasTransformSettings) return null;
-    for (final axis in _type == 'xychart' ? _Axis.values : const [_Axis.x]) {
+    for (final axis
+        in _type == 'xychart'
+            ? DashboardAxis.values
+            : const [DashboardAxis.x]) {
       final error = _transformError(axis);
       if (error != null) return '${axis.name.toUpperCase()} · $error';
     }
     return null;
   }
 
-  bool _numeric(String? type) =>
-      const {'int', 'float', 'number'}.contains(type?.toLowerCase());
-
-  bool _canBeNumeric(String? type) =>
-      type == null || type.toLowerCase() == 'any' || _numeric(type);
-
   void _suggestType() {
-    if (_sources.isEmpty) return;
-    if (_explicitType && _supportsType(_type)) return;
+    if (_sources.isEmpty || (_explicitType && _inputs.supports(_type))) return;
     _explicitType = false;
-    final sources = _sources.values;
-    final latest = sources.every((source) => source.lastOnly);
-    if (sources.every(
-      (source) => _name(source.unitIoUuid) == 'log' && source.fieldPath == null,
-    )) {
-      _type = 'logs';
-    } else if (latest &&
-        sources.every((source) => _field(source)?.isNumericArray == true)) {
-      _type = 'histogram';
-    } else if (latest &&
-        sources.every((source) => _canBeNumeric(_field(source)?.dataType))) {
-      _type = 'stat';
-    } else if (!latest &&
-        _supportsType(
-          'timeseries',
-          allowFieldFormula:
+    _type =
+        _inputs.suggest(
+          _name,
+          fieldFormula:
               _xTransform.mode == _TransformMode.formula &&
               _xTransform.parsedFormula?.usesFields == true,
-        )) {
-      _type = 'timeseries';
-    } else {
-      _type =
-          latest &&
-              sources.every(
-                (source) => const {
-                  'text',
-                  'string',
-                  'bool',
-                  'boolean',
-                }.contains(_field(source)?.dataType),
-              )
-          ? 'text'
-          : 'table';
-    }
-  }
-
-  bool _supportsType(String type, {bool allowFieldFormula = true}) {
-    if (type == 'image') {
-      if (_sources.length != 1) return false;
-      return switch (_field(_sources.values.single)?.dataType?.toLowerCase()) {
-        null ||
-        'any' ||
-        'bytes' ||
-        'binary' ||
-        'text' ||
-        'string' ||
-        'object' => true,
-        _ => false,
-      };
-    }
-    if (const {
-      'stat',
-      'table',
-      'text',
-      'logs',
-      'state-timeline',
-      'status-history',
-    }.contains(type)) {
-      return true;
-    }
-    if (type == 'xychart') return _supportsXy();
-    if (allowFieldFormula && _canUseFieldFormula) return true;
-    final acceptsArray = const {
-      'timeseries',
-      'barchart',
-      'trend',
-      'candlestick',
-      'histogram',
-      'piechart',
-      'heatmap',
-      'hourly-heatmap',
-    }.contains(type);
-    return _sources.values.every((source) {
-      final field = _field(source);
-      return _canBeNumeric(field?.dataType) ||
-          (acceptsArray && field?.isNumericArray == true) ||
-          (type == 'piechart' && _isNumericObject(source));
-    });
-  }
-
-  bool _supportsXy() {
-    switch (_sources.length) {
-      case 0:
-        return true;
-      case 1:
-        final source = _sources.values.single;
-        final schema = _schemas[source.unitIoUuid];
-        final kind = schema?.field(source.fieldPath)?.dataType?.toLowerCase();
-        if (kind == null || kind == 'any') return true;
-        if (kind != 'object') return false;
-        final prefix = source.fieldPath == null ? '' : '${source.fieldPath}.';
-        if (!schema!.fields.any((field) => field.path.startsWith(prefix))) {
-          return true;
-        }
-        final x = schema.field('${prefix}x');
-        final y = schema.field('${prefix}y');
-        return x != null &&
-            y != null &&
-            _canBeNumeric(x.dataType) &&
-            _canBeNumeric(y.dataType);
-      case 2:
-        return _sources.values.every(
-          (source) => _canBeNumeric(_field(source)?.dataType),
-        );
-      default:
-        return false;
-    }
+        ) ??
+        _type;
   }
 
   void _toggle(Unit unit, UnitIo io, String policy, bool selected) {
@@ -582,7 +399,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       DashboardSource(
         unitIoUuid: io.uuid,
         lastOnly: policy == 'LastValue',
-        fieldPath: _defaultField(_schemas[io.uuid]),
+        fieldPath: _schemas[io.uuid]?.defaultChartField,
       ),
     );
     _readSchema(io.uuid, chooseField: true);
@@ -625,13 +442,13 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     if (_sources.isEmpty) {
       return _t('Выберите хотя бы один I/O.', 'Choose at least one I/O.');
     }
-    if (!_supportsType(_type)) {
+    if (!_inputs.supports(_type)) {
       return _t(
         'Выберите визуализацию для текущего набора данных.',
         'Choose a visualization for the current data.',
       );
     }
-    if (!preview || _requiresFieldFormula) {
+    if (!preview || _inputs.requiresFieldFormula(_type)) {
       if (_axesError() case final error?) return error;
     }
     if (_tileColors() case DashboardColors(:final start, :final end)
@@ -684,11 +501,12 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       colors: _tileColors(),
       xTransform:
           _hasTransformSettings &&
-              (!preview || _transformError(_Axis.x) == null)
+              (!preview || _transformError(DashboardAxis.x) == null)
           ? _xTransform.value
           : null,
       yTransform:
-          _type == 'xychart' && (!preview || _transformError(_Axis.y) == null)
+          _type == 'xychart' &&
+              (!preview || _transformError(DashboardAxis.y) == null)
           ? _yTransform.value
           : null,
       imageFormat: _type == 'image' ? _imageFormat : DashboardImageFormat.png,
@@ -733,10 +551,10 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       builder: (context) => DashboardVisualizationPicker(
         language: widget.language,
         selected: _type,
-        supports: _supportsType,
+        supports: _inputs.supports,
       ),
     );
-    if (!mounted || chosen == null || !_supportsType(chosen)) return;
+    if (!mounted || chosen == null || !_inputs.supports(chosen)) return;
     setState(() {
       _type = chosen;
       _explicitType = true;
@@ -819,7 +637,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   Widget _source(DashboardSource source) {
     final uuid = source.unitIoUuid;
     final schema = _schemas[uuid];
-    final field = _field(source);
+    final field = _inputs.field(source);
     final path = source.fieldPath;
     final options = <String, DashboardField?>{
       '': null,
@@ -997,18 +815,8 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     ),
   );
 
-  T? _sharedDefault<T>(T? Function(DashboardField) property) {
-    final fields = _sources.values.map(_field).toList();
-    if (fields.isEmpty || fields.first == null) return null;
-    final value = property(fields.first!);
-    return value != null &&
-            fields.every((field) => field != null && property(field) == value)
-        ? value
-        : null;
-  }
-
   Widget _quantities() {
-    final unit = _sharedDefault((field) => field.unit);
+    final unit = _inputs.sharedUnit;
     final unitLabel = unit == null
         ? null
         : dashboardUnitLabel(unit, language: widget.language);
@@ -1318,13 +1126,13 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     ]);
   }
 
-  Widget _axisSettings(_Axis axis) {
+  Widget _axisSettings(DashboardAxis axis) {
     final draft = _transform(axis);
     final symbol = axis.name.toUpperCase();
-    final numeric = _canTransform(axis);
-    final object = _canUseFieldFormula;
+    final numeric = _inputs.canTransform(_type, axis);
+    final object = _inputs.canUseFieldFormula;
     final units = _dashboardUnits;
-    final sources = _sourceUnits(axis);
+    final sources = _inputs.sourceUnits(_type, axis);
     final compatible = _compatibleTargets(sources);
     final label = _t('Преобразование $symbol', '$symbol transformation');
     final target = draft.unit;
@@ -1393,7 +1201,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
           _secondary(
             _t('Нужен числовой источник.', 'A numeric source is required.'),
           )
-        else if (_requiresFieldFormula)
+        else if (_inputs.requiresFieldFormula(_type))
           _secondary(_fieldFormulaRequired)
         else if (_unitsFailed)
           _secondary(
@@ -1416,7 +1224,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   }
 
   List<Widget> _formulaInput(
-    _Axis axis, {
+    DashboardAxis axis, {
     required bool object,
     required bool numeric,
     required String? error,
@@ -1502,92 +1310,11 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     List<String> fields,
   ) async {
     final selection = draft.formula.selection;
-    var query = '';
     final field = await showDialog<String>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) {
-          final matches = query.isEmpty
-              ? fields
-              : fields
-                    .where((field) => field.toLowerCase().contains(query))
-                    .toList();
-          return Dialog(
-            backgroundColor: Colors.transparent,
-            insetPadding: const EdgeInsets.all(16),
-            child: SizedBox(
-              width: 440,
-              height: MediaQuery.sizeOf(context).height * .6,
-              child: WorkspaceSurface(
-                opacity: modalFillOpacity,
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 8,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _t('Вставить поле', 'Insert field'),
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close),
-                          tooltip: _t('Закрыть', 'Close'),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
-                    ),
-                    TextField(
-                      autofocus: true,
-                      autocorrect: false,
-                      onChanged: (value) =>
-                          update(() => query = value.trim().toLowerCase()),
-                      onSubmitted: (_) {
-                        if (matches.length == 1) {
-                          Navigator.pop(context, matches.single);
-                        }
-                      },
-                      decoration: InputDecoration(
-                        hintText: _t('Поиск полей', 'Search fields'),
-                        isCollapsed: false,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 10,
-                        ),
-                        prefixIcon: const Icon(Icons.search),
-                      ),
-                    ),
-                    Expanded(
-                      child: matches.isEmpty
-                          ? Center(
-                              child: Text(
-                                _t('Поля не найдены', 'No matching fields'),
-                              ),
-                            )
-                          : ListView.builder(
-                              itemCount: matches.length,
-                              itemBuilder: (context, index) {
-                                final token = matches[index];
-                                return ListTile(
-                                  title: Text(
-                                    token,
-                                    style: const TextStyle(
-                                      fontFamily: 'monospace',
-                                    ),
-                                  ),
-                                  onTap: () => Navigator.pop(context, token),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
+      builder: (_) => DashboardValuePicker.fields(
+        language: widget.language,
+        targets: fields,
       ),
     );
     if (mounted && field != null) {
@@ -1603,7 +1330,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
   ) async {
     final result = await showDialog<String>(
       context: context,
-      builder: (_) => DashboardUnitPicker(
+      builder: (_) => DashboardValuePicker.units(
         language: widget.language,
         selected: draft.unit,
         targets: compatible,
@@ -1632,8 +1359,8 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     if (_type == 'stat' || _canShowTime || _canShowSource) _displaySettings(),
     if (_hasTransformSettings)
       _section(_t('Преобразование данных', 'Value transformations'), [
-        _axisSettings(_Axis.x),
-        if (_type == 'xychart') _axisSettings(_Axis.y),
+        _axisSettings(DashboardAxis.x),
+        if (_type == 'xychart') _axisSettings(DashboardAxis.y),
       ]),
     if (_hasColorSettings) _colorSettings(),
     if (_hasRangeSettings) _quantities(),
@@ -1752,134 +1479,66 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     ],
   );
 
-  Widget _header(BuildContext context, bool editing) {
-    final heading = Semantics(
-      header: true,
-      child: Text(
-        editing
-            ? _t('Настройки плитки', 'Tile settings')
-            : _t('Добавить график', 'Add a chart'),
-        style: Theme.of(context).textTheme.headlineSmall,
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        Row(
-          children: [
-            Expanded(child: heading),
-            IconButton(
-              icon: const Icon(Icons.close),
-              tooltip: _t('Закрыть', 'Close'),
-              onPressed: () => Navigator.pop(context),
-            ),
-          ],
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: _titleField(context),
-          ),
-        ),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final editing = widget.panel != null;
     final previewError = _validationError(preview: true);
     final error = previewError ?? _axesError();
-    final dialog = Dialog(
-      insetPadding: const EdgeInsets.all(14),
-      constraints: const BoxConstraints(maxWidth: 1360),
-      backgroundColor: Colors.transparent,
-      child: SizedBox(
-        width: widget.preview != null ? 1360 : 780,
-        height: (MediaQuery.sizeOf(context).height * .94).clamp(240, 1000),
-        child: WorkspaceSurface(
-          padding: const EdgeInsets.all(14),
-          opacity: modalFillOpacity,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
-            children: [
-              _header(context, editing),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, bounds) {
-                    final render = widget.preview;
-                    final hasPreview = render != null;
-                    final beside = hasPreview && bounds.maxWidth >= 800;
-                    final previewHeight = beside
-                        ? (bounds.maxHeight - 120).clamp(220.0, 680.0)
-                        : _sources.isEmpty
-                        ? 96.0
-                        : 300.0;
-                    final preview = render == null
-                        ? null
-                        : _previewPane(render, previewError, previewHeight);
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 12,
-                      children: [
-                        Expanded(
-                          child: _dataPane(
-                            hasPreview: hasPreview,
-                            inlinePreview: beside ? null : preview,
-                          ),
-                        ),
-                        if (beside) ...[
-                          const VerticalDivider(width: 1),
-                          Expanded(
-                            child: SingleChildScrollView(
-                              primary: false,
-                              child: preview,
-                            ),
-                          ),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-              ),
-              if (_validate && error != null)
-                Text(
-                  error,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
+    return DashboardEditorDialog(
+      layout: DashboardEditorLayout.chart,
+      language: widget.language,
+      title: editing
+          ? _t('Настройки плитки', 'Tile settings')
+          : _t('Добавить график', 'Add a chart'),
+      titleField: _titleField(context),
+      hasPreview: widget.preview != null,
+      editing: editing,
+      onApply: _apply,
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final render = widget.preview;
+              final hasPreview = render != null;
+              final beside = hasPreview && bounds.maxWidth >= 800;
+              final previewHeight = beside
+                  ? (bounds.maxHeight - 120).clamp(220.0, 680.0)
+                  : _sources.isEmpty
+                  ? 96.0
+                  : 300.0;
+              final preview = render == null
+                  ? null
+                  : _previewPane(render, previewError, previewHeight);
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
                 children: [
-                  if (editing)
-                    CatalogButton(
-                      label: _t('Удалить плитку', 'Remove tile'),
-                      icon: Icons.delete_outline,
-                      danger: true,
-                      onPressed: () => Navigator.pop<DashboardTileEdit>(
-                        context,
-                        (tile: null, remove: true),
+                  Expanded(
+                    child: _dataPane(
+                      hasPreview: hasPreview,
+                      inlinePreview: beside ? null : preview,
+                    ),
+                  ),
+                  if (beside) ...[
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        primary: false,
+                        child: preview,
                       ),
                     ),
-                  CatalogButton(
-                    label: editing
-                        ? _t('Применить', 'Apply')
-                        : _t('Добавить', 'Add'),
-                    icon: Icons.check,
-                    primary: true,
-                    onPressed: _apply,
-                  ),
+                  ],
                 ],
-              ),
-            ],
+              );
+            },
           ),
         ),
-      ),
+        if (_validate && error != null)
+          Text(
+            error,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
     );
-    return Theme(data: dashboardEditorTheme(context), child: dialog);
   }
 }

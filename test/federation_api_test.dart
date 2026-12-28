@@ -16,7 +16,7 @@ void main() {
   test('directory filters are paged at the instance limit and keep only relevant fields', () async {
     final fixture = FederationFixture(limit: 3);
     final model = fixture.model;
-    fixture.replies['POST /peers/$peerId/search-users'] = (_) => {
+    fixture.replies['POST /federation/$peerId/search-users'] = (_) => {
       'count': 12,
       'users': [
         {'uuid': proposalId, 'hash_public_key': source.owner, 'image_bin': '!'},
@@ -28,7 +28,7 @@ void main() {
         },
       ],
     };
-    fixture.replies['POST /peers/$peerId/search-units'] = (_) => {
+    fixture.replies['POST /federation/$peerId/search-units'] = (_) => {
       'count': 1,
       'units': [
         {
@@ -39,7 +39,7 @@ void main() {
         },
       ],
     };
-    fixture.replies['POST /peers/$peerId/list-unit-io'] = (_) => {
+    fixture.replies['POST /federation/$peerId/list-unit-io'] = (_) => {
       'unit_ios': [],
     };
     final people = await model.peerUsers(peerId, source.owner.toUpperCase(), 6);
@@ -324,13 +324,41 @@ void main() {
     },
   );
 
+  test('an old origin only needs one directory capability check', () async {
+    final fixture = FederationFixture();
+    final route = '/$peerId/search-users';
+    fixture.replies['POST /federation$route'] = (_) => http.Response('', 404);
+    fixture.replies['POST /peers$route'] = (_) => {'users': []};
+    await fixture.model.peerUsers(peerId, 'alex', 0);
+    await fixture.model.peerUsers(peerId, 'bob', 0);
+    expect(fixture.routes, [
+      'POST /federation$route',
+      'POST /peers$route',
+      'POST /peers$route',
+    ]);
+  });
+
+  test('domain and auth failures never retry via a legacy path', () async {
+    final fixture = FederationFixture();
+    for (final status in [401, 403, 404, 422, 503]) {
+      fixture.replies['POST /federation/$peerId/search-users'] = (_) =>
+          http.Response(jsonEncode({'error_code': 999999}), status);
+      await expectLater(
+        fixture.model.peerUsers(peerId, 'alex', 0),
+        throwsA(isA<ApiException>().having((e) => e.status, 'status', status)),
+      );
+    }
+    expect(fixture.requests, hasLength(5));
+  });
+
   test('privileged requests never follow a redirect to a peer', () async {
     final fixture = FederationFixture();
-    fixture.replies['POST /peers/$peerId/search-users'] = (_) => http.Response(
-      jsonEncode({}),
-      307,
-      headers: {'location': trustedPeer.url},
-    );
+    fixture.replies['POST /federation/$peerId/search-users'] = (_) =>
+        http.Response(
+          jsonEncode({}),
+          307,
+          headers: {'location': trustedPeer.url},
+        );
     await expectLater(
       fixture.model.peerUsers(peerId, 'alex', 0),
       throwsA(isA<ApiException>().having((e) => e.status, 'status', 307)),

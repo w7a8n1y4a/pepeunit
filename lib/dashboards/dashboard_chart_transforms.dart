@@ -168,7 +168,7 @@ class _ResolvedTransform {
   }
 
   num? _number(Object? value, String? type) {
-    final numeric = _numericTypes.contains(type);
+    final numeric = DashboardField.numericTypes.contains(type);
     if (type != null && !numeric && type != 'unknown' && type != 'any') {
       return null;
     }
@@ -180,8 +180,6 @@ class _ResolvedTransform {
     return number != null && number.isFinite ? number : null;
   }
 }
-
-const _numericTypes = {'int', 'float', 'number'};
 
 Map? _objectValue(Object? value) {
   if (value is Map) return value;
@@ -200,4 +198,4 @@ bool _acceptsArray(DashboardSeries source) =>
         source.dataType == null) &&
     (source.itemDataType == null ||
         source.itemDataType == 'any' ||
-        _numericTypes.contains(source.itemDataType));
+        DashboardField.numericTypes.contains(source.itemDataType));

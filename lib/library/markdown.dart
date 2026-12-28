@@ -54,12 +54,27 @@ class MdInlineImage extends MdInline {
 
   final String alt;
   final String url;
+
+  String get label => alt.isEmpty ? url : alt;
 }
 
 // ----------------------------------------------------------------- blocks
 
 sealed class MdBlock {
   const MdBlock();
+
+  /// This block and its descendants in reading order.
+  Iterable<MdBlock> get subtree sync* {
+    yield this;
+    final children = switch (this) {
+      MdQuote(:final blocks) || MdAdmonition(:final blocks) => blocks,
+      MdListBlock(:final items) => items.expand((item) => item),
+      _ => const <MdBlock>[],
+    };
+    for (final child in children) {
+      yield* child.subtree;
+    }
+  }
 }
 
 class MdHeading extends MdBlock {
@@ -129,6 +144,9 @@ class MdTable extends MdBlock {
   final List<List<MdInline>> header;
   final List<MdAlign> aligns;
   final List<List<List<MdInline>>> rows;
+
+  Iterable<List<MdInline>> get cells =>
+      header.followedBy(rows.expand((row) => row));
 }
 
 class MdImage extends MdBlock {
@@ -160,34 +178,20 @@ class MdDoc {
   /// Front matter, empty when the text has none.
   final Map<String, Object?> meta;
 
-  /// Headings of the whole document, in order.
-  List<MdHeading> get headings {
-    final found = <MdHeading>[];
-    void walk(List<MdBlock> blocks) {
-      for (final block in blocks) {
-        switch (block) {
-          case MdHeading():
-            found.add(block);
-          case MdAdmonition():
-            walk(block.blocks);
-          case MdQuote():
-            walk(block.blocks);
-          case MdListBlock():
-            for (final item in block.items) {
-              walk(item);
-            }
-          default:
-        }
-      }
-    }
+  Iterable<MdBlock> get allBlocks => blocks.expand((block) => block.subtree);
 
-    walk(blocks);
-    return found;
-  }
+  List<MdHeading> get headings => allBlocks.whereType<MdHeading>().toList();
+
+  /// The outer block to scroll to for each heading, including nested ones.
+  Map<String, int> get headingRows => {
+    for (final (index, row) in blocks.indexed)
+      for (final heading in row.subtree.whereType<MdHeading>())
+        heading.slug: index,
+  };
 
   /// First level one heading, or null.
   String? get title {
-    for (final heading in headings) {
+    for (final heading in allBlocks.whereType<MdHeading>()) {
       if (heading.level == 1) return heading.text;
     }
     return null;

@@ -7,8 +7,11 @@ library;
 
 import 'dart:math';
 
+import 'article_find.dart' show foldText;
 import 'library.dart';
 import 'markdown.dart';
+
+export 'article_find.dart' show findRanges, foldText;
 
 /// Most hits one article puts in the list, so a single long page does not
 /// push every other one out.
@@ -76,22 +79,6 @@ List<String> queryTerms(String query) {
     if (terms.length == _maxTerms) break;
   }
   return terms;
-}
-
-/// Lower case, with `й` and `ё` taken for `и` and `е`, so a query and a text
-/// that spell a word differently still meet. The result is as long as
-/// [text], so a place in one is a place in the other.
-String foldText(String text) {
-  final out = StringBuffer();
-  for (var i = 0; i < text.length; i++) {
-    final lower = text[i].toLowerCase();
-    out.write(switch (lower) {
-      'й' => 'и',
-      'ё' => 'е',
-      _ => lower.length == 1 ? lower : text[i],
-    });
-  }
-  return out.toString();
 }
 
 /// A word without its ending, as far as a query can lose one and still be a
@@ -170,27 +157,6 @@ List<({int start, int end})> markRanges(String text, List<String> terms) {
     }
   }
   return merged;
-}
-
-/// Where [query] stands in [text], for the find in an open article: the
-/// same letters, case and `й`/`ё` aside, anywhere inside a word, one after
-/// the other and never overlapping. [query] is as [foldText] makes it. Set
-/// [folded] when [text] already went through the same normalization.
-List<({int start, int end})> findRanges(
-  String text,
-  String query, {
-  bool folded = false,
-}) {
-  if (query.isEmpty) return const [];
-  final haystack = folded ? text : foldText(text);
-  var at = haystack.indexOf(query);
-  if (at < 0) return const [];
-  final out = <({int start, int end})>[];
-  while (at >= 0) {
-    out.add((start: at, end: at + query.length));
-    at = haystack.indexOf(query, at + query.length);
-  }
-  return out;
 }
 
 /// A piece of [text] that holds the first of [terms], about [length] letters
@@ -385,55 +351,39 @@ List<DocSection> sectionsOfArticle(DocArticle article) {
     );
   }
 
-  void blocks(List<MdBlock> list) {
-    for (final block in list) {
-      switch (block) {
-        case MdHeading():
-          if (block.level == 1) {
-            // The title of the article is its own name, not a section.
-          } else if (block.level > 4) {
-            words.add(block.text);
-          } else {
-            flush();
-            while (above.isNotEmpty && above.last.level >= block.level) {
-              above.removeLast();
-            }
-            trail = [for (final item in above) item.text];
-            above.add((level: block.level, text: block.text));
-            heading = block.text;
-            anchor = block.slug;
+  for (final block in doc.allBlocks) {
+    switch (block) {
+      case MdHeading():
+        if (block.level == 1) {
+          // The title of the article is its own name, not a section.
+        } else if (block.level > 4) {
+          words.add(block.text);
+        } else {
+          flush();
+          while (above.isNotEmpty && above.last.level >= block.level) {
+            above.removeLast();
           }
-        case MdParagraph():
-          words.add(plainText(block.inlines));
-        case MdListBlock():
-          for (final item in block.items) {
-            blocks(item);
-          }
-        case MdCodeBlock():
-          words.add(block.code);
-        case MdQuote():
-          blocks(block.blocks);
-        case MdAdmonition():
-          words.add(block.title);
-          blocks(block.blocks);
-        case MdTable():
-          for (final cell in block.header) {
-            words.add(plainText(cell));
-          }
-          for (final row in block.rows) {
-            for (final cell in row) {
-              words.add(plainText(cell));
-            }
-          }
-        case MdImage():
-          words.add(block.alt);
-        case MdVideo():
-        case MdRule():
-      }
+          trail = [for (final item in above) item.text];
+          above.add((level: block.level, text: block.text));
+          heading = block.text;
+          anchor = block.slug;
+        }
+      case MdParagraph():
+        words.add(plainText(block.inlines));
+      case MdCodeBlock():
+        words.add(block.code);
+      case MdAdmonition():
+        words.add(block.title);
+      case MdTable():
+        words.addAll(block.cells.map(plainText));
+      case MdImage():
+        words.add(block.alt);
+      case MdListBlock():
+      case MdQuote():
+      case MdVideo():
+      case MdRule():
     }
   }
-
-  blocks(doc.blocks);
   flush();
   return sections;
 }

@@ -37,20 +37,15 @@ extension MigrationApi on PepeunitApi {
         'Choose an archive up to 10 MiB and enter the key from the notification.',
       );
     }
-    final request = http.MultipartRequest('POST', _uri('/account/import'))
-      ..followRedirects = false
-      ..headers['x-auth-token'] = token
-      ..fields['key'] = key
-      ..files.add(
-        http.MultipartFile.fromBytes(
-          'file',
-          file,
-          filename: 'account.tar.gz.cms',
-        ),
-      );
-    final response = await _request(request)
-        .timeout(const Duration(minutes: 5));
-    _ensureOk(response);
+    final response = await _file(
+      token,
+      '/account/import',
+      file,
+      'account.tar.gz.cms',
+      field: 'file',
+      fields: {'key': key},
+      timeout: const Duration(minutes: 5),
+    );
     return _object(response)['task_uuid'] as String;
   }
 
@@ -60,12 +55,13 @@ extension MigrationApi on PepeunitApi {
     Uint8List file,
   ) async {
     validateEnvironmentUpload(file);
-    final request = http.Request('POST', _uri('/units/$uuid/env/override'))
-      ..followRedirects = false
-      ..headers['x-auth-token'] = token
-      ..headers['content-type'] = 'text/plain; charset=utf-8'
-      ..bodyBytes = file;
-    _ensureOk(await _request(request).timeout(const Duration(minutes: 2)));
+    await _send(
+      'POST',
+      '/units/$uuid/env/override',
+      token: token,
+      body: file,
+      timeout: const Duration(minutes: 2),
+    );
   }
 
   Future<void> cancelEnvironmentOverride(String token, String uuid) async {

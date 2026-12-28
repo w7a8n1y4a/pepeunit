@@ -1,10 +1,10 @@
 # Managing a Unit
 
-Open the `Units` catalog and select a Unit. Search by name and filter your Units or all accessible Units by status, visibility, and update mode. The summary shows how many of your Units need attention, have an update available, failed to update, or are offline. A Unit is offline after more than one hour without a state report, counted from creation until its first report.
+Open `Units` and select a Unit. Search by name and filter your Units or all accessible Units by status and update mode. The summary shows how many of your Units need attention, have an update available, failed to update, or are offline. A Unit is offline after more than one hour without a state report, counted from creation until its first report.
 
 Section or action | What it does | Who can use it
 -- | -- | --
-`Overview` | Device state, selected firmware, and the latest update. Shows the operation guide and diagram from `unit.yml` when provided | Anyone who can see the Unit
+`Overview` | Device state, selected firmware, and the latest update. Shows the operation guide and diagram from `unit.yml` when provided | Creator. In 1.7 other users see a [summary](/development-pepeunit/mechanics/visibility)
 `Repository` | The link below the avatar opens the parent repository | Subject to repository access
 `Avatar` | Select or drop a square PNG, JPEG or WebP image. The same limits apply as for the [account avatar](/user/account) | Creator
 `Installation` | The guide for the selected version and downloads for the [release asset, environment, and topic map](/developer/files/struct-archive-update) | Creator
@@ -13,9 +13,9 @@ Section or action | What it does | Who can use it
 `Commands` | Request an update to the selected tag, restart, sync logs, or refresh the environment and topics | Creator
 `Logs` | Filter and download log entries | Creator
 `Storage` | Read or download stored state | Creator
-`Settings` | Name, visibility, branch, update mode, version, and release asset | Creator
+`Settings` | Name, visibility (1.6), branch, update mode, version, and release asset | Creator
 `Create dashboard` | Generates an editable [dashboard](/user/dashboards) from the selected manifest | Creator, with DataPipe enabled on the instance
-`Access` | [Grants access](/development-pepeunit/mechanics/permission) to a private Unit | Creator
+`Access` (1.6) | [Grants access](/development-pepeunit/mechanics/permission) to a private Unit | Creator
 
 ## Unit status
 
@@ -25,9 +25,9 @@ In the Unit header, the creator can select `Update to latest tag` next to `Refre
 
 ## Settings
 
-Use `Save name` to rename the Unit. Use `Save settings` to save visibility and update options. Before changing a manually selected version, the server compares the contracts. If fields change, the client displays the selected tag, the proposed tag, and the warnings. Close the dialog to cancel saving. Confirm to send the settings to the server, which validates the manifest and applies the [update rules](/development-pepeunit/mechanics/update-system#when-a-unit-updates).
+Use `Save name` to rename the Unit. Use `Save settings` to save update options. Before changing a manually selected version, the server compares the contracts. If fields change, the client displays the selected tag, the proposed tag, and the warnings. Close the dialog to cancel saving. Confirm to send the settings to the server, which validates the manifest and applies the [update rules](/development-pepeunit/mechanics/update-system#when-a-unit-updates).
 
-Making a Unit more private can also change the visibility of its UnitIO. [Visibility of a Unit and its UnitIO](/development-pepeunit/mechanics/visibility#unit-and-unitio).
+On 1.6 instances, making a Unit more private can also change the visibility of its UnitIO. [Visibility of a Unit and its UnitIO](/development-pepeunit/mechanics/visibility#unit-and-unitio).
 
 ## Control unit
 
@@ -37,7 +37,7 @@ Action | What it does
 -- | --
 `Logs` | Filters messages by level. Scroll up to load older messages. The log can be downloaded
 `Storage` | Reads and downloads [stored state](/developer/state-storage-unit)
-`Delete unit` | Removes the Unit, its UnitIO, links, and access grants after confirmation
+`Delete unit` | Removes the Unit, its UnitIO and links after confirmation
 
 You can also send commands from a control tile. [Dashboard controls](/user/dashboards).
 

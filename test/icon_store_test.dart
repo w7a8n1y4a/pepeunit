@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/icon_disk.dart';
 import 'package:pepeunit_client/api/icon_disk_io.dart' hide openIconDisk;
@@ -110,6 +113,183 @@ void main() {
       await root.delete(recursive: true);
     }
   });
+
+  test('a page shares disk hits and overlapping downloads, evicting least recently used icons', () async {
+    const origin = 'https://unit.test';
+    final disk = _MemoryDisk();
+    await disk.write('$origin/local', Uint8List.fromList([4]));
+    final store = IconStore(disk: disk, capacity: 3);
+    final gate = Completer<void>();
+    final reads = <List<String>>[];
+    Future<bool> page(List<String?> ids) => store.loadMany(
+      origin: origin,
+      uuids: ids,
+      active: () => true,
+      fetch: (batch) async {
+        reads.add(batch);
+        await gate.future;
+        return {
+          for (final id in batch) id: Uint8List.fromList([1]),
+        };
+      },
+    );
+    final first = page(['a', 'a', null, '', 'b', 'local']);
+    final second = page(['b', 'local']);
+    final third = store.load(
+      origin: origin,
+      uuid: 'a',
+      fetch: () async => fail('duplicate'),
+    );
+    gate.complete();
+    expect(await first, isTrue);
+    expect(await second, isTrue);
+    expect(await third, [1]);
+    expect(reads, [
+      ['a', 'b'],
+    ]);
+    expect(await page(['a', 'b', 'local']), isFalse);
+    expect(store.peek('$origin/local'), [4]);
+    await store.remember('$origin/c', Uint8List.fromList([2]));
+    expect(
+      store.memory.keys,
+      unorderedEquals(['$origin/local', '$origin/b', '$origin/c']),
+    );
+    expect(store.peek('https://other.test/c'), isNull);
+  });
+
+  test(
+    'the model requests 120 uncached icons in three authenticated batches',
+    () async {
+      final requests = <List<String>>[];
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        client: MockClient((request) async {
+          expect(request.method, 'GET');
+          expect(request.url.path, '/api/v1/icons');
+          expect(request.headers['x-auth-token'], 'jwt');
+          expect(request.followRedirects, isFalse);
+          final ids = request.url.queryParametersAll['uuids']!;
+          requests.add(ids);
+          return http.Response(
+            jsonEncode({
+              'icons': {
+                for (final id in ids)
+                  if (id != '119') id: id == '118' ? '!' : 'AQID',
+                'unknown': 'Bw==',
+              },
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(model.dispose);
+      model.vault.instances.add(
+        InstanceRecord(
+          url: 'https://unit.test$instancePath',
+          token: 'jwt',
+          active: true,
+        ),
+      );
+      final ids = List.generate(120, (i) => '$i');
+      await model.ensureIcons([...ids, '1', null, '']);
+      expect(requests.map((batch) => batch.length), [50, 50, 20]);
+      expect(requests.expand((batch) => batch), ids);
+      expect(model.cachedIcon('25'), [1, 2, 3]);
+      for (final id in ['118', '119', 'unknown']) {
+        expect(model.cachedIcon(id), isNull);
+      }
+      await model.ensureIcons(ids.take(118));
+      expect(requests, hasLength(3));
+    },
+  );
+
+  test(
+    'a new page takes over shared misses cancelled during the disk read',
+    () async {
+      final store = IconStore(disk: _MemoryDisk());
+      var firstActive = true;
+      final first = store.loadMany(
+        origin: 'https://unit.test',
+        uuids: ['a', 'b'],
+        active: () => firstActive,
+        fetch: (_) async => fail('stale credentials'),
+      );
+      final second = store.loadMany(
+        origin: 'https://unit.test',
+        uuids: ['a', 'c'],
+        active: () => true,
+        fetch: (ids) async => {
+          for (final id in ids) id: Uint8List.fromList([1]),
+        },
+      );
+      firstActive = false;
+      expect(await first, isFalse);
+      expect(await second, isTrue);
+      expect(
+        store.memory.keys,
+        unorderedEquals(['https://unit.test/a', 'https://unit.test/c']),
+      );
+    },
+  );
+
+  test('inactive pages stop before network and can be retried', () async {
+    final store = IconStore();
+    var active = true;
+    final task = store.loadMany(
+      origin: 'https://unit.test',
+      uuids: ['a', 'b'],
+      active: () => active,
+      fetch: (_) async => fail('inactive'),
+    );
+    active = false;
+    expect(await task, isFalse);
+    expect(
+      await store.load(
+        origin: 'https://unit.test',
+        uuid: 'a',
+        fetch: () async => Uint8List.fromList([8]),
+      ),
+      [8],
+    );
+  });
+
+  test(
+    'only an unsupported batch endpoint falls back to single requests',
+    () async {
+      final paths = <String>[];
+      var status = 403;
+      final api = PepeunitApi(
+        'https://unit.test',
+        client: MockClient((request) async {
+          paths.add(request.url.path);
+          if (request.url.path.endsWith('/icons')) {
+            return http.Response('', status);
+          }
+          return http.Response.bytes([9], 200);
+        }),
+      );
+      addTearDown(api.close);
+      for (final code in [401, 403, 429, 500]) {
+        status = code;
+        await expectLater(
+          api.readIcons('jwt', ['a', 'b']),
+          throwsA(isA<ApiException>()),
+        );
+      }
+      expect(paths, hasLength(4));
+      paths.clear();
+      status = 405;
+      for (var i = 0; i < 2; i++) {
+        final result = await api.readIcons('jwt', ['a', 'b']);
+        expect(result['a'], [9]);
+        expect(result['b'], [9]);
+      }
+      expect(paths, [
+        '/api/v1/icons',
+        for (var i = 0; i < 2; i++) ...['/api/v1/icons/a', '/api/v1/icons/b'],
+      ]);
+    },
+  );
 
   test('a restarted model reads the icon from disk', () async {
     final disk = _MemoryDisk();

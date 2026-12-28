@@ -142,13 +142,13 @@ void main() {
           },
         ],
       };
-      fixture.replies['POST /peers/$peerId/search-units'] = (_) => {
+      fixture.replies['POST /federation/$peerId/search-units'] = (_) => {
         'count': 1,
         'units': [
           {'uuid': inputUnit, 'name': 'Remote panel'},
         ],
       };
-      fixture.replies['POST /peers/$peerId/list-unit-io'] = (_) => {
+      fixture.replies['POST /federation/$peerId/list-unit-io'] = (_) => {
         'owner_key_hash': destination.owner,
         'unit_ios': [
           {'uuid': inputIo, 'name': 'ambient', 'type': 'Input'},

@@ -12,7 +12,6 @@ import '../workspace/catalog_page.dart';
 import '../workspace/workspace_dialog.dart';
 import 'dashboard_editor_chrome.dart';
 import 'dashboard_source_picker.dart';
-import 'dashboard_tile_editor.dart' show DashboardTileEdit;
 
 const wrongPanelFile = LocalFailure(
   'Выберите JSON-файл с экспортированными плитками.',

@@ -496,7 +496,7 @@ void main() {
     final owner = 'd' * 64;
     final model = _model((request) {
       final op = request.url.pathSegments.last;
-      expect(request.url.path, '/api/v1/peers/peer/$op');
+      expect(request.url.path, '/api/v1/federation/peer/$op');
       final body = jsonDecode(request.body);
       calls.add(op);
       if (op == 'list-unit-io') {
