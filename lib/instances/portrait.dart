@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../federation/directory.dart' show federationImage;
 import 'instance.dart';
 
 class InstancePortrait {
@@ -12,6 +13,7 @@ class InstancePortrait {
     this.swagger = '',
     this.telegramBot = '',
     this.iconUuid,
+    this.image,
     this.datapipe,
     this.telegram,
     this.federation,
@@ -48,6 +50,7 @@ class InstancePortrait {
   final String swagger;
   final String telegramBot;
   final String? iconUuid;
+  final Uint8List? image;
   final bool? datapipe;
   final bool? telegram;
   final bool? federation;
@@ -88,6 +91,7 @@ class InstancePortrait {
 
   InstancePortrait copyWith({
     String? iconUuid,
+    Uint8List? image,
     bool? datapipe,
     bool? telegram,
     bool? federation,
@@ -109,6 +113,9 @@ class InstancePortrait {
       swagger: swagger,
       telegramBot: telegramBot ?? this.telegramBot,
       iconUuid: iconUuid ?? this.iconUuid,
+      image:
+          image ??
+          (iconUuid == null || iconUuid == this.iconUuid ? this.image : null),
       datapipe: datapipe ?? this.datapipe,
       telegram: telegram ?? this.telegram,
       federation: federation ?? this.federation,
@@ -234,6 +241,7 @@ InstancePortrait portraitFromJson(
     swagger: json['swagger'] as String? ?? '',
     telegramBot: json['telegram_bot'] as String? ?? '',
     iconUuid: json['icon_uuid'] as String?,
+    image: federationImage(json['image_bin']),
     datapipe: flags['pu_ff_datapipe_enable'] as bool?,
     telegram: flags['pu_ff_telegram_bot_enable'] as bool?,
     federation: flags['pu_ff_federation_enable'] as bool?,

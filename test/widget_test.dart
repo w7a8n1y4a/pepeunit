@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pepeunit_client/account/alerts.dart';
 import 'package:pepeunit_client/account/identity.dart';
 import 'package:pepeunit_client/account/key_file_port.dart';
@@ -58,14 +60,22 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final model = AppModel(store: MemoryVaultStore());
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      hostedUrl: () async => null,
+    );
+    addTearDown(model.dispose);
     await model.load();
     await tester.pumpWidget(
       AppScope(model: model, child: const PepeunitApp(background: false)),
     );
     await tester.pumpAndSettle();
-    final router = GoRouter.of(tester.element(find.byType(NetworkSearchPage)));
-    expect(router.state.uri.path, '/peers/search');
+    final router = GoRouter.of(tester.element(find.bySemanticsLabel('Вход')));
+    expect(router.state.uri.path, '/people');
+    expect(find.bySemanticsLabel('Регистрация'), findsOneWidget);
+    expect(find.bySemanticsLabel('Назад'), findsNothing);
+    expect(find.text('Документация'), findsOneWidget);
+    expect(find.text('О приложении'), findsOneWidget);
     expect(find.text('Главная'), findsNothing);
     final sectionOrder = [
       'Федерация',
@@ -80,6 +90,61 @@ void main() {
     ];
     Finder sectionButton(String label) =>
         find.widgetWithText(TextButton, label);
+    for (final label in [
+      ...sectionOrder.take(7),
+      'Выбрать инстанс',
+      'Поиск по приложению',
+    ]) {
+      final button = sectionButton(label);
+      expect(button, findsOneWidget, reason: label);
+      expect(tester.widget<TextButton>(button).enabled, isFalse, reason: label);
+    }
+    await tester.tap(sectionButton('Федерация'));
+    await tester.tap(sectionButton('Выбрать инстанс'));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/people');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/people');
+    await tester.tap(sectionButton('О приложении'));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/library/about');
+    for (final route in [
+      '/peers/search',
+      '/peers/instance?url=pepeunit.com',
+      '/people/settings',
+      '/library/tools',
+      '/search',
+      '/links',
+      '/units/search',
+      '/dashboards',
+      '/alerts',
+      '/registry/search',
+      '/other',
+    ]) {
+      router.go(route);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/people', reason: route);
+      expect(find.bySemanticsLabel('Вход'), findsOneWidget);
+    }
+    await model.adoptIdentity(
+      Identity(
+        publicKey: Uint8List.fromList([1]),
+        secretKey: Uint8List.fromList([2]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(model.target, isNull);
+    expect(find.bySemanticsLabel('Профиль'), findsOneWidget);
+    expect(
+      tester.widget<TextButton>(sectionButton('Федерация')).enabled,
+      isTrue,
+    );
+    await tester.tap(find.byKey(const ValueKey('shell-instance')));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/peers/search');
     for (final (index, label) in sectionOrder.indexed.skip(1)) {
       expect(
         tester.getCenter(sectionButton(sectionOrder[index - 1])).dy,
@@ -123,27 +188,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(NetworkSearchPage), findsOneWidget);
 
-    await tester.tap(find.text('Аккаунт'));
+    await model.signOut();
     await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/people');
     expect(find.bySemanticsLabel('Вход'), findsOneWidget);
     expect(find.bySemanticsLabel('Регистрация'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Назад'));
-    await tester.pumpAndSettle();
-    expect(find.byType(NetworkSearchPage), findsOneWidget);
     expect(tester.takeException(), isNull);
-
-    await model.adoptIdentity(
-      Identity(
-        publicKey: Uint8List.fromList([1]),
-        secretKey: Uint8List.fromList([2]),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(model.vault.hasKey, isTrue);
-    expect(
-      tester.widget<TextButton>(sectionButton('Инструменты')).onPressed,
-      isNull,
-    );
   });
 
   test('secret key file round-trips and the public key is derived', () {
@@ -308,8 +358,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Аккаунт'));
-    await tester.pumpAndSettle();
+    final chooser = find.widgetWithText(TextButton, 'Выбрать инстанс');
+    expect(tester.widget<TextButton>(chooser).enabled, isFalse);
     await tester.tap(find.bySemanticsLabel('Регистрация'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Генерация ключа'));
@@ -317,6 +367,7 @@ void main() {
 
     expect(model.vault.hasKey, isTrue);
     expect(find.bySemanticsLabel('Вход'), findsNothing);
+    expect(tester.widget<TextButton>(chooser).enabled, isTrue);
     expect(find.byKey(const ValueKey('profile-overview')), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-copy-hash')), findsOneWidget);
     expect(find.bySemanticsLabel('Скачать ключ'), findsOneWidget);
@@ -392,6 +443,83 @@ void main() {
     expect(find.bySemanticsLabel('Загрузка ключа'), findsOneWidget);
     expect(tester.takeException(), isNull);
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  testWidgets('a hosted address only becomes active after key login', (
+    tester,
+  ) async {
+    final files = MemoryKeyFilePort()
+      ..nextPick = Uint8List.fromList(
+        utf8.encode(encodeSecretKeyFile(Identity.generate().secretKey)),
+      );
+    final payload = base64Url.encode(utf8.encode('{"uuid":"user"}'));
+    final token = 'session.$payload.signature';
+    final requests = <http.Request>[];
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      files: files,
+      hostedUrl: () async => devInstanceUrl,
+      client: MockClient((request) async {
+        requests.add(request);
+        final body = switch (request.url.path) {
+          '$apiV1Path/auth/challenge' => {'challenge': 'example'},
+          '$apiV1Path/auth/token' => {'token': token},
+          '$apiV1Path/users/user' => {'uuid': 'user', 'role': 'User'},
+          instancePath => {'version': '1.7.0', 'name': 'Development'},
+          _ => <String, Object?>{},
+        };
+        return http.Response(jsonEncode(body), 200);
+      }),
+    );
+    addTearDown(model.dispose);
+    await model.load();
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Вход'));
+    await tester.pumpAndSettle();
+    expect(model.target, isNull);
+    expect(requests, isEmpty);
+    await tester.tap(find.bySemanticsLabel('Загрузка ключа'));
+    await _waitFor(tester, 'Профиль');
+    await tester.pumpAndSettle();
+    expect(model.target?.url, devInstanceUrl);
+    expect(model.target?.token, token);
+    expect(model.portraitOf(devInstanceUrl)?.name, 'Development');
+    expect(find.byKey(const ValueKey('shell-instance')), findsOneWidget);
+    expect(
+      requests.map((request) => request.url.path),
+      containsAllInOrder([
+        '$apiV1Path/auth/challenge',
+        '$apiV1Path/auth/token',
+        '$apiV1Path/users/user',
+        instancePath,
+      ]),
+    );
+    for (final request in requests) {
+      expect(request.url.host, instanceHost(devInstanceUrl));
+      if (request.method == 'GET') {
+        expect(
+          request.headers['x-auth-token'],
+          token,
+          reason: request.url.path,
+        );
+      }
+    }
+    await model.signOut();
+    await tester.pumpAndSettle();
+    expect(model.vault.target?.url, devInstanceUrl);
+    expect(find.text(instanceHost(devInstanceUrl)), findsNothing);
+    expect(
+      tester
+          .widget<TextButton>(
+            find.widgetWithText(TextButton, 'Выбрать инстанс'),
+          )
+          .enabled,
+      isFalse,
+    );
+    expect(find.bySemanticsLabel('Вход'), findsOneWidget);
+  });
 }
 
 Future<void> _waitFor(WidgetTester tester, String label) {

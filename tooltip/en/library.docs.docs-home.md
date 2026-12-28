@@ -1,1 +1,1 @@
-Closes the documentation and opens Federation.
+Close the documentation and return to the home screen.

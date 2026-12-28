@@ -33,7 +33,14 @@ import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/units/unit.dart';
 import 'package:pepeunit_client/units/unit_view.dart';
 
+import 'support/local_account.dart';
+
 void main() {
+  final avatar = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAQ'
+    'ottjwAAAAASUVORK5CYII=',
+  );
+
   testWidgets('workspace text copies with mouse and touch selection', (
     tester,
   ) async {
@@ -132,10 +139,6 @@ void main() {
       addTearDown(tester.view.resetPadding);
       const neighborOrigin = 'http://neighbor.example:8080';
       const neighborUrl = '$neighborOrigin$instancePath';
-      final avatar = base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAQ'
-        'ottjwAAAAASUVORK5CYII=',
-      );
       var dashboardReads = 0;
       var deviceReads = 0;
       var versionReads = 0;
@@ -143,7 +146,10 @@ void main() {
       final api = PepeunitApi(
         'https://devunit.pepeunit.com',
         client: MockClient((request) async {
-          expect(request.headers['x-auth-token'], isNull);
+          final asset =
+              request.url.path == instancePath ||
+              request.url.path == '/api/v1/icons/network-avatar';
+          expect(request.headers['x-auth-token'], asset ? 'session' : null);
           if (request.url.path == '/api/v1/instance/dashboard/public/devices') {
             deviceReads++;
             return http.Response(
@@ -223,6 +229,7 @@ void main() {
         openLink: (uri) async => visited.add(uri),
       );
       addTearDown(model.dispose);
+      useLocalAccount(model.vault);
       await tester.pumpWidget(
         AppScope(model: model, child: const PepeunitApp(background: false)),
       );
@@ -236,7 +243,12 @@ void main() {
         tester.element(find.byType(NetworkSearchPage)),
       );
       expect(router.state.uri.path, '/peers/search');
-      final active = InstanceRecord(url: devInstanceUrl, active: true);
+      final active = InstanceRecord(
+        url: devInstanceUrl,
+        token: 'session',
+        userUuid: 'user',
+        active: true,
+      );
       model.vault.instances.add(active);
       model.notifyListeners();
       await tester.pump();
@@ -393,7 +405,7 @@ void main() {
         final rowAvatar = tester.widget<NetworkRowAvatar>(
           find.descendant(of: row, matching: find.byType(NetworkRowAvatar)),
         );
-        expect(rowAvatar.image, avatar);
+        expect(rowAvatar.image, row == currentRow ? avatar : null);
       }
       final currentDomain = find.descendant(
         of: currentRow,
@@ -495,9 +507,7 @@ void main() {
       expect(tester.getSize(neighborRow).height, closeTo(44, 1));
       expect(tester.getSize(currentRow).height, closeTo(44, 1));
 
-      active
-        ..token = 'session'
-        ..role = 'Owner';
+      active.role = 'Owner';
       model.notifyListeners();
       tester.view.physicalSize = const Size(320, 844);
       await tester.pumpAndSettle();
@@ -532,27 +542,72 @@ void main() {
   );
 
   testWidgets(
+    'a hosted guest cannot open a pinned address or request its avatar',
+    (tester) async {
+      _size(tester, const Size(390, 844));
+      const pinned = 'https://pinned.example$instancePath';
+      final platform = tester.binding.platformDispatcher;
+      platform.defaultRouteNameTestValue = '/peers/instance?url=$pinned';
+      addTearDown(platform.clearDefaultRouteNameTestValue);
+      final store = MemoryVaultStore()..vault.pinned.add(pinned);
+      final calls = <http.Request>[];
+      final model = AppModel(
+        store: store,
+        hostedUrl: () async => devInstanceUrl,
+        iconDisk: () async => null,
+        client: MockClient((request) async {
+          calls.add(request);
+          return http.Response('{}', 200);
+        }),
+      );
+      addTearDown(model.dispose);
+      await model.load(waitForNetwork: false);
+      await tester.pumpWidget(
+        AppScope(model: model, child: const PepeunitApp(background: false)),
+      );
+      await tester.pumpAndSettle();
+      expect(model.target, isNull);
+      expect(model.targetProfilePending, isFalse);
+      expect(find.bySemanticsLabel('Вход'), findsOneWidget);
+      expect(find.bySemanticsLabel('Регистрация'), findsOneWidget);
+      expect(find.byType(InstancePage), findsNothing);
+      expect(find.byType(NetworkSearchPage), findsNothing);
+      final chooser = find.widgetWithText(TextButton, 'Выбрать инстанс');
+      final search = find.byKey(const ValueKey('shell-search'));
+      expect(tester.widget<TextButton>(chooser).enabled, isFalse);
+      expect(tester.widget<IconButton>(search).onPressed, isNull);
+      await tester.tap(chooser);
+      await tester.tap(search);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Вход'), findsOneWidget);
+      expect(model.target, isNull);
+      expect(calls, isEmpty);
+    },
+  );
+
+  testWidgets(
     'refreshing Network retries missing avatars and keeps cached ones',
     (tester) async {
       _size(tester, const Size(1440, 900));
-      final avatar = base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAQ'
-        'ottjwAAAAASUVORK5CYII=',
-      );
       final avatarReads = <String, int>{};
+      var missing = true;
       var dashboardReads = 0;
       final model = AppModel(
         store: MemoryVaultStore(),
         iconDisk: () async => null,
         client: MockClient((request) async {
           final url = request.url;
+          if (url.path == instancePath ||
+              url.path == '$apiV1Path/icons/network-avatar') {
+            expect(request.headers['x-auth-token'], url.host);
+          }
           if (url.path == '$apiV1Path/icons/network-avatar') {
-            final reads = avatarReads.update(
+            avatarReads.update(
               url.origin,
               (value) => value + 1,
               ifAbsent: () => 1,
             );
-            if (url.origin == originOf(devInstanceUrl) && reads == 1) {
+            if (url.origin == originOf(devInstanceUrl) && missing) {
               return http.Response('', 502);
             }
             return http.Response.bytes(avatar, 200);
@@ -575,6 +630,12 @@ void main() {
               'version_history': [],
             },
             instancePath => {'version': '1.6.1', 'icon_uuid': 'network-avatar'},
+            '$apiV1Path/users/user' => {'uuid': 'user', 'role': 'User'},
+            '$apiV1Path/error-codes' => <String, Object?>{},
+            '$apiV1Path/peers' => {'count': 0, 'peers': []},
+            '$apiV1Path/peers/addresses' => {'count': 0, 'urls': []},
+            '$apiV1Path/dashboards' => {'count': 0, 'dashboards': []},
+            '$apiV1Path/notifications' => {'count': 0, 'notifications': []},
             _ => throw StateError('Unexpected request to ${url.path}'),
           };
           if (url.path == '$apiV1Path/instance/dashboard/public') {
@@ -584,9 +645,17 @@ void main() {
         }),
       );
       addTearDown(model.dispose);
-      model.vault.instances.add(
-        InstanceRecord(url: mainInstanceUrl, active: true),
-      );
+      useLocalAccount(model.vault);
+      for (final url in defaultInstanceUrls) {
+        model.vault.instances.add(
+          InstanceRecord(
+            url: url,
+            active: url == mainInstanceUrl,
+            token: instanceHost(url),
+            userUuid: 'user',
+          ),
+        );
+      }
       await tester.pumpWidget(
         AppScope(model: model, child: const PepeunitApp(background: false)),
       );
@@ -602,7 +671,9 @@ void main() {
       expect(dashboardReads, 1);
       expect(rowAvatar(mainInstanceUrl), avatar);
       expect(rowAvatar(devInstanceUrl), isNull);
-      expect(avatarReads[originOf(devInstanceUrl)], 1);
+      final attempts = avatarReads[originOf(devInstanceUrl)]!;
+      expect(attempts, isPositive);
+      missing = false;
 
       await tester.tap(find.bySemanticsLabel('Обновить сводку'));
       await tester.pumpAndSettle();
@@ -610,7 +681,7 @@ void main() {
       expect(rowAvatar(devInstanceUrl), avatar);
       expect(avatarReads, {
         originOf(mainInstanceUrl): 1,
-        originOf(devInstanceUrl): 2,
+        originOf(devInstanceUrl): attempts + 1,
       });
       expect(tester.takeException(), isNull);
     },
@@ -647,6 +718,9 @@ void main() {
               'version_history': [],
             },
             instancePath => {'version': '1.6.1'},
+            '/api/v1/users/user' => {'uuid': 'user', 'role': 'User'},
+            '/api/v1/dashboards' => {'count': 0, 'dashboards': []},
+            '/api/v1/notifications' => {'count': 0, 'notifications': []},
             '/api/v1/error-codes' => <String, Object?>{},
             '/api/v1/peers' => {'count': 0, 'peers': []},
             '/api/v1/peers/addresses' => {'count': 0, 'urls': []},
@@ -656,8 +730,14 @@ void main() {
         }),
       );
       addTearDown(model.dispose);
+      useLocalAccount(model.vault);
       model.vault.instances.add(
-        InstanceRecord(url: devInstanceUrl, active: true),
+        InstanceRecord(
+          url: devInstanceUrl,
+          active: true,
+          token: 'session',
+          userUuid: 'user',
+        ),
       );
       await tester.pumpWidget(
         AppScope(model: model, child: const PepeunitApp(background: false)),
@@ -810,7 +890,7 @@ void main() {
   });
 
   testWidgets(
-    'a phone without a favorite can open Network after signing out',
+    'a phone keeps navigation visible but disables protected actions on sign-out',
     (tester) async {
       _size(tester, const Size(393, 852));
       final store = MemoryVaultStore()
@@ -840,19 +920,26 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('shell-navigation')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Федерация').hitTestable());
+      for (final label in [
+        'Федерация',
+        'Аппараты',
+        'Инструменты',
+        'Поиск по приложению',
+        'Выбрать инстанс',
+      ]) {
+        final button = find.widgetWithText(TextButton, label).hitTestable();
+        expect(
+          tester.widget<TextButton>(button).enabled,
+          isFalse,
+          reason: label,
+        );
+      }
+      expect(find.text('Вход и регистрация'), findsOneWidget);
+      expect(find.text('О приложении'), findsOneWidget);
+      await tester.tap(find.text('Документация').hitTestable());
       await tester.pumpAndSettle();
-      expect(find.byType(NetworkSearchPage), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('network-row:$mainInstanceUrl')),
-        findsOneWidget,
-      );
-
-      final row = find.byKey(const ValueKey('open:$devInstanceUrl'));
-      await tester.ensureVisible(row);
-      await tester.tapAt(tester.getTopLeft(row) + const Offset(45, 25));
-      await tester.pumpAndSettle();
-      expect(find.byType(InstancePage), findsOneWidget);
+      expect(find.byType(DocsPage), findsOneWidget);
+      expect(find.byType(NetworkSearchPage), findsNothing);
       expect(tester.takeException(), isNull);
     },
     variant: const TargetPlatformVariant({
@@ -893,6 +980,12 @@ void main() {
     ) async {
       _size(tester, const Size(393, 852));
       final store = MemoryVaultStore();
+      useLocalAccount(store.vault);
+      for (final url in defaultInstanceUrls) {
+        store.vault.instances.add(
+          InstanceRecord(url: url, token: instanceHost(url), userUuid: 'user'),
+        );
+      }
       final profile = Completer<http.Response>();
       final mainRequests = <String>[];
       final model = AppModel(
@@ -900,6 +993,18 @@ void main() {
         hostedUrl: () async => mainInstanceUrl,
         iconDisk: () async => null,
         client: MockClient((request) async {
+          if (request.url.path == '$apiV1Path/users/user') {
+            expect(request.headers['x-auth-token'], request.url.host);
+            return http.Response('{"uuid":"user","role":"User"}', 200);
+          }
+          if (request.url.path == '$apiV1Path/notifications' ||
+              request.url.path == '$apiV1Path/dashboards') {
+            expect(request.headers['x-auth-token'], request.url.host);
+            return http.Response(
+              '{"count":0,"notifications":[],"dashboards":[]}',
+              200,
+            );
+          }
           if (request.url.host == instanceHost(mainInstanceUrl)) {
             mainRequests.add(request.url.path);
             return profile.future;
@@ -983,6 +1088,7 @@ void main() {
         },
       ],
     });
+    useLocalAccount(model.vault);
     final saved = model.vault.copy().target!.toJson();
     expect(saved.containsKey('notifications'), isFalse);
     expect(saved['telegram'], isTrue);
@@ -1101,6 +1207,7 @@ void main() {
           }, 200);
         }),
       );
+      useLocalAccount(model.vault);
       model.vault.instances.add(
         InstanceRecord(url: devInstanceUrl, token: 'session', active: true),
       );
@@ -1296,7 +1403,9 @@ void _size(WidgetTester tester, Size size) {
 }
 
 class _SearchModel extends AppModel {
-  _SearchModel() : super(store: MemoryVaultStore());
+  _SearchModel() : super(store: MemoryVaultStore()) {
+    useLocalAccount(vault);
+  }
 
   final requests = <String, Completer<({int count, List<Unit> units})>>{};
   final opened = <Uri>[];

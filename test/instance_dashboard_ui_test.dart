@@ -16,6 +16,8 @@ import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/features/workspace/app_shell.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 
+import 'support/local_account.dart';
+
 const _backend = [
   'http_requests_total',
   'http_requests_status',
@@ -135,6 +137,7 @@ void main() {
     addTearDown(api.close);
     final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
     addTearDown(model.dispose);
+    useLocalAccount(model.vault);
     model.vault.language = 'en';
     model.vault.instances.add(
       InstanceRecord(

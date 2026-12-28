@@ -16,6 +16,8 @@ import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
 import 'package:pepeunit_client/main.dart';
 
+import 'support/local_account.dart';
+
 void main() {
   test('role hides notification types the backend will not send', () {
     expect(noticeTypesForRole('User'), [
@@ -616,6 +618,7 @@ void main() {
 Future<AppModel> _signedIn(_NoticeApi api) async {
   final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
   await model.load();
+  useLocalAccount(model.vault);
   model.vault.instances.add(
     InstanceRecord(url: devInstanceUrl, token: 't', role: 'User', active: true),
   );

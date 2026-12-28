@@ -365,7 +365,7 @@ class _UnitConnectionState extends State<UnitConnection> {
                 Text(
                   label,
                   style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(color: color, fontWeight: FontWeight.w700),
+                      ?.copyWith(color: color),
                 ),
                 Expanded(
                   child: Text(
@@ -410,10 +410,7 @@ class _UnitConnectionState extends State<UnitConnection> {
                       children: [
                         Text(
                           endpoint.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 18,
-                          ),
+                          style: const TextStyle(fontSize: 18),
                         ),
                         Text(endpoint.topic, style: TextStyle(color: color)),
                       ],

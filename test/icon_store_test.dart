@@ -124,7 +124,9 @@ void main() {
         iconDisk: () async => disk,
       );
       await model.load();
-      model.vault.instances.add(InstanceRecord(url: url, active: true));
+      model.vault.instances.add(
+        InstanceRecord(url: url, active: true, token: 'jwt'),
+      );
       return model;
     }
 
@@ -162,10 +164,11 @@ class _IconApi extends PepeunitApi {
   var calls = 0;
 
   @override
-  Future<InstancePortrait> portrait() async => throw ApiException(404, '');
+  Future<InstancePortrait> portrait(String token) async =>
+      throw ApiException(404, '');
 
   @override
-  Future<Uint8List> icon(String uuid) async {
+  Future<Uint8List> icon(String token, String uuid) async {
     calls++;
     return Uint8List.fromList(const [1, 2, 3]);
   }

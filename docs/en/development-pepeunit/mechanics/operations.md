@@ -15,7 +15,7 @@ The server records the start time and `Running` status in `OperationTask`. When 
 | `IntegrationTests` | `Owner` | Runs [API E2E](/development-pepeunit/tests/integration-test) on the configured test instance |
 | `RebootInstance` | `Owner` | Restarts the server and reports the result after startup |
 
-Global operations are under `Network` → favorite instance → `Manage instance` → `Commands`. Rebooting and running tests require the `Owner` role. Scheduled checks use the same [repository and firmware](/development-pepeunit/mechanics/update-system) workflows.
+Global operations are under `Federation` → favorite instance → `Manage instance` → `Commands`. Rebooting and running tests require the `Owner` role. Scheduled checks use the same [repository and firmware](/development-pepeunit/mechanics/update-system) workflows.
 
 ## Notifications
 

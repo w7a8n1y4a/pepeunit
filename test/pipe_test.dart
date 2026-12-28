@@ -26,6 +26,8 @@ import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/units/pipe.dart';
 import 'package:pepeunit_client/units/unit.dart';
 
+import 'support/local_account.dart';
+
 void main() {
   group('highlight', () {
     String joined(List<CodeToken> line) => line.map((t) => t.text).join();
@@ -188,6 +190,7 @@ list:
         files: files,
       );
       await model.load();
+      useLocalAccount(model.vault);
       model.vault.instances.add(
         InstanceRecord(
           url: devInstanceUrl,

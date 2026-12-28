@@ -252,11 +252,7 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
           foregroundColor: foreground,
           backgroundColor: color ?? Colors.white.withValues(alpha: .065),
           disabledBackgroundColor: color?.withValues(alpha: .18),
-          textStyle: TextStyle(
-            fontSize: compact ? 14 : 16,
-            height: 1.15,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: TextStyle(fontSize: compact ? 14 : 16, height: 1.15),
         ),
         child: Text(
           label,
@@ -429,10 +425,7 @@ class _DashboardControlTileState extends State<DashboardControlTile> {
             Expanded(
               child: Text(
                 range.integer ? value.round().toString() : value.toString(),
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: const TextStyle(fontSize: 18),
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

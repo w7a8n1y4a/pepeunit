@@ -1,10 +1,18 @@
-# REST API 1.6
+# REST API 1.7
 
-Откройте `/docs` на инстансе для просмотра Swagger или запросите `GET /api/v1/openapi.json` для получения схемы. Базовый путь REST API — `/api/v1`. В таблице ниже пути указаны относительно него. [Swagger dev-стенда](https://devunit.pepeunit.com/docs)
+Откройте `/docs` на инстансе для просмотра Swagger или запросите `GET /api/v1/openapi.json` для получения схемы. Базовый путь REST API — `/api/v1`. Пути в таблицах указаны относительно него. [Swagger dev-стенда](https://devunit.pepeunit.com/docs)
 
 ## Запросы
 
-`GET /instance` без входа отдаёт портрет локального инстанса с версией, флагами и лимитами. В адресах пиров используется путь `/api/v1/instance`. `GET /api/v1` отдаёт версию сервера. Приложения передают токен агента в заголовке `x-auth-token`. [Регистрация и токены](/development-pepeunit/mechanics/authentication).
+[Войдите на нужный инстанс](/development-pepeunit/mechanics/authentication) и передавайте выданный им JWT в заголовке `x-auth-token`. Для трёх запросов ниже нужен токен пользователя с ролью `User`, `Admin` или `Owner`. Без токена или с токеном `Unit` либо `Backend` сервер возвращает `403`.
+
+| Метод | Ответ |
+| --- | --- |
+| `GET /instance` | Версия, состояние, флаги, настройки, счётчики и контакты инстанса. `icon_uuid` — идентификатор аватара, `image_bin` — PNG в Base64 |
+| `GET /error-codes` | Соответствие кодов ошибок их именам |
+| `GET /icons/{uuid}` | Изображение в формате `image/png` |
+
+В версии 1.7 `GET /api/v1` возвращает `404`. Версию сервера читайте в поле `version` ответа `GET /instance`. Полей `name`, `description` и `telegram_bot` в этом ответе больше нет.
 
 Для JSON используйте `Content-Type: application/json`. Списки, у которых есть параметры `offset` и `limit`, возвращают именованный массив и общее число записей в `count` или `total_count`. Верхняя граница `limit` определяется `pu_instance_max_pagination_size`. Используйте пути в том виде, в каком они указаны в Swagger.
 
@@ -14,7 +22,7 @@
 
 | Методы | Назначение |
 | --- | --- |
-| `POST /manifests/validate`, `POST /manifests/readme` | Передайте `unit.yml` в multipart-поле `file`. Проверка возвращает массив замечаний, генератор README отдаёт Markdown и требует токен пользователя |
+| `POST /manifests/validate`, `POST /manifests/readme` | После входа передайте `unit.yml` в multipart-поле `file`. Проверка возвращает массив замечаний, генератор README отдаёт Markdown |
 | `GET /units`, `GET /units/overview` | Список видимых аппаратов с необязательным фильтром `status` или сводка по аппаратам текущего пользователя |
 | `POST /units/{uuid}/dashboard` | Создание редактируемой панели из выбранного манифеста своего аппарата при включённом DataPipe |
 | `POST /dashboards/import` | Создание панели из импортированной конфигурации |

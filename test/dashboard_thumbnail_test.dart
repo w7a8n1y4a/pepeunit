@@ -16,6 +16,8 @@ import 'package:pepeunit_client/features/workspace/entity_search_page.dart';
 import 'package:pepeunit_client/hive/hex_order.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 
+import 'support/local_account.dart';
+
 const _preview = [
   {'type': 'stat', 'x': -9, 'y': -4, 'w': 5, 'h': 3},
   {'type': 'bargauge', 'x': -4, 'y': -4, 'w': 6, 'h': 3},
@@ -133,6 +135,7 @@ Future<void> _show(WidgetTester tester, List<Uri> requests, Widget page) async {
   final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
   addTearDown(model.dispose);
   await model.load();
+  useLocalAccount(model.vault);
   model.vault.instances.add(
     InstanceRecord(
       url: devInstanceUrl,

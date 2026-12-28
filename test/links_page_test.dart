@@ -8,6 +8,7 @@ import 'package:pepeunit_client/features/workspace/workspace_dialog.dart';
 import 'package:pepeunit_client/main.dart';
 
 import 'federation_fixture.dart';
+import 'support/local_account.dart';
 
 const _row = {
   ...internalLink,
@@ -32,6 +33,7 @@ Future<void> _display(
   final platform = tester.binding.platformDispatcher;
   platform.defaultRouteNameTestValue = route;
   addTearDown(platform.clearDefaultRouteNameTestValue);
+  if (!fixture.model.vault.hasKey) useLocalAccount(fixture.model.vault);
   fixture.model.vault.language = 'ru';
   await tester.pumpWidget(
     AppScope(model: fixture.model, child: const PepeunitApp(background: false)),

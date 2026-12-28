@@ -1,1 +1,1 @@
-Opens this instance's card: a summary, the favorite choice and available actions.
+Open the instance card to see available details and make it your favorite.

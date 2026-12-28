@@ -2,7 +2,7 @@
 
 | Level | Who can see it |
 | --- | --- |
-| `Public` | All agents allowed to read, including visitors without an account |
+| `Public` | All agents allowed to read through the corresponding API endpoint |
 | `Internal` | A signed-in `User` or a Unit in this instance |
 | `Private` | The creator, the Unit itself, and an agent with [access](/development-pepeunit/mechanics/permission) |
 

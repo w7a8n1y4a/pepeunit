@@ -59,7 +59,7 @@ http.Response _json(Object data) => http.Response(
 
 void main() {
   test(
-    'public icon requests separate cache entries by browser origin',
+    'icon requests use the session of each origin and do not follow redirects',
     () async {
       final requests = <http.Request>[];
       final client = MockClient((request) async {
@@ -71,8 +71,13 @@ void main() {
       final remote = PepeunitApi('https://peer.example', client: client);
       final local = PepeunitApi(pageOrigin, client: client);
 
-      expect(await remote.icon('peer'), [1]);
-      expect(await local.icon('local'), [1]);
+      expect(await remote.icon('remote-jwt', 'peer'), [1]);
+      expect(await local.icon('local-jwt', 'local'), [1]);
+      expect(requests.map((r) => r.headers['x-auth-token']), [
+        'remote-jwt',
+        'local-jwt',
+      ]);
+      expect(requests.every((r) => !r.followRedirects), isTrue);
       expect(requests.map((request) => request.url.path), [
         '$_root/icons/peer',
         '$_root/icons/local',
@@ -84,15 +89,26 @@ void main() {
     },
   );
 
-  test('the instance profile uses the public peer address', () async {
-    const path = '/api/v1/instance';
-    final api = _api((request) async {
-      expect(request.method, 'GET');
-      expect(request.url.path, path);
-      return _json({'version': '1.6.0'});
-    });
-    expect((await api.portrait()).url, 'https://instance.example$path');
-  });
+  test(
+    'the instance profile and error codes require the instance session',
+    () async {
+      const path = '/api/v1/instance';
+      final api = _api((request) async {
+        expect(request.method, 'GET');
+        expect(request.headers['x-auth-token'], 'token');
+        expect(request.followRedirects, isFalse);
+        if (request.url.path == '$_root/error-codes') {
+          return _json({'CODE': 123});
+        }
+        expect(request.url.path, path);
+        return _json({'version': '1.7.0', 'image_bin': 'AQID'});
+      });
+      final portrait = await api.portrait('token');
+      expect(portrait.url, 'https://instance.example$path');
+      expect(portrait.image, [1, 2, 3]);
+      expect(await api.errorCodes('token'), {'CODE': 123});
+    },
+  );
 
   testWidgets('administrators see monitoring and only owners open log search', (
     tester,

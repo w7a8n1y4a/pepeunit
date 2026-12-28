@@ -235,6 +235,11 @@ void main() {
     await model.signOut();
     await tester.pumpAndSettle();
     expect(find.text('Lamp'), findsNothing);
+    expect(model.portraits, isEmpty);
+    model.portraits[devInstanceUrl] = const InstancePortrait(
+      url: devInstanceUrl,
+      version: '1.7.0',
+    );
     model.target!
       ..token = 'token'
       ..userUuid = 'me';
@@ -321,12 +326,9 @@ void main() {
       model.vault.instances.add(target);
       await model.refreshTarget();
       await model.loadNetworkAvatars([mainInstanceUrl]);
-      expect(model.federationApiAvailable, isTrue);
+      expect(model.federationApiAvailable, isFalse);
       expect(model.federationPeers, isEmpty);
-      expect(
-        requests.map((r) => r.url.path),
-        everyElement(isIn(['/api/v1/instance', '/api/v1/error-codes'])),
-      );
+      expect(requests, isEmpty);
       target.token = 'token';
       target.userUuid = 'me';
       final stream = Completer<http.Request>();
@@ -338,6 +340,11 @@ void main() {
         }),
       );
       final subscription = await stream.future;
+      expect(model.federationApiAvailable, isTrue);
+      expect(
+        requests.every((r) => r.headers['x-auth-token'] == 'token'),
+        isTrue,
+      );
       expect(subscription.url.path, '/api/v1/notifications/stream');
       expect(subscription.headers['x-auth-token'], 'token');
       expect(subscription.headers['accept'], 'text/event-stream');

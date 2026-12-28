@@ -31,6 +31,8 @@ import 'package:pepeunit_client/units/unit_read.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
 import 'package:pepeunit_client/units/unit_view.dart';
 
+import 'support/local_account.dart';
+
 void main() {
   test('own units stay on and all types can be cleared', () {
     final query = UnitQuery();
@@ -169,6 +171,7 @@ void main() {
         .asUint8List();
     final model = _CatalogUnitsModel(api, png);
     await model.load();
+    useLocalAccount(model.vault);
     model.vault.instances.add(
       InstanceRecord(
         url: devInstanceUrl,
@@ -283,6 +286,7 @@ void main() {
       final api = _UnitsApi(unitCount: page.count);
       final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
       await model.load();
+      useLocalAccount(model.vault);
       model.vault.instances.add(
         InstanceRecord(
           url: devInstanceUrl,

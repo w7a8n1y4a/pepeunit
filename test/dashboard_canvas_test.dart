@@ -24,6 +24,8 @@ import 'package:pepeunit_client/hive/hex_scene.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/units/unit.dart';
 
+import 'support/local_account.dart';
+
 void main() {
   test('default placement balances the shape of the viewport', () {
     const tile = DashboardPanel(
@@ -1116,6 +1118,7 @@ Future<AppModel> _model(_DashboardCanvasApi api, String language) async {
   final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
   addTearDown(model.dispose);
   await model.load();
+  useLocalAccount(model.vault);
   model.vault.language = language;
   model.vault.instances.add(
     InstanceRecord(

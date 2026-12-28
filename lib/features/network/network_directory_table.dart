@@ -49,10 +49,7 @@ class NetworkDirectoryTable extends StatelessWidget {
             children: [
               if (wide)
                 DefaultTextStyle.merge(
-                  style: const TextStyle(
-                    color: workspaceSecondary,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: workspaceTableHeading,
                   child: _line(
                     _heading(name),
                     _heading(detail),
@@ -76,10 +73,7 @@ class NetworkDirectoryTable extends StatelessWidget {
   Widget _entry(NetworkDirectoryEntry entry, {required bool wide}) {
     final avatar = NetworkRowAvatar(size: 48, image: entry.image, icon: icon);
     final open = entry.open;
-    final title = Text(
-      entry.title,
-      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-    );
+    final title = Text(entry.title, style: workspaceTableTitle);
     final detail = entry.detailTone == null
         ? Text(entry.detail, style: const TextStyle(color: workspaceSecondary))
         : WorkspaceStatusText(

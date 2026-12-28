@@ -193,10 +193,7 @@ class UnitResults extends StatelessWidget {
               children: [
                 if (wide)
                   DefaultTextStyle.merge(
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: workspaceSecondary,
-                    ),
+                    style: workspaceTableHeading,
                     child: _UnitLine(
                       name: _heading(t('Аппарат', 'Unit')),
                       version: _heading(t('Версия', 'Version')),
@@ -253,10 +250,7 @@ class UnitResults extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 3,
             children: [
-              Text(
-                unit.name,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
+              Text(unit.name, style: workspaceTableTitle),
               if (!wide)
                 Text.rich(
                   TextSpan(

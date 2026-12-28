@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -11,6 +13,7 @@ import 'package:pepeunit_client/features/federation/peer_search.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/features/network/network_search_page.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
+import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/federation/directory.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
@@ -71,6 +74,54 @@ Widget _directory(FederationFixture fixture) {
 }
 
 void main() {
+  testWidgets(
+    'moderation uses regular OpenGost for addresses and table headings',
+    (tester) async {
+      final font = FontLoader('OpenGost Type B')
+        ..addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf'));
+      await font.load();
+      final fixture = FederationFixture(role: 'Admin');
+      final peer = _peer('neighbor', 'Trust', 10);
+      fixture.model.vault.language = 'ru';
+      fixture.model.federationPeers = [peer];
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      for (final ratio in [1.0, 1.25, 2.0]) {
+        tester.view.devicePixelRatio = ratio;
+        tester.view.physicalSize = const Size(1010, 880) * ratio;
+        await tester.pumpWidget(
+          AppScope(
+            model: fixture.model,
+            child: MaterialApp(
+              theme: ThemeData(fontFamily: 'OpenGost Type B'),
+              home: const WorkspacePage(
+                title: 'devunit.pepeunit.com',
+                child: FederationDirectory(moderation: true),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        for (final label in [
+          'devunit.pepeunit.com',
+          'Инстанс',
+          'Тип и версия',
+          'Доверие',
+          peer.label,
+        ]) {
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.text(label, findRichText: true),
+          );
+          final style = paragraph.text.style!;
+          expect(style.fontFamily, 'OpenGost Type B');
+          expect(style.fontWeight, FontWeight.normal, reason: label);
+          expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+        }
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
   testWidgets('the favorite leads trust groups with cached counts and flags', (
     tester,
   ) async {

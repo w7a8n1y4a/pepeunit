@@ -105,7 +105,7 @@ class LinksTable extends StatelessWidget {
                   header: true,
                   child: Text(
                     label,
-                    style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                    style: workspaceTableHeading.copyWith(color: color),
                   ),
                 );
 
@@ -194,9 +194,8 @@ class LinksTable extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: color,
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.25,
-                                    fontSize: 16,
+                                    height: 20 / 17,
+                                    fontSize: 17,
                                   ),
                                 ),
                                 Text(
@@ -298,13 +297,7 @@ class LinksTable extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            type,
-                            style: TextStyle(
-                              color: typeColor,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                          Text(type, style: TextStyle(color: typeColor)),
                           if (link.contract != null)
                             Text(
                               link.incoming

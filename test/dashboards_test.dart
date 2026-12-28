@@ -1053,7 +1053,7 @@ class _DashApi extends PepeunitApi {
   final iconRequests = <String>[];
 
   @override
-  Future<Uint8List> icon(String uuid) async {
+  Future<Uint8List> icon(String token, String uuid) async {
     iconRequests.add(uuid);
     return base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+F8OAAJ5AXc4DvUaAAAAAElFTkSuQmCC',

@@ -73,7 +73,7 @@ const defaultInstanceUrls = <String>[mainInstanceUrl, devInstanceUrl];
 /// The single settings row. Uploading the instance picture addresses this uuid.
 const instanceSettingsUuid = '00000000-0000-4000-8000-000000000001';
 
-/// A peer address is stored as the public profile link.
+/// A peer address is stored as the URL of its instance profile.
 String canonicalInstanceUrl(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) {

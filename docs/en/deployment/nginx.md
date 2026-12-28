@@ -54,7 +54,7 @@ server {
 }
 ```
 
-For HTTP redirection, add a port 80 vhost that redirects to HTTPS while preserving any certificate validation route. Check the configuration with `nginx -t`, then check `/api/v1` and `/docs` on the instance address. The domain must resolve and be reachable from the containers.
+For HTTP redirection, add a port 80 vhost that redirects to HTTPS while preserving any certificate validation route. Check the configuration with `nginx -t`, then check `/api/v1/openapi.json` and `/docs` on the instance address. The domain must resolve and be reachable from the containers.
 
 In the internal Nginx template's `http` block, set `set_real_ip_from` to the address it sees from the external proxy and set `real_ip_header X-Forwarded-For`. When Docker publishes the port, the source can be the Compose network gateway. Regenerate the configuration and verify the client addresses in the logs.
 

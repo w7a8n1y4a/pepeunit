@@ -123,10 +123,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
     padding: EdgeInsets.only(bottom: main ? 14 : 9),
     child: Semantics(
       header: true,
-      child: Text(
-        label,
-        style: TextStyle(fontSize: main ? 24 : 18, fontWeight: FontWeight.w700),
-      ),
+      child: Text(label, style: TextStyle(fontSize: main ? 24 : 18)),
     ),
   );
 

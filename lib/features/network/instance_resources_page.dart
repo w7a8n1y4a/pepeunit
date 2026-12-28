@@ -141,7 +141,7 @@ class _InstanceResourcesContentState extends State<InstanceResourcesContent> {
         Text(
           '${byteText(used, language)} / ${byteText(limit, language)} · '
           '${percent.toStringAsFixed(1)}%',
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+          style: const TextStyle(fontSize: 20),
         ),
         LinearProgressIndicator(
           value: (percent / 100).clamp(0, 1).toDouble(),

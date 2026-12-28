@@ -1,1 +1,1 @@
-Open the account and its settings.
+Open login and registration. If you already have a key on this device, open your account profile.

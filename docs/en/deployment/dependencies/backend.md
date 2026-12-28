@@ -6,7 +6,7 @@ An instance uses the Rust server, [PostgreSQL](/deployment/dependencies/postgres
 
 ## Backend service
 
-The server from `pepeunit_server` implements REST, MQTT, Git operations, telemetry processing, and the Telegram bot. Swagger is at `/docs`. Use `GET /api/v1` to check the server version and `GET /api/v1/instance` to read the local instance profile. [REST API](/development-pepeunit/mechanics/api)
+The server from `pepeunit_server` implements REST, MQTT, Git operations, telemetry processing, and the Telegram bot. Swagger is at `/docs`. Check the server version by sending `GET /api/v1/instance` with a user token in `x-auth-token` and reading the `version` field. [REST API](/development-pepeunit/mechanics/api)
 
 ### Starting from the console
 

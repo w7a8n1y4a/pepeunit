@@ -20,7 +20,7 @@ Unit setup and storage verification use REST. On a separate test instance, use t
 
 ## REST testing
 
-`make test-load-rest` measures public GET requests for the instance profile and lists. After ramp-up, the runner holds the target request rate for the full steady window. It reports successful requests, latency, HTTP `429`, HTTP `503` from the limiter, and missed requests.
+`make test-load-rest` measures authenticated GET requests for instance details, error codes, and lists. After ramp-up, the runner holds the target request rate for the full steady window. It reports successful requests, latency, HTTP `429`, HTTP `503` from the limiter, and missed requests.
 
 | Flag | `make test-load-rest` | Isolated run |
 | --- | --- | --- |

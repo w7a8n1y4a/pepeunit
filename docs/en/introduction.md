@@ -22,7 +22,7 @@ For example, you can bring a moisture sensor and an irrigation controller online
 ## Where to start
 
 1. [Open the demo](https://pepeunit.com) or [install the app](/user/library#about).
-2. Follow [Getting started](/user/start) to choose an instance, create an account, and launch your first Unit.
+2. Follow [Getting started](/user/start) to generate a key, sign in to an instance, and launch your first Unit.
 3. Use the [Unit development guide](/developer/alg-create-unit) for your own program or the [deployment guide](/deployment/docker/deploy) for your own instance.
 
 The [repository map](/development-pepeunit/maps) links to the client, server, deployment configuration, and example Units.

@@ -1,30 +1,30 @@
 # Instance federation
 
-Instances exchange public profiles, addresses, and public Repo catalogs. Accounts register with each instance separately. UnitIO links and their data operate within an instance. `pu_ff_federation_enable` in [instance settings](/deployment/instance-settings#flags) controls server polling.
+In 1.7, instances exchange profiles, addresses, and lists of public repositories over gRPC. The `pu_ff_federation_enable` flag in [instance settings](/deployment/instance-settings#flags) controls this exchange. The app reads data over REST after signing in to the selected instance.
 
 ## Peer
 
-A `Peer` stores the `/api/v1/instance` URL, trust status, the last polling result, and the saved profile. Its URL uses HTTP or HTTPS and the full profile path. `Trust` allows polling, `Pending` awaits an administrator decision, and `Blocking` excludes the peer from polling.
-
-At startup, the server adds its own URL to `peers` with status `Trust` if the entry is absent.
+A `Peer` records a neighboring instance’s address, trust status, latest poll result, and saved profile. A new address starts as `New`. After the key exchange, `Pending` means the owner needs to verify the key fingerprint. `Trust` allows data exchange and `Blocking` blocks the peer.
 
 ## What each instance exposes
 
+Use your favorite instance’s user token for these [REST requests](/development-pepeunit/mechanics/api#requests). That instance supplies the peer list, so you can view it without signing in to each peer.
+
 | Path under `/api/v1` | Response |
 | --- | --- |
-| `/instance` | Version, status, flags, public settings, links, and contacts |
+| `/instance` | Instance version, state, flags, settings, counts, contacts, and avatar |
 | `/peers` | Known peers and their state |
 | `/peers/addresses` | Known instance addresses |
 | `/peers/repositories` | Public Repo URLs and hosting platforms |
 
 ## How an instance polls peers
 
-The server reads the profile, addresses, and public repositories from trusted peers. At startup, it checks its own trusted URL if it has no successful poll yet. Scheduled polling starts hourly with a random delay of up to an hour. A successful poll records the state and latency. Discovered addresses are added as `Pending` and discovered public Repos enter the local catalog. `pu_instance_retention_days` controls when an unresponsive trusted peer is retried and removed.
+Trusted instances send each other updates on a schedule. The server can also request data from a peer. The app reads the latest saved data from `/peers`.
 
 ## What an Admin can do
 
-An `Admin` adds peers, changes trust to `Trust` or `Blocking`, starts polls, and removes peers. `POST /peers` creates a trusted peer, `PATCH /peers/{uuid}` changes trust, and `POST /peers/{uuid}/scan` and `POST /peers/scan` start polls. Fleet polling can start at most once every 10 minutes. A [notification](/development-pepeunit/mechanics/operations) reports the result.
+An `Admin` or `Owner` can add an address with `POST /peers` and start polls with `POST /peers/{uuid}/scan` or `POST /peers/scan`. A poll of all peers can start once every 10 minutes. A [notification](/development-pepeunit/mechanics/operations) reports the result. Only the `Owner` can change trust through `PATCH /peers/{uuid}` or remove a peer.
 
 ## What the client does
 
-The client stores the favorite instance, locally added addresses, and allowed and blocked addresses. These preferences affect [instance search](/user/network) and leave server-side trust settings independent.
+Adding an address in [instance search](/user/network) saves it only on your device. When you choose a favorite, the app opens a separate session on that instance. To add a peer on the server, open `Moderation`.

@@ -363,7 +363,6 @@ class SlotPageContent extends StatelessWidget {
           style: TextStyle(
             fontSize: 17,
             height: 1.15,
-            fontWeight: FontWeight.w600,
             color: accent == workspaceSecondary ? slot.titleColor : accent,
           ),
         ),

@@ -6,13 +6,13 @@
 
 ## Who changes them and how
 
-The `Owner` opens `Network` → the favorite instance → `Settings`. The form shows allowed ranges. REST provides `GET` and `PATCH /api/v1/instance/settings`. A fresh installation uses the defaults from the SQL migrations listed below.
+The `Owner` opens `Federation` → the favorite instance → `Settings`. The form shows allowed ranges. REST provides `GET` and `PATCH /api/v1/instance/settings`. A fresh installation uses the defaults from the SQL migrations listed below.
 
 ## Applying changes
 
 The server saves edits to PostgreSQL. Background tasks reread logging and pipeline settings. DataPipe restarts its processor when its runtime settings change. EMQX configuration and integrations started at launch are applied when the server instance restarts.
 
-To restart the server, open `Network` → the favorite instance → `Commands` → `Reboot`. After startup, the `Owner` receives the result in [notifications](/development-pepeunit/mechanics/operations).
+To restart the server, open `Federation` → the favorite instance → `Commands` → `Reboot`. After startup, the `Owner` receives the result in [notifications](/development-pepeunit/mechanics/operations).
 
 ## Flags
 

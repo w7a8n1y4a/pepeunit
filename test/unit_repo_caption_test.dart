@@ -21,6 +21,8 @@ import 'package:pepeunit_client/units/unit.dart';
 
 import 'support/avatar.dart';
 
+import 'support/local_account.dart';
+
 void main() {
   testWidgets('the unit IO section can clear and restore all node directions', (
     tester,
@@ -117,6 +119,7 @@ void main() {
       }),
     );
     addTearDown(model.dispose);
+    useLocalAccount(model.vault);
     model.vault.instances.add(
       InstanceRecord(
         url: '$origin$instancePath',

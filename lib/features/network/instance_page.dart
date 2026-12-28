@@ -13,7 +13,6 @@ import '../../instances/network_view.dart';
 import '../../instances/overview_resources.dart';
 import '../../instances/portrait.dart';
 import '../../instances/settings_catalog.dart';
-import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../navigation/back.dart';
@@ -168,9 +167,11 @@ class _InstancePageState extends State<InstancePage> {
         : null;
     final loadingProfile = current
         ? model.targetProfilePending
-        : url.isNotEmpty && portrait == null && profileFailure == null;
-    final showTelegram = current && portrait?.telegram == true;
-    final showSignIn = current && !signedIn && !model.vault.hasKey;
+        : model.vault.recordFor(url)?.signedIn == true &&
+              portrait == null &&
+              profileFailure == null;
+    final showTelegram =
+        signedIn && model.vault.hasKey && portrait?.telegram == true;
     final federation = model.portraitOf(target?.url ?? '')?.federation != false;
     final (
       :menu,
@@ -286,20 +287,17 @@ class _InstancePageState extends State<InstancePage> {
               : instanceHost(url),
           primaryAction: url.isEmpty
               ? null
-              : !showSignIn && !showTelegram
+              : !showTelegram
               ? _favorite(model, language, current)
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   spacing: 8,
                   children: [
-                    if (showSignIn) _signInButton(language),
-                    if (showTelegram)
-                      Flexible(child: _telegramButton(model, language)),
+                    Flexible(child: _telegramButton(model, language)),
                     Flexible(child: _favorite(model, language, current)),
                   ],
                 ),
           compactActions: [
-            if (showSignIn) _signInButton(language),
             if (showTelegram) _telegramButton(model, language, iconOnly: true),
             if (url.isNotEmpty)
               _favorite(model, language, current, iconOnly: true),
@@ -423,7 +421,7 @@ class _InstancePageState extends State<InstancePage> {
   }
 
   // Selecting a favorite changes the model immediately. Its network refresh
-  // can outlive the page and must leave the star and sign-in controls usable.
+  // can outlive the page and must leave the star usable.
   Future<void> _selectFavorite(AppModel model) async {
     final url = widget.url;
     setState(() {
@@ -438,14 +436,6 @@ class _InstancePageState extends State<InstancePage> {
       }
     }
   }
-
-  Widget _signInButton(String language) => CatalogButton(
-    label: localized(language, 'Войти в аккаунт', 'Sign in'),
-    hint: 'identity',
-    icon: Icons.login_rounded,
-    iconOnly: true,
-    onPressed: _pending == null ? () => context.push('/people') : null,
-  );
 
   Widget _telegramButton(
     AppModel model,
@@ -467,7 +457,7 @@ class _InstancePageState extends State<InstancePage> {
     iconOnly: iconOnly,
     primary: true,
     busy: _pending == 'telegram',
-    onPressed: _pending == null ? () => _telegram(language, model) : null,
+    onPressed: _pending == null ? () => _telegram(model) : null,
   );
 
   Widget _siteActions(Uri site, AppModel model, String language) => Row(
@@ -738,6 +728,20 @@ class _InstancePageState extends State<InstancePage> {
         ),
       );
     }
+    if (portrait == null &&
+        model.target?.url != url &&
+        model.vault.recordFor(url)?.signedIn != true) {
+      return WorkspaceSurface(
+        padding: const EdgeInsets.all(18),
+        child: Text(
+          localized(
+            language,
+            'Сделайте инстанс избранным, чтобы войти и загрузить его данные. Если вы здесь впервые, инстанс зарегистрирует ваш публичный ключ.',
+            'Make this instance your favorite to sign in and load its details. On your first visit, the instance will register your public key.',
+          ),
+        ),
+      );
+    }
     final flags = portrait == null
         ? null
         : _instanceFeatures(language, portrait);
@@ -941,14 +945,8 @@ class _InstancePageState extends State<InstancePage> {
         ),
       );
 
-  Widget _checkValue(String value) => Text(
-    value,
-    style: const TextStyle(
-      fontSize: 22,
-      height: 1.1,
-      fontWeight: FontWeight.w600,
-    ),
-  );
+  Widget _checkValue(String value) =>
+      Text(value, style: const TextStyle(fontSize: 22, height: 1.1));
 
   Widget? _instanceFeatures(String language, InstancePortrait portrait) {
     final features = <(String, bool?)>[
@@ -1052,10 +1050,7 @@ class _InstancePageState extends State<InstancePage> {
             children: [
               Text(
                 localized(language, 'Модерация', 'Moderation'),
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: const TextStyle(fontSize: 24),
               ),
               const SizedBox(height: 6),
               WorkspaceStatusText(
@@ -1193,19 +1188,8 @@ class _InstancePageState extends State<InstancePage> {
     );
   }
 
-  Future<void> _telegram(String language, AppModel model) async {
+  Future<void> _telegram(AppModel model) async {
     final url = widget.url;
-    if (!model.vault.hasKey) {
-      final botUrl = model.portraitOf(url)?.telegramBot ?? '';
-      if (botUrl.isNotEmpty) {
-        await _run('telegram', () => model.openExternal(Uri.parse(botUrl)));
-      } else {
-        setState(
-          () => _failure = const LocalFailure('Нет ключа', 'No key').toString(),
-        );
-      }
-      return;
-    }
     await _run('telegram', () async {
       final link = await model.verificationLink(url);
       await model.openExternal(Uri.parse(link));

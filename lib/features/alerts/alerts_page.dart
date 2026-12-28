@@ -326,9 +326,9 @@ class _AlertsPageState extends State<AlertsPage> {
                         Text(
                           title,
                           style: TextStyle(
-                            fontWeight: notice.isRead
-                                ? FontWeight.w500
-                                : FontWeight.bold,
+                            color: notice.isRead
+                                ? workspaceSecondary
+                                : Colors.white,
                           ),
                         ),
                         if (notice.unit case final unit?)

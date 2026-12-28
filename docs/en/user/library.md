@@ -1,12 +1,12 @@
 # Documentation, tools, and client information
 
-Open the relevant section from the sidebar. Documentation and client information are available immediately. Select an instance to use Tools.
+Open the relevant section from the sidebar. Documentation and client information are available immediately. Sign in to your favorite instance to use Tools.
 
 ## Documentation
 
 The documentation opens at [About Pepeunit](/introduction). A direct link opens the article it points to.
 
-The section tree is on the left. Select an arrow to reveal the articles in a section. On a phone, use the Sections button above the article to open the tree. On a very wide screen, the outline of the current article appears on the right. The close button opens Network.
+The section tree is on the left. Select an arrow to reveal the articles in a section. On a phone, use the Sections button above the article to open the tree. On a very wide screen, the outline of the current article appears on the right. The close button takes you back to the home screen.
 
 The link icon next to the article title copies the article address. The icons by headings copy links to their sections.
 
@@ -19,7 +19,7 @@ Keyboard shortcuts
 
 ## Tools
 
-Select [`unit.yml`](/developer/files/struct-unit-yml) or drop it on the tool card. `Manifest validation` shows field errors and is available to guests on the favorite instance. `README generator` saves [`README.md`](/developer/files/struct-readme) for the Unit repository and requires signing in.
+Select [`unit.yml`](/developer/files/struct-unit-yml) or drop it on the tool card. `Manifest validation` shows field errors. `README generator` saves [`README.md`](/developer/files/struct-readme) for the Unit repository.
 
 ## About
 

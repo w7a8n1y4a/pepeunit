@@ -7,7 +7,6 @@ import '../../account/alerts.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
 import '../../locale/languages.dart';
-import '../../navigation/back.dart';
 import '../workspace/workspace_page.dart';
 import 'account_action_card.dart';
 import 'account_profile_page.dart';
@@ -105,7 +104,6 @@ class _AccountEntryState extends State<_AccountEntry> {
     );
     return WorkspacePage(
       title: localized(language, 'Аккаунт', 'Account'),
-      onBack: () => popOrHome(context),
       maxWidth: 920,
       child: AccountActionPair(loginCard, registrationCard),
     );

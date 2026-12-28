@@ -87,7 +87,6 @@ class WorkspaceStatisticsStrip extends StatelessWidget {
                             color: tile.color,
                             fontSize: _valueSize,
                             height: 1.1,
-                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),

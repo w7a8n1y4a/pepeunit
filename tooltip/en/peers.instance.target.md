@@ -1,1 +1,1 @@
-Makes this instance your favorite: the app will use it for your account, Units and other data.
+Make this instance your favorite and sign in. The first time you sign in here, the app registers an account with your public key.

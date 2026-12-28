@@ -54,7 +54,7 @@
     "items": [
       { "text": "Getting started", "link": "/user/start" },
       { "text": "Account", "link": "/user/account" },
-      { "text": "Network", "link": "/user/network" },
+      { "text": "Federation", "link": "/user/network" },
       { "text": "Repositories", "link": "/user/repo" },
       {
         "text": "Unit",
@@ -127,7 +127,7 @@
     "collapsed": true,
     "items": [
       { "text": "Repository map", "link": "/development-pepeunit/maps" },
-      { "text": "REST API 1.6", "link": "/development-pepeunit/mechanics/api" },
+      { "text": "REST API 1.7", "link": "/development-pepeunit/mechanics/api" },
       {
         "text": "Mechanics",
         "collapsed": true,

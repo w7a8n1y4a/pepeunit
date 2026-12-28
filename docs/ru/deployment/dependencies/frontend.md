@@ -10,7 +10,7 @@
 
 ### Как клиент узнаёт свой инстанс
 
-На вебе контейнер создаёт `instance-config.json` из [`INSTANCE_URL`](/deployment/env-variables/frontend). Адрес можно изменить через `Сеть`. Для нативных сборок `INSTANCE_URL` задаётся при сборке.
+На вебе контейнер создаёт `instance-config.json` из [`INSTANCE_URL`](/deployment/env-variables/frontend). Адрес можно изменить в разделе `Федерация`. Для нативных сборок `INSTANCE_URL` задаётся при сборке.
 
 ### Обновление веб-клиента
 

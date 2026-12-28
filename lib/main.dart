@@ -63,6 +63,7 @@ import 'hive/hex_scene.dart';
 import 'hive/page_transition.dart';
 import 'hive/scroll_behavior.dart';
 import 'instances/instance.dart';
+import 'instances/network_view.dart' show guestPaths;
 import 'library/library.dart';
 import 'locale/languages.dart';
 import 'registry/registry_view.dart';
@@ -193,6 +194,10 @@ class _PepeunitAppState extends State<PepeunitApp> {
   }
 
   late final GoRouter _router = GoRouter(
+    redirect: (context, state) {
+      if (guestPaths.contains(state.uri.path)) return null;
+      return AppScope.of(context).vault.hasKey ? null : '/people';
+    },
     routes: [
       GoRoute(path: '/', redirect: (_, _) => workspaceSectionPath('peers')),
       GoRoute(

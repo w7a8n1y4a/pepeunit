@@ -24,7 +24,7 @@ One user is the instance `Owner`. For a Docker deployment, an operator with acce
 
 ### Bot
 
-A request without a token is treated as `Bot`. It can register, start sign-in, read the public instance profile, federation lists, and public resources on supported endpoints.
+Before [signing in](/development-pepeunit/mechanics/authentication), the client can register a public key through `POST /users` and obtain a token through `POST /auth/challenge` and `POST /auth/token`. Reading instance details and the peer list requires a user token.
 
 ### Unit
 

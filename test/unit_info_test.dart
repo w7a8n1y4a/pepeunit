@@ -25,6 +25,8 @@ import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/main.dart';
 
+import 'support/local_account.dart';
+
 void main() {
   for (final auto in [true, false]) {
     testWidgets('the overview includes the selected version with auto=$auto', (
@@ -778,6 +780,7 @@ Future<List<String>> openInfo(
       pagination: logPageSize ?? 100,
     );
   }
+  useLocalAccount(model.vault);
   model.vault.instances.add(
     InstanceRecord(
       url: devInstanceUrl,

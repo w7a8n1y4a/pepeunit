@@ -21,6 +21,7 @@ import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 
 import 'support/avatar.dart';
+import 'support/local_account.dart';
 
 void main() {
   const patKey = 'pu_instance_github_token_pat';
@@ -255,6 +256,7 @@ void main() {
       ),
     );
 
+    useLocalAccount(model.vault);
     final staleRead = model.loadSettings();
     await model.selectTarget('https://another.example');
     oldSettings.complete({'pu_instance_user_max_count': 123});
@@ -455,6 +457,8 @@ void main() {
     await tester.tap(avatar);
     await waitForAvatar(tester, () => api.uploadedIcon != null);
     expect(iconProblem(api.uploadedIcon!), isNull);
+    expect(model.iconOf(devInstanceUrl), api.uploadedIcon);
+    expect(model.portraitOf(devInstanceUrl)?.iconUuid, 'instance-avatar');
     expect(find.text('Аватар сохранён'), findsOneWidget);
 
     target.role = 'Admin';
@@ -587,11 +591,11 @@ class _SettingsApi extends PepeunitApi {
   }
 
   @override
-  Future<InstancePortrait> portrait() async =>
+  Future<InstancePortrait> portrait(String token) async =>
       InstancePortrait(url: devInstanceUrl, version: '1.6.0');
 
   @override
-  Future<Map<String, Object?>> errorCodes() async => {};
+  Future<Map<String, Object?>> errorCodes(String token) async => {};
 
   @override
   Future<({int total, List<String> items})> peerUrls({

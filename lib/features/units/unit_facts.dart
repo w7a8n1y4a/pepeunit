@@ -424,7 +424,6 @@ class _FactCard extends StatelessWidget {
                       color: primaryColor,
                       fontSize: _primarySize,
                       height: _primaryLineHeight,
-                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),

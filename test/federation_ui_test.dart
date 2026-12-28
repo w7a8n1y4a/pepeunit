@@ -18,6 +18,8 @@ import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/main.dart';
 
+import 'support/local_account.dart';
+
 const _pending = 'https://pending.example$instancePath';
 const _blocked = 'https://blocked.example$instancePath';
 const _tracked = 'https://tracked.example$instancePath';
@@ -42,6 +44,10 @@ void main() {
       active: true,
     );
     final store = MemoryVaultStore()..vault = Vault(instances: [instance]);
+    useLocalAccount(store.vault);
+    store.vault.instances.add(
+      InstanceRecord(url: _tracked, token: 'peer-token', userUuid: 'peer-user'),
+    );
     final peers = {
       devInstanceUrl: 'Trust',
       _pending: 'Pending',
@@ -61,6 +67,10 @@ void main() {
         moderationReads++;
       }
       final body = switch ((request.method, request.url.path)) {
+        ('GET', '/api/v1/users/staff-user') => {
+          'uuid': 'staff-user',
+          'role': 'Owner',
+        },
         ('GET', instancePath) => {
           'version': '1.6.0',
           if (request.url.host == 'tracked.example') 'icon_uuid': 'peer-icon',
@@ -89,6 +99,7 @@ void main() {
       };
       if (request.url.toString() == _pending) return http.Response('', 503);
       if (request.url.path == '/api/v1/icons/peer-icon') {
+        expect(request.headers['x-auth-token'], 'peer-token');
         return http.Response.bytes(png, 200);
       }
       if (request.method == 'POST') {

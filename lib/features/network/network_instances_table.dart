@@ -537,8 +537,8 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     final model = AppScope.of(context);
     final trust = widget.federation ? peer?.trust : model.peers[url]?.trust;
     if (!widget.federation &&
-        !model.federationApiAvailable &&
-        !model.targetProfilePending) {
+        !model.targetProfilePending &&
+        model.vault.recordFor(url)?.signedIn == true) {
       _queueAvatar(model, url);
     }
     Text value(Object? value, {Color? color, int lines = 1}) => Text(

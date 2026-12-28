@@ -1,10 +1,18 @@
-# REST API 1.6
+# REST API 1.7
 
-Open `/docs` on your instance for Swagger or request `GET /api/v1/openapi.json` for the schema. The REST API starts at `/api/v1`. The table below lists paths relative to it. [Development instance Swagger](https://devunit.pepeunit.com/docs)
+Open `/docs` on your instance for Swagger or request `GET /api/v1/openapi.json` for the schema. The REST API starts at `/api/v1`. Paths in the tables are relative to that base. [Development instance Swagger](https://devunit.pepeunit.com/docs)
 
 ## Requests
 
-Unauthenticated `GET /instance` returns the local instance profile with version, flags, and limits. Peer addresses use `/api/v1/instance`. `GET /api/v1` returns the server version. Applications send the agent token in the `x-auth-token` header. [Registration and tokens](/development-pepeunit/mechanics/authentication).
+[Sign in to the target instance](/development-pepeunit/mechanics/authentication) and send the JWT it issues in the `x-auth-token` header. The three requests below require a `User`, `Admin`, or `Owner` token. The server returns `403` for requests without a token or with a `Unit` or `Backend` token.
+
+| Method | Response |
+| --- | --- |
+| `GET /instance` | Instance version, state, flags, settings, counts, and contacts. `icon_uuid` identifies the avatar and `image_bin` contains the Base64-encoded PNG |
+| `GET /error-codes` | Mapping between error codes and their names |
+| `GET /icons/{uuid}` | Image in `image/png` format |
+
+In 1.7, `GET /api/v1` returns `404`. Read the server version from the `version` field in the `GET /instance` response. This response no longer includes `name`, `description`, or `telegram_bot`.
 
 Use `Content-Type: application/json` for JSON bodies. Lists with `offset` and `limit` return a named array and the total in `count` or `total_count`. `pu_instance_max_pagination_size` caps `limit`. Use the paths as shown in Swagger.
 
@@ -14,7 +22,7 @@ Use `Content-Type: application/json` for JSON bodies. Lists with `offset` and `l
 
 | Methods | Purpose |
 | --- | --- |
-| `POST /manifests/validate`, `POST /manifests/readme` | Send `unit.yml` in the multipart `file` field. Validation returns an array of issues. README generation returns Markdown and requires a user token |
+| `POST /manifests/validate`, `POST /manifests/readme` | After signing in, send `unit.yml` in the multipart `file` field. Validation returns an array of issues. README generation returns Markdown |
 | `GET /units`, `GET /units/overview` | List visible Units with an optional `status` filter, or read status counts for the signed-in user's Units |
 | `POST /units/{uuid}/dashboard` | Create an editable dashboard from an owned Unit's selected manifest when DataPipe is enabled |
 | `POST /dashboards/import` | Create a dashboard from an imported configuration |

@@ -967,11 +967,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
     children: [
       Semantics(
         header: true,
-        child: Text(
-          title,
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w600),
-        ),
+        child: Text(title, style: Theme.of(context).textTheme.titleMedium),
       ),
       ...children,
     ],
@@ -1103,7 +1099,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
             minimumSize: const Size.fromHeight(52),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             textStyle: Theme.of(context).textTheme.labelLarge
-                ?.copyWith(fontSize: 18, fontWeight: FontWeight.w600),
+                ?.copyWith(fontSize: 18),
             overlayColor: dashboardEditorAccent,
             shape: const BeveledRectangleBorder(
               borderRadius: BorderRadius.all(Radius.circular(8)),
@@ -1137,9 +1133,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
       child: TextField(
         controller: _title,
         focusNode: _titleFocus,
-        style: theme.textTheme.titleLarge?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
+        style: theme.textTheme.titleLarge,
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
           labelText: _t('Название плитки', 'Tile title'),
@@ -1746,8 +1740,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         header: true,
         child: Text(
           _t('Предпросмотр', 'Preview'),
-          style: Theme.of(context).textTheme.titleLarge
-              ?.copyWith(fontWeight: FontWeight.w600),
+          style: Theme.of(context).textTheme.titleLarge,
         ),
       ),
       SizedBox(
@@ -1766,8 +1759,7 @@ class _DashboardTileEditorState extends State<DashboardTileEditor> {
         editing
             ? _t('Настройки плитки', 'Tile settings')
             : _t('Добавить график', 'Add a chart'),
-        style: Theme.of(context).textTheme.headlineSmall
-            ?.copyWith(fontWeight: FontWeight.w700),
+        style: Theme.of(context).textTheme.headlineSmall,
       ),
     );
     return Column(

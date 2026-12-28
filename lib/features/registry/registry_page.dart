@@ -206,10 +206,7 @@ class _RepositoryTable extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 DefaultTextStyle.merge(
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: workspaceSecondary,
-                  ),
+                  style: workspaceTableHeading,
                   child: line([
                     _heading(t('Репозиторий', 'Repository')),
                     if (wide) ...[
@@ -303,7 +300,7 @@ class _RepositoryTable extends StatelessWidget {
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: workspaceTableTitle,
                         ),
                         if (title != address || !wide)
                           Text.rich(

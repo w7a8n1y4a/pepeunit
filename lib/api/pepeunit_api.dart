@@ -180,16 +180,14 @@ class PepeunitApi {
     return (count: raw is num ? raw.round() : rows.length, rows: rows);
   }
 
-  Future<InstancePortrait> portrait() async {
+  Future<InstancePortrait> portrait(String token) async {
     final profileUrl = '$origin$instancePath';
-    final response = await _client.get(Uri.parse(profileUrl)).timeout(_timeout);
-    _ensureOk(response);
+    final response = await _send('GET', '/instance', token: token);
     return portraitFromJson(_object(response), url: profileUrl);
   }
 
-  /// Error code names with their numbers. Public, like the portrait.
-  Future<Map<String, Object?>> errorCodes() async {
-    final response = await _send('GET', '/error-codes', json: false);
+  Future<Map<String, Object?>> errorCodes(String token) async {
+    final response = await _send('GET', '/error-codes', token: token);
     return _object(response);
   }
 
@@ -1651,7 +1649,7 @@ class PepeunitApi {
     return DashboardSeries.tiles(_object(response), previous: previous);
   }
 
-  Future<Uint8List> icon(String uuid) async {
+  Future<Uint8List> icon(String token, String uuid) async {
     final page = kIsWeb ? Uri.base : null;
     // Keep an immutable response cached for another origin out of this fetch.
     final webOrigin =
@@ -1663,7 +1661,7 @@ class PepeunitApi {
     final response = await _send(
       'GET',
       '/icons/$uuid',
-      json: false,
+      token: token,
       query: webOrigin == null ? null : {'web_origin': webOrigin},
     );
     return response.bodyBytes;

@@ -34,6 +34,8 @@ import 'package:pepeunit_client/library/library.dart';
 import 'package:pepeunit_client/library/markdown.dart';
 import 'package:pepeunit_client/main.dart';
 
+import 'support/local_account.dart';
+
 DocsTree _tree(Map<String, String> files) {
   return DocsTree.build(
     keys: files.keys,
@@ -409,9 +411,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.runAsync(Library.instance.load);
       final store = MemoryVaultStore();
-      if (targetUrl != null) {
-        store.vault.instances.add(InstanceRecord(url: targetUrl, active: true));
-      }
+      useLocalAccount(store.vault);
       final model = AppModel(
         store: store,
         files: files,
@@ -419,6 +419,9 @@ void main() {
         openLink: openLink,
       );
       await model.load();
+      if (targetUrl != null) {
+        model.vault.instances.add(InstanceRecord(url: targetUrl, active: true));
+      }
       await tester.pumpWidget(
         AppScope(model: model, child: const PepeunitApp(background: false)),
       );

@@ -15,6 +15,17 @@ const workspaceBorder = Color(0xFF414149);
 const workspaceSecondary = Color(0xFFC0C0C9);
 const workspaceFillOpacity = .84;
 
+const workspaceTableHeading = TextStyle(
+  color: Color(0xFFD8D8E1),
+  fontSize: 18,
+  height: 4 / 3,
+);
+const workspaceTableTitle = TextStyle(
+  color: Colors.white,
+  fontSize: 18,
+  height: 4 / 3,
+);
+
 /// Keep room for larger labels without shrinking the touch targets.
 double workspaceLabelScale(BuildContext context) =>
     (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(
@@ -212,7 +223,7 @@ class WorkspaceStatusText extends StatelessWidget {
   final bool compact;
   final bool live;
 
-  static const _compactSize = 14.0;
+  static const _compactSize = 16.0;
   static const _lineHeight = 1.2;
 
   static double compactHeight(TextScaler scaler) =>
@@ -227,9 +238,8 @@ class WorkspaceStatusText extends StatelessWidget {
       overflow: compact ? TextOverflow.ellipsis : null,
       style: Theme.of(context).textTheme.labelLarge?.copyWith(
         color: tone.color,
-        fontSize: compact ? _compactSize : 16,
+        fontSize: compact ? _compactSize : 17,
         height: _lineHeight,
-        fontWeight: FontWeight.w600,
       ),
     ),
   );
@@ -308,7 +318,7 @@ class WorkspacePage extends StatelessWidget {
             (dense || compact
                     ? Theme.of(context).textTheme.titleLarge
                     : Theme.of(context).textTheme.headlineMedium)
-                ?.copyWith(fontWeight: FontWeight.w700, height: 1.12)
+                ?.copyWith(height: 1.12)
                 .merge(titleStyle),
       ),
     );

@@ -11,7 +11,7 @@ import '../line_input.dart';
 class NetworkAddPage extends StatefulWidget {
   const NetworkAddPage({this.track = false, super.key});
 
-  /// True posts a peer. False reads its public profile and stores the address.
+  /// True posts a peer. False saves the address locally.
   final bool track;
 
   @override

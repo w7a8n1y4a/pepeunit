@@ -540,11 +540,7 @@ class DashboardCanvasState extends State<DashboardCanvas> {
                       tile.title,
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        height: 1,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: const TextStyle(fontSize: 14, height: 1),
                     ),
                   ),
                 ),

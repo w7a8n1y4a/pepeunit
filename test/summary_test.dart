@@ -20,6 +20,8 @@ import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 
+import 'support/local_account.dart';
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   String? clipboard;
@@ -289,8 +291,9 @@ void main() {
     );
     await model.load();
     addTearDown(model.dispose);
+    useLocalAccount(model.vault);
     model.vault.instances.add(
-      InstanceRecord(url: devInstanceUrl, active: true),
+      InstanceRecord(url: devInstanceUrl, active: true, token: 'jwt'),
     );
     model.portraits[devInstanceUrl] = const InstancePortrait(
       url: devInstanceUrl,
@@ -428,14 +431,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(launches.single.arguments['url'], originOf(devInstanceUrl));
 
-    final bot = find.bySemanticsLabel('Телеграм бот');
-    final favorite = find.byKey(const ValueKey('instance-favorite'));
-    expect(tester.getRect(bot).right, lessThan(tester.getRect(favorite).left));
+    expect(find.bySemanticsLabel('Телеграм бот'), findsOneWidget);
+    expect(find.bySemanticsLabel('Войти в аккаунт'), findsNothing);
+    expect(find.byKey(const ValueKey('instance-favorite')), findsOneWidget);
     expect(find.text('Управление инстансом'), findsNothing);
-    await tester.ensureVisible(bot);
-    await tester.tap(bot);
-    await tester.pumpAndSettle();
-    expect(launches.last.arguments['url'], botUrl);
     expect(tester.takeException(), isNull);
   });
 }

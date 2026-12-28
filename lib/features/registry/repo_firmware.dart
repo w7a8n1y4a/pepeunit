@@ -26,11 +26,7 @@ class RepoFirmware extends StatelessWidget {
             accent: accent,
             child: Text(
               value.trim().isEmpty ? '—' : value,
-              style: theme.titleLarge?.copyWith(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                height: 1.18,
-              ),
+              style: theme.titleLarge?.copyWith(fontSize: 22, height: 1.18),
             ),
           ),
         );

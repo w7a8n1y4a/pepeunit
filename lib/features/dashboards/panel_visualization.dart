@@ -551,7 +551,6 @@ class _LatestValues extends StatelessWidget {
               style: TextStyle(
                 color: _valueColor(source, countRange),
                 fontSize: _chartValueSize,
-                fontWeight: FontWeight.w600,
                 height: .9,
                 leadingDistribution: TextLeadingDistribution.even,
               ),
@@ -930,10 +929,7 @@ class _HistoryListState extends State<_HistoryList> {
             if (level != null)
               TextSpan(
                 text: '${_logLevel(level, widget.language)}  ',
-                style: TextStyle(
-                  color: logLevelColor(level),
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(color: logLevelColor(level)),
               ),
             TextSpan(text: value),
           ],

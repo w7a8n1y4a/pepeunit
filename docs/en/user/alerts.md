@@ -29,7 +29,7 @@ On version 1.7, the instance uses the language saved in your profile for new not
 
 ## Telegram
 
-If the instance enables the Telegram bot (`pu_ff_telegram_bot_enable`), go to `Network` → your favorite instance → `Telegram Bot` and [link your account](/development-pepeunit/mechanics/authentication#telegram). In notification settings, enable `Send a copy to Telegram` and select `Save`. The bot will send copies of notifications, including the [account archive key](/user/account#account-transfer).
+If the instance enables the Telegram bot (`pu_ff_telegram_bot_enable`), go to `Federation` → your favorite instance → `Telegram Bot` and [link your account](/development-pepeunit/mechanics/authentication#telegram). In notification settings, enable `Send a copy to Telegram` and select `Save`. The bot will send copies of notifications, including the [account archive key](/user/account#account-transfer).
 
 ## Resource limits
 

@@ -1,6 +1,6 @@
 # Account
 
-`Account` stores one key. You can use that key on different Pepeunit instances. The client opens a session on the [favorite instance](/user/network#favorite-instance) and registers the account there if the key is new to that instance. [How sign-in works](/development-pepeunit/mechanics/authentication).
+First, [create or load a key](/user/start#account) on your device. One key works on multiple Pepeunit instances. When you select a [favorite instance](/user/network#favorite-instance), the client opens a separate session there. If the instance has never seen your public key, the client registers an account with it. [How sign-in works](/development-pepeunit/mechanics/authentication).
 
 | Action | Result |
 | --- | --- |

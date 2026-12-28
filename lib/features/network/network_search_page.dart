@@ -101,7 +101,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
     if (_dashboardUrl == null) {
       setState(() => _refreshing = true);
       try {
-        await model.refreshPublicInstances();
+        await model.refreshKnownInstances();
       } finally {
         if (mounted) setState(() => _refreshing = false);
       }
@@ -247,6 +247,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
                       ),
                   ],
                   results: NetworkInstancesTable(
+                    key: ValueKey(target?.url),
                     language: language,
                     avatarRefresh: _avatarRefresh,
                     addressesOnly: _dashboardUrl == null,

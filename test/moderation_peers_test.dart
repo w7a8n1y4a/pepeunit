@@ -8,6 +8,8 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 
+import 'support/local_account.dart';
+
 const _target = 'https://target.test$instancePath';
 const _pending = 'https://pending.test$instancePath';
 const _trusted = 'https://trusted.test$instancePath';
@@ -73,6 +75,8 @@ void main() {
     final model = _model(
       MockClient((request) async {
         switch (request.url.path) {
+          case '/api/v1/users/staff':
+            return _json({'uuid': 'staff', 'role': 'Admin'});
           case instancePath:
             return _json({'version': '1.6.0'});
           case '/api/v1/peers/addresses':
@@ -107,6 +111,7 @@ void main() {
 
 AppModel _model(http.Client client) {
   final store = MemoryVaultStore();
+  useLocalAccount(store.vault);
   store.vault.instances.add(
     InstanceRecord(
       url: _target,

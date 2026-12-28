@@ -379,7 +379,6 @@ class CatalogCard extends StatelessWidget {
     final titleStyle =
         (theme.textTheme.titleMedium ?? const TextStyle(fontSize: 16)).copyWith(
           height: _cardTitleHeight,
-          fontWeight: FontWeight.w700,
         );
     final detailStyle =
         (theme.textTheme.bodySmall ?? const TextStyle(fontSize: 14)).copyWith(
@@ -931,10 +930,8 @@ class CatalogButton extends StatelessWidget {
                 shape: const RoundedRectangleBorder(),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 visualDensity: VisualDensity.standard,
-                textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontSize: primary ? 17 : 16,
-                  fontWeight: FontWeight.w600,
-                ),
+                textStyle: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(fontSize: 17),
               ),
               child: iconOnly
                   ? mark!

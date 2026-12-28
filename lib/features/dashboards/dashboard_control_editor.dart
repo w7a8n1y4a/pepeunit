@@ -682,7 +682,7 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
               : _mode == 'toggle'
               ? _t('Цвета переключателя', 'Switch colors')
               : _t('Цвета кнопок', 'Button colors'),
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          style: const TextStyle(fontSize: 18),
         ),
         for (final (index, row) in _currentButtons.indexed)
           _ControlColorField(
@@ -960,10 +960,7 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
                     title.isEmpty ? _input!.topic : title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: const TextStyle(fontSize: 17),
                   ),
                 Expanded(
                   child: control == null

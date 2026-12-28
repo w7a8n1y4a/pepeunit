@@ -25,7 +25,7 @@ PostgreSQL stores DataPipe configurations and `LastValue` samples. ClickHouse st
 
 ## Repo
 
-Public repositories are listed without authentication. Private repositories are listed for registered users. Syncing or creating a Unit requires valid hosting credentials. Credentials are stored [encrypted](/development-pepeunit/mechanics/cipher) per user. Credential states are `Valid`, `NotVerified`, and `Error`. Sync states are `Processing`, `Updated`, and `Error`. [Working with repositories](/user/repo).
+After signing in, you can see both public and private repositories in the list. Syncing a private repository or creating a Unit from it requires valid hosting credentials. Credentials are stored [encrypted](/development-pepeunit/mechanics/cipher) per user. Credential states are `Valid`, `NotVerified`, and `Error`. Sync states are `Processing`, `Updated`, and `Error`. [Working with repositories](/user/repo).
 
 ## UnitIO
 

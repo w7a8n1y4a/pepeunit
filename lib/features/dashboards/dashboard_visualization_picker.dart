@@ -44,8 +44,7 @@ class DashboardVisualizationPicker extends StatelessWidget {
                       header: true,
                       child: Text(
                         localized(language, 'Тип графика', 'Chart type'),
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                        style: Theme.of(context).textTheme.headlineSmall,
                       ),
                     ),
                   ),
@@ -137,7 +136,7 @@ class DashboardVisualizationPicker extends StatelessWidget {
         leading: Icon(style.icon, size: 25),
         title: Text(
           panelTypeLabel(type, language: language),
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          style: const TextStyle(fontSize: 18),
         ),
         subtitle: Text(subtitle, style: const TextStyle(fontSize: 15)),
         trailing: current ? const Icon(Icons.check) : null,

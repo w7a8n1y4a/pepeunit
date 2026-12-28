@@ -15,6 +15,8 @@ import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/main.dart';
 
+import 'support/local_account.dart';
+
 Finder _key(String id) => find.byKey(ValueKey(id));
 
 http.Response _profile(String name) =>
@@ -25,6 +27,7 @@ Future<AppModel> _start(
   Future<http.Response> Function(String) portrait, {
   String? hosted,
   String? route,
+  bool withSessions = true,
 }) async {
   final platform = tester.binding.platformDispatcher;
   final reflect = GoRouter.optionURLReflectsImperativeAPIs;
@@ -38,13 +41,36 @@ Future<AppModel> _start(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
+  final store = MemoryVaultStore();
+  useLocalAccount(store.vault);
+  if (withSessions) {
+    for (final url in defaultInstanceUrls) {
+      store.vault.instances.add(
+        InstanceRecord(url: url, token: instanceHost(url), userUuid: 'user'),
+      );
+    }
+  }
   final calls = <http.Request>[];
   final model = AppModel(
-    store: MemoryVaultStore(),
+    store: store,
     hostedUrl: () async => hosted,
     iconDisk: () async => null,
     client: MockClient((request) async {
       calls.add(request);
+      if (request.url.path == '$apiV1Path/users/user') {
+        return http.Response('{"uuid":"user","role":"User"}', 200);
+      }
+      if (request.url.path == '$apiV1Path/instance/resources/public') {
+        return http.Response(
+          jsonEncode({
+            'range_start': '2026-12-01T00:00:00Z',
+            'range_end': '2026-12-02T00:00:00Z',
+            'instance_load': [],
+            'device_activity': [],
+          }),
+          200,
+        );
+      }
       if (request.url.path == instancePath) {
         return portrait(request.url.toString());
       }
@@ -53,9 +79,13 @@ Future<AppModel> _start(
   );
   addTearDown(() {
     model.dispose();
+    if (!withSessions) expect(calls, isEmpty);
     for (final request in calls) {
-      expect(request.headers, isNot(contains('x-auth-token')));
-      expect(request.url.path, anyOf(instancePath, '$apiV1Path/error-codes'));
+      expect(
+        request.headers['x-auth-token'],
+        request.url.host,
+        reason: request.url.path,
+      );
     }
   });
   await model.load(waitForNetwork: false);
@@ -66,7 +96,7 @@ Future<AppModel> _start(
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 150));
   expect(model.target?.url, hosted);
-  expect(model.signedIn, isFalse);
+  expect(model.signedIn, hosted != null);
   if (route == null) {
     for (final url in [mainInstanceUrl, devInstanceUrl]) {
       expect(_key('open:$url'), findsOneWidget);
@@ -92,10 +122,32 @@ void main() {
       tester,
       (url) async => _profile('Ready'),
       route: '/peers/instance?url=https%3A%2F%2F%5Bbroken',
+      withSessions: false,
     );
     expect(find.byType(NetworkSearchPage), findsOneWidget);
     expect(_key('open:$mainInstanceUrl'), findsOneWidget);
     expect(_key('open:$devInstanceUrl'), findsOneWidget);
+  });
+
+  testWidgets('opening a new address never signs in or fetches a preview', (
+    tester,
+  ) async {
+    final model = await _start(
+      tester,
+      (url) async => _profile('Ready'),
+      withSessions: false,
+    );
+    await _tap(tester, _key('open:$mainInstanceUrl'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InstancePage), findsOneWidget);
+    expect(_key('instance-profile-loading'), findsNothing);
+    expect(_key('instance-profile-error'), findsNothing);
+    expect(
+      tester.widget<CatalogButton>(_key('instance-favorite')).onPressed,
+      isNotNull,
+    );
+    expect(model.target, isNull);
+    expect(model.vault.instances, isEmpty);
   });
 
   testWidgets('a hosted instance can be cleared before the first response', (
@@ -124,7 +176,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(model.target?.url, devInstanceUrl);
     expect(model.targetProfileFailure, isNull);
-    expect(model.signedIn, isFalse);
+    expect(model.signedIn, isTrue);
   });
 
   testWidgets('a failed preview can be retried without picking a favorite', (
@@ -220,7 +272,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(model.target?.url, mainInstanceUrl);
     expect(model.targetProfileFailure, isNull);
-    expect(model.signedIn, isFalse);
+    expect(model.signedIn, isTrue);
     expect(find.byType(InstancePage), findsOneWidget);
   });
 }

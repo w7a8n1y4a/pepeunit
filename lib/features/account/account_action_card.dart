@@ -136,7 +136,6 @@ class AccountActionCard extends StatelessWidget {
                             color: enabled || busy
                                 ? Colors.white
                                 : workspaceSecondary,
-                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),

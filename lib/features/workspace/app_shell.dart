@@ -156,13 +156,18 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       ? router.routeInformationProvider.value.uri
       : router.state.uri;
 
-  bool get _viewingPanels {
+  Uri get _topUri {
     final configuration = router.routerDelegate.currentConfiguration;
     final top = configuration.lastOrNull;
-    final uri = top is ImperativeRouteMatch
-        ? top.matches.uri
-        : configuration.uri;
-    return uri.pathSegments.firstOrNull == 'dashboards';
+    return top is ImperativeRouteMatch ? top.matches.uri : configuration.uri;
+  }
+
+  bool _restricted(AppModel model) {
+    final uri = _topUri;
+    if (uri.path.isEmpty) return false;
+    if (!model.vault.hasKey) return !guestPaths.contains(uri.path);
+    return !model.dataPipeEnabled &&
+        uri.pathSegments.firstOrNull == 'dashboards';
   }
 
   void _onRouteChanged() {
@@ -190,10 +195,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   @override
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
-    if (!model.dataPipeEnabled && _viewingPanels) {
+    if (_restricted(model)) {
       // The router can restore a pushed page without running its redirects.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !model.dataPipeEnabled && _viewingPanels) router.go('/');
+        if (mounted && _restricted(model)) router.go('/');
       });
     }
     final path = _location.path;
@@ -207,7 +212,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         void openSearch() => _search(model);
         return CallbackShortcuts(
           bindings: {
-            if (showNavigation && !readingDocs) ...{
+            if (model.vault.hasKey && showNavigation && !readingDocs) ...{
               const SingleActivator(LogicalKeyboardKey.keyK, control: true):
                   openSearch,
               const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
@@ -307,6 +312,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   }
 
   void _search(AppModel model) {
+    if (!model.vault.hasKey) return;
     if (_location.path == workspaceSearchPath || _drawerOpen) return;
     if (model.pickOpen || widget.replaceSearch?.call() == true) {
       _open(model, workspaceSearchPath);
@@ -398,6 +404,7 @@ class _WorkspaceSidebar extends StatelessWidget {
     );
     void openAbout() => onOpen('/library/about');
     final target = model.target;
+    final hasKey = model.vault.hasKey;
     final account = _accountLabel(model);
     final favoriteOpen =
         target != null &&
@@ -420,8 +427,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                         'Pepeunit',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleLarge
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
                   ),
@@ -483,7 +489,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                   leading: const Icon(Icons.search, size: _navigationIconSize),
                   location: workspaceSearchPath,
                   selected: path == workspaceSearchPath,
-                  onPressed: onSearch,
+                  onPressed: hasKey ? onSearch : null,
                 ),
               ),
               const SizedBox(height: 8),
@@ -510,6 +516,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                           onPressed:
                               menuSectionEnabled(
                                 item.id,
+                                hasKey: hasKey,
                                 hasTarget: target != null,
                                 signedIn: model.signedIn,
                               )
@@ -542,7 +549,8 @@ class _WorkspaceSidebar extends StatelessWidget {
                             path == destination ||
                             path.startsWith('$destination/'),
                         onPressed:
-                            destination == '/library/tools' && target == null
+                            destination == '/library/tools' &&
+                                (!hasKey || target == null)
                             ? null
                             : () => onOpen(destination),
                       ),
@@ -564,7 +572,9 @@ class _WorkspaceSidebar extends StatelessWidget {
                 leading: _AccountIcon(model: model),
                 margin: const EdgeInsets.symmetric(vertical: 2),
                 selected: section == 'people',
-                trailing: const Icon(Icons.chevron_right, size: 18),
+                trailing: hasKey
+                    ? const Icon(Icons.chevron_right, size: 18)
+                    : null,
                 onPressed: () => onOpen('/people'),
               ),
             ],
@@ -616,7 +626,7 @@ class _MobileBar extends StatelessWidget {
               ),
               hint: 'shell-search',
               icon: const Icon(Icons.search),
-              onPressed: onSearch,
+              onPressed: model.vault.hasKey ? onSearch : null,
             ),
             Expanded(
               child: _InstanceButton(model: model, onOpen: onOpen),
@@ -645,7 +655,7 @@ class _BarButton extends StatelessWidget {
   final String title;
   final String hint;
   final Widget icon;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => HintTarget(
@@ -660,10 +670,19 @@ class _BarButton extends StatelessWidget {
   );
 }
 
-String _accountLabel(AppModel model) =>
-    model.vault.hasKey && model.vault.login.isNotEmpty
-    ? model.vault.login
-    : localized(model.vault.language, 'Аккаунт', 'Account');
+String _accountLabel(AppModel model) {
+  final vault = model.vault;
+  if (!vault.hasKey) {
+    return localized(
+      vault.language,
+      'Вход и регистрация',
+      'Login and registration',
+    );
+  }
+  return vault.login.isNotEmpty
+      ? vault.login
+      : localized(vault.language, 'Аккаунт', 'Account');
+}
 
 class _AccountIcon extends StatelessWidget {
   const _AccountIcon({required this.model});
@@ -672,7 +691,7 @@ class _AccountIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _NavigationAvatar(
-    image: iconBytes(model.vault.iconPng),
+    image: model.vault.hasKey ? iconBytes(model.vault.iconPng) : null,
     fallback: 'assets/icons/sections/account.svg',
   );
 }
@@ -691,7 +710,8 @@ class _InstanceButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final language = model.vault.language;
-    final url = model.target?.url;
+    final hasKey = model.vault.hasKey;
+    final url = hasKey ? model.target?.url : null;
     final choose = localized(language, 'Выбрать инстанс', 'Choose instance');
     final canOpenFavorite =
         url != null &&
@@ -719,7 +739,7 @@ class _InstanceButton extends StatelessWidget {
       selected: selected && canOpenFavorite,
       location: destination,
       accent: sectionById('peers')!.color,
-      onPressed: () => onOpen(destination),
+      onPressed: hasKey ? () => onOpen(destination) : null,
     );
   }
 }
@@ -783,7 +803,6 @@ class _UnreadBadge extends StatelessWidget {
             style: const TextStyle(
               color: sceneBackground,
               fontSize: 13,
-              fontWeight: FontWeight.w700,
               height: 1,
             ),
           ),
@@ -866,10 +885,7 @@ class _NavButton extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: selected ? FontWeight.w700 : null,
-                      ),
+                      style: const TextStyle(fontSize: 16),
                     ),
                   ),
                   if (trailing case final tail?) ...[

@@ -571,10 +571,7 @@ class _DocsPageState extends State<DocsPage> {
                 header: true,
                 child: Text(
                   localized(language, 'На этой странице', 'On this page'),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: const TextStyle(fontSize: 18),
                 ),
               ),
             ),

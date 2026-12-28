@@ -61,7 +61,7 @@ Check the service status with `docker compose ps` and open the web client at the
 
 ## Registration and Owner
 
-Open the web client at `PU_DOMAIN`, register an [account](/user/account), and save the private key. New accounts start with the `User` role.
+Open the web client at `PU_DOMAIN`, [generate a key and sign in to your instance](/user/start). Save your private key. The instance registers an account with the `User` role on first sign-in. Set and save a login in your [profile](/user/account#profile).
 
 Run the following commands as an operator with Docker access on the instance host. From the `pepeunit_deploy` directory, look up the account's UUID by login. The account must have `Active` status.
 

@@ -1,1 +1,1 @@
-Reloads the network totals and the latest reported status of each instance.
+Request updated details from instances where you have an open session.

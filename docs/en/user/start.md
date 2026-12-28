@@ -2,33 +2,32 @@
 
 Open Pepeunit in a browser at the instance address. Find installers in About. This client release supports server versions 1.6.x and 1.7.x.
 
-## Choosing an instance
-
-The web build picks an instance automatically when the deployment sets `INSTANCE_URL`. The button above the account opens the favorite instance. If you have not chosen one yet, the button opens `Network`. On a phone, the button is also in the top bar. To switch instances, find the instance in `Network`, open its card, and select `Make favorite`. [Choosing an instance](/user/network#favorite-instance).
-
 ## Account
 
-Sign in with the account's private key.
+Before you sign in with a key, all menu items are visible, including `Choose instance`. Only `Account`, `Documentation`, and `About` are available. Open `Account` to sign in or register.
 
-1. `Account` → `Registration` → `Generate key`
-1. In `Account` → `Overview`, select `Download key`. Keep the file in a safe place for future sign-ins.
-1. Next time: `Account` → `Login` → `Load key`
+- If you need a key, select `Registration` → `Generate key`. Open `Account` → `Overview` and select `Download key`. Keep the file in a safe place for future sign-ins.
+- If you already have a private key file, select `Login` → `Load key` and choose the file.
 
-One key works for all instances. More: [Account](/user/account).
+## Choosing an instance
+
+Once you have a key, select `Choose instance` and search by address in `Federation`. If the address is missing, select `Add instance` to save it on your device. Open the instance card and select [`Make favorite`](/user/network#favorite-instance).
+
+If the web deployment sets `INSTANCE_URL`, the app selects that instance automatically once your key is loaded. The first time you use this key on an instance, the app registers an [account](/user/account) with your public key. Once signed in, it loads the instance details.
 
 ## Sections
 
 Section | What it is for | When it is available
 -- | -- | --
-`Network` | Start page with instance search, public statistics, and version history | Always
+`Federation` | Find instances and choose a favorite | Once you load or generate a key
 `Units` | [Unit](/user/unit/create-unit), their inputs, outputs, and data | After signing in on the favorite instance
 `Repositories` | [Repo](/user/repo) with programs for devices | After signing in on the favorite instance
 `Dashboards` | [DataPipe charts](/user/dashboards) | After signing in
 `Alerts` | [List of notifications](/user/alerts) | After signing in
-`Tools` | Manifest validation, README generator | When an instance is selected
+`Tools` | Manifest validation, README generator | After signing in
 `Documentation` | Usage and deployment guides | Always
 `About` | Version, updates, client downloads | Always
-`Account` | Key, profile, app settings | Always
+`Account` | Login and registration, profile, and settings | Always. Your profile and settings are available once you load or generate a key
 
 ## First Unit
 

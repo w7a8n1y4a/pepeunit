@@ -2,7 +2,7 @@
 
 ## Репозитории
 
-Основные исходники и зеркала перечислены на [карте репозиториев](/development-pepeunit/maps). В Client и Server команды разработки перечисляет `make help`. Рабочий контракт API 1.6 доступен в [справочнике API](/development-pepeunit/mechanics/api).
+Основные исходники и зеркала перечислены на [карте репозиториев](/development-pepeunit/maps). В Client и Server команды разработки перечисляет `make help`. Рабочий контракт API 1.7 доступен в [справочнике API](/development-pepeunit/mechanics/api).
 
 ## Что запускать перед коммитом
 
@@ -26,7 +26,7 @@
 | Поле настроек | [Справочник настроек](/deployment/instance-settings), настройки клиента и соответствующие тесты |
 | Миграция баз | `make migration-create NAME=example DB=postgres`. Допустимы `postgres`, `clickhouse`, `both`. SQL-миграции лежат в `migrations/` |
 
-Для обновления схемы тестовой базы используйте `make migration-upgrade`. Клиент этой версии поддерживает сервер 1.6.x. Сверяйте окно `backendCompatible` в `lib/api/backend_version.dart` при изменениях REST.
+Для обновления схемы тестовой базы используйте `make migration-upgrade`. Клиент этой версии поддерживает серверы 1.6.x и 1.7.x. Сверяйте окно `backendCompatible` в `lib/api/backend_version.dart` при изменениях REST.
 
 ## TBD
 

@@ -22,18 +22,26 @@ export '../hive/hex_order.dart'
         scaleTickMin,
         searchScaleTick;
 
-/// Sections that stay available before a target instance is chosen.
-const openSections = {'people', 'peers', 'library'};
+const guestPaths = {
+  '/people',
+  '/people/login',
+  '/people/register',
+  '/library',
+  '/library/docs',
+  '/library/about',
+  '/library/about/apps',
+  '/library/about/social',
+  '/library/about/support',
+};
 
 bool menuSectionEnabled(
   String id, {
+  required bool hasKey,
   required bool hasTarget,
   required bool signedIn,
 }) {
-  if (openSections.contains(id)) return true;
-  // Dashboards, units, alerts and repositories need an authorized session on
-  // the target instance, not only a chosen target.
-  return hasTarget && signedIn;
+  if (id == 'people' || id == 'library') return true;
+  return hasKey && (id == 'peers' || (hasTarget && signedIn));
 }
 
 class NetworkQuery {
@@ -282,7 +290,7 @@ List<String> cardActions({
   if (isTarget && owner) actions.add('settings');
   if (isTarget && (signedIn || owner || staff)) actions.add('users');
   if (!isTarget && staff && trust != null) actions.add('peer');
-  if (telegram) actions.add('telegram');
+  if (isTarget && signedIn && telegram) actions.add('telegram');
   actions.add(isTarget ? 'clear' : 'target');
   return actions;
 }

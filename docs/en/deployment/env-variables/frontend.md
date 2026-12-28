@@ -14,7 +14,7 @@ Set `FRONTEND_IMAGE` to the published image name and tag, then pass the file whe
 docker run --env-file .env -p 8080:80 "$FRONTEND_IMAGE"
 ```
 
-At startup the container writes `instance-config.json` for the browser and sets the Open Graph preview domain when supplied. A saved favorite takes precedence. With an empty or omitted address, a fresh profile opens with no favorite and can choose an instance in `Network`.
+At startup the container writes `instance-config.json` for the browser and sets the Open Graph preview domain when supplied. The app connects to the configured instance once you load or generate a key. A saved favorite takes precedence. If the address is empty or omitted, choose an instance in `Federation`.
 
 `make run-dev`, `make run-preview`, and the native build targets read `INSTANCE_URL` from the client directory's `.env`. To override it for one command, use `make run-dev INSTANCE_URL=https://instance.example` or set the variable in the environment. Android and iOS take the supplied address when built. `windows/build.ps1` also accepts an explicit `-InstanceUrl`.
 

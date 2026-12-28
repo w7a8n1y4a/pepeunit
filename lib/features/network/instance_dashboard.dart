@@ -541,11 +541,7 @@ class _MetricTile extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       child: Text(
                         label,
-                        style: TextStyle(
-                          color: color,
-                          fontSize: 33,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: TextStyle(color: color, fontSize: 33),
                       ),
                     ),
                   ),

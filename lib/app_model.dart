@@ -196,7 +196,8 @@ class AppModel extends ChangeNotifier {
   var _moderationTicket = 0;
   var _peerDirectoryRevision = 0;
   final Map<String, InstancePortrait> portraits = {};
-  final _portraitReads = <String, Future<InstancePortrait>>{};
+  final _portraitReads = <(String, String), Future<InstancePortrait>>{};
+  String? _pendingHostedUrl;
 
   /// Icon bytes, keyed by origin and uuid. Reads go through [_icons].
   final IconStore _icons;
@@ -294,6 +295,7 @@ class AppModel extends ChangeNotifier {
   }
 
   Uint8List? cachedIcon(String? uuid) {
+    if (!signedIn) return null;
     final url = target?.url;
     if (url == null || uuid == null || uuid.isEmpty) return null;
     return _icons.peek(IconStore.keyOf(originOf(url), uuid));
@@ -303,7 +305,9 @@ class AppModel extends ChangeNotifier {
     if (!portraits.containsKey(url) && peers[url]?.trusted == true) {
       return peers[url]?.image;
     }
-    final uuid = portraitOf(url)?.iconUuid;
+    final portrait = portraitOf(url);
+    if (portrait?.image case final bytes?) return bytes;
+    final uuid = portrait?.iconUuid;
     if (uuid == null) return null;
     return _icons.peek(IconStore.keyOf(originOf(url), uuid));
   }
@@ -312,6 +316,7 @@ class AppModel extends ChangeNotifier {
 
   /// Known instance URLs visible to the current session.
   List<String> visibleInstances({bool searched = true}) {
+    if (!vault.hasKey && !signedIn) return const [];
     final known = <String>{
       ...defaultInstanceUrls,
       ...discovered,
@@ -341,8 +346,19 @@ class AppModel extends ChangeNotifier {
     if (chosen != null &&
         (current == null ||
             (_loopback(current.url) && current.url != chosen))) {
-      vault.instances.removeWhere((instance) => _loopback(instance.url));
-      _activate(chosen);
+      _pendingHostedUrl = chosen;
+    }
+    if (!vault.hasKey) {
+      if (vault.instances.any((record) => record.signedIn)) {
+        vault.clearSession();
+        await _commit();
+      }
+      ready = true;
+      notifyListeners();
+      return;
+    }
+    if (_pendingHostedUrl != null) {
+      _activateHosted();
       await _commit();
     }
     ready = true;
@@ -351,19 +367,15 @@ class AppModel extends ChangeNotifier {
       if (waitForNetwork) await refresh;
     } else {
       notifyListeners();
-      final known = _loadDefaults();
-      if (waitForNetwork) await known;
     }
   }
 
-  /// With no favorite the known instances still get their portraits and icons.
-  Future<void> _loadDefaults() async {
-    final ticket = ++_ticket;
-    await _loadPortraits(
-      visibleInstances(searched: false),
-      () => ticket == _ticket && !_disposed,
-    );
-    if (ticket == _ticket && !_disposed) notifyListeners();
+  void _activateHosted() {
+    final chosen = _pendingHostedUrl;
+    if (chosen == null) return;
+    _pendingHostedUrl = null;
+    vault.instances.removeWhere((instance) => _loopback(instance.url));
+    _activate(chosen);
   }
 
   /// Starts the registration wait at the moment the cell is pressed.
@@ -387,6 +399,7 @@ class AppModel extends ChangeNotifier {
     }
     vault.publicKey = publicKey;
     vault.secretKey = identity.secretKeyBase64;
+    _activateHosted();
     _profileSync = loadProfile ? _ProfileSync(vault, atSignIn: true) : null;
     profileLoadFailure = null;
     final epoch = _targetEpoch;
@@ -415,6 +428,11 @@ class AppModel extends ChangeNotifier {
     _accountEpoch++;
     _clearCatalogs();
     vault.clearSession();
+    portraits.clear();
+    peers.clear();
+    discovered.clear();
+    _checkingTargetProfile = false;
+    _targetProfileFailure = null;
     targetSettings = null;
     _profileSync = null;
     profileLoadFailure = null;
@@ -2004,6 +2022,7 @@ class AppModel extends ChangeNotifier {
   Future<void> ensureIcon(String? uuid) => ensureIcons([uuid]);
 
   Future<void> selectTarget(String raw) async {
+    if (!vault.hasKey) throw const LocalFailure('Нет ключа', 'No key');
     final url = canonicalInstanceUrl(raw);
     targetSettings = null;
     _activate(url);
@@ -2034,10 +2053,10 @@ class AppModel extends ChangeNotifier {
 
   /// Reads the code names the backend lists, once per run. A failure is
   /// ignored: an error with a code then gets the general line of its status.
-  Future<void> _learnErrorCodes(PepeunitApi client) async {
+  Future<void> _learnErrorCodes(PepeunitApi client, String token) async {
     if (ErrorCatalog.loaded) return;
     try {
-      ErrorCatalog.learn(await client.errorCodes());
+      ErrorCatalog.learn(await client.errorCodes(token));
     } catch (_) {}
   }
 
@@ -2047,7 +2066,7 @@ class AppModel extends ChangeNotifier {
 
   Future<void> refreshTarget() async {
     final current = vault.target;
-    if (current == null) return;
+    if (current == null || (!vault.hasKey && !current.signedIn)) return;
     final ticket = ++_ticket;
     bool active() => ticket == _ticket && !_disposed;
     if (portraitOf(current.url) == null) _checkingTargetProfile = true;
@@ -2061,7 +2080,10 @@ class AppModel extends ChangeNotifier {
     var checkedProfile = false;
     try {
       final client = _clientFor(current.url);
-      final portrait = await _fetchPortrait(current.url);
+      await _ensureTargetSession(current, client);
+      if (!active()) return;
+      final token = _token;
+      final portrait = await _fetchPortrait(current.url, token);
       if (!active()) return;
       final effective = targetSettings == null
           ? portrait
@@ -2083,9 +2105,7 @@ class AppModel extends ChangeNotifier {
       _notifySoon();
       if (!federationApiAvailable) known = _loadPortraits(knownUrls, active);
       currentIcon = _loadPortraitIcon(current.url, active);
-      unawaited(_learnErrorCodes(client));
-      await _ensureTargetSession(current, client);
-      if (ticket != _ticket || _disposed) return;
+      unawaited(_learnErrorCodes(client, token));
       final profile = _profileSync;
       if (profile != null &&
           profile.atSignIn &&
@@ -2170,7 +2190,7 @@ class AppModel extends ChangeNotifier {
       await Future.wait([?known, ?currentIcon]);
       if (ticket == _ticket && !_disposed) {
         networkBusy = false;
-        _syncNoticeStream();
+        if (checkedProfile || !current.signedIn) _syncNoticeStream();
         notifyListeners();
       }
     }
@@ -2327,7 +2347,7 @@ class AppModel extends ChangeNotifier {
           final bytes = await _icons.load(
             origin: originOf(url),
             uuid: iconUuid,
-            fetch: () => client.icon(iconUuid),
+            fetch: () => client.icon(token, iconUuid),
           );
           if (pngSize(bytes) == null) return;
           if (!profile.atSignIn) {
@@ -2380,13 +2400,10 @@ class AppModel extends ChangeNotifier {
     }
   }
 
-  /// Remembers an instance on this client after reading its public portrait.
-  ///
-  /// Does not create a peer, whatever the role is.
+  /// Saving an address must not register the account on that server.
   Future<void> rememberInstance(String raw) async {
+    if (!vault.hasKey) throw const LocalFailure('Нет ключа', 'No key');
     final url = canonicalInstanceUrl(raw);
-    await _readPortrait(url, () => !_disposed);
-    if (_disposed) return;
     if (!vault.pinned.contains(url)) vault.pinned.add(url);
     _ensureRecord(url);
     await _commit();
@@ -2394,7 +2411,7 @@ class AppModel extends ChangeNotifier {
 
   Future<void> loadInstancePortrait(String raw, {bool refresh = false}) async {
     final url = canonicalInstanceUrl(raw);
-    if (url == target?.url) return;
+    if (url == target?.url || vault.recordFor(url)?.signedIn != true) return;
     final epoch = _targetEpoch;
     bool active() => !_disposed && epoch == _targetEpoch && url != target?.url;
     if (!refresh && portraits.containsKey(url)) {
@@ -2414,18 +2431,13 @@ class AppModel extends ChangeNotifier {
     );
   }
 
-  Future<void> refreshPublicInstances() async {
-    if (target == null) return _loadDefaults();
+  Future<void> refreshKnownInstances() async {
+    if (target != null) return refreshTarget();
     final epoch = _targetEpoch;
-    final current = target!.url;
-    await Future.wait([
-      refreshTarget(),
-      if (federationApiAvailable && !signedIn)
-        _loadPortraits(
-          {...defaultInstanceUrls, ...vault.pinned}..remove(current),
-          () => !_disposed && epoch == _targetEpoch && !signedIn,
-        ),
-    ]);
+    await _loadPortraits(
+      visibleInstances(searched: false),
+      () => !_disposed && epoch == _targetEpoch,
+    );
   }
 
   /// Peers without a public URL and peers sharing a domain are distinct records.
@@ -2676,9 +2688,9 @@ class AppModel extends ChangeNotifier {
   }
 
   bool canReadInstanceOverview(String url) {
+    if (!signedIn) return false;
     if (url == target?.url) {
-      if (targetProfilePending || targetProfileFailure != null) return false;
-      return !federationApiAvailable || signedIn;
+      return !targetProfilePending && targetProfileFailure == null;
     }
     final portrait = portraitOf(url);
     return !federationApiAvailable &&
@@ -2771,20 +2783,17 @@ class AppModel extends ChangeNotifier {
     final epoch = _targetEpoch;
     final newUuid = await _clientFor(current.url)
         .uploadInstanceIcon(current.token!, png);
-    final uuid = newUuid ?? portraits[current.url]?.iconUuid;
-    if (uuid != null && uuid.isNotEmpty) {
-      await _icons.remember(IconStore.keyOf(originOf(current.url), uuid), png);
-      final existing = portraits[current.url];
-      if (existing != null) {
-        portraits[current.url] = existing.copyWith(iconUuid: uuid);
-      }
-      if (epoch == _targetEpoch && targetSettings != null) {
-        targetSettings = {...targetSettings!, 'icon_uuid': uuid};
-      }
-    }
     if (epoch != _targetEpoch || _disposed) return;
+    if (newUuid == null || newUuid.isEmpty) return refreshTarget();
+    await _icons.remember(IconStore.keyOf(originOf(current.url), newUuid), png);
+    if (epoch != _targetEpoch || _disposed) return;
+    if (targetSettings != null) {
+      targetSettings = {...targetSettings!, 'icon_uuid': newUuid};
+    }
+    final existing = portraits[current.url];
+    if (existing == null) return refreshTarget();
+    portraits[current.url] = existing.copyWith(iconUuid: newUuid, image: png);
     notifyListeners();
-    await refreshTarget();
   }
 
   Future<String> verificationLink(String url) async {
@@ -2845,43 +2854,38 @@ class AppModel extends ChangeNotifier {
     required String url,
     required Iterable<String?> uuids,
     required bool Function() active,
-  }) {
+  }) async {
+    final record = vault.recordFor(url);
+    if (record == null || !record.signedIn) return;
+    final token = record.token!;
     final origin = originOf(url);
-    return _fillIconJobs([
-      for (final uuid in uuids)
-        if (uuid != null && uuid.isNotEmpty) (origin, uuid),
-    ], active);
-  }
-
-  Future<void> _fillIconJobs(
-    List<(String origin, String uuid)> jobs,
-    bool Function() active,
-  ) async {
-    final missing = <(String origin, String uuid)>[];
-    final wanted = <String>{};
-    for (final job in jobs) {
-      final key = IconStore.keyOf(job.$1, job.$2);
-      if (!wanted.add(key)) continue;
-      if (_icons.peek(key) != null) continue;
-      missing.add(job);
-    }
+    bool current() => !_disposed && record.token == token && active();
+    final missing = uuids
+        .whereType<String>()
+        .where(
+          (uuid) =>
+              uuid.isNotEmpty &&
+              _icons.peek(IconStore.keyOf(origin, uuid)) == null,
+        )
+        .toSet()
+        .toList();
     if (missing.isEmpty) return;
     var filled = false;
     await _lanes(missing.length, (index) async {
-      if (!active()) return false;
-      final job = missing[index];
+      if (!current()) return false;
+      final uuid = missing[index];
       try {
         await _icons.load(
-          origin: job.$1,
-          uuid: job.$2,
-          fetch: () => api(job.$1).icon(job.$2),
+          origin: origin,
+          uuid: uuid,
+          fetch: () => api(origin).icon(token, uuid),
         );
-        if (!active()) return false;
+        if (!current()) return false;
         filled = true;
       } catch (_) {}
       return true;
     });
-    if (filled && active()) _notifySoon();
+    if (filled && current()) _notifySoon();
   }
 
   /// [width] requests at a time. A step that returns false stops that lane.
@@ -3066,7 +3070,9 @@ class AppModel extends ChangeNotifier {
     bool Function() active, {
     bool onlyMissing = false,
   }) async {
-    final pending = urls.toList();
+    final pending = urls
+        .where((url) => vault.recordFor(url)?.signedIn == true)
+        .toList();
     await _lanes(pending.length, (index) async {
       if (!active()) return false;
       final url = pending[index];
@@ -3081,9 +3087,9 @@ class AppModel extends ChangeNotifier {
     });
   }
 
-  Future<InstancePortrait> _fetchPortrait(String url) =>
-      _portraitReads[url] ??= _clientFor(url)
-          .portrait()
+  Future<InstancePortrait> _fetchPortrait(String url, String token) =>
+      _portraitReads[(url, token)] ??= _clientFor(url)
+          .portrait(token)
           .then((portrait) {
             if (portrait.version.isEmpty) {
               throw ApiException.local(
@@ -3094,13 +3100,16 @@ class AppModel extends ChangeNotifier {
             return portrait;
           })
           .whenComplete(() {
-            _portraitReads.remove(url);
+            _portraitReads.remove((url, token));
           });
 
   Future<void> _readPortrait(String url, bool Function() active) async {
+    final record = vault.recordFor(url);
+    if (record == null || !record.signedIn) return;
+    final token = record.token!;
     try {
-      final portrait = await _fetchPortrait(url);
-      if (!active()) return;
+      final portrait = await _fetchPortrait(url, token);
+      if (!active() || record.token != token) return;
       portraits[url] = portrait;
       _notifySoon();
     } finally {
@@ -3108,8 +3117,11 @@ class AppModel extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadPortraitIcon(String url, bool Function() active) =>
-      _fillIcons(url: url, uuids: [portraitOf(url)?.iconUuid], active: active);
+  Future<void> _loadPortraitIcon(String url, bool Function() active) async {
+    final portrait = portraitOf(url);
+    if (portrait == null || portrait.image != null) return;
+    await _fillIcons(url: url, uuids: [portrait.iconUuid], active: active);
+  }
 
   String _keepUrl(String raw) {
     try {

@@ -117,16 +117,19 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
     super.dispose();
   }
 
-  List<_EntityKind> _availableKinds(AppModel model) => [
-    if (model.signedIn) ...[
-      _EntityKind.units,
-      _EntityKind.nodes,
-      _EntityKind.repositories,
-      _EntityKind.users,
-      if (model.dataPipeEnabled) _EntityKind.dashboards,
-    ],
-    _EntityKind.instances,
-  ];
+  List<_EntityKind> _availableKinds(AppModel model) {
+    if (!model.vault.hasKey) return const [];
+    return [
+      if (model.signedIn) ...[
+        _EntityKind.units,
+        _EntityKind.nodes,
+        _EntityKind.repositories,
+        _EntityKind.users,
+        if (model.dataPipeEnabled) _EntityKind.dashboards,
+      ],
+      _EntityKind.instances,
+    ];
+  }
 
   void _edit(AppModel model) {
     _timer?.cancel();
@@ -172,6 +175,7 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
   @override
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
+    if (!model.vault.hasKey) return const SizedBox.shrink();
     final language = model.vault.language;
     final text = _query.text.trim();
     final selected = _kind;
@@ -259,8 +263,8 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
                     )
                   : localized(
                       language,
-                      'Без входа доступен поиск по известным инстансам.',
-                      'Sign in to search beyond known instances.',
+                      'Введите адрес для поиска по известным инстансам.',
+                      'Enter an address to search known instances.',
                     ),
               style: const TextStyle(color: workspaceSecondary),
             )

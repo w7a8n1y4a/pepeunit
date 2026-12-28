@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show Tristate;
 
@@ -22,11 +23,29 @@ import 'package:pepeunit_client/instances/overview_resources.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/instances/session.dart';
 import 'package:pepeunit_client/instances/settings_catalog.dart';
+import 'package:pepeunit_client/locale/failure.dart';
 import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/navigation/browser_tab.dart';
 
+import 'support/local_account.dart';
+
 const _unit = 'https://unit.pepeunit.com$instancePath';
 const _dc = 'https://dcunit.pepeunit.com$instancePath';
+
+MemoryVaultStore _sessions(List<String> urls) {
+  final store = MemoryVaultStore();
+  useLocalAccount(store.vault);
+  for (final url in urls) {
+    store.vault.instances.add(
+      InstanceRecord(
+        url: url,
+        userUuid: 'user',
+        token: 'jwt-${instanceHost(url)}',
+      ),
+    );
+  }
+  return store;
+}
 
 void main() {
   test('legacy search lists are ignored without losing saved addresses', () {
@@ -37,6 +56,8 @@ void main() {
     });
     final model = AppModel(store: MemoryVaultStore())..vault = vault;
     addTearDown(model.dispose);
+    expect(model.visibleInstances(), isEmpty);
+    useLocalAccount(vault);
     expect(
       model.visibleInstances(),
       containsAll([...defaultInstanceUrls, _dc]),
@@ -193,7 +214,7 @@ void main() {
           isTarget: true,
           owner: false,
           staff: false,
-          telegram: false,
+          telegram: true,
           trust: 'Trust',
         ),
         ['metrics', 'clear'],
@@ -221,6 +242,7 @@ void main() {
       );
       final owner = cardActions(
         isTarget: true,
+        signedIn: true,
         owner: true,
         staff: true,
         telegram: true,
@@ -272,12 +294,13 @@ void main() {
       expect(
         cardActions(
           isTarget: false,
+          signedIn: true,
           owner: false,
           staff: true,
           telegram: true,
           trust: 'Pending',
         ),
-        ['metrics', 'peer', 'telegram', 'target'],
+        ['metrics', 'peer', 'target'],
       );
       expect(
         memberActions(
@@ -445,42 +468,116 @@ void main() {
     },
   );
 
+  test('guest navigation ignores saved targets and sessions', () {
+    for (final id in [
+      'units',
+      'dashboards',
+      'alerts',
+      'registry',
+      'peers',
+      'links',
+    ]) {
+      expect(
+        menuSectionEnabled(id, hasKey: false, hasTarget: true, signedIn: true),
+        isFalse,
+        reason: id,
+      );
+    }
+    for (final id in ['people', 'library']) {
+      expect(
+        menuSectionEnabled(
+          id,
+          hasKey: false,
+          hasTarget: false,
+          signedIn: false,
+        ),
+        isTrue,
+        reason: id,
+      );
+    }
+  });
+
   test('menu follows the signed-in target', () {
     const signed = true;
     expect(
-      menuSectionEnabled('library', hasTarget: false, signedIn: false),
+      menuSectionEnabled(
+        'library',
+        hasKey: true,
+        hasTarget: false,
+        signedIn: false,
+      ),
       isTrue,
     );
     expect(
-      menuSectionEnabled('peers', hasTarget: false, signedIn: false),
+      menuSectionEnabled(
+        'peers',
+        hasKey: true,
+        hasTarget: false,
+        signedIn: false,
+      ),
       isTrue,
     );
     expect(
-      menuSectionEnabled('people', hasTarget: false, signedIn: false),
+      menuSectionEnabled(
+        'people',
+        hasKey: true,
+        hasTarget: false,
+        signedIn: false,
+      ),
       isTrue,
     );
     expect(
-      menuSectionEnabled('units', hasTarget: false, signedIn: signed),
+      menuSectionEnabled(
+        'units',
+        hasKey: true,
+        hasTarget: false,
+        signedIn: signed,
+      ),
       isFalse,
     );
     expect(
-      menuSectionEnabled('units', hasTarget: true, signedIn: false),
+      menuSectionEnabled(
+        'units',
+        hasKey: true,
+        hasTarget: true,
+        signedIn: false,
+      ),
       isFalse,
     );
     expect(
-      menuSectionEnabled('units', hasTarget: true, signedIn: signed),
+      menuSectionEnabled(
+        'units',
+        hasKey: true,
+        hasTarget: true,
+        signedIn: signed,
+      ),
       isTrue,
     );
     expect(
-      menuSectionEnabled('alerts', hasTarget: false, signedIn: signed),
+      menuSectionEnabled(
+        'alerts',
+        hasKey: true,
+        hasTarget: false,
+        signedIn: signed,
+      ),
       isFalse,
     );
     expect(
-      menuSectionEnabled('dashboards', hasTarget: true, signedIn: signed),
+      menuSectionEnabled(
+        'dashboards',
+        hasKey: true,
+        hasTarget: true,
+        signedIn: signed,
+      ),
       isTrue,
     );
     expect(
-      menuSectionEnabled('alerts', hasTarget: true, signedIn: signed),
+      menuSectionEnabled(
+        'alerts',
+        hasKey: true,
+        hasTarget: true,
+        signedIn: signed,
+      ),
       isTrue,
     );
   });
@@ -488,14 +585,14 @@ void main() {
   test('an unauthorized target locks every signed section', () {
     for (final id in ['units', 'dashboards', 'alerts', 'registry']) {
       expect(
-        menuSectionEnabled(id, hasTarget: true, signedIn: false),
+        menuSectionEnabled(id, hasKey: true, hasTarget: true, signedIn: false),
         isFalse,
         reason: id,
       );
     }
     for (final id in ['people', 'peers', 'library']) {
       expect(
-        menuSectionEnabled(id, hasTarget: true, signedIn: false),
+        menuSectionEnabled(id, hasKey: true, hasTarget: true, signedIn: false),
         isTrue,
         reason: id,
       );
@@ -732,12 +829,10 @@ void main() {
   });
 
   test('a loopback target yields to the hosted instance', () async {
-    final store = MemoryVaultStore();
-    store.vault = Vault.fromJson({
-      'instances': [
-        {'url': 'http://localhost:1234$instancePath', 'active': true},
-      ],
-    });
+    final store = _sessions([devInstanceUrl]);
+    store.vault.instances.add(
+      InstanceRecord(url: 'http://localhost:1234$instancePath', active: true),
+    );
     final model = AppModel(
       store: store,
       api: (origin) => _DirectoryApi(origin),
@@ -753,20 +848,25 @@ void main() {
     );
   });
 
-  test('without a favorite the built-in instances are listed', () async {
-    final model = AppModel(
-      store: MemoryVaultStore(),
-      api: (origin) => _DirectoryApi(origin),
-      hostedUrl: () async => null,
-    );
-    await model.load();
-    expect(model.target, isNull);
-    expect(model.visibleInstances(), containsAll(defaultInstanceUrls));
-  });
+  test(
+    'without a favorite the built-in instances appear after sign-in',
+    () async {
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (origin) => _DirectoryApi(origin),
+        hostedUrl: () async => null,
+      );
+      await model.load();
+      expect(model.target, isNull);
+      expect(model.visibleInstances(), isEmpty);
+      await model.adoptIdentity(Identity.generate());
+      expect(model.visibleInstances(), containsAll(defaultInstanceUrls));
+    },
+  );
 
   test('a hosted address is the favorite, an empty one is not', () async {
     final hosted = AppModel(
-      store: MemoryVaultStore(),
+      store: _sessions([mainInstanceUrl]),
       api: (origin) => _DirectoryApi(origin),
       hostedUrl: () async => mainInstanceUrl,
     );
@@ -816,30 +916,178 @@ void main() {
     expect(model.target?.url, _dc);
   });
 
-  test('local add reads current and does not create a peer', () async {
-    final api = _QuietApi();
+  test('first sign-in obtains a JWT before reading the hosted instance and its embedded icon', () async {
+    final requests = <http.Request>[];
+    final key = Identity.generate();
+    final payload = base64Url.encode(utf8.encode('{"uuid":"user"}'));
+    final token = 'h.$payload.s';
+    var registered = false;
     final model = AppModel(
       store: MemoryVaultStore(),
-      api: (_) => api,
-      hostedUrl: () async => null,
+      hostedUrl: () async => _unit,
+      iconDisk: () async => null,
+      client: MockClient((request) async {
+        requests.add(request);
+        final path = request.url.path;
+        if (path == '$apiV1Path/users') registered = true;
+        if (path == '$apiV1Path/auth/challenge' && !registered) {
+          return http.Response('{"error_code":933100}', 422);
+        }
+        final data = switch (path) {
+          '$apiV1Path/auth/challenge' => {'challenge': 'challenge'},
+          '$apiV1Path/auth/token' => {'token': token},
+          '$apiV1Path/users/user' => {'uuid': 'user', 'role': 'User'},
+          instancePath => {
+            'version': '1.7.0',
+            'icon_uuid': 'icon',
+            'image_bin': 'AQID',
+          },
+          '$apiV1Path/peers' => {'peers': [], 'total_count': 0},
+          _ => <String, Object?>{},
+        };
+        return http.Response(jsonEncode(data), 200);
+      }),
     );
+    addTearDown(model.dispose);
     await model.load();
-    // Without a favorite the built-in instances were read at start.
-    final before = api.portraits;
-    await model.rememberInstance('https://unit.pepeunit.com');
-    expect(api.portraits - before, 1);
-    expect(api.created, isEmpty);
-    expect(model.vault.pinned, [_unit]);
-    expect(model.portraitOf(_unit)?.version, '1.6.0');
-    expect(model.visibleInstances(), contains(_unit));
+    await model.refreshTarget();
+    expect(requests, isEmpty);
+    expect(model.target, isNull);
+    await http.runWithClient(() async {
+      await model.adoptIdentity(key);
+      await Future<void>.delayed(Duration.zero);
+    }, () => MockClient((_) async => http.Response('', 403)));
+    expect(model.networkFailure, isNull);
+    expect(model.iconOf(_unit), [1, 2, 3]);
+    expect(requests.take(6).map((r) => r.url.path), [
+      '$apiV1Path/auth/challenge',
+      '$apiV1Path/users',
+      '$apiV1Path/auth/challenge',
+      '$apiV1Path/auth/token',
+      '$apiV1Path/users/user',
+      instancePath,
+    ]);
+    for (final request in requests.skip(4)) {
+      expect(request.url.host, instanceHost(_unit));
+      expect(request.headers['x-auth-token'], token);
+      expect(request.url.path, isNot(contains('/icons/')));
+    }
+    await model.signOut();
+    expect(model.iconOf(_unit), isNull);
+    expect(model.target?.signedIn, isFalse);
+    expect(model.visibleInstances(), isEmpty);
+    expect(model.canReadInstanceOverview(_unit), isFalse);
+    final before = requests.length;
+    await model.refreshTarget();
+    await model.loadNetworkAvatars([_unit]);
+    expect(requests, hasLength(before));
   });
 
   test(
-    'remote portraits and icons load when the peer detail list fails',
+    'sign-out discards an in-flight instance response and skips the icon',
+    () async {
+      final response = Completer<http.Response>();
+      final started = Completer<void>();
+      final calls = <http.Request>[];
+      final store = MemoryVaultStore()
+        ..vault = Vault(
+          publicKey: 'key',
+          secretKey: 'secret',
+          instances: [
+            InstanceRecord(
+              url: _unit,
+              active: true,
+              token: 'token',
+              userUuid: 'user',
+            ),
+          ],
+        );
+      final model = AppModel(
+        store: store,
+        hostedUrl: () async => null,
+        iconDisk: () async => null,
+        client: MockClient((request) async {
+          calls.add(request);
+          if (request.url.path == instancePath) started.complete();
+          return switch (request.url.path) {
+            '$apiV1Path/users/user' => http.Response(
+              '{"uuid":"user","role":"User"}',
+              200,
+            ),
+            instancePath => response.future,
+            '$apiV1Path/icons/favorite' => http.Response.bytes([42], 200),
+            _ => http.Response('{}', 200),
+          };
+        }),
+      );
+      addTearDown(model.dispose);
+      await model.load(waitForNetwork: false);
+      await started.future;
+      expect(model.targetProfilePending, isTrue);
+      await model.signOut();
+      response.complete(
+        http.Response('{"version":"1.7.0","icon_uuid":"favorite"}', 200),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(model.signedIn, isFalse);
+      expect(model.targetProfilePending, isFalse);
+      expect(model.iconOf(_unit), isNull);
+      expect(model.portraitOf(_unit), isNull);
+      expect(calls.map((r) => r.url.path), [
+        '$apiV1Path/users/user',
+        instancePath,
+      ]);
+      expect(calls.where((r) => r.url.path == instancePath), hasLength(1));
+      for (final request in calls) {
+        expect(request.headers['x-auth-token'], 'token');
+      }
+    },
+  );
+
+  test(
+    'local add requires a key and does not contact the remote server',
+    () async {
+      final api = _QuietApi();
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (_) => api,
+        hostedUrl: () async => null,
+      );
+      await model.load();
+      await expectLater(
+        model.rememberInstance(_unit),
+        throwsA(isA<LocalFailure>()),
+      );
+      await expectLater(
+        model.selectTarget(_unit),
+        throwsA(isA<LocalFailure>()),
+      );
+      expect(model.target, isNull);
+      expect(model.vault.pinned, isEmpty);
+      useLocalAccount(model.vault);
+      await model.rememberInstance('https://unit.pepeunit.com');
+      await model.loadInstancePortrait(_unit);
+      expect(api.portraits, 0);
+      expect(api.created, isEmpty);
+      expect(model.vault.pinned, [_unit]);
+      expect(model.portraitOf(_unit), isNull);
+      expect(model.visibleInstances(), contains(_unit));
+    },
+  );
+
+  test(
+    'each remote portrait and icon uses only the session for its own host',
     () async {
       final client = MockClient((request) async {
         final uri = request.url;
+        if (uri.path == instancePath || uri.path.contains('/icons/')) {
+          expect(request.headers['x-auth-token'], 'jwt-${uri.host}');
+        }
         return switch (uri.path) {
+          '$apiV1Path/users/user' => http.Response(
+            '{"uuid":"user","role":"User"}',
+            200,
+          ),
           instancePath => http.Response(
             jsonEncode({
               'version': uri.host == 'dcunit.pepeunit.com' ? '1.5.9' : '1.6.0',
@@ -859,7 +1107,7 @@ void main() {
         };
       });
       final model = AppModel(
-        store: MemoryVaultStore(),
+        store: _sessions([mainInstanceUrl, _dc, _unit]),
         hostedUrl: () async => mainInstanceUrl,
         client: client,
         iconDisk: () async => null,
@@ -928,6 +1176,7 @@ void main() {
 
       final api = _QuietApi();
       final store = MemoryVaultStore();
+      useLocalAccount(store.vault);
       if (track) {
         store.vault.instances.add(
           InstanceRecord(
@@ -989,8 +1238,43 @@ void main() {
     expect(session.uuid, 'user-1');
   });
 
+  testWidgets('a local key alone does not grant Telegram access', (
+    tester,
+  ) async {
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      api: (origin) => _DirectoryApi(origin),
+      hostedUrl: () async => null,
+    );
+    addTearDown(model.dispose);
+    await model.load();
+    useLocalAccount(model.vault);
+    model.vault.instances.add(InstanceRecord(url: _unit, active: true));
+    model.portraits[_unit] = const InstancePortrait(
+      url: _unit,
+      version: '1.7.0',
+      telegram: true,
+      telegramBot: 'https://t.me/example_bot',
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: InstancePage(url: _unit)),
+      ),
+    );
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final size in [const Size(1280, 900), const Size(390, 844)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('instance-telegram')), findsNothing);
+      expect(find.byIcon(Icons.login_rounded), findsNothing);
+      expect(find.byKey(const ValueKey('instance-favorite')), findsOneWidget);
+    }
+  });
+
   testWidgets(
-    'Telegram appears to the left of the favorite control only for the favorite instance',
+    'Telegram requires a signed-in session on the favorite instance',
     (tester) async {
       final api = _DirectoryApi('https://unit.pepeunit.com');
       final model = AppModel(
@@ -1047,6 +1331,11 @@ void main() {
         tester.getRect(bot).right,
         lessThan(tester.getRect(favorite).left),
       );
+      favoriteRecord.token = null;
+      model.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(bot, findsNothing);
+      favoriteRecord.token = 't';
       favoriteRecord.active = false;
       model.notifyListeners();
       await tester.pumpAndSettle();
@@ -1064,7 +1353,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     var integrationTests = 0;
     final model = AppModel(
-      store: MemoryVaultStore(),
+      store: _sessions([devInstanceUrl]),
       api: (origin) => _DirectoryApi(origin, onTests: () => integrationTests++),
       hostedUrl: () async => devInstanceUrl,
     );
@@ -1318,8 +1607,8 @@ void main() {
     tester,
   ) async {
     final model = AppModel(
-      store: MemoryVaultStore(),
-      api: _DirectoryApi.new,
+      store: _sessions([devInstanceUrl]),
+      api: (origin) => _DirectoryApi(origin, role: 'Owner'),
       hostedUrl: () async => devInstanceUrl,
     );
     addTearDown(model.dispose);
@@ -1355,7 +1644,13 @@ void main() {
 }
 
 class _DirectoryApi extends PepeunitApi {
-  _DirectoryApi(super.origin, {this.onTests});
+  _DirectoryApi(super.origin, {this.onTests, this.role = 'User'});
+
+  final String role;
+
+  @override
+  Future<({String role, String uuid})> user(String token, String uuid) async =>
+      (role: role, uuid: uuid);
 
   final VoidCallback? onTests;
 
@@ -1433,7 +1728,7 @@ class _DirectoryApi extends PepeunitApi {
       );
 
   @override
-  Future<InstancePortrait> portrait() async {
+  Future<InstancePortrait> portrait(String token) async {
     return InstancePortrait(
       url: '$origin$instancePath',
       version: '1.6.0',
@@ -1475,9 +1770,9 @@ class _QuietApi extends _DirectoryApi {
   final created = <String>[];
 
   @override
-  Future<InstancePortrait> portrait() async {
+  Future<InstancePortrait> portrait(String token) async {
     portraits++;
-    return super.portrait();
+    return super.portrait(token);
   }
 
   @override

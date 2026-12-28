@@ -149,8 +149,7 @@ void main() {
       hostedUrl: () async => null,
     );
     await model.load();
-    // The built-in instances are read at start, with no favorite yet.
-    origins.clear();
+    expect(origins, isEmpty);
     await model.adoptIdentity(Identity.generate());
     model.vault.login = 'pepe';
     await model.setLanguage('en');
@@ -1244,7 +1243,8 @@ class _ProfileApi extends PepeunitApi {
   }
 
   @override
-  Future<Uint8List> icon(String uuid) async => remoteIcon ?? Uint8List(0);
+  Future<Uint8List> icon(String token, String uuid) async =>
+      remoteIcon ?? Uint8List(0);
 
   @override
   Future<Map<String, Object?>> notificationSettings(String token) async {
@@ -1296,7 +1296,7 @@ class _LoginProfileApi extends _ProfileApi {
   }
 
   @override
-  Future<InstancePortrait> portrait() async =>
+  Future<InstancePortrait> portrait(String token) async =>
       const InstancePortrait(url: _favorite, version: '1.6.0');
 
   @override
@@ -1315,7 +1315,7 @@ class _LoginProfileApi extends _ProfileApi {
   }) async => (total: 0, items: <PeerHead>[]);
 
   @override
-  Future<Map<String, Object?>> errorCodes() async => {};
+  Future<Map<String, Object?>> errorCodes(String token) async => {};
 }
 
 int _crc32(List<int> data) {

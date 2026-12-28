@@ -172,6 +172,7 @@ void main() {
       expect(screenMap.toneOf('/units/:uuid/io/:io/links'), 'link');
       expect(screenMap.toneOf('/library/about'), isNull);
       expect(screenMap.needOf('/library'), ScreenNeed.open);
+      expect(screenMap.needOf('/peers/instance#telegram'), ScreenNeed.signedIn);
       expect(screenMap.needOf('/units/new#create'), ScreenNeed.signedIn);
       expect(
         screenMap.needOf('/units/:uuid/settings#save'),

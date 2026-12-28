@@ -137,7 +137,7 @@ class _InstanceOperationsState extends State<InstanceOperations> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 3,
       children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+        Text(label, style: const TextStyle(fontSize: 18)),
         Text(description, style: const TextStyle(color: workspaceSecondary)),
       ],
     );

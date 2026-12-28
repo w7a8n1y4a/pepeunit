@@ -1269,6 +1269,7 @@ const screenTree = <ScreenNode>[
     'Телеграм',
     'Telegram',
     tone: 'add',
+    need: ScreenNeed.signedIn,
   ),
   ScreenNode(
     '/peers/instance#moderation',

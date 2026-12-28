@@ -10,7 +10,7 @@ The `frontend` container serves the Flutter web build on port 80 inside Docker. 
 
 ### How the client locates its instance
 
-On the web, the container generates `instance-config.json` from [`INSTANCE_URL`](/deployment/env-variables/frontend). The address can be changed through `Network`. For native builds, `INSTANCE_URL` can be set at build time.
+On the web, the container generates `instance-config.json` from [`INSTANCE_URL`](/deployment/env-variables/frontend). You can change the address in `Federation`. For native builds, `INSTANCE_URL` can be set at build time.
 
 ### Updating the web client
 

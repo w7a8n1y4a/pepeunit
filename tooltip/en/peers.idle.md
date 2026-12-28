@@ -1,1 +1,1 @@
-Shows that no favorite instance is chosen yet. Start by searching for an instance.
+Find an instance by address and select Make favorite on its card to sign in.

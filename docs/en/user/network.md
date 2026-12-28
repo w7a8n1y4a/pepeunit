@@ -1,8 +1,8 @@
-# Network
+# Federation
 
-Open `Federation` to search for Pepeunit instances by address and filter them by trust status. Only instance admins and owners can use the `Blocked` filter. [How instances discover each other](/development-pepeunit/mechanics/federation).
+After you [create or load a key](/user/start#account), open `Federation` to search for instances by address. Until you choose a favorite, the app contacts only those instances where you already have an open session.
 
-If the instance you need is missing from the search results, select `Add instance` and enter its address, for example `https://instance.example`.
+If the instance is missing, select `Add instance` and enter its address, for example `https://instance.example`. The app saves the address on your device without contacting the instance or registering an account.
 
 ## Favorite instance
 
@@ -12,11 +12,13 @@ The button above your account in the menu shows the favorite instance's address 
 
 1. Open `Federation` and search by address. The card shows the version and trust status when available
 1. Select the instance's row to open its card. The favorite instance's domain is green
-1. `Make favorite`. If you have no account on it, the client registers one with the same key
+1. Select `Make favorite`. The client signs in to the instance and loads its details. If you have no account there, the client registers one with your public key
 
 `Make favorite` and `Remove from favorites` appear next to the instance name. Use the latter to clear the instance choice.
 
 ## Instance card
+
+After signing in, the client loads details about your favorite instance and its [peers](/development-pepeunit/mechanics/federation). You can filter peers by trust status in search. Only instance admins and owners can use the `Blocked` filter.
 
 Section or action | Purpose
 -- | --
@@ -33,7 +35,7 @@ Section or action | Purpose
 
 Open the favorite instance card and choose `Moderation` in its left menu. The list shows peer domains, avatars, and statuses. It opens with all statuses selected. Trusted peers are green, waiting peers yellow, and blocked peers red.
 
-Owners can select `Add instance` and enter an address. The server adds the peer as `Trusted` and polls it on schedule when federation is enabled. Automatically discovered peers enter as `Waiting`. Administrators and owners can open a peer card from the list and select `Trust` or `Block`. [How polling works](/development-pepeunit/mechanics/federation#how-an-instance-polls-peers).
+In 1.7, `Add instance` under `Moderation` adds a peer on the server with the status `New`. After the key exchange, the status changes to `Waiting`. Before confirming trust, the owner verifies the key fingerprint with the other instance’s owner. [How polling works](/development-pepeunit/mechanics/federation#how-an-instance-polls-peers).
 
 ## Users
 

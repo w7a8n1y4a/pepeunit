@@ -160,10 +160,9 @@ class _DocRow extends StatelessWidget {
       node.text,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
+      style: const TextStyle(
         fontSize: docNavigationFontSize,
         height: _DocSidebarState._lineHeight,
-        fontWeight: branch || selected ? FontWeight.w700 : FontWeight.w400,
       ),
     );
 
