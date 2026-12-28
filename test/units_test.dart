@@ -659,15 +659,23 @@ void main() {
 
     expect(find.text('Имя'), findsOneWidget);
     expect(find.text('Видимость'), findsOneWidget);
-    expect(find.text('Обновления'), findsOneWidget);
-    expect(find.text('Прошивка'), findsOneWidget);
+    expect(find.text('Обновления'), findsNothing);
+    expect(find.text('Прошивка'), findsNothing);
     expect(button('Выбрать репозиторий').onPressed, isNotNull);
     expect(button('Создать').onPressed, isNull);
-    expect(button('Выбрать ветку').onPressed, isNull);
-    final autoUpdate = find.widgetWithText(SwitchListTile, 'Автообновление');
-    expect(tester.widget<SwitchListTile>(autoUpdate).value, isTrue);
-    expect(button('Выбрать файл релиза').onPressed, isNull);
-    expect(find.text('Выбрать версию'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('workspace-back')).hitTestable(),
+      findsOneWidget,
+    );
+    final input = find.byKey(const ValueKey('unit-name'));
+    await tester.enterText(input, 'Stream 1');
+    await tester.pump();
+    expect(tester.widget<TextField>(input).controller!.text, 'Stream 1');
+    expect(find.textContaining('Допустимы латинские'), findsOneWidget);
+    await tester.enterText(input, 'Stream');
+    await tester.pump();
+    expect(find.textContaining('Допустимы латинские'), findsNothing);
+    expect(button('Создать').onPressed, isNull);
     for (final visibility in ['Публичный', 'Внутренний', 'Приватный']) {
       final control = find.widgetWithText(CatalogButton, visibility);
       expect(
@@ -677,6 +685,61 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'back stays visible on unit creation before and after scrolling',
+    (tester) async {
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (_) => _UnitsApi(),
+      );
+      addTearDown(model.dispose);
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const Text('Units')),
+          GoRoute(
+            path: '/units/new',
+            builder: (_, _) => const UnitCreatePage(
+              repoUuid: 'r1',
+              repo: RegistryRepo(
+                uuid: 'r1',
+                iconUuid: '',
+                platform: 'gitlab',
+                repositoryUrl: 'https://example.com/firmware/streaming',
+                public: true,
+                branches: ['main'],
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final width in [1440.0, 360.0]) {
+        tester.view.physicalSize = Size(width, 540);
+        router.push('/units/new');
+        await tester.pumpAndSettle();
+        final back = find.byKey(const ValueKey('workspace-back'));
+        expect(back.hitTestable(), findsOneWidget);
+        final before = tester.getTopLeft(back);
+        await tester.ensureVisible(find.text('Выбрать файл релиза'));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(back), before);
+        await tester.tap(back);
+        await tester.pumpAndSettle();
+        expect(find.text('Units'), findsOneWidget);
+      }
+    },
+  );
 
   testWidgets('a new unit selects a release file for auto-update by default', (
     tester,

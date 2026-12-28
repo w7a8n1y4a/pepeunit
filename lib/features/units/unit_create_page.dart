@@ -10,7 +10,6 @@ import '../../registry/repo.dart';
 import '../../units/unit.dart';
 import '../hex_page.dart';
 import '../workspace/catalog_page.dart';
-import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'unit_editor_fields.dart';
 import 'unit_form_parts.dart';
@@ -33,7 +32,7 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
   final _form = UnitFormFields(auto: true);
   RegistryRepo? _repo;
   String? _failure;
-  String? _issue;
+  bool _edited = false;
   var _loading = false;
   var _busy = false;
 
@@ -46,9 +45,9 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
     if (repo != null && repo.uuid == widget.repoUuid) {
       _takeRepo(repo);
     } else if (widget.repoUuid.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _loadRepo(widget.repoUuid),
-      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadRepo(widget.repoUuid);
+      });
     }
   }
 
@@ -60,84 +59,146 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
 
   @override
   Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
+    final model = AppScope.of(context);
+    final language = model.vault.language;
+    String t(String ru, String en) => localized(language, ru, en);
     final repo = _repo;
+    final problem = _form.problem(language, _name.text);
+    final nameError = _edited ? problem?.issue : null;
+    final canCreate = _ready && !_busy && problem == null;
+    final create = CatalogButton(
+      label: t('Создать', 'Create'),
+      icon: Icons.add,
+      hint: 'create',
+      primary: true,
+      busy: _busy,
+      onPressed: canCreate ? _create : null,
+    );
+    final theme = Theme.of(context).textTheme;
+    Widget field(
+      String label,
+      Widget control,
+      String help, {
+      bool error = false,
+    }) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [
+        Text(label, style: theme.titleSmall),
+        control,
+        Text(
+          help,
+          style: theme.bodySmall?.copyWith(
+            color: error ? WorkspaceStatusTone.error.color : workspaceSecondary,
+          ),
+        ),
+      ],
+    );
+    final repository = field(
+      t('Репозиторий', 'Repository'),
+      CatalogButton(
+        label: repo == null
+            ? t('Выбрать репозиторий', 'Select repository')
+            : repo.gitPage?.pathSegments.last ??
+                  repoCaption(repo.repositoryUrl),
+        icon: repo == null ? Icons.code : Icons.swap_horiz,
+        hint: 'repo',
+        fullWidth: true,
+        onPressed: _loading || _busy ? null : _selectRepo,
+      ),
+      repo == null
+          ? t(
+              'Выберите репозиторий для настройки прошивки.',
+              'Select a repository to configure the firmware.',
+            )
+          : repoCaption(repo.repositoryUrl, maxLength: null),
+    );
+    final name = field(
+      t('Имя', 'Name'),
+      UnitNameField(
+        name: _name,
+        enabled: !_busy,
+        language: language,
+        hint: t('Например, Stream', 'For example, Stream'),
+        onChanged: (_) => setState(() {
+          _edited = true;
+          if (_ready) _failure = null;
+        }),
+        onSave: canCreate ? _create : null,
+      ),
+      nameError ?? UnitFormFields.nameHint(language),
+      error: nameError != null,
+    );
     return WorkspacePage(
-      title: localized(language, 'Создать аппарат', 'Create unit'),
-      maxWidth: 970,
+      title: t('Новый аппарат', 'New unit'),
+      maxWidth: 880,
       onBack: () => popOrHome(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
-        children: [
-          if (_loading || _busy) const LinearProgressIndicator(minHeight: 2),
-          if (_failure case final failure?)
-            CatalogError(language: language, error: failure),
-          DetailLayout(
-            side: DetailSection(
-              title: localized(language, 'Репозиторий', 'Repository'),
+      primaryAction: create,
+      compactActions: [create],
+      scrollable: false,
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            if (_loading) const LinearProgressIndicator(minHeight: 2),
+            if (_failure case final failure?)
+              CatalogError(language: language, error: failure),
+            WorkspaceSurface(
+              padding: const EdgeInsets.all(16),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 10,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 14,
                 children: [
-                  if (repo != null) Text(repoCaption(repo.repositoryUrl)),
+                  LayoutBuilder(
+                    builder: (context, bounds) {
+                      if (bounds.maxWidth < 560) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 14,
+                          children: [repository, name],
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 16,
+                        children: [
+                          Expanded(child: repository),
+                          Expanded(child: name),
+                        ],
+                      );
+                    },
+                  ),
+                  if (!model.federationApiAvailable)
+                    UnitVisibilityField(
+                      visibility: _form.visibility,
+                      language: language,
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(() => _form.visibility = value),
+                    ),
                   if (repo?.creationBlocked == true)
-                    Text(
-                      localized(
-                        language,
-                        'На инстансе запрещено создавать аппараты из этого репозитория.',
-                        'This instance blocks creation of units from this repository.',
+                    WorkspaceStatusText(
+                      tone: WorkspaceStatusTone.warning,
+                      label: t(
+                        'Создание аппаратов из этого репозитория запрещено. Выберите другой репозиторий.',
+                        'Unit creation is blocked for this repository. Select another one.',
                       ),
                     ),
-                  CatalogButton(
-                    label: localized(
-                      language,
-                      'Выбрать репозиторий',
-                      'Select repository',
-                    ),
-                    icon: Icons.code,
-                    hint: 'repo',
-                    onPressed: _loading || _busy ? null : _selectRepo,
-                  ),
                 ],
               ),
             ),
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 16,
-              children: [
-                UnitIdentityFields(
-                  name: _name,
-                  fields: _form,
-                  language: language,
-                  enabled: !_busy,
-                  issue: _issue,
-                  onVisibility: AppScope.of(context).federationApiAvailable
-                      ? null
-                      : (value) => setState(() => _form.visibility = value),
-                ),
-                UnitReleaseFields(
-                  repoUuid: repo?.uuid ?? '',
-                  branches: repo?.branches ?? const [],
-                  fields: _form,
-                  language: language,
-                  enabled: _ready && !_busy,
-                  onChange: () => setState(() {}),
-                ),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: CatalogButton(
-                    label: localized(language, 'Создать', 'Create'),
-                    icon: Icons.add,
-                    hint: 'create',
-                    primary: true,
-                    onPressed: _ready && !_busy ? _create : null,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+            if (repo != null && !repo.creationBlocked)
+              UnitReleaseFields(
+                repoUuid: repo.uuid,
+                branches: repo.branches,
+                fields: _form,
+                language: language,
+                enabled: !_busy,
+                onChange: () => setState(() => _failure = null),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -185,32 +246,17 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
   }
 
   Future<void> _create() async {
-    if (_busy || !_ready) return;
     final model = AppScope.of(context);
-    final language = model.vault.language;
     final repo = _repo;
     final name = _name.text.trim();
-    if (repo == null) {
-      setState(() {
-        _failure = localized(
-          language,
-          'Выберите репозиторий',
-          'Select a repository',
-        );
-      });
-      return;
-    }
-    final problem = _form.problem(language, name);
-    if (problem != null) {
-      setState(() {
-        _issue = problem.issue;
-        _failure = problem.failure;
-      });
+    if (_busy ||
+        repo == null ||
+        !_ready ||
+        _form.problem(model.vault.language, name) != null) {
       return;
     }
     setState(() {
       _busy = true;
-      _issue = null;
       _failure = null;
     });
     try {

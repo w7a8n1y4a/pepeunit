@@ -63,13 +63,30 @@ class UnitFormFields {
       asset != unit.asset ||
       (!auto && tagUuid != _targetTagOf(unit));
 
-  static String? nameIssue(String language, String name) => unitNameOk(name)
-      ? null
-      : localized(
-          language,
-          'От 4 до 20: буквы, цифры, _ . -',
-          '4 to 20: letters, digits, _ . -',
-        );
+  static String nameHint(String language) => localized(
+    language,
+    '4–20 символов из латинских букв, цифр, _ . -',
+    'Use 4–20 letters A–Z, digits, _ . -',
+  );
+
+  static String? nameIssue(String language, String name) {
+    if (unitNameOk(name)) return null;
+    if (name.trim().isEmpty) {
+      return localized(language, 'Введите имя аппарата.', 'Enter a unit name.');
+    }
+    if (name.trim().length < 4 || name.trim().length > 20) {
+      return localized(
+        language,
+        'Длина имени от 4 до 20 символов.',
+        'Use 4 to 20 characters.',
+      );
+    }
+    return localized(
+      language,
+      'Допустимы латинские буквы, цифры, _ . -',
+      'Use only letters A–Z, digits, _ . -',
+    );
+  }
 
   UnitFormProblem? problem(String language, String name) {
     final issue = nameIssue(language, name);

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../hive/hint.dart';
 import '../../locale/languages.dart';
@@ -7,106 +6,51 @@ import '../../navigation/pick.dart';
 import '../../units/unit.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
+import '../workspace/workspace_input.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 import 'unit_form_parts.dart';
-
-class UnitIdentityFields extends StatelessWidget {
-  const UnitIdentityFields({
-    required this.name,
-    required this.fields,
-    required this.enabled,
-    required this.language,
-    required this.onVisibility,
-    this.issue,
-    super.key,
-  });
-
-  final TextEditingController name;
-  final UnitFormFields fields;
-  final bool enabled;
-  final String language;
-  final ValueChanged<String>? onVisibility;
-  final String? issue;
-
-  @override
-  Widget build(BuildContext context) => DetailSection(
-    title: localized(language, 'Основное', 'General'),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        UnitNameField(
-          name: name,
-          enabled: enabled,
-          language: language,
-          issue: issue,
-        ),
-        if (onVisibility != null)
-          UnitVisibilityField(
-            visibility: fields.visibility,
-            language: language,
-            onChanged: enabled ? onVisibility : null,
-          ),
-      ],
-    ),
-  );
-}
 
 class UnitNameField extends StatelessWidget {
   const UnitNameField({
     required this.name,
     required this.enabled,
     required this.language,
-    this.issue,
     this.onChanged,
     this.onSave,
     this.height,
+    this.hint,
     super.key,
   });
 
   final TextEditingController name;
   final bool enabled;
   final String language;
-  final String? issue;
   final ValueChanged<String>? onChanged;
   final VoidCallback? onSave;
   final double? height;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
     final title = localized(language, 'Имя', 'Name');
-    final compact = height != null;
     return HintTarget(
       id: 'name',
       title: title,
       color: workspaceSecondary,
-      child: WorkspaceSurface(
-        child: SizedBox(
-          height: height,
-          child: TextField(
-            key: const ValueKey('unit-name'),
-            controller: name,
-            enabled: enabled,
-            textAlignVertical: compact ? TextAlignVertical.center : null,
-            onChanged: onChanged,
-            onSubmitted: onSave == null ? null : (_) => onSave!(),
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_.-]')),
-              LengthLimitingTextInputFormatter(20),
-            ],
-            decoration: InputDecoration(
-              labelText: compact ? null : title,
-              hintText: compact ? title : null,
-              errorText: issue,
-              isCollapsed: false,
-              isDense: compact,
-              contentPadding: compact
-                  ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
-                  : const EdgeInsets.all(12),
-              border: InputBorder.none,
-            ),
-          ),
+      child: SizedBox(
+        height: height,
+        child: TextField(
+          key: const ValueKey('unit-name'),
+          controller: name,
+          enabled: enabled,
+          textAlignVertical: TextAlignVertical.center,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.done,
+          onChanged: onChanged,
+          onSubmitted: onSave == null ? null : (_) => onSave!(),
+          decoration: workspaceInputDecoration(context, hint: hint ?? title),
         ),
       ),
     );
