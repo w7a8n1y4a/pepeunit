@@ -9,6 +9,7 @@ import 'alerts/notice.dart';
 import 'account/icon_file.dart';
 import 'account/identity.dart';
 import 'account/key_file_port.dart';
+import 'account/login_name.dart';
 import 'account/vault.dart';
 import 'account/vault_store.dart';
 import 'api/backend_version.dart';
@@ -57,6 +58,8 @@ class SyncReport {
 
   bool get empty => reached == 0 && problems.isEmpty;
 }
+
+enum _ProfileTransfer { send, receive, settings }
 
 /// One transfer keeps the values from before its first asynchronous operation.
 class _ProfileSync {
@@ -421,7 +424,7 @@ class AppModel extends ChangeNotifier {
   }
 
   Future<void> setLogin(String login) {
-    if (vault.login == login) return Future<void>.value();
+    if (vault.login == login) return _pending;
     vault.login = login;
     return _commit();
   }
@@ -2187,15 +2190,34 @@ class AppModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<SyncReport> saveProfileSettings(String login) async {
+    if (!vault.hasKey || profileLoading) return const SyncReport(0, []);
+    if (!loginStorable(login)) {
+      throw const LocalFailure(
+        'Проверьте логин в начале формы.',
+        'Check the login at the top of the form.',
+      );
+    }
+    final epoch = _targetEpoch;
+    final current = target;
+    await setLogin(login);
+    if (_disposed || epoch != _targetEpoch || !identical(current, target)) {
+      return const SyncReport(0, []);
+    }
+    return _transferProfile(_ProfileTransfer.settings);
+  }
+
   /// Pushes the local profile to the favorite instance at most once a minute.
-  Future<SyncReport> broadcast() => _transferProfile(send: true);
+  Future<SyncReport> broadcast() => _transferProfile(_ProfileTransfer.send);
 
   /// Copies the favorite instance's profile onto this device.
-  Future<SyncReport> recall() => _transferProfile(send: false);
+  Future<SyncReport> recall() => _transferProfile(_ProfileTransfer.receive);
 
-  Future<SyncReport> _transferProfile({required bool send}) async {
+  Future<SyncReport> _transferProfile(_ProfileTransfer action) async {
     if (!vault.hasKey) return const SyncReport(0, ['no-key']);
     final current = vault.target;
+    final send = action == _ProfileTransfer.send;
+    final receive = action == _ProfileTransfer.receive;
     if (current == null || (send && profileCooldownLeft != Duration.zero)) {
       return const SyncReport(0, []);
     }
@@ -2213,31 +2235,36 @@ class AppModel extends ChangeNotifier {
         vault.profileSentAt = DateTime.now().millisecondsSinceEpoch;
         await _commit();
         if (!active()) return const SyncReport(0, []);
-      } else {
+      } else if (receive) {
         profileLoadFailure = null;
       }
       final client = _clientFor(url);
       await _ensureTargetSession(current, client);
       if (!active()) return const SyncReport(0, []);
-      if (!send) return await _receiveProfile(current, client, profile);
+      if (receive) return await _receiveProfile(current, client, profile);
 
       final token = current.token!;
       final userUuid = current.userUuid!;
-      final png = iconBytes(profile.icon);
+      final png = send ? iconBytes(profile.icon) : null;
       final legacy = legacyProfile;
       final minutes = int.tryParse(profile.timeZone);
       final problems = <String>[];
-      Future<void> run(Future<void> job) async {
+      Future<void> run(String section, Future<void> job) async {
         try {
           await job;
         } catch (error) {
-          problems.add(_problem(host, error));
+          problems.add('$section — ${_problem(host, error)}');
         }
       }
 
       await Future.wait([
-        if (png != null) run(client.uploadIcon(token, userUuid, png)),
+        if (png != null)
+          run(
+            localized(profile.language, 'Аватар', 'Avatar'),
+            client.uploadIcon(token, userUuid, png),
+          ),
         run(
+          localized(profile.language, 'Профиль', 'Profile'),
           client.updateLogin(
             token,
             userUuid,
@@ -2250,7 +2277,10 @@ class AppModel extends ChangeNotifier {
                 : null,
           ),
         ),
-        run(client.updateNotificationSettings(token, profile.alerts.toPatch())),
+        run(
+          localized(profile.language, 'Уведомления', 'Notifications'),
+          client.updateNotificationSettings(token, profile.alerts.toPatch()),
+        ),
       ]);
       if (!active()) return const SyncReport(0, []);
       await _commit();

@@ -133,10 +133,10 @@ const screenTree = <ScreenNode>[
     need: ScreenNeed.signedIn,
   ),
   ScreenNode(
-    '/people#save',
+    '/people#profile-save',
     ScreenKind.cell,
-    'Сохранить логин',
-    'Save login',
+    'Сохранить настройки',
+    'Save settings',
     need: ScreenNeed.signedIn,
   ),
   ScreenNode(

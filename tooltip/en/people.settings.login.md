@@ -1,1 +1,1 @@
-Save the new login on your device, then use Profile sync to send it to your favorite instance.
+Enter your new login and select Save at the bottom of Settings to save it on this device and send it to your favorite instance.

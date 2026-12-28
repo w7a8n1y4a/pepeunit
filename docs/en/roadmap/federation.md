@@ -6,7 +6,7 @@ In 1.7.0, gRPC will replace [REST polling between instances](/development-pepeun
 
 ### Export
 
-The server returns an encrypted archive without keeping a copy. Each export key arrives in plain text in a personal notification and via Telegram if enabled. Export requires personal notifications.
+The server returns an encrypted archive without keeping a copy. Each export key appears in plain text in the result row of the private export notification. Users who link Telegram and enable notification copies also receive the key from the bot.
 
 **Archive contents**
 

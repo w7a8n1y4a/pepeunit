@@ -272,11 +272,8 @@ class _AlertsPageState extends State<AlertsPage> {
 
   Widget _noticeCard(AppModel model, Notice notice, int index) {
     final language = model.vault.language;
-    final showsKey = notice.exportKey != null;
-    final title = showsKey
-        ? 'Account Export Key'
-        : noticeTypeLabel(language, notice.type);
-    final summary = showsKey ? '' : noticeSummary(language, notice);
+    final title = noticeTypeLabel(language, notice.type);
+    final summary = noticeSummary(language, notice);
     final peer = notice.peer;
     final status = noticeStatusLabel(language, read: notice.isRead);
     final selected = notice.uuid == _open?.uuid;
@@ -440,7 +437,7 @@ class _AlertsPageState extends State<AlertsPage> {
                           hint: 'notification-links',
                           icon: Icons.link,
                           onPressed: () => context.push(
-                            notice.smallText == 'Pending'
+                            notice.isPendingLink
                                 ? '/links?status=Pending'
                                 : '/links',
                           ),

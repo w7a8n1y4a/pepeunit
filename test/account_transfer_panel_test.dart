@@ -72,7 +72,7 @@ void main() {
         http.Response.bytes(archive, 200);
     await tester.click(download);
     expect(files.saved, archive);
-    expect(find.textContaining('Account Export Key'), findsOneWidget);
+    expect(find.textContaining('Скопировать ключ'), findsOneWidget);
     files.nextPick = files.saved;
     await tester.click(pick);
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);

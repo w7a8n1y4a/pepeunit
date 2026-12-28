@@ -44,6 +44,21 @@ void main() {
     );
   });
 
+  test('localized server details keep the numeric error contract', () {
+    final missing = ApiException(
+      404,
+      '{"detail":"Пользователь не найден","error_code":933100}',
+    );
+    expect(missing.missingUser, isTrue);
+    const body =
+        '{"detail":[{"type":"error.933101","loc":["body","login"],'
+        '"msg":"Недопустимый логин"}]}';
+    expect(
+      describeFailure('HTTP 422 $body', 'en', names: _names),
+      errorTexts['en']!['USER_LOGIN_INVALID'],
+    );
+  });
+
   test('a code with no line falls back to the status and shows the code', () {
     final text = describeFailure(
       'HTTP 422 ${_body(999999)}',

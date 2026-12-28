@@ -73,11 +73,6 @@ String noticeTypeLabel(String language, String type) => switch (type) {
     'Обновление репозитория',
     'Repository update',
   ),
-  'UpdateUnitsFirmware' => localized(
-    language,
-    'Обновление прошивки аппаратов',
-    'Unit firmware updates',
-  ),
   'UpdateAllUnitsFirmware' => localized(
     language,
     'Обновление всех прошивок',
@@ -95,18 +90,18 @@ String noticeSummary(String language, Notice notice) =>
     switch ((notice.type, notice.smallText)) {
       ('FederationKeyMismatch', _) => [
         ?notice.peer?.url,
-        localized(
-          language,
-          'Сверьте отпечаток ключа с владельцем инстанса.',
-          'Verify the key fingerprint with the instance owner.',
-        ),
+        if (notice.smallText.isNotEmpty) notice.smallText,
       ].join(' · '),
-      ('FederationLink', 'Pending') => localized(
+      ('FederationLink', 'Pending') when notice.linkStatus == null => localized(
         language,
         'Ожидает подписи',
         'Awaiting signature',
       ),
-      ('FederationLink', 'Active') => localized(language, 'Активна', 'Active'),
+      ('FederationLink', 'Active') when notice.linkStatus == null => localized(
+        language,
+        'Активна',
+        'Active',
+      ),
       _ => notice.smallText,
     };
 
@@ -138,8 +133,6 @@ String noticeIcon(String type) {
       return 'assets/icons/actions/reload.svg';
     case 'UpdateRepo':
       return 'assets/icons/objects/repo.svg';
-    case 'UpdateUnitsFirmware':
-      return 'assets/icons/objects/rocket.svg';
     case 'UpdateAllUnitsFirmware':
       return 'assets/icons/actions/send.svg';
     case 'RebootInstance':

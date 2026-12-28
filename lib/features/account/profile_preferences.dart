@@ -133,7 +133,9 @@ class ProfileNotifications extends StatelessWidget {
 }
 
 class ProfileApplication extends StatelessWidget {
-  const ProfileApplication({super.key});
+  const ProfileApplication({this.enabled = true, super.key});
+
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -157,7 +159,7 @@ class ProfileApplication extends StatelessWidget {
           items: [
             for (final item in appLanguages) (item.code, item.nativeName),
           ],
-          onChanged: model.setLanguage,
+          onChanged: enabled ? model.setLanguage : null,
         ),
         const SizedBox(height: 4),
         Text(timeTitle),
@@ -171,17 +173,8 @@ class ProfileApplication extends StatelessWidget {
             for (final option in timeZones)
               (option.minutes, option.label(language)),
           ],
-          onChanged: model.setTimeZone,
+          onChanged: enabled ? model.setTimeZone : null,
         ),
-        if (!model.legacyProfile)
-          Text(
-            localized(
-              language,
-              'Изменения сохраняются на устройстве. Для синхронизации с избранным инстансом откройте «Обмен профилем» и нажмите «Отправить».',
-              'Changes are saved on this device. To sync with your favorite instance, open Profile sync and select Send.',
-            ),
-            style: const TextStyle(color: workspaceSecondary),
-          ),
         if (isNativeDesktop) ...[
           const SizedBox(height: 4),
           const _ShortcutEditor(),

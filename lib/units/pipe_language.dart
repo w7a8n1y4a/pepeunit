@@ -689,9 +689,10 @@ class PipeLanguage {
         return _line(group, 'policy_type') ?? line;
       }
       if (stage == 'filters') return _line(group, 'type_input_value') ?? line;
-      final fields = issue.message.startsWith('Slicing')
-          ? _textFields
-          : _numberFields;
+      final slicing =
+          issue.message.startsWith('Slicing') ||
+          issue.message.startsWith('Для среза');
+      final fields = slicing ? _textFields : _numberFields;
       for (final field in fields) {
         final row = _line(group, field);
         if (row != null) return row;

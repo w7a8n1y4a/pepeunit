@@ -108,6 +108,7 @@ void main() {
     final vault = Vault.fromJson({'timeZone': 'UTC', 'language': 'de'});
     expect(vault.timeZone, '0');
     expect(vault.language, 'ru');
+    expect(Vault.fresh().language, 'ru');
     expect(Vault.fresh().timeZone, '0');
   });
 
@@ -153,6 +154,8 @@ void main() {
     await model.adoptIdentity(Identity.generate());
     model.vault.login = 'pepe';
     await model.setLanguage('en');
+    expect((await store.read()).language, 'en');
+    expect(api.preferences, isEmpty);
     await model.setTimeZone(-570);
     model.vault.iconPng = base64.encode(Uint8List.fromList(const [1, 2, 3]));
     model.vault.alerts = const AlertPrefs(scheduled: false, time: '07:30');
@@ -196,6 +199,78 @@ void main() {
     expect(model.canSendProfile, isFalse);
   });
 
+  test('settings save all fields without re-uploading the avatar or using the manual cooldown', () async {
+    final api = _ProfileApi();
+    final store = MemoryVaultStore();
+    final origins = <String>[];
+    final model = AppModel(
+      store: store,
+      api: (origin) {
+        origins.add(origin);
+        return api;
+      },
+    );
+    addTearDown(model.dispose);
+    await model.adoptIdentity(Identity.generate());
+    model.vault.instances.addAll([
+      InstanceRecord(url: _other),
+      InstanceRecord(url: _favorite, active: true),
+    ]);
+    await model.setIcon(_png(192, 192));
+    expect((await model.broadcast()).reached, 1);
+    expect(model.canSendProfile, isFalse);
+    final sentAt = model.vault.profileSentAt;
+    await model.setLanguage('en');
+    await model.setTimeZone(345);
+    await model.setAlertTime('05:15');
+    await model.setTelegramAlerts(false);
+    await model.setDataPipeAlerts(false);
+    await model.setScheduledAlerts(false);
+    expect((await model.saveProfileSettings('pepe')).reached, 1);
+    final saved = await store.read();
+    expect(saved.login, 'pepe');
+    expect(saved.language, 'en');
+    expect(saved.timeZone, '345');
+    expect(saved.alerts.time, '05:15');
+    expect(saved.profileSentAt, sentAt);
+    expect(api.icons, hasLength(1));
+    expect(api.preferences.last, (language: 'en', timeZone: 345));
+    expect(
+      api.alerts.last,
+      const AlertPrefs(
+        scheduled: false,
+        time: '05:15',
+        dataPipe: false,
+        telegram: false,
+      ).toPatch(),
+    );
+    await model.setTimeZone(-570);
+    expect((await model.saveProfileSettings('pepe')).reached, 1);
+    expect(api.preferences.last, (language: 'en', timeZone: -570));
+    expect((await model.saveProfileSettings('')).reached, 1);
+    expect(api.logins.last, '');
+    expect(origins.toSet(), {originOf(_favorite)});
+    expect((await store.read()).login, '');
+  });
+
+  test('saving settings cannot send to a newly selected favorite', () async {
+    final api = _ProfileApi();
+    final store = MemoryVaultStore();
+    final model = AppModel(store: store, api: (_) => api);
+    addTearDown(model.dispose);
+    await model.adoptIdentity(Identity.generate());
+    final first = InstanceRecord(url: _favorite, active: true);
+    final second = InstanceRecord(url: _other);
+    model.vault.instances.addAll([first, second]);
+    final saving = model.saveProfileSettings('pepe');
+    first.active = false;
+    second.active = true;
+    expect((await saving).empty, isTrue);
+    expect((await store.read()).login, 'pepe');
+    expect(api.logins, isEmpty);
+    expect(api.alerts, isEmpty);
+  });
+
   test('profile sync keeps the login-only patch on 1.6', () async {
     final api = _LoginProfileApi();
     final model = AppModel(
@@ -212,6 +287,9 @@ void main() {
     expect((await model.broadcast()).reached, 1);
     expect(api.logins.single, 'local');
     expect(api.preferences.single, (language: null, timeZone: null));
+    expect((await model.saveProfileSettings('new-login')).reached, 1);
+    expect(api.logins.last, 'new-login');
+    expect(api.preferences.last, (language: null, timeZone: null));
     expect((await model.recall()).reached, 1);
     expect(model.vault.login, 'kept');
     expect(model.vault.language, 'en');
@@ -749,6 +827,11 @@ void main() {
       await tapVisible(save);
       expect(model.vault.login, 'pepe');
       expect((await store.read()).login, 'pepe');
+      expect(find.text('Настройки сохранены на устройстве.'), findsOneWidget);
+      expect(
+        tester.getRect(preferences).bottom,
+        lessThan(tester.getRect(save).top),
+      );
 
       await tester.enterText(login, 'pepe!');
       await tester.pump();
@@ -835,64 +918,103 @@ void main() {
     },
   );
 
-  testWidgets('the profile names the target and sends only a saved login', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final platform = tester.binding.platformDispatcher;
-    platform.defaultRouteNameTestValue = '/people';
-    addTearDown(platform.clearDefaultRouteNameTestValue);
-    final api = _ProfileApi();
-    final model = AppModel(
-      store: MemoryVaultStore(),
-      api: (_) => api,
-      hostedUrl: () async => null,
-    );
-    await model.load();
-    await model.adoptIdentity(Identity.generate());
-    model.vault.instances.add(
-      InstanceRecord(url: 'https://unit.pepeunit.com', active: true),
-    );
-    await tester.pumpWidget(
-      AppScope(model: model, child: const PepeunitApp(background: false)),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'settings save to the favorite before a separate full profile exchange',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final platform = tester.binding.platformDispatcher;
+      platform.defaultRouteNameTestValue = '/people';
+      addTearDown(platform.clearDefaultRouteNameTestValue);
+      final api = _ProfileApi();
+      final model = AppModel(
+        store: MemoryVaultStore(),
+        api: (_) => api,
+        hostedUrl: () async => null,
+      );
+      await model.load();
+      await model.adoptIdentity(Identity.generate());
+      model.vault.instances.add(
+        InstanceRecord(url: 'https://unit.pepeunit.com', active: true),
+      );
+      await tester.pumpWidget(
+        AppScope(model: model, child: const PepeunitApp(background: false)),
+      );
+      await tester.pumpAndSettle();
 
-    final login = find.byKey(const ValueKey('login-field'));
-    final send = find.widgetWithText(TextButton, 'Отправить');
-    final pull = find.widgetWithText(TextButton, 'Загрузить');
-    await _profileTab(tester, 'Настройки');
-    await tester.enterText(login, 'saved-login');
-    await _profileTab(tester, 'Обмен профилем');
-    expect(find.text('unit.pepeunit.com'), findsWidgets);
-    expect(tester.widget<TextButton>(send).onPressed, isNull);
-    expect(tester.widget<TextButton>(pull).onPressed, isNull);
-    await _profileTab(tester, 'Настройки');
-    expect(tester.widget<TextField>(login).controller!.text, 'saved-login');
-    await tester.tap(find.widgetWithText(TextButton, 'Сохранить'));
-    await tester.pumpAndSettle();
-    await _profileTab(tester, 'Обмен профилем');
-    await tester.tap(send);
-    await tester.pumpAndSettle();
-    expect(api.logins, ['saved-login']);
-    expect(api.preferences.single, (language: 'ru', timeZone: 0));
-    expect(tester.widget<TextButton>(send).onPressed, isNull);
+      final login = find.byKey(const ValueKey('login-field'));
+      final send = find.widgetWithText(TextButton, 'Отправить');
+      final pull = find.widgetWithText(TextButton, 'Загрузить');
+      await _profileTab(tester, 'Настройки');
+      await tester.enterText(login, 'saved-login');
+      await _profileTab(tester, 'Обмен профилем');
+      expect(find.text('unit.pepeunit.com'), findsWidgets);
+      expect(tester.widget<TextButton>(send).onPressed, isNull);
+      expect(tester.widget<TextButton>(pull).onPressed, isNull);
+      await _profileTab(tester, 'Настройки');
+      expect(tester.widget<TextField>(login).controller!.text, 'saved-login');
+      final save = find.byKey(const ValueKey('profile-save'));
+      Future<void> saveSettings() async {
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+      }
 
-    api.remoteLogin = 'remote-login';
-    api.remoteLanguage = 'en';
-    api.remoteTimeZone = 345;
-    await tester.tap(pull);
-    await tester.pumpAndSettle();
-    expect(find.text('Profile loaded from unit.pepeunit.com.'), findsOneWidget);
-    await _profileTab(tester, 'Settings');
-    expect(find.text('Kathmandu +5:45'), findsOneWidget);
-    expect(tester.widget<TextField>(login).controller!.text, 'remote-login');
-    expect(model.vault.login, 'remote-login');
-    expect(tester.takeException(), isNull);
-  });
+      await saveSettings();
+      expect(api.logins, ['saved-login']);
+      expect(api.preferences.single, (language: 'ru', timeZone: 0));
+      expect(api.alerts.single, const AlertPrefs().toPatch());
+      expect(
+        find.text('Настройки сохранены на устройстве и на unit.pepeunit.com.'),
+        findsOneWidget,
+      );
+      expect(tester.widget<CatalogButton>(save).onPressed, isNull);
+      final toggle = find.widgetWithText(WorkspaceSwitch, 'DataPipe');
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(api.alerts, hasLength(1));
+      expect(tester.widget<CatalogButton>(save).onPressed, isNotNull);
+      api.alertsError = ApiException(503, 'unavailable');
+      await saveSettings();
+      expect(find.textContaining('На устройстве сохранено.'), findsOneWidget);
+      expect(
+        find.textContaining('Уведомления — unit.pepeunit.com'),
+        findsOneWidget,
+      );
+      expect(tester.widget<CatalogButton>(save).onPressed, isNotNull);
+      api.alertsError = null;
+      await saveSettings();
+      expect(api.alerts.last['is_data_pipe_alert_enable'], isFalse);
+      expect(api.logins, hasLength(3));
+      expect(api.icons, isEmpty);
+      await _profileTab(tester, 'Обмен профилем');
+      expect(tester.widget<TextButton>(send).onPressed, isNotNull);
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(api.logins, hasLength(4));
+      expect(tester.widget<TextButton>(send).onPressed, isNull);
+
+      api.remoteLogin = 'remote-login';
+      api.remoteLanguage = 'en';
+      api.remoteTimeZone = 345;
+      await tester.tap(pull);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Profile loaded from unit.pepeunit.com.'),
+        findsOneWidget,
+      );
+      await _profileTab(tester, 'Settings');
+      expect(find.text('Kathmandu +5:45'), findsOneWidget);
+      expect(tester.widget<TextField>(login).controller!.text, 'remote-login');
+      expect(model.vault.login, 'remote-login');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'the old notification address reveals the same profile on a phone',
@@ -927,6 +1049,20 @@ void main() {
       expect(find.byType(ProfileApplication), findsOneWidget);
       expect(find.byType(ProfileNotifications), findsOneWidget);
       expect(find.byKey(const ValueKey('login-field')), findsOneWidget);
+      await tester.tap(
+        find.widgetWithText(WorkspaceSwitch, 'Ежедневные сводки'),
+      );
+      await tester.pumpAndSettle();
+      final save = find.byKey(const ValueKey('profile-save'));
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      expect(tester.widget<CatalogButton>(save).fullWidth, isTrue);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('Настройки сохранены на устройстве.'), findsOneWidget);
+      expect(model.vault.alerts.scheduled, isFalse);
+      await tester.ensureVisible(selector);
+      await tester.pumpAndSettle();
       await tester.tap(selector);
       await tester.pumpAndSettle();
       expect(find.text('Мониторинг'), findsNothing);
@@ -1045,6 +1181,7 @@ class _ProfileApi extends PepeunitApi {
   final preferences = <({String? language, int? timeZone})>[];
   final icons = <int>[];
   final alerts = <Map<String, Object?>>[];
+  Object? alertsError;
   String? remoteLogin = 'kept';
   String? remoteLanguage;
   int? remoteTimeZone;
@@ -1120,6 +1257,7 @@ class _ProfileApi extends PepeunitApi {
     Map<String, Object?> patch,
   ) async {
     alerts.add(patch);
+    if (alertsError case final error?) throw error;
   }
 }
 

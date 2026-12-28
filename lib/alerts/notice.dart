@@ -18,7 +18,6 @@ const noticeTypes = <String>[
   'ScanPeer',
   'UpdateAllRepos',
   'UpdateRepo',
-  'UpdateUnitsFirmware',
   'UpdateAllUnitsFirmware',
   'RebootInstance',
 ];
@@ -41,9 +40,9 @@ const _ownerTypes = <String>{
 
 /// Types this role can receive.
 ///
-/// A plain user gets summaries, data-pipe alerts, and the repo or firmware
-/// tasks they themselves start. Admin adds the instance commands. Owner adds
-/// reboot and resource limits. The backend only sends types the role can receive.
+/// A plain user gets summaries, data-pipe alerts, firmware failures and their
+/// own repository updates. Admin adds the instance commands. Owner adds reboot
+/// and resource limits.
 List<String> noticeTypesForRole(String? role, {bool federation = true}) {
   final staff = role == 'Admin' || role == 'Owner';
   final owner = role == 'Owner';
@@ -103,6 +102,7 @@ class Notice {
     this.bigText = '',
     this.unit,
     this.peer,
+    this.linkStatus,
   });
 
   final String uuid;
@@ -113,13 +113,17 @@ class Notice {
   final bool isRead;
   final ({String uuid, String name})? unit;
   final ({String url, String keyHash})? peer;
+  final String? linkStatus;
 
   final String bigText;
 
   bool get hasLog => type == 'IntegrationTests' && bigText.trim().isNotEmpty;
 
+  bool get isPendingLink =>
+      type == 'FederationLink' && (linkStatus ?? smallText) == 'Pending';
+
   static final _exportResult = RegExp(
-    r'^\| *Result *\| *([0-9a-fA-F]{64}) *\|$',
+    r'^\| *(?:Result|Результат) *\| *([0-9a-fA-F]{64}) *\|$',
     multiLine: true,
   );
 
@@ -142,6 +146,7 @@ class Notice {
       bigText: bigText,
       unit: unit,
       peer: peer,
+      linkStatus: linkStatus,
       isRead: isRead ?? this.isRead,
     );
   }
@@ -158,6 +163,11 @@ class Notice {
         {'url': final String url, 'instance_key_hash': final String hash}
             when json['type'] == 'FederationKeyMismatch' =>
           (url: url, keyHash: hash),
+        _ => null,
+      },
+      linkStatus: switch (json['data']) {
+        {'status': final String status} when json['type'] == 'FederationLink' =>
+          status,
         _ => null,
       },
       unit: switch (json['unit']) {

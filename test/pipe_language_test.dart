@@ -252,4 +252,22 @@ processing_policy:
     expect(line('ProcessingPolicy', 'Field required'), 8);
     expect(line('processing_policy', 'Invalid policy_type'), 9);
   });
+
+  test('localized slicing errors point to the same transformation', () {
+    const text = '''transformations:
+  round_decimal_point: 2
+  slice_start: 3
+''';
+    for (final message in [
+      'Slicing requires Text mode',
+      'Для среза нужен режим Text',
+    ]) {
+      final issue = PipeIssue(
+        stage: 'Transformations',
+        message: message,
+        code: 316138,
+      );
+      expect(_en.issueLine(text, issue), 3);
+    }
+  });
 }

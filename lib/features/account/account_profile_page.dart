@@ -48,7 +48,7 @@ enum ProfileSection {
   String label(String language) => localized(language, ru, en);
 }
 
-enum _ProfileAction { avatar, login, send, receive, download, signOut }
+enum _ProfileAction { avatar, settings, send, receive, download, signOut }
 
 enum ProfileSettingsAnchor { notifications, application }
 
@@ -72,10 +72,15 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
   ({_ProfileAction action, String text, bool ok, String? detail})? _feedback;
   String? _avatarProblem;
   Timer? _cooldown;
+  (String?, String, String, AlertPrefs)? _preferences;
 
-  bool get _dirty => _login.text != _savedLogin;
+  bool get _loginDirty => _login.text != _savedLogin;
   bool get _busy => _pending != null;
-  bool get _maySave => !_busy && _dirty && loginStorable(_login.text);
+  bool get _maySave =>
+      !_busy &&
+      !AppScope.of(context).profileLoading &&
+      loginStorable(_login.text) &&
+      !(_feedback?.action == _ProfileAction.settings && _feedback?.ok == true);
 
   @override
   void initState() {
@@ -116,8 +121,20 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     final model = AppScope.of(context);
     final login = model.vault.login;
     final identity = model.vault.publicKey;
+    final preferences = (
+      model.target?.url,
+      model.vault.language,
+      model.vault.timeZone,
+      model.vault.alerts,
+    );
+    if (preferences != _preferences ||
+        login != _savedLogin ||
+        identity != _identity) {
+      _preferences = preferences;
+      if (_feedback?.action == _ProfileAction.settings) _feedback = null;
+    }
     if (login != _savedLogin || identity != _identity) {
-      if (!_dirty || identity != _identity) _putLogin(login);
+      if (!_loginDirty || identity != _identity) _putLogin(login);
       _identity = identity;
       _savedLogin = login;
     }
@@ -225,7 +242,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 16,
                 children: [
-                  _identityPanel(language, inlineSave: bounds.maxWidth >= 396),
+                  _identityPanel(language),
                   ProfileNotifications(
                     key:
                         widget.settingsAnchor ==
@@ -235,12 +252,14 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                     enabled: !_busy,
                   ),
                   ProfileApplication(
+                    enabled: !_busy,
                     key:
                         widget.settingsAnchor ==
                             ProfileSettingsAnchor.application
                         ? _anchor
                         : null,
                   ),
+                  _settingsFooter(language, host),
                 ],
               ),
               ProfileSection.sync => _syncPanel(language, host),
@@ -353,9 +372,8 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
         ),
       );
 
-  Widget _identityPanel(String language, {required bool inlineSave}) {
+  Widget _identityPanel(String language) {
     final title = localized(language, 'Логин', 'Login');
-    final save = localized(language, 'Сохранить', 'Save');
     final reset = localized(language, 'Сбросить', 'Reset');
     final invalid = !loginStorable(_login.text);
     final input = HintTarget(
@@ -372,7 +390,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
           enableSuggestions: false,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) {
-            if (_maySave) _saveLogin();
+            if (_maySave) _saveSettings();
           },
           onChanged: (_) => setState(() => _feedback = null),
           decoration: workspaceInputDecoration(
@@ -386,13 +404,6 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
         ),
       ),
     );
-    final saveButton = _button(
-      save,
-      'save',
-      _maySave ? _saveLogin : null,
-      primary: true,
-      icon: _pending == _ProfileAction.login ? Icons.sync : Icons.check,
-    );
     return WorkspaceSurface(
       key: const ValueKey('profile-identity'),
       padding: const EdgeInsets.all(18),
@@ -401,26 +412,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
         spacing: 10,
         children: [
           Text(title, style: Theme.of(context).textTheme.titleLarge),
-          if (inlineSave)
-            Row(
-              spacing: 10,
-              children: [
-                Expanded(child: input),
-                saveButton,
-              ],
-            )
-          else
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [
-                input,
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: saveButton,
-                ),
-              ],
-            ),
+          input,
           if (invalid)
             Text(
               localized(
@@ -430,7 +422,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
               ),
               style: const TextStyle(color: errorColor),
             ),
-          if (_dirty)
+          if (_loginDirty)
             _button(
               reset,
               'profile-reset',
@@ -441,9 +433,73 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                     })
                   : null,
             ),
-          ?_feedbackFor(language, const {_ProfileAction.login}),
         ],
       ),
+    );
+  }
+
+  Widget _settingsFooter(String language, String? host) {
+    final model = AppScope.of(context);
+    String text(String ru, String en) => localized(language, ru, en);
+    final message = switch (host) {
+      null => text(
+        'Без избранного инстанса настройки сохранятся на устройстве.',
+        'Without a favorite instance, settings are saved on this device.',
+      ),
+      _ when model.profileLoading => text(
+        'Загружаем профиль с $host…',
+        'Loading your profile from $host…',
+      ),
+      _ when model.legacyProfile => text(
+        'На $host отправятся логин и уведомления. В версии 1.6 язык и часовой пояс остаются на устройстве.',
+        'Your login and notifications will sync to $host. With version 1.6, language and time zone stay on this device.',
+      ),
+      _ => text(
+        'Настройки сохранятся на устройстве и на $host.',
+        'Settings will be saved on this device and on $host.',
+      ),
+    };
+    final feedback = _feedbackFor(language, const {_ProfileAction.settings});
+    final validLogin = loginStorable(_login.text);
+    final info =
+        feedback ??
+        Text(
+          validLogin
+              ? message
+              : text(
+                  'Проверьте логин в начале формы.',
+                  'Check the login at the top of the form.',
+                ),
+          style: TextStyle(color: validLogin ? workspaceSecondary : errorColor),
+        );
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final narrow = bounds.maxWidth < 440;
+        final save = CatalogButton(
+          key: const ValueKey('profile-save'),
+          label: text('Сохранить', 'Save'),
+          hint: 'profile-save',
+          primary: true,
+          fullWidth: narrow,
+          busy: _pending == _ProfileAction.settings,
+          icon: Icons.check,
+          onPressed: _maySave ? _saveSettings : null,
+        );
+        if (narrow) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [info, save],
+          );
+        }
+        return Row(
+          spacing: 16,
+          children: [
+            Expanded(child: info),
+            save,
+          ],
+        );
+      },
     );
   }
 
@@ -451,7 +507,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     final model = AppScope.of(context);
     final cooldown = model.profileCooldownLeft;
     final canTransfer =
-        !_busy && !_dirty && !model.profileLoading && host != null;
+        !_busy && !_loginDirty && !model.profileLoading && host != null;
     final feedback = _feedbackFor(language, const {
       _ProfileAction.send,
       _ProfileAction.receive,
@@ -518,7 +574,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
             detail: model.profileLoadFailure,
             copyLabel: text('Скопировать', 'Copy'),
           ),
-        if (_dirty)
+        if (_loginDirty)
           Text(
             text(
               'Сохраните или сбросьте изменения логина в настройках.',
@@ -578,26 +634,58 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     );
   }
 
-  Future<void> _saveLogin() async {
+  Future<void> _saveSettings() async {
     if (!_maySave) return;
     final model = AppScope.of(context);
-    final language = model.vault.language;
-    await _run(_ProfileAction.login, () async {
-      await model.setLogin(_login.text);
-      _showFeedback(
-        localized(
-          language,
-          'Логин сохранён на устройстве.',
-          'Login saved on this device.',
-        ),
-        ok: true,
-      );
+    final target = model.target;
+    final host = target == null ? null : instanceHost(target.url);
+    final identity = model.vault.publicKey;
+    await _run(_ProfileAction.settings, () async {
+      final report = await model.saveProfileSettings(_login.text);
+      if (!mounted ||
+          identity != model.vault.publicKey ||
+          !identical(target, model.target)) {
+        return;
+      }
+      _savedLogin = model.vault.login;
+      String text(String ru, String en) =>
+          localized(model.vault.language, ru, en);
+      if (host == null) {
+        _showFeedback(
+          text(
+            'Настройки сохранены на устройстве.',
+            'Settings saved on this device.',
+          ),
+          ok: true,
+        );
+      } else if (report.reached == 0) {
+        final warning = text(
+          'На устройстве сохранено. Не удалось синхронизировать все настройки с $host. Нажмите «Сохранить» ещё раз.',
+          'Saved on this device. Some settings could not sync to $host. Select Save to retry.',
+        );
+        _showFeedback([warning, ...report.problems].join('\n'), ok: false);
+      } else {
+        _showFeedback(
+          model.legacyProfile
+              ? text(
+                  'Настройки сохранены на устройстве. Логин и уведомления отправлены на $host.',
+                  'Settings saved on this device. Login and notifications sent to $host.',
+                )
+              : text(
+                  'Настройки сохранены на устройстве и на $host.',
+                  'Settings saved on this device and on $host.',
+                ),
+          ok: true,
+        );
+      }
     });
   }
 
   Future<void> _transfer(bool send, String host) async {
     final model = AppScope.of(context);
-    if (_dirty || model.target == null || (send && !model.canSendProfile)) {
+    if (_loginDirty ||
+        model.target == null ||
+        (send && !model.canSendProfile)) {
       return;
     }
     await _run(send ? _ProfileAction.send : _ProfileAction.receive, () async {

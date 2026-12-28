@@ -49,8 +49,8 @@ class _TransferState extends State<AccountTransferPanel> {
             setState(
               () => _message = localized(
                 language,
-                'Архив сохранён. Откройте уведомление «Account Export Key» и нажмите «Скопировать ключ».',
-                'Archive saved. Open the “Account Export Key” notification and select “Copy key”.',
+                'Архив сохранён. Откройте уведомление об экспорте аккаунта и нажмите «Скопировать ключ».',
+                'Archive saved. Open the account export notification and select “Copy key”.',
               ),
             );
           }

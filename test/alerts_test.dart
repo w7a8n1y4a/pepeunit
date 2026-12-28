@@ -26,7 +26,6 @@ void main() {
       'ExportAccount',
       'ImportAccount',
       'UpdateRepo',
-      'UpdateUnitsFirmware',
     ]);
     expect(noticeTypesForRole('Admin'), [
       'InstanceDailyState',
@@ -41,7 +40,6 @@ void main() {
       'ScanPeer',
       'UpdateAllRepos',
       'UpdateRepo',
-      'UpdateUnitsFirmware',
       'UpdateAllUnitsFirmware',
     ]);
     expect(noticeTypesForRole('Owner'), [
@@ -54,16 +52,36 @@ void main() {
     expect(noticeTypesForRole(null), noticeTypesForRole('User'));
   });
 
+  test(
+    'notice requests discard stale types and keep selected alerts',
+    () async {
+      final api = _NoticeApi();
+      final model = await _signedIn(api);
+      addTearDown(model.dispose);
+      model.noticeQuery
+        ..tuned = true
+        ..types.addAll(['RetiredOperation', 'FirmwareUpdateFailed']);
+
+      await model.listNotices(offset: 0, limit: 10);
+
+      expect(api.requests.single.types, ['FirmwareUpdateFailed']);
+      expect(model.noticeQuery.types, {'FirmwareUpdateFailed'});
+      expect(model.toggleNoticeType('RetiredOperation'), isFalse);
+    },
+  );
+
   test('a key mismatch names the peer only for the owner on 1.7', () {
     const type = 'FederationKeyMismatch';
+    const text = 'Ключ инстанса изменился. Сверьте отпечаток с владельцем.';
     final alert = Notice.fromJson({
       'type': type,
-      'small_text': 'Federation key mismatch',
+      'small_text': text,
       'data': {'url': 'https://other.example', 'instance_key_hash': 'a' * 64},
     }).copyWith(isRead: true);
     expect(alert.peer?.keyHash, 'a' * 64);
     expect(noticeSummary('ru', alert), contains('https://other.example'));
-    expect(noticeSummary('en', alert), contains('fingerprint'));
+    expect(noticeSummary('en', alert), contains(text));
+    expect(noticeSummary('en', alert), noticeSummary('ru', alert));
     expect(
       noticeTypesForRole('Owner', federation: false),
       isNot(contains(type)),
@@ -71,6 +89,28 @@ void main() {
     expect(noticeTypesForRole('Owner'), contains(type));
     expect(noticeTypesForRole('Admin'), isNot(contains(type)));
   });
+
+  test(
+    'link navigation follows the status regardless of the message language',
+    () {
+      Notice link(String text, [String? status]) {
+        final json = jsonEncode({
+          'type': 'FederationLink',
+          'small_text': text,
+          if (status != null) 'data': {'status': status},
+        });
+        return SseBuffer().add('data: $json\n\n').single.copyWith(isRead: true);
+      }
+
+      final pending = link('Ожидает подписи', 'Pending');
+      expect(pending.isPendingLink, isTrue);
+      expect(noticeSummary('en', pending), 'Ожидает подписи');
+      expect(noticeSummary('ru', link('Active', 'Active')), 'Active');
+      expect(link('Активна', 'Active').isPendingLink, isFalse);
+      expect(link('Pending').isPendingLink, isTrue);
+      expect(noticeSummary('ru', link('Pending')), 'Ожидает подписи');
+    },
+  );
 
   test('notice time is month.day hour:minute in the client zone', () {
     expect(noticeWhen('2026-10-30T12:04:00Z', '180'), '10.30 15:04');
@@ -360,10 +400,18 @@ void main() {
       () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
     );
     final key = 'aF' * 32;
-    final border = '+--------+${'-' * 66}+';
+    final border = '+----------+${'-' * 66}+';
     final exported =
-        '$border\n|                          Account Export Key                               |\n'
-        '$border\n| Result | $key |\n$border';
+        '$border\n| Export Account |\n$border\n'
+        '| Status   | Success |\n'
+        '| Started  | 2026-12-28T07:15:00Z |\n'
+        '| Finished | 2026-12-28T07:15:01Z |\n'
+        '| Result   | $key |\n$border';
+    final ruKey = '1c' * 32;
+    final russian =
+        '$border\n| Экспорт аккаунта |\n$border\n'
+        '| Статус    | Успешно |\n'
+        '| Результат | $ruKey |\n$border';
     const failed =
         '| Status | Error |\n| Result | owner/repo.git, tag v1.0 — Repository tag is no longer available |';
     final api =
@@ -371,8 +419,16 @@ void main() {
             notice: Notice.fromJson({
               'uuid': 'export',
               'type': 'ExportAccount',
-              'small_text': 'Account Export Key',
+              'small_text': 'ExportAccount: Success',
               'table_text': exported,
+            }),
+          )
+          ..rows.add(
+            Notice.fromJson({
+              'uuid': 'export-ru',
+              'type': 'ExportAccount',
+              'small_text': 'Экспорт аккаунта: Успешно',
+              'table_text': russian,
             }),
           )
           ..rows.add(
@@ -391,8 +447,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Account Export Key'), findsOneWidget);
-    expect(find.text('Экспорт аккаунта'), findsNothing);
+    expect(find.text('Экспорт аккаунта'), findsNWidgets(2));
+    expect(find.text('ExportAccount: Success'), findsOneWidget);
+    expect(find.textContaining(key), findsNothing);
+    expect(find.textContaining(ruKey), findsNothing);
     await tester.tap(find.byKey(const ValueKey('notice:export')));
     await tester.pumpAndSettle();
     expect(find.text(exported), findsOneWidget);
@@ -400,29 +458,47 @@ void main() {
     await tester.tap(find.text('Скопировать ключ'));
     await tester.pumpAndSettle();
     expect(copied, key);
+    await model.setLanguage('en');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Экспорт аккаунта: Успешно'));
+    await tester.pumpAndSettle();
+    expect(find.text(russian), findsOneWidget);
+    await tester.tap(find.text('Copy key'));
+    await tester.pumpAndSettle();
+    expect(copied, ruKey);
     await tester.tap(find.byKey(const ValueKey('notice:import')));
     await tester.pumpAndSettle();
     expect(find.text(failed), findsOneWidget);
-    expect(find.text('Скопировать ключ'), findsNothing);
-    await tester.tap(find.text('Скопировать'));
+    expect(find.text('Copy key'), findsNothing);
+    await tester.tap(find.text('Copy'));
     await tester.pumpAndSettle();
     expect(copied, failed);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('legacy export keys hide the archive name', (tester) async {
+  testWidgets('older export notices expose keys without archive names', (
+    tester,
+  ) async {
     final key = 'b7' * 32;
-    final model = await _signedIn(
-      _NoticeApi(
-        notice: Notice.fromJson({
-          'uuid': 'legacy',
-          'type': 'ExportAccount',
-          'small_text': 'Account export key',
-          'table_text': '| Archive | old.cms |\n| Key | $key |',
-          'big_text': 'old.cms\n$key',
-        }),
-      ),
+    final oldTable = '| Account Export Key |\n| Result | $key |';
+    final api = _NoticeApi(
+      notice: Notice.fromJson({
+        'uuid': 'legacy',
+        'type': 'ExportAccount',
+        'small_text': 'Account export key',
+        'table_text': '| Archive | old.cms |\n| Key | $key |',
+        'big_text': 'old.cms\n$key',
+      }),
     );
+    api.rows.add(
+      Notice.fromJson({
+        'uuid': 'result',
+        'type': 'ExportAccount',
+        'small_text': 'Account Export Key',
+        'table_text': oldTable,
+      }),
+    );
+    final model = await _signedIn(api);
     await tester.pumpWidget(
       AppScope(
         model: model,
@@ -432,9 +508,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('notice:legacy')));
     await tester.pumpAndSettle();
-    expect(find.text('Account Export Key'), findsOneWidget);
     expect(find.textContaining('old.cms'), findsNothing);
     expect(find.text(key), findsOneWidget);
+    expect(find.text('Скопировать ключ'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('notice:result')));
+    await tester.pumpAndSettle();
+    expect(find.text(oldTable), findsOneWidget);
     expect(find.text('Скопировать ключ'), findsOneWidget);
   });
 

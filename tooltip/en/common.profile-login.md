@@ -1,1 +1,1 @@
-Your login helps others find you. Choose Save to apply the new name on this device.
+Your login helps others find you. Select Save at the bottom of Settings to send your new login to your favorite instance.
