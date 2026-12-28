@@ -59,6 +59,7 @@ extension MigrationApi on PepeunitApi {
     String uuid,
     Uint8List file,
   ) async {
+    validateEnvironmentUpload(file);
     final request = http.Request('POST', _uri('/units/$uuid/env/override'))
       ..followRedirects = false
       ..headers['x-auth-token'] = token

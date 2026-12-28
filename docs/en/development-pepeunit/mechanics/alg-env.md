@@ -12,7 +12,7 @@ The server determines the [selected tag](/development-pepeunit/mechanics/update-
 
 ## Editor template
 
-The creator receives JSON with every `env` key for the selected tag. When neither a value nor a `default` is available, the editor shows `null` for a `nullable: true` field, an empty string for other string fields, and `null` as a placeholder for other types. Names beginning with `PUC_` follow the same rules as other user-defined keys.
+The [.env editor](/user/unit/create-physic-unit#environment-variables) shows the creator every `env` key for the selected tag. When neither a value nor a `default` is available, the editor shows `KEY=null` for a `nullable: true` field, `KEY=` for other string fields, and `KEY=null` as a placeholder for other types. Names beginning with `PUC_` follow the same rules as other user-defined keys.
 
 ## Validation
 

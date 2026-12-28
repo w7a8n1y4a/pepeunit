@@ -9,6 +9,7 @@ import '../../hive/hex_scene.dart';
 import '../../locale/languages.dart';
 import '../../registry/repo.dart';
 import '../../units/code_format.dart';
+import '../../units/environment.dart';
 import '../../units/unit.dart';
 import '../../units/unit_read.dart';
 import '../code/code_highlight.dart';
@@ -286,7 +287,7 @@ class _UnitStoragePanelState extends State<UnitStoragePanel>
   }
 }
 
-/// JSON editor for the unit environment.
+/// The editable template can still contain unset required fields.
 class UnitEnvPanel extends StatefulWidget {
   const UnitEnvPanel({
     required this.uuid,
@@ -304,10 +305,9 @@ class UnitEnvPanel extends StatefulWidget {
 }
 
 class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
-  final _text = CodeController(language: CodeLanguage.json);
+  final _text = CodeController(language: CodeLanguage.dotenv);
   String _baseline = '';
-  bool _loaded = false;
-  bool _hasEmptySettings = false;
+  UnitEnvironment? _template;
   num? _maxChars;
   EnvNote? _issue;
 
@@ -333,7 +333,7 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
     final problem = _issue?.text ?? failure;
     final maxChars = _maxChars;
     final hints = [
-      if (_hasEmptySettings)
+      if (_template?.hasEmptySettings == true)
         localized(
           language,
           'Заполните обязательные поля по манифесту.',
@@ -369,7 +369,7 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
           label: localized(language, 'Сохранить', 'Save'),
           font: font,
           color: unitAddColor,
-          enabled: _loaded && !loading && pending == null,
+          enabled: _template != null && !loading && pending == null,
           busy: pending == 'save',
           onTap: _save,
           hint: 'button-env-save',
@@ -378,7 +378,7 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
           label: localized(language, 'Сброс', 'Reset'),
           font: font,
           color: accessColor,
-          enabled: _loaded && !loading && pending == null,
+          enabled: _template != null && !loading && pending == null,
           busy: pending == 'reset',
           onTap: _reset,
           hint: 'button-env-reset',
@@ -388,7 +388,7 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
         controller: _text,
         layout: layout!,
         errorLine: _issue?.line,
-        readOnly: !_loaded || loading || pending == 'reset',
+        readOnly: _template == null || loading || pending == 'reset',
         onChanged: () => setState(() {
           _issue = null;
           failure = null;
@@ -401,18 +401,14 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
     if (!loading) setState(() => loading = true);
     final env = await ask((model) => model.unitEnv(widget.uuid));
     if (env == null) return;
-    final pretty = envText(env);
     _text.value = TextEditingValue(
-      text: pretty,
-      selection: TextSelection.collapsed(offset: pretty.length),
+      text: env.text,
+      selection: const TextSelection.collapsed(offset: 0),
     );
     setState(() {
-      _baseline = pretty;
-      _loaded = true;
+      _baseline = env.text;
+      _template = env;
       _issue = null;
-      _hasEmptySettings = env.values.any(
-        (value) => value == null || value == '',
-      );
       failure = null;
     });
     final maxChars =
@@ -425,25 +421,31 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
   }
 
   Future<void> _save() async {
-    if (!_loaded || loading || pending != null) return;
+    final template = _template;
+    if (template == null || loading || pending != null) return;
     final language = AppScope.of(context).vault.language;
     final draft = _text.text;
-    final syntax = envIssue(language, draft);
-    if (syntax != null) {
-      setState(() => _issue = syntax);
+    final UnitEnvironment env;
+    try {
+      env = template.edit(draft);
+    } on EnvSyntax catch (error) {
+      setState(
+        () => _issue = EnvNote(
+          line: error.line,
+          text: localized(language, error.ru, error.en),
+        ),
+      );
       return;
     }
-    final env = envObject(draft);
-    if (env == null) return;
     final model = AppScope.of(context);
     EnvNote? issue;
-    Map<String, Object?>? stored;
+    UnitEnvironment? stored;
     final completed = await work('save', () async {
       setState(() => _issue = null);
       try {
         await model.setUnitEnv(widget.uuid, env);
       } on ApiException catch (error) {
-        issue = envServerIssue(language, error.body);
+        issue = envServerIssue(language, error.body, env.lines);
         if (issue == null) rethrow;
         return;
       }
@@ -455,14 +457,15 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
         if (_text.text == draft) _issue = issue;
       } else {
         final saved = stored ?? env;
+        _template = saved;
         final identicalValues =
-            env.length == saved.length &&
-            saved.entries.every(
+            env.values.length == saved.values.length &&
+            saved.values.entries.every(
               (entry) =>
-                  env.containsKey(entry.key) &&
-                  jsonEncode(env[entry.key]) == jsonEncode(entry.value),
+                  env.values.containsKey(entry.key) &&
+                  jsonEncode(env.values[entry.key]) == jsonEncode(entry.value),
             );
-        _baseline = identicalValues ? draft : envText(saved);
+        _baseline = identicalValues ? draft : saved.text;
         if (_text.text == draft && !identicalValues) {
           final selection = _text.selection;
           final end = _baseline.length;
@@ -474,9 +477,6 @@ class _UnitEnvPanelState extends State<UnitEnvPanel> with CodePanelState {
             ),
           );
         }
-        _hasEmptySettings = saved.values.any(
-          (value) => value == null || value == '',
-        );
       }
     });
   }

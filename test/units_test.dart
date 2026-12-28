@@ -22,6 +22,7 @@ import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/main.dart';
 import 'package:pepeunit_client/registry/repo.dart';
+import 'package:pepeunit_client/units/environment.dart';
 import 'package:pepeunit_client/units/json_syntax.dart';
 import 'package:pepeunit_client/units/unit.dart';
 import 'package:pepeunit_client/units/unit_overview.dart';
@@ -340,13 +341,11 @@ void main() {
     expect(presentStorage(note), 'hello from pepeunit');
     expect(presentStorage('plain text'), 'plain text');
 
-    final broken = envIssue('ru', '{\n  "DELAY":\n}');
-    expect(broken!.line, 2);
-    expect(broken.text, contains('DELAY'));
-    final later = envIssue('ru', '{\n    "a": 1,\n    "b": 2\n    "c": 3\n}');
-    expect(later!.line, 3);
-    expect(envIssue('ru', '{\n    "name": "ab')!.line, 2);
-    expect(envIssue('ru', '{\n    "DELAY": 1\n}'), isNull);
+    expect(UnitEnvironment.parse('DELAY=1').values, {'DELAY': 1});
+    expect(
+      () => UnitEnvironment.parse('{"DELAY":1}'),
+      throwsA(isA<EnvSyntax>()),
+    );
 
     expect(unitCommandLabel('ru', 'EnvUpdate'), 'Обновить окружение');
     expect(unitCommandLabel('ru', 'LogSync'), 'Синхронизировать логи');
@@ -382,28 +381,19 @@ void main() {
     expect(unitGlance(unit, 'ru'), ['RAM 12 КБ', 'Flash 2.8 МБ', '80 МГц']);
   });
 
-  test('env syntax points to the line with a missing separator or value', () {
+  test('nested JSON locates a missing separator or value', () {
     const missingComma = '{\n  "LABEL": "🌡",\n  "PORT": 42\n  "PERIOD": 15\n}';
     expect(
       jsonSyntaxIssue(missingComma)?.offset,
       missingComma.indexOf('42') + 1,
     );
-    expect(envIssue('ru', missingComma)?.line, 3);
-    expect(
-      envIssue('ru', missingComma)?.text,
-      contains('ключ PORT: ожидалась запятая'),
-    );
-
     const missingValue = '{\n  "PORT": 42,\n  "PERIOD":\n}';
     expect(jsonSyntaxIssue(missingValue)?.offset, missingValue.indexOf('}'));
-    expect(envIssue('ru', missingValue)?.line, 3);
-    expect(envIssue('ru', missingValue)?.text, contains('PERIOD'));
-
     const nested = '{"items": [1,\n  {"name": "x",\n   "value": -2.1e-4}\n]}';
     expect(jsonSyntaxIssue(nested), isNull);
   });
 
-  testWidgets('environment line numbers cover the closing brace', (
+  testWidgets('environment line numbers cover the last assignment', (
     tester,
   ) async {
     final font = FontLoader('JetBrains Mono')
@@ -463,7 +453,7 @@ void main() {
     seek(tester.renderObject(find.byType(TextField)));
     final origin = editable!.localToGlobal(Offset.zero);
     final caret = editable!.getLocalRectForCaret(
-      TextPosition(offset: text.lastIndexOf('}')),
+      TextPosition(offset: text.length),
     );
     final number = tester.renderObject<RenderBox>(find.text('${lines.length}'));
     final top = number.localToGlobal(Offset.zero);
@@ -508,7 +498,8 @@ void main() {
     final editor = find.byType(TextField);
     expect(editor, findsOneWidget);
     expect(
-      envObject(tester.widget<TextField>(editor).controller!.text),
+      UnitEnvironment.parse(tester.widget<TextField>(editor).controller!.text)
+          .values,
       template,
     );
     expect(find.textContaining('Заполните обязательные поля'), findsOneWidget);
@@ -518,7 +509,11 @@ void main() {
     );
     expect(find.text('unit.yml · env'), findsNothing);
 
-    const broken = '{\n  "DELAY_PUB_MSG":\n}';
+    expect(
+      tester.widget<TextField>(editor).controller!.text,
+      'DELAY_PUB_MSG=1\nPUC_WIFI_SSID=\nPUC_WIFI_PASS="saved password"\nPUC_TLS_CA=null',
+    );
+    const broken = 'DELAY_PUB_MSG=1\nPUC_WIFI_PASS="unclosed';
     await tester.enterText(editor, broken);
     await tester.pump(const Duration(milliseconds: 800));
     expect(api.envWrites, 0);
@@ -528,7 +523,7 @@ void main() {
     expect(api.envWrites, 0);
     expect(find.textContaining('Строка 2'), findsOneWidget);
 
-    final rejected = envText({...template, 'DELAY_PUB_MSG': 80});
+    final rejected = '# comment\n\nDELAY_PUB_MSG=80\nPUC_WIFI_SSID=Office';
     await tester.enterText(editor, rejected);
     await tester.pump();
     expect(find.textContaining('Строка 2'), findsNothing);
@@ -542,17 +537,22 @@ void main() {
     expect(api.envWrites, 1);
     expect(find.textContaining('DELAY_PUB_MSG — Получено 80'), findsOneWidget);
     expect(find.textContaining('1–60'), findsOneWidget);
+    expect(find.textContaining('Строка 3'), findsOneWidget);
     expect(tester.widget<TextField>(editor).controller!.text, rejected);
 
     final settings = {...template, 'PUC_WIFI_SSID': 'Office Wi-Fi'};
     api.envError = null;
-    await tester.enterText(editor, envText(settings));
+    await tester.enterText(
+      editor,
+      UnitEnvironment.read(jsonEncode(settings)).text,
+    );
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
     expect(api.savedEnv, settings);
     expect(api.envWrites, 2);
     expect(
-      envObject(tester.widget<TextField>(editor).controller!.text),
+      UnitEnvironment.parse(tester.widget<TextField>(editor).controller!.text)
+          .values,
       settings,
     );
     expect(tester.takeException(), isNull);
@@ -596,7 +596,7 @@ void main() {
     final controller = tester.widget<TextField>(editor).controller!;
     controller.selection = const TextSelection(baseOffset: 0, extentOffset: 1);
     await tester.pump();
-    expect(selected, '{');
+    expect(selected, 'D');
     final start = tester.getTopLeft(editor) + const Offset(4, 5);
     await tester.tapAt(
       start,
@@ -604,7 +604,7 @@ void main() {
       buttons: kMiddleMouseButton,
     );
     await tester.pump();
-    expect(controller.text, startsWith('{primary\n'));
+    expect(controller.text, startsWith('DprimaryELAY_PUB_MSG='));
     expect(api.envWrites, 0);
   }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 
@@ -864,19 +864,21 @@ class _UnitsApi extends PepeunitApi {
   Future<num> unitEnvMaxChars(String token, String uuid) async => 2048;
 
   @override
-  Future<Map<String, Object?>> unitEnv(String token, String uuid) async {
-    return savedEnv ?? env ?? {'DELAY_PUB_MSG': 1};
+  Future<UnitEnvironment> unitEnv(String token, String uuid) async {
+    return UnitEnvironment.read(
+      jsonEncode(savedEnv ?? env ?? {'DELAY_PUB_MSG': 1}),
+    );
   }
 
   @override
   Future<void> setUnitEnv(
     String token,
     String uuid,
-    Map<String, Object?> env,
+    UnitEnvironment env,
   ) async {
     envWrites++;
     if (envError case final error?) throw error;
-    savedEnv = env;
+    savedEnv = env.values;
   }
 
   @override

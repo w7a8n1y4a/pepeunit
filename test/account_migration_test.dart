@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:pepeunit_client/alerts/notice.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/units/unit.dart';
+import 'package:pepeunit_client/locale/failure.dart';
 
 void main() {
   const origin = 'https://source.example';
@@ -85,7 +86,9 @@ void main() {
 
   test('unit override keeps .env bytes and can be cancelled', () async {
     final env = Uint8List.fromList(
-      utf8.encode('PU_DOMAIN=target.example\nLABEL="Лампа"\n'),
+      utf8.encode(
+        'PU_DOMAIN=target.example\nPU_AUTH_TOKEN=example\nPU_TAG_VERSION=v1.7.0\nLABEL=Лампа\n',
+      ),
     );
     final calls = <String>[];
     final api = PepeunitApi(
@@ -98,10 +101,28 @@ void main() {
         expect(request.followRedirects, isFalse);
         expect(request.headers['x-auth-token'], token);
         calls.add(request.method);
-        if (request.method == 'POST') expect(request.bodyBytes, env);
+        if (request.method == 'POST') {
+          expect(request.headers['content-type'], 'text/plain; charset=utf-8');
+          expect(request.bodyBytes, env);
+        }
         return http.Response('', 204);
       }),
     );
+    for (final invalid in [
+      Uint8List(0),
+      Uint8List.fromList([0xff, 0x00]),
+      utf8.encode('PU_DOMAIN=target.example\n'),
+      utf8.encode('{"PU_DOMAIN":"target.example"}'),
+      utf8.encode('${utf8.decode(env)}PU_DOMAIN=twice.example\n'),
+      utf8.encode('${utf8.decode(env)}# not an installation file\n'),
+      utf8.encode('${utf8.decode(env)}BROKEN="\n'),
+    ]) {
+      await expectLater(
+        api.putEnvironmentOverride(token, 'unit', invalid),
+        throwsA(isA<LocalFailure>()),
+      );
+    }
+    expect(calls, isEmpty);
     await api.putEnvironmentOverride(token, 'unit', env);
     await api.cancelEnvironmentOverride(token, 'unit');
     expect(calls, ['POST', 'DELETE']);

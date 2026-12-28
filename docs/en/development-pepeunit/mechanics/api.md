@@ -19,7 +19,7 @@ Use `Content-Type: application/json` for JSON bodies. Lists with `offset` and `l
 | `POST /units/{uuid}/dashboard` | Create an editable dashboard from an owned Unit's selected manifest when DataPipe is enabled |
 | `POST /dashboards/import` | Create a dashboard from an imported configuration |
 | `GET /units/{uuid}/topics` | Download the `io_topics.yml` map with addresses and QoS |
-| `GET /units/{uuid}/env`, `PATCH /units/{uuid}/env`, `GET /units/{uuid}/env/max-size` | Use the typed environment. The creator reads JSON and saves values. The Unit receives text in the `.env` format |
+| `GET /units/{uuid}/env`, `PATCH /units/{uuid}/env`, `GET /units/{uuid}/env/max-size` | [Unit environment](/developer/files/struct-env-json). The creator edits a `.env` template and the Unit receives the validated file. Older clients can use JSON |
 | `POST /units/{uuid}/firmware/preview` | Preview a version change by branch and tag |
 | `GET /unit-io/{uuid}/schema` | Read the declaration (`yaml`) and message type (`value_type_yaml`) for a visible topic from the selected version's manifest |
 | `POST /unit-io/{uuid}/messages/validate`, `POST /unit-io/{uuid}/messages` | Check the input contract and publish without writing the stored value |

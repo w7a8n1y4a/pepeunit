@@ -40,6 +40,7 @@ import 'locale/languages.dart';
 import 'locale/time_zones.dart';
 import 'registry/registry_view.dart';
 import 'registry/repo.dart';
+import 'units/environment.dart';
 import 'units/manifest.dart';
 import 'units/unit.dart';
 import 'units/unit_overview.dart';
@@ -1128,13 +1129,12 @@ class AppModel extends ChangeNotifier {
 
   Future<void> deleteUnit(String uuid) => _api.deleteUnit(_token, uuid);
 
-  Future<Map<String, Object?>> unitEnv(String uuid) =>
-      _api.unitEnv(_token, uuid);
+  Future<UnitEnvironment> unitEnv(String uuid) => _api.unitEnv(_token, uuid);
 
   Future<num> unitEnvMaxChars(String uuid) =>
       _api.unitEnvMaxChars(_token, uuid);
 
-  Future<void> setUnitEnv(String uuid, Map<String, Object?> env) =>
+  Future<void> setUnitEnv(String uuid, UnitEnvironment env) =>
       _api.setUnitEnv(_token, uuid, env);
 
   Future<void> resetUnitEnv(String uuid) => _api.resetUnitEnv(_token, uuid);

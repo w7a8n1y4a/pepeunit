@@ -1,11 +1,9 @@
 import 'code_highlight.dart';
 
-/// Languages of the Library code blocks beyond JSON and YAML. One small
-/// scanner serves all of them: strings, comments, numbers, keywords and calls
-/// are told apart, everything else stays plain. It is a reading aid, not a
-/// parser, and it never fails: a line it cannot read stays plain.
+/// Library code blocks that use the shared scanner. A line the scanner
+/// cannot read stays plain.
 ///
-/// [CodeLanguage.fromFence] maps the word after a fence to a language.
+/// [codeLanguageOfFence] maps the word after a fence to a language.
 class _Spec {
   const _Spec({
     this.keywords = const {},
@@ -184,8 +182,10 @@ CodeLanguage codeLanguageOfFence(String word) {
       return CodeLanguage.nginx;
     case 'toml':
     case 'ini':
-    case 'env':
       return CodeLanguage.toml;
+    case 'env':
+    case 'dotenv':
+      return CodeLanguage.dotenv;
     case 'sql':
     case 'postgresql':
       return CodeLanguage.sql;
@@ -431,7 +431,9 @@ List<List<CodeToken>> markdownTokens(List<String> lines) {
     final language = inner;
     if (language != null && codeHasSyntax(language)) {
       out.addAll(syntaxTokens(block, language));
-    } else if (language == CodeLanguage.json || language == CodeLanguage.yaml) {
+    } else if (language == CodeLanguage.json ||
+        language == CodeLanguage.yaml ||
+        language == CodeLanguage.dotenv) {
       out.addAll(codeTokens(block.join('\n'), language!));
     } else {
       for (final line in block) {

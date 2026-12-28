@@ -1,3 +1,3 @@
-Opens the editor for the environment variables of the Unit's program.
+Fill in the `.env` template with one `KEY=value` per line. For example, `CODE="123"` stores a string and `CODE=123` stores a number.
 
-See also: [Algorithm for generating a Unit's env.json](/development-pepeunit/mechanics/alg-env.md)
+[Format and examples](/user/unit/create-physic-unit#environment-variables)

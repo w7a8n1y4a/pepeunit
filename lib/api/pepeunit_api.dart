@@ -16,6 +16,7 @@ import '../instances/portrait.dart';
 import '../instances/resources.dart';
 import '../locale/failure.dart';
 import '../registry/repo.dart';
+import '../units/environment.dart';
 import '../units/manifest.dart';
 import '../units/unit.dart';
 import '../units/unit_overview.dart';
@@ -950,9 +951,13 @@ class PepeunitApi {
     await _send('DELETE', '/units/$uuid', token: token);
   }
 
-  Future<Map<String, Object?>> unitEnv(String token, String uuid) async {
-    final response = await _send('GET', '/units/$uuid/env', token: token);
-    return _object(response);
+  Future<UnitEnvironment> unitEnv(String token, String uuid) async {
+    final request = http.Request('GET', _uri('/units/$uuid/env'))
+      ..followRedirects = false
+      ..headers.addAll({'x-auth-token': token, 'accept': 'text/x-dotenv'});
+    final response = await _request(request).timeout(_timeout);
+    _ensureOk(response);
+    return UnitEnvironment.read(utf8.decode(response.bodyBytes));
   }
 
   Future<num> unitEnvMaxChars(String token, String uuid) async {
@@ -967,14 +972,24 @@ class PepeunitApi {
   Future<void> setUnitEnv(
     String token,
     String uuid,
-    Map<String, Object?> env,
+    UnitEnvironment env,
   ) async {
-    await _send(
-      'PATCH',
-      '/units/$uuid/env',
-      token: token,
-      body: {'env_json_string': jsonEncode(env)},
-    );
+    final path = '/units/$uuid/env';
+    if (env.legacy) {
+      await _send(
+        'PATCH',
+        path,
+        token: token,
+        body: {'env_json_string': jsonEncode(env.values)},
+      );
+      return;
+    }
+    final request = http.Request('PATCH', _uri(path))
+      ..followRedirects = false
+      ..headers['x-auth-token'] = token
+      ..headers['content-type'] = 'text/plain; charset=utf-8'
+      ..bodyBytes = utf8.encode(env.text);
+    _ensureOk(await _request(request).timeout(_timeout));
   }
 
   Future<void> resetUnitEnv(String token, String uuid) async {

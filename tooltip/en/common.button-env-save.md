@@ -1,3 +1,3 @@
-Saves the entered environment variables on the Unit.
+The client checks the `KEY=value` lines. The instance checks the values against the manifest and saves them. Send `EnvUpdate` to apply the changes on a running Unit.
 
-Learn more: [Algorithm for generating a Unit's env.json](/development-pepeunit/mechanics/alg-env.md)
+[Example values](/user/unit/create-physic-unit#environment-variables)

@@ -8,7 +8,7 @@ Section or action | What it does | Who can use it
 `Repository` | The link below the avatar opens the parent repository | Subject to repository access
 `Avatar` | Click the image to upload a 192 × 192 PNG | Creator
 `Installation` | The guide for the selected version and downloads for the [release asset, environment, and topic map](/developer/files/struct-archive-update) | Creator
-`Environment variables` | [JSON editor for the device environment](/user/unit/create-physic-unit#environment-variables) | Creator
+`Environment variables` | [.env editor](/user/unit/create-physic-unit#environment-variables) with one `KEY=value` per line | Creator
 `Inputs and outputs` | Lists [UnitIO](/user/unit/io). Topic search, direction filters, and page controls are above the list | Anyone who can see the Unit
 `Connect topics` | Chooses an [output and input to link](/user/unit/io#links) | Signed-in users with access to the topics
 `Commands` | Request an update to the selected tag, restart, sync logs, or refresh the environment and topics | Creator

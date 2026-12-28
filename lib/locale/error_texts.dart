@@ -70,7 +70,7 @@ const _ru = <String, String>{
 
   // Cipher
   'CIPHER_CONTENT_TOO_LONG': 'Текст для шифрования длиннее допустимого.',
-  'CIPHER_ENV_JSON_INVALID': 'Переменные окружения не читаются как JSON.',
+  'CIPHER_ENV_JSON_INVALID': 'Не удалось прочитать сохранённое окружение аппарата.',
 
   // Dashboard
   'DASHBOARD_NOT_FOUND': 'Дашборд не найден.',
@@ -180,7 +180,7 @@ const _ru = <String, String>{
       'У этого коммита нет тега. Выберите коммит с тегом.',
   'GIT_REPO_COMMIT_NOT_FOUND': 'Такого коммита в репозитории нет.',
   'GIT_REPO_ENV_UNRESOLVED':
-      'В env.json остались переменные без значения. Заполните их.',
+      'В .env не заполнены обязательные переменные.',
   'GIT_REPO_BRANCH_NOT_FOUND': 'Такой ветки в репозитории нет.',
   'GIT_REPO_COMMIT_NOT_IN_BRANCH': 'Этого коммита нет в выбранной ветке.',
   'GIT_REPO_TAG_NO_PLATFORMS':
@@ -193,7 +193,7 @@ const _ru = <String, String>{
       'Адрес репозитория или токен неверны, либо у токена нет доступа.',
   'GIT_REPO_FILE_NOT_FOUND': 'В этом коммите нет нужного файла.',
   'GIT_REPO_TOO_LARGE': 'Репозиторий больше разрешённого размера.',
-  'GIT_REPO_ENV_JSON_INVALID': 'env.json не читается как JSON.',
+  'GIT_REPO_ENV_JSON_INVALID': 'Проверьте формат и значения переменных в .env.',
   'GIT_REPO_COMMIT_MISSING':
       'Нет данных о коммите. Синхронизируйте репозиторий и повторите попытку.',
   'GIT_REPO_UNIT_MANIFEST_INVALID': 'Манифест unit.yml не прошёл проверку.',
@@ -453,7 +453,7 @@ const _en = <String, String>{
   // Cipher
   'CIPHER_CONTENT_TOO_LONG': 'The text to encrypt is longer than allowed.',
   'CIPHER_ENV_JSON_INVALID':
-      'The environment variables cannot be read as JSON.',
+      'Could not read the saved unit environment.',
 
   // Dashboard
   'DASHBOARD_NOT_FOUND': 'Dashboard not found.',
@@ -573,7 +573,7 @@ const _en = <String, String>{
       'This commit has no tag. Choose a commit with a tag.',
   'GIT_REPO_COMMIT_NOT_FOUND': 'There is no such commit in the repository.',
   'GIT_REPO_ENV_UNRESOLVED':
-      'env.json still has variables without a value. Fill them in.',
+      'Required variables are missing from .env.',
   'GIT_REPO_BRANCH_NOT_FOUND': 'There is no such branch in the repository.',
   'GIT_REPO_COMMIT_NOT_IN_BRANCH': 'This commit is not in the chosen branch.',
   'GIT_REPO_TAG_NO_PLATFORMS':
@@ -587,7 +587,7 @@ const _en = <String, String>{
       'access.',
   'GIT_REPO_FILE_NOT_FOUND': 'This commit does not have the needed file.',
   'GIT_REPO_TOO_LARGE': 'The repository is larger than the allowed size.',
-  'GIT_REPO_ENV_JSON_INVALID': 'env.json cannot be read as JSON.',
+  'GIT_REPO_ENV_JSON_INVALID': 'Check the format and values in .env.',
   'GIT_REPO_COMMIT_MISSING':
       'Commit details are missing. Sync the repository and try again.',
   'GIT_REPO_UNIT_MANIFEST_INVALID': 'The unit.yml manifest failed validation.',

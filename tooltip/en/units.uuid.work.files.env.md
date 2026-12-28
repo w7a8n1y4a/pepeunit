@@ -1,1 +1,1 @@
-Download the .env file for this Unit.
+Downloads the complete `.env` for installation. It contains the Unit token and keys. Keep it private.

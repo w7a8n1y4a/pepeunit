@@ -19,7 +19,7 @@
 | `POST /units/{uuid}/dashboard` | Создание редактируемой панели из выбранного манифеста своего аппарата при включённом DataPipe |
 | `POST /dashboards/import` | Создание панели из импортированной конфигурации |
 | `GET /units/{uuid}/topics` | Загрузите карту `io_topics.yml` с адресами и QoS |
-| `GET /units/{uuid}/env`, `PATCH /units/{uuid}/env`, `GET /units/{uuid}/env/max-size` | Работа с типизированным окружением. Создатель читает JSON и сохраняет значения, Unit получает текст `.env` |
+| `GET /units/{uuid}/env`, `PATCH /units/{uuid}/env`, `GET /units/{uuid}/env/max-size` | [Окружение аппарата](/developer/files/struct-env-json). Создатель редактирует шаблон `.env`, аппарат получает проверенный файл. Старые клиенты могут использовать JSON |
 | `POST /units/{uuid}/firmware/preview` | Предпросмотр смены версии по ветке и тегу |
 | `GET /unit-io/{uuid}/schema` | Объявление видимого топика (`yaml`) и его тип (`value_type_yaml`) из манифеста выбранной версии |
 | `POST /unit-io/{uuid}/messages/validate`, `POST /unit-io/{uuid}/messages` | Проверка по контракту и публикация во вход без записи значения |

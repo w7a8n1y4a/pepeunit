@@ -2,13 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'code_syntax.dart';
 
-/// Syntax the client colors. Everything that shows or edits code goes
-/// through here, so one palette serves every code panel. JSON and YAML are
-/// edited too; the rest (`code_syntax.dart`) is only read, in the Library.
+/// The editor and the Library share the same syntax colors.
 enum CodeLanguage {
   plain,
   json,
   yaml,
+  dotenv,
   markdown,
   python,
   go,
@@ -85,6 +84,8 @@ List<List<CodeToken>> codeTokens(String text, CodeLanguage language) {
     case CodeLanguage.yaml:
       final block = _YamlBlock();
       return [for (final line in lines) _yamlLine(line, block)];
+    case CodeLanguage.dotenv:
+      return [for (final line in lines) _dotenvLine(line)];
     case CodeLanguage.markdown:
       return markdownTokens(lines);
     case CodeLanguage.plain:
@@ -146,6 +147,43 @@ class CodeController extends TextEditingController {
     final base = style ?? const TextStyle();
     return TextSpan(style: base, children: codeSpans(text, language, base));
   }
+}
+
+final _dotenvAssignment = RegExp(
+  r'^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)([ \t]*)=([ \t]*)',
+);
+final _dotenvNumber = RegExp(r'^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$');
+
+/// Only the first equals sign separates the key from the literal value.
+/// Quotes, embedded JSON, hashes and variable references stay in the value.
+List<CodeToken> _dotenvLine(String line) {
+  if (line.isEmpty) return const [];
+  final content = line.trimLeft();
+  if (content.startsWith('#')) {
+    final indent = line.length - content.length;
+    return [
+      if (indent > 0) CodeToken(line.substring(0, indent), CodeKind.plain),
+      CodeToken(content, CodeKind.comment),
+    ];
+  }
+  final match = _dotenvAssignment.firstMatch(line);
+  if (match == null) return [CodeToken(line, CodeKind.plain)];
+  final value = line.substring(match.end).trimRight();
+  final end = match.end + value.length;
+  final kind = switch (value) {
+    'true' || 'false' || 'null' => CodeKind.keyword,
+    _ when _dotenvNumber.hasMatch(value) => CodeKind.number,
+    _ => CodeKind.string,
+  };
+  return [
+    if (match[1]!.isNotEmpty) CodeToken(match[1]!, CodeKind.plain),
+    CodeToken(match[2]!, CodeKind.key),
+    if (match[3]!.isNotEmpty) CodeToken(match[3]!, CodeKind.plain),
+    const CodeToken('=', CodeKind.punct),
+    if (match[4]!.isNotEmpty) CodeToken(match[4]!, CodeKind.plain),
+    if (value.isNotEmpty) CodeToken(value, kind),
+    if (end < line.length) CodeToken(line.substring(end), CodeKind.plain),
+  ];
 }
 
 final _jsonNumber = RegExp(r'-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?');

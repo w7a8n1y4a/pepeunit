@@ -367,6 +367,18 @@ void main() {
     expect(tester.getSize(find.byType(UnitStoragePanel)).height, lessThan(90));
     await section('Переменные окружения');
     expect(find.text('Максимум 256 симв. в окружении'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byType(UnitEnvPanel),
+              matching: find.byType(TextField),
+            ),
+          )
+          .controller!
+          .text,
+      'MODE=test\n',
+    );
     expect(find.text('unit.yml · env'), findsNothing);
     await section('Установка');
     expect(find.text('wifi-relay-esp32s3.bin'), findsOneWidget);
@@ -744,7 +756,8 @@ Future<List<String>> openInfo(
         if (request.headers['accept'] == 'text/plain') {
           return http.Response('MODE=test\n', 200);
         }
-        return http.Response('{"MODE":"test"}', 200);
+        expect(request.headers['accept'], 'text/x-dotenv');
+        return http.Response('MODE=test\n', 200);
       case '/api/v1/units/u1/env/max-size':
         return http.Response('{"max_chars":256}', 200);
       default:
