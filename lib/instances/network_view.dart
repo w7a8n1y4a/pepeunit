@@ -29,14 +29,11 @@ bool menuSectionEnabled(
   String id, {
   required bool hasTarget,
   required bool signedIn,
-  bool? notifications,
 }) {
   if (openSections.contains(id)) return true;
   // Dashboards, units, alerts and repositories need an authorized session on
   // the target instance, not only a chosen target.
-  if (!hasTarget || !signedIn) return false;
-  if (id == 'alerts' && notifications == false) return false;
-  return true;
+  return hasTarget && signedIn;
 }
 
 class NetworkQuery {

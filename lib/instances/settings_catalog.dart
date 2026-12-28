@@ -542,16 +542,12 @@ final settingCategories = <SettingCategory>[
     id: 'notifications',
     titles: {'ru': 'Уведомления', 'en': 'Notifications'},
     icon: 'assets/icons/sections/notifications.svg',
-    fields: [
-      _flag('pu_ff_notification_enable', 'Уведомления Вкл?', 'Alerts on?'),
-    ],
     links: ['notifications-basic', 'notifications-telegram'],
   ),
   SettingCategory(
     id: 'notifications-basic',
     titles: {'ru': 'Базовые', 'en': 'Basic'},
     icon: 'assets/icons/actions/settings.svg',
-    requires: ['pu_ff_notification_enable'],
     fields: [
       _whole(
         'pu_notification_data_pipe_alert_batch',
@@ -580,7 +576,7 @@ final settingCategories = <SettingCategory>[
     id: 'notifications-telegram',
     titles: {'ru': 'Телеграм бот', 'en': 'Telegram Bot'},
     icon: 'assets/icons/services/telegram.svg',
-    requires: ['pu_ff_telegram_bot_enable', 'pu_ff_notification_enable'],
+    requires: ['pu_ff_telegram_bot_enable'],
     fields: [
       _whole(
         'pu_notification_telegram_alert_text_limit',

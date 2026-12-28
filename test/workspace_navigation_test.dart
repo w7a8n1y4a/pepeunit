@@ -441,9 +441,8 @@ void main() {
       );
       expect(flags.message, contains('DataPipe · включён'));
       expect(flags.message, contains('Федерация · выключен'));
-      expect(flags.message, contains('Уведомления · нет данных'));
       expect(flags.message, contains('Телеграм бот · нет данных'));
-      expect(flags.message!.split('\n'), hasLength(4));
+      expect(flags.message!.split('\n'), hasLength(3));
       expect(find.text('T'), findsOneWidget);
       expect(find.text('F'), findsOneWidget);
       expect(find.text('История версий инстансов'), findsOneWidget);
@@ -498,8 +497,7 @@ void main() {
 
       active
         ..token = 'session'
-        ..role = 'Owner'
-        ..notifications = false;
+        ..role = 'Owner';
       model.notifyListeners();
       tester.view.physicalSize = const Size(320, 844);
       await tester.pumpAndSettle();
@@ -968,15 +966,26 @@ void main() {
     });
   }
 
-  testWidgets('the navigation marks unread alerts with a red circle', (
+  testWidgets('a legacy vault keeps alerts available with the unread badge', (
     tester,
   ) async {
     _size(tester, const Size(760, 844));
     final model = _SearchModel();
     addTearDown(model.dispose);
-    model.vault.instances.add(
-      InstanceRecord(url: devInstanceUrl, active: true, token: 'session'),
-    );
+    model.vault = Vault.fromJson({
+      'instances': [
+        {
+          'url': devInstanceUrl,
+          'active': true,
+          'token': 'session',
+          'notifications': false,
+          'telegram': true,
+        },
+      ],
+    });
+    final saved = model.vault.copy().target!.toJson();
+    expect(saved.containsKey('notifications'), isFalse);
+    expect(saved['telegram'], isTrue);
     await tester.pumpWidget(
       AppScope(model: model, child: const PepeunitApp(background: false)),
     );
@@ -992,7 +1001,7 @@ void main() {
                 const BoxDecoration(color: errorColor, shape: BoxShape.circle),
       ),
     );
-    expect(alerts, findsOneWidget);
+    expect(tester.widget<TextButton>(alerts).onPressed, isNotNull);
     expect(badge, findsNothing);
 
     Future<void> unread(int count) async {

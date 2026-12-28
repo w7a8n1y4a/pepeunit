@@ -120,7 +120,6 @@ const _dashboardColumns = [
 const _flagNames = [
   ('pu_ff_datapipe_enable', 'DataPipe', 'DataPipe'),
   ('pu_ff_federation_enable', 'Федерация', 'Federation'),
-  ('pu_ff_notification_enable', 'Уведомления', 'Notifications'),
   ('pu_ff_telegram_bot_enable', 'Телеграм бот', 'Telegram Bot'),
 ];
 

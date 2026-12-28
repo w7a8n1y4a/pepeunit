@@ -29,4 +29,4 @@ The recipient lists messages through `GET /notifications`. `GET /notifications/s
 
 ### Notification settings
 
-Under `Account` → `Settings` → `Notifications`, configure summaries, UTC time, DataPipe alerts, and Telegram delivery. The instance-wide `pu_ff_notification_enable` flag controls notification generation and delivery. [Notifications screen](/user/alerts).
+Under `Account` → `Settings` → `Notifications`, configure summaries, UTC time, DataPipe alerts, and Telegram delivery. The user who started an operation receives its result even when summaries and the Telegram bot are off. [Notifications screen](/user/alerts).

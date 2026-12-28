@@ -954,10 +954,6 @@ class _InstancePageState extends State<InstancePage> {
     final features = <(String, bool?)>[
       ('DataPipe', portrait.datapipe),
       (localized(language, 'Федерация', 'Federation'), portrait.federation),
-      (
-        localized(language, 'Уведомления', 'Notifications'),
-        portrait.notifications,
-      ),
       ('Telegram', portrait.telegram),
     ];
     if (!features.any((item) => item.$2 != null)) return null;

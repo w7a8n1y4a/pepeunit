@@ -40,7 +40,6 @@
       "feature_flags": {
         "pu_ff_datapipe_enable": true,
         "pu_ff_federation_enable": true,
-        "pu_ff_notification_enable": true,
         "pu_ff_telegram_bot_enable": true
       },
       "settings": {
@@ -100,7 +99,6 @@
       "feature_flags": {
         "pu_ff_datapipe_enable": true,
         "pu_ff_federation_enable": true,
-        "pu_ff_notification_enable": true,
         "pu_ff_telegram_bot_enable": false
       },
       "settings": {

@@ -20,7 +20,6 @@ Setting | Default | What it enables
 -- | -- | --
 pu_ff_federation_enable | True | Federation: exchange of profiles and public repositories between peers
 pu_ff_datapipe_enable | True | [DataPipe](/deployment/dependencies/datapipe) and its settings in the client
-pu_ff_notification_enable | True | Notifications
 pu_ff_telegram_bot_enable | False | Telegram Bot. The bot cannot be enabled until the [connection fields](#telegram-bot) are filled in
 
 ## Instance
@@ -151,7 +150,7 @@ pu_datapipe_mqtt_keepalive | 60 | 1..600 | Period of the connection check with [
 
 ## Notifications
 
-Available when `pu_ff_notification_enable` is on.
+All signed-in users can access notifications. The instance controls batch size, text length and stream capacity. Each user can configure summaries, DataPipe alerts and Telegram delivery in their [profile settings](/user/alerts).
 
 Setting | Default | Range | Purpose
 -- | -- | -- | --
@@ -159,7 +158,7 @@ pu_notification_data_pipe_alert_batch | 100 | 1..1000 | How many pipeline notifi
 pu_notification_small_text_limit | 48 | 1..96 | Length of the short notification text
 pu_notification_stream_maxlen | 100 | 1..10000 | How many recent notifications are kept for the live feed
 
-The `Telegram Bot` screen is available when notifications and Telegram Bot are enabled:
+Telegram delivery settings are available when `pu_ff_telegram_bot_enable` is on.
 
 Setting | Default | Range | Purpose
 -- | -- | -- | --

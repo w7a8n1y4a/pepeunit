@@ -105,7 +105,6 @@ class _TransferState extends State<AccountTransferPanel> {
     final model = AppScope.of(context);
     final lang = model.vault.language;
     String text(String ru, String en) => localized(lang, ru, en);
-    final notifications = model.target?.notifications != false;
     final busy = _working != null;
     final valid = RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(_key.text.trim());
     return Column(
@@ -115,20 +114,15 @@ class _TransferState extends State<AccountTransferPanel> {
         AccountActionPair(
           AccountActionCard(
             title: text('Скачать архив', 'Export archive'),
-            description: notifications
-                ? text(
-                    'Сохранить зашифрованный архив с этого инстанса. Ключ придёт в личном уведомлении.',
-                    'Save an encrypted archive from this instance. You’ll receive the key in a private notification.',
-                  )
-                : text(
-                    'Для экспорта включите личные уведомления на инстансе.',
-                    'Enable private notifications on this instance to export your account.',
-                  ),
+            description: text(
+              'Сохранить зашифрованный архив с этого инстанса. Ключ придёт в личном уведомлении.',
+              'Save an encrypted archive from this instance. You’ll receive the key in a private notification.',
+            ),
             hint: 'export-account',
             icon: 'assets/icons/actions/download.svg',
             accent: accessColor,
             busy: _working == 'export',
-            onPressed: busy || !notifications ? null : () => _run('export'),
+            onPressed: busy ? null : () => _run('export'),
           ),
           AccountActionCard(
             title: text('Выбрать архив', 'Choose archive'),

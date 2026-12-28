@@ -512,7 +512,6 @@ class _WorkspaceSidebar extends StatelessWidget {
                                 item.id,
                                 hasTarget: target != null,
                                 signedIn: model.signedIn,
-                                notifications: target?.notifications,
                               )
                               ? () => onOpen(workspaceSectionPath(item.id))
                               : null,

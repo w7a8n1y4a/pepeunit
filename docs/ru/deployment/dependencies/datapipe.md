@@ -15,7 +15,7 @@ DataPipe держит очередь значений и уведомлений 
 
 Сервер читает настройки версий Unit, записи IO и связи из PostgreSQL. Манифесты выбранных тегов он читает из PostgreSQL и переиспользует, пока содержимое версии не меняется. Изменения Unit, связей и конвейеров запускают перечитывание конфигурации. Интервал периодической проверки задаёт `pu_datapipe_config_sync_interval`.
 
-Используются `PU_MQTT_INTERNAL_HOST` и `PU_MQTT_INTERNAL_PORT` из [окружения Backend](/deployment/env-variables/backend). `Owner` меняет [интервалы и лимиты](/deployment/instance-settings#datapipe) в клиенте. `pu_ff_datapipe_enable` управляет сбором данных и доступностью настроек, `pu_ff_notification_enable` управляет уведомлениями.
+Используются `PU_MQTT_INTERNAL_HOST` и `PU_MQTT_INTERNAL_PORT` из [окружения Backend](/deployment/env-variables/backend). `Owner` меняет [интервалы и лимиты](/deployment/instance-settings#datapipe) в клиенте. `pu_ff_datapipe_enable` управляет сбором данных и доступностью настроек. Уведомления включаются для каждого конвейера через `alerts.is_enabled`.
 
 ## Логи
 

@@ -51,7 +51,7 @@ class _AlertsPageState extends State<AlertsPage> {
     super.didChangeDependencies();
     final model = AppScope.of(context);
     final current = ModalRoute.isCurrentOf(context) ?? true;
-    if (current && model.signedIn && model.target?.notifications != false) {
+    if (current && model.signedIn) {
       _poll ??= Timer.periodic(const Duration(seconds: 7), _refresh);
     } else {
       _poll?.cancel();

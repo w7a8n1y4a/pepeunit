@@ -445,7 +445,7 @@ void main() {
     },
   );
 
-  test('menu follows the target and its flags', () {
+  test('menu follows the signed-in target', () {
     const signed = true;
     expect(
       menuSectionEnabled('library', hasTarget: false, signedIn: false),
@@ -472,12 +472,7 @@ void main() {
       isTrue,
     );
     expect(
-      menuSectionEnabled(
-        'alerts',
-        hasTarget: true,
-        signedIn: signed,
-        notifications: false,
-      ),
+      menuSectionEnabled('alerts', hasTarget: false, signedIn: signed),
       isFalse,
     );
     expect(
@@ -513,7 +508,7 @@ void main() {
         for (final field in category.fields) field.key,
     ];
     expect(keys.toSet().length, keys.length);
-    expect(keys.length, 67);
+    expect(keys.length, 66);
     expect(
       keys,
       containsAll([
@@ -614,21 +609,20 @@ void main() {
       }),
       isTrue,
     );
+    expect(settingCategory('notifications')!.fields, isEmpty);
+    final basic = settingCategory('notifications-basic')!;
+    expect(settingSectionOpen(basic, const {}), isTrue);
+    expect(basic.fields.map((field) => field.key), [
+      'pu_notification_data_pipe_alert_batch',
+      'pu_notification_small_text_limit',
+      'pu_notification_stream_maxlen',
+    ]);
     expect(
-      settingSectionOpen(settingCategory('notifications-basic')!, {
-        'pu_ff_notification_enable': true,
-      }),
-      isTrue,
-    );
-    expect(
-      settingSectionOpen(settingCategory('notifications-telegram')!, {
-        'pu_ff_notification_enable': true,
-      }),
+      settingSectionOpen(settingCategory('notifications-telegram')!, const {}),
       isFalse,
     );
     expect(
       settingSectionOpen(settingCategory('notifications-telegram')!, {
-        'pu_ff_notification_enable': true,
         'pu_ff_telegram_bot_enable': true,
       }),
       isTrue,
@@ -1090,7 +1084,7 @@ void main() {
           matching: find.byType(TextButton),
         ),
       );
-      expect(button.onPressed, section == 'Панели' ? isNotNull : isNull);
+      expect(button.onPressed, isNotNull);
     }
 
     await tester.tap(find.text('Федерация'));
@@ -1444,7 +1438,6 @@ class _DirectoryApi extends PepeunitApi {
       url: '$origin$instancePath',
       version: '1.6.0',
       testsStatus: 'Success',
-      notifications: origin != 'https://devunit.pepeunit.com',
       telegram: origin == 'https://unit.pepeunit.com',
       federation: true,
       users: 4,

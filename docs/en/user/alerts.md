@@ -1,6 +1,6 @@
 # Alerts
 
-The `Alerts` section is available after signing in if the instance has the `pu_ff_notification_enable` flag on. A `Notification` is visible only to its recipient. Types, recipients, and sources: [Operations and notifications](/development-pepeunit/mechanics/operations#notifications).
+The `Alerts` section is available after signing in. A `Notification` is visible only to its recipient. Types, recipients, and sources: [Operations and notifications](/development-pepeunit/mechanics/operations#notifications).
 
 ## List
 

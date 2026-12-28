@@ -84,6 +84,6 @@ Choose a `time_window_size` from the pipeline options. The 1.6.0 instance report
 
 ## alerts
 
-The server creates alerts for the Unit's creator when `pu_ff_notification_enable` and `alerts.is_enabled: true` are set. Use the same list and threshold fields as in the filters. `WhiteList` matches a listed value and `BlackList` matches an unlisted value. `Min` and `Max` include their bounds, and `Range` matches within both bounds. When both rules are set, a value must match both. Without rules, every accepted value matches.
+The server creates alerts for the Unit's creator when the pipeline sets `alerts.is_enabled: true`. Use the same list and threshold fields as in the filters. `WhiteList` matches a listed value and `BlackList` matches an unlisted value. `Min` and `Max` include their bounds, and `Range` matches within both bounds. When both rules are set, a value must match both. Without rules, every accepted value matches.
 
 Set `consecutive_count` for the required streak of matches and `max_frequency` for the minimum interval between alerts in seconds. Set both explicitly. The server enforces a minimum interval of 10 seconds. A value that reaches the alert stage and fails the condition resets the streak. Delivery depends on [notification settings](/user/alerts#settings).

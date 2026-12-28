@@ -15,7 +15,7 @@ const _ru = <String, String>{
   'ACCOUNT_ARCHIVE_INVALID': 'Проверьте файл архива и ключ из уведомления.',
   'ACCOUNT_ARCHIVE_TOO_LARGE':
       'Архив аккаунта или распакованные данные превышают 10 МиБ.',
-  'ACCOUNT_ARCHIVE_UNAVAILABLE': 'Не удалось доставить ключ в личные уведомления. Проверьте настройки инстанса.',
+  'ACCOUNT_ARCHIVE_UNAVAILABLE': 'Не удалось отправить ключ экспорта в личные уведомления.',
   'UNIT_ENV_OVERRIDE_INVALID':
       'Нужен полный .env с целевого инстанса для этой версии аппарата.',
   // Access
@@ -390,7 +390,7 @@ const _en = <String, String>{
       'Check the archive file and the key from the notification.',
   'ACCOUNT_ARCHIVE_TOO_LARGE':
       'The account archive or its unpacked data exceeds 10 MiB.',
-  'ACCOUNT_ARCHIVE_UNAVAILABLE': 'The export key could not be sent to your private notifications. Check instance settings.',
+  'ACCOUNT_ARCHIVE_UNAVAILABLE': 'The export key could not be sent to your private notifications.',
   'UNIT_ENV_OVERRIDE_INVALID': 'Choose the full .env file from the target instance for this unit version.',
   // Access
   'ACCESS_TOKEN_EXPIRED':

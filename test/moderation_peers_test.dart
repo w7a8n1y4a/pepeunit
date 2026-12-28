@@ -14,6 +14,8 @@ const _trusted = 'https://trusted.test$instancePath';
 const _blocked = 'https://blocked.test$instancePath';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('moderation reads the peer table with the staff session', () async {
     final offsets = <int>[];
     var pendingStatus = 'Pending';
@@ -72,10 +74,7 @@ void main() {
       MockClient((request) async {
         switch (request.url.path) {
           case instancePath:
-            return _json({
-              'version': '1.6.0',
-              'feature_flags': {'pu_ff_notification_enable': false},
-            });
+            return _json({'version': '1.6.0'});
           case '/api/v1/peers/addresses':
             return _json({
               'total_count': 1,
@@ -115,7 +114,6 @@ AppModel _model(http.Client client) {
       userUuid: 'staff',
       role: 'Admin',
       active: true,
-      notifications: false,
     ),
   );
   return AppModel(store: store, client: client, hostedUrl: () async => null);

@@ -13,7 +13,6 @@ class InstancePortrait {
     this.telegramBot = '',
     this.iconUuid,
     this.datapipe,
-    this.notifications,
     this.telegram,
     this.federation,
     this.users,
@@ -50,7 +49,6 @@ class InstancePortrait {
   final String telegramBot;
   final String? iconUuid;
   final bool? datapipe;
-  final bool? notifications;
   final bool? telegram;
   final bool? federation;
   final int? users;
@@ -91,7 +89,6 @@ class InstancePortrait {
   InstancePortrait copyWith({
     String? iconUuid,
     bool? datapipe,
-    bool? notifications,
     bool? telegram,
     bool? federation,
     String? email,
@@ -113,7 +110,6 @@ class InstancePortrait {
       telegramBot: telegramBot ?? this.telegramBot,
       iconUuid: iconUuid ?? this.iconUuid,
       datapipe: datapipe ?? this.datapipe,
-      notifications: notifications ?? this.notifications,
       telegram: telegram ?? this.telegram,
       federation: federation ?? this.federation,
       users: users,
@@ -146,8 +142,6 @@ class InstancePortrait {
     return copyWith(
       iconUuid: settings['icon_uuid'] as String? ?? iconUuid,
       datapipe: settings['pu_ff_datapipe_enable'] as bool? ?? datapipe,
-      notifications:
-          settings['pu_ff_notification_enable'] as bool? ?? notifications,
       telegram: settings['pu_ff_telegram_bot_enable'] as bool? ?? telegram,
       federation: settings['pu_ff_federation_enable'] as bool? ?? federation,
       email: settings['pu_instance_owner_email'] as String? ?? email,
@@ -241,7 +235,6 @@ InstancePortrait portraitFromJson(
     telegramBot: json['telegram_bot'] as String? ?? '',
     iconUuid: json['icon_uuid'] as String?,
     datapipe: flags['pu_ff_datapipe_enable'] as bool?,
-    notifications: flags['pu_ff_notification_enable'] as bool?,
     telegram: flags['pu_ff_telegram_bot_enable'] as bool?,
     federation: flags['pu_ff_federation_enable'] as bool?,
     users: _int(metrics['user_count']),

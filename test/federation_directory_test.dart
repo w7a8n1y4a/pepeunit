@@ -96,6 +96,7 @@ void main() {
           repos: 67,
           datapipe: true,
           federation: false,
+          telegram: true,
         ),
       ),
     ];
@@ -119,8 +120,7 @@ void main() {
     }
     expect(
       find.byTooltip(
-        'DataPipe · enabled\nFederation · disabled\n'
-        'Notifications · unknown\nTelegram Bot · unknown',
+        'DataPipe · enabled\nFederation · disabled\nTelegram Bot · enabled',
       ),
       findsOneWidget,
     );

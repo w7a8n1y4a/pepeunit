@@ -136,6 +136,7 @@ class AppModel extends ChangeNotifier {
     // caller injected its own factory.
     _apiCache.clear();
     _apiClient.close();
+    _noticeTicket++;
     _noticeClient?.close();
     unawaited(_dashboardShortcutActivations.close());
     super.dispose();
@@ -857,9 +858,7 @@ class AppModel extends ChangeNotifier {
   void _syncNoticeStream() {
     syncDashboardTotal();
     final current = target;
-    if (current == null ||
-        !current.signedIn ||
-        current.notifications == false) {
+    if (current == null || !current.signedIn) {
       if (_noticeKey != null) _stopNoticeStream();
       return;
     }
@@ -2077,7 +2076,7 @@ class AppModel extends ChangeNotifier {
       checkedProfile = true;
       _checkingTargetProfile = false;
       _targetProfileFailure = null;
-      _applyFlags(current, effective);
+      current.telegram = effective.telegram;
       _notifySoon();
       if (!federationApiAvailable) known = _loadPortraits(knownUrls, active);
       currentIcon = _loadPortraitIcon(current.url, active);
@@ -2629,7 +2628,7 @@ class AppModel extends ChangeNotifier {
     if (existing == null) return;
     final updated = existing.applySettings(settings);
     portraits[current.url] = updated;
-    _applyFlags(current, updated);
+    current.telegram = updated.telegram;
   }
 
   Future<void> reboot() async {
@@ -3030,11 +3029,6 @@ class AppModel extends ChangeNotifier {
     record.token = session.token;
     record.userUuid = session.uuid;
     record.role = session.role;
-  }
-
-  void _applyFlags(InstanceRecord record, InstancePortrait portrait) {
-    record.notifications = portrait.notifications;
-    record.telegram = portrait.telegram;
   }
 
   Future<void> _loadPortraits(

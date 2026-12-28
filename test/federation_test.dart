@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -274,7 +275,7 @@ void main() {
   );
 
   test(
-    '1.7 sign-in reads the local directory and never polls peer addresses',
+    '1.7 sign-in starts alerts and reads only the local directory',
     () async {
       final requests = <http.Request>[];
       final model = AppModel(
@@ -286,10 +287,13 @@ void main() {
             final body = switch (request.url.path) {
               '/api/v1/instance' => {
                 'version': '1.7.0',
-                'feature_flags': {
-                  'pu_ff_federation_enable': true,
-                  'pu_ff_notification_enable': false,
-                },
+                'feature_flags': {'pu_ff_federation_enable': true},
+              },
+              '/api/v1/notifications' => {
+                'count': request.url.queryParameters.containsKey('is_read')
+                    ? 2
+                    : 5,
+                'notifications': [],
               },
               '/api/v1/federation/summary' => {
                 'instance_key_hash': _home,
@@ -325,7 +329,20 @@ void main() {
       );
       target.token = 'token';
       target.userUuid = 'me';
-      await model.refreshTarget();
+      final stream = Completer<http.Request>();
+      await http.runWithClient(
+        model.refreshTarget,
+        () => MockClient((request) async {
+          stream.complete(request);
+          return http.Response('', 403);
+        }),
+      );
+      final subscription = await stream.future;
+      expect(subscription.url.path, '/api/v1/notifications/stream');
+      expect(subscription.headers['x-auth-token'], 'token');
+      expect(subscription.headers['accept'], 'text/event-stream');
+      expect(model.unreadCount, 2);
+      expect(model.noticeTotal, 5);
       expect(model.peerById('peer')?.keyHash, _away);
       expect(requests.map((r) => r.url.host).toSet(), {'devunit.pepeunit.com'});
       expect(

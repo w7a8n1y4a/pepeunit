@@ -15,7 +15,7 @@ DataPipe buffers pending samples and notifications in memory and writes them in 
 
 The server reads Unit version settings, IO records, and links from PostgreSQL. It loads manifests for the selected tags from PostgreSQL and reuses them while the tag points to the same manifest. Changes to Units, links, or pipelines trigger a reload. `pu_datapipe_config_sync_interval` sets the periodic refresh interval.
 
-The processor uses `PU_MQTT_INTERNAL_HOST` and `PU_MQTT_INTERNAL_PORT` from the [Backend environment](/deployment/env-variables/backend). The `Owner` changes the [intervals and limits](/deployment/instance-settings#datapipe) in the client. `pu_ff_datapipe_enable` controls sample collection and configuration, and `pu_ff_notification_enable` controls notifications.
+The processor uses `PU_MQTT_INTERNAL_HOST` and `PU_MQTT_INTERNAL_PORT` from the [Backend environment](/deployment/env-variables/backend). The `Owner` changes the [intervals and limits](/deployment/instance-settings#datapipe) in the client. `pu_ff_datapipe_enable` controls sample collection and configuration. Use `alerts.is_enabled` to enable alerts for each pipeline.
 
 ## Logs
 

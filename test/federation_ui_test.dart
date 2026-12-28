@@ -63,7 +63,6 @@ void main() {
       final body = switch ((request.method, request.url.path)) {
         ('GET', instancePath) => {
           'version': '1.6.0',
-          'feature_flags': {'pu_ff_notification_enable': false},
           if (request.url.host == 'tracked.example') 'icon_uuid': 'peer-icon',
         },
         ('GET', '/api/v1/peers/addresses') => {

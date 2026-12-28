@@ -40,11 +40,13 @@ void main() {
     }
   });
 
-  testWidgets('without notifications only export is disabled', (tester) async {
+  testWidgets('account export and import work without Telegram', (
+    tester,
+  ) async {
     final files = MemoryKeyFilePort()..nextPick = Uint8List.fromList([1]);
     final fixture = FederationFixture(files: files);
     fixture.model.vault.language = 'ru';
-    fixture.model.target!.notifications = false;
+    fixture.model.target!.telegram = false;
     fixture.replies['POST /account/import'] = (_) =>
         http.Response('{"task_uuid":"example-task"}', 202);
     await tester.pumpWidget(
@@ -52,11 +54,8 @@ void main() {
         const SingleChildScrollView(child: AccountTransferPanel()),
       ),
     );
-    final download = tester.widget<AccountActionCard>(
-      find.widgetWithText(AccountActionCard, 'Скачать архив'),
-    );
-    expect(download.hint, 'export-account');
-    expect(download.onPressed, isNull);
+    final download = find.widgetWithText(AccountActionCard, 'Скачать архив');
+    expect(tester.widget<AccountActionCard>(download).hint, 'export-account');
     final pick = find.widgetWithText(AccountActionCard, 'Выбрать архив');
     expect(tester.widget<AccountActionCard>(pick).hint, 'choose-archive');
     final field = find.byType(TextField);
@@ -69,15 +68,20 @@ void main() {
     expect(fixture.requests, isEmpty);
 
     final archive = Uint8List.fromList([0x30, 0x82, 0xff, 0x00]);
-    files.nextPick = archive;
+    fixture.replies['POST /account/export'] = (_) =>
+        http.Response.bytes(archive, 200);
+    await tester.click(download);
+    expect(files.saved, archive);
+    expect(find.textContaining('Account Export Key'), findsOneWidget);
+    files.nextPick = files.saved;
     await tester.click(pick);
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);
     final key = 'bc' * 32;
     await tester.enterText(field, key);
     await tester.pump();
     await tester.click(find.text('Импортировать'));
-    expect(fixture.routes, ['POST /account/import']);
-    final body = latin1.decode(fixture.requests.single.bodyBytes);
+    expect(fixture.routes, ['POST /account/export', 'POST /account/import']);
+    final body = latin1.decode(fixture.requests.last.bodyBytes);
     expect(body, contains(key));
     expect(body, contains(latin1.decode(archive)));
     expect(field, findsNothing);

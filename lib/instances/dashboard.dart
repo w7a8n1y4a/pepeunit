@@ -53,7 +53,6 @@ class PublicDashboardPeer {
        flags = {
          'pu_ff_datapipe_enable': ?portrait?.datapipe,
          'pu_ff_federation_enable': ?portrait?.federation,
-         'pu_ff_notification_enable': ?portrait?.notifications,
          'pu_ff_telegram_bot_enable': ?portrait?.telegram,
        };
 
