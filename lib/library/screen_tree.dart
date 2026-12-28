@@ -433,6 +433,11 @@ const screenTree = <ScreenNode>[
     'Импорт дашборда',
     'Import dashboard',
   ),
+  ScreenNode.cell(
+    '/dashboards/search#dashboard-rename',
+    'Переименовать дашборд',
+    'Rename dashboard',
+  ),
   ScreenNode(
     '/dashboards/new',
     ScreenKind.form,
@@ -497,6 +502,11 @@ const screenTree = <ScreenNode>[
     '/dashboards/:uuid#dashboard-actions',
     'Настройки дашборда',
     'Dashboard settings',
+  ),
+  ScreenNode.cell(
+    '/dashboards/:uuid#dashboard-rename',
+    'Переименовать дашборд',
+    'Rename dashboard',
   ),
   ScreenNode.cell(
     '/dashboards/:uuid#delete',

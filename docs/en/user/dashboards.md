@@ -9,6 +9,8 @@ Open a Unit you created and choose `Create dashboard` to generate a separate, ed
 3. Expand a device and select the topics. Within each device, you can search and page through accessible I/Os with DataPipe configured. In `Selected I/O`, choose object fields from `unit.yml` and how to read each source. Use `Settings` to configure display, colors, units and range. Select `DataPipe` next to an I/O you own to open its settings. Go back to continue editing the tile.
 4. Choose the chart type above the preview and check the result. Select `Add` for a new tile or `Apply` for an existing one. In edit mode, drag a tile by its body to move it. Drag an edge or corner to resize it. Choose `Done` to save the dashboard.
 
+To change the name, select the pencil on a dashboard card or choose `Dashboard settings` → `Rename` on an open dashboard. Save or cancel any layout edits first. Enter a name of 1 to 120 characters that is unique among your dashboards and choose `Save`. The tiles, settings and dashboard links stay intact.
+
 The time range and refresh interval apply to the entire dashboard. Select Refresh to load the data immediately. The control to its right shows the interval. Hold Ctrl and scroll to zoom, or hold Shift and scroll to pan horizontally. Use the buttons in the lower right to center the charts, zoom, fit the charts into view, or enter fullscreen. To delete a dashboard, open its settings and confirm the deletion.
 
 Dashboard cards in the catalog and search show miniature layouts with illustrative charts and controls. Open a card to view the dashboard's live data.

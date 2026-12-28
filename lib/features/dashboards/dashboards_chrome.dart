@@ -16,14 +16,16 @@ String dashboardOrderLabel(String language, String order) {
 }
 
 bool dashboardNameOk(String name) {
-  final length = name.trim().runes.length;
-  return length > 0 && length <= 120;
+  final value = name.trim();
+  return value.isNotEmpty &&
+      value.runes.length <= 120 &&
+      !RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(value);
 }
 
 String dashboardNameIssue(String language) => localized(
   language,
-  'Введите от 1 до 120 символов',
-  'Enter 1 to 120 characters',
+  'Введите от 1 до 120 символов без управляющих знаков',
+  'Enter 1 to 120 characters without control characters',
 );
 
 /// Menu of the section: add a dashboard, then search.

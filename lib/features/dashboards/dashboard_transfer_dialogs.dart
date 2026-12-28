@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../api/pepeunit_api.dart';
 import '../../app_model.dart';
 import '../../dashboards/dashboard.dart';
 import '../../dashboards/dashboard_transfer.dart';
 import '../../instances/instance.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
+import '../../navigation/escape.dart';
 import '../../units/unit.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_dialog.dart';
 import 'dashboard_editor_chrome.dart';
 import 'dashboard_source_picker.dart';
+import 'dashboards_chrome.dart';
 
 const wrongPanelFile = LocalFailure(
   'Выберите JSON-файл с экспортированными плитками.',
@@ -45,6 +48,34 @@ class DashboardTransferSession {
 
   void check() {
     if (!current) throw _sessionChanged;
+  }
+
+  Future<Dashboard> rename(
+    Dashboard dashboard,
+    String name, {
+    required bool fromList,
+  }) async {
+    check();
+    // List entries contain only a preview. PUT replaces every tile.
+    final board = fromList
+        ? await model.readDashboard(dashboard.uuid)
+        : dashboard;
+    check();
+    if (board.uuid != dashboard.uuid || board.name != dashboard.name) {
+      throw const LocalFailure(
+        'Название изменилось. Обновите список панелей.',
+        'The name has changed. Refresh the dashboard list.',
+      );
+    }
+    if (!model.dataPipeEnabled) {
+      throw const LocalFailure(
+        'На инстансе отключён DataPipe.',
+        'DataPipe is disabled on this instance.',
+      );
+    }
+    final saved = await model.saveDashboard(board.copyWith(name: name));
+    check();
+    return saved;
   }
 
   Future<void> export(
@@ -184,42 +215,78 @@ Future<Dashboard?> importDashboardDialog(
   final name = file.name == currentName
       ? '${String.fromCharCodes(file.name.runes.take(112))} ${localized(language, '(копия)', '(copy)')}'
       : file.name;
+  List<DashboardPanel>? tiles;
   return showDialog<Dashboard>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => _ImportDashboardDialog(
-      session: session,
-      file: file,
+    builder: (context) => _DashboardNameDialog(
       initialName: name,
       language: language,
+      submit: (name) async {
+        final panels = tiles ??= await session.resolve(file);
+        session.check();
+        return session.model.importDashboard(
+          Dashboard(
+            uuid: '',
+            name: name,
+            tiles: panels,
+            timeRangeSeconds: file.timeRangeSeconds,
+            refreshSeconds: file.refreshSeconds,
+          ),
+        );
+      },
     ),
   );
 }
 
-class _ImportDashboardDialog extends StatefulWidget {
-  const _ImportDashboardDialog({
-    required this.session,
-    required this.file,
+Future<Dashboard?> renameDashboardDialog(
+  BuildContext context, {
+  required DashboardTransferSession session,
+  required Dashboard dashboard,
+  required bool fromList,
+}) => showDialog<Dashboard>(
+  context: context,
+  barrierDismissible: false,
+  builder: (context) => _DashboardNameDialog(
+    initialName: dashboard.name,
+    language: session.model.vault.language,
+    rename: true,
+    submit: (name) => session.rename(dashboard, name, fromList: fromList),
+  ),
+);
+
+class _DashboardNameDialog extends StatefulWidget {
+  const _DashboardNameDialog({
     required this.initialName,
     required this.language,
+    required this.submit,
+    this.rename = false,
   });
 
-  final DashboardTransferSession session;
-  final DashboardTransfer file;
   final String initialName;
   final String language;
+  final Future<Dashboard> Function(String name) submit;
+  final bool rename;
 
   @override
-  State<_ImportDashboardDialog> createState() => _ImportDashboardDialogState();
+  State<_DashboardNameDialog> createState() => _DashboardNameDialogState();
 }
 
-class _ImportDashboardDialogState extends State<_ImportDashboardDialog> {
+class _DashboardNameDialogState extends State<_DashboardNameDialog> {
   late final _name = TextEditingController(text: widget.initialName);
-  List<DashboardPanel>? _tiles;
   String? _error;
   bool _busy = false;
 
   String _t(String ru, String en) => localized(widget.language, ru, en);
+
+  bool get _canSubmit =>
+      !_busy &&
+      dashboardNameOk(_name.text) &&
+      (!widget.rename || _name.text.trim() != widget.initialName);
+
+  void _cancel() {
+    if (!_busy) Navigator.of(context).pop();
+  }
 
   @override
   void dispose() {
@@ -228,32 +295,19 @@ class _ImportDashboardDialogState extends State<_ImportDashboardDialog> {
   }
 
   Future<void> _submit() async {
-    final name = _name.text.trim();
-    if (_busy || name.isEmpty) return;
+    if (!_canSubmit) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final session = widget.session;
-      final file = widget.file;
-      final tiles = _tiles ??= await session.resolve(file);
-      session.check();
-      final dashboard = await session.model.importDashboard(
-        Dashboard(
-          uuid: '',
-          name: name,
-          tiles: tiles,
-          timeRangeSeconds: file.timeRangeSeconds,
-          refreshSeconds: file.refreshSeconds,
-        ),
-      );
+      final dashboard = await widget.submit(_name.text.trim());
       if (mounted) Navigator.of(context).pop(dashboard);
     } catch (error) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '$error';
+          _error = dashboardNameFailure(error, widget.language);
         });
       }
     }
@@ -263,16 +317,26 @@ class _ImportDashboardDialogState extends State<_ImportDashboardDialog> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: _TransferDialog(
-      title: _t('Импорт дашборда', 'Import dashboard'),
+      title: widget.rename
+          ? _t('Переименовать дашборд', 'Rename dashboard')
+          : _t('Импорт дашборда', 'Import dashboard'),
       content: [
         TextField(
-          key: const ValueKey('dashboard-import-name'),
+          key: ValueKey(
+            widget.rename ? 'dashboard-rename-name' : 'dashboard-import-name',
+          ),
           autofocus: true,
           controller: _name,
           enabled: !_busy,
-          inputFormatters: [LengthLimitingTextInputFormatter(120)],
+          inputFormatters: [
+            if (!widget.rename) LengthLimitingTextInputFormatter(120),
+          ],
           decoration: InputDecoration(
             labelText: _t('Имя дашборда', 'Dashboard name'),
+            errorText: dashboardNameOk(_name.text)
+                ? null
+                : dashboardNameIssue(widget.language),
+            errorMaxLines: 3,
           ),
           onChanged: (_) => setState(() => _error = null),
           onSubmitted: (_) => _submit(),
@@ -282,17 +346,36 @@ class _ImportDashboardDialogState extends State<_ImportDashboardDialog> {
         if (_busy) const LinearProgressIndicator(minHeight: 2),
       ],
       actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(_t('Отмена', 'Cancel')),
+        EscapeTarget(
+          kind: EscapeKind.close,
+          onEscape: _cancel,
+          child: TextButton(
+            onPressed: _busy ? null : _cancel,
+            child: Text(_t('Отмена', 'Cancel')),
+          ),
         ),
         FilledButton(
-          onPressed: _busy || _name.text.trim().isEmpty ? null : _submit,
-          child: Text(_t('Импорт', 'Import')),
+          onPressed: _canSubmit ? _submit : null,
+          child: Text(
+            widget.rename ? _t('Сохранить', 'Save') : _t('Импорт', 'Import'),
+          ),
         ),
       ],
     ),
   );
+}
+
+String dashboardNameFailure(Object error, String language) {
+  // The error code list may still be loading when the first PUT completes.
+  const names = {
+    287112: 'DASHBOARD_NAME_NOT_UNIQUE',
+    287113: 'DASHBOARD_REVISION_CONFLICT',
+  };
+  if (error is ApiException &&
+      names.containsKey(backendErrorCode(error.body))) {
+    return describeFailure('$error', language, names: names);
+  }
+  return '$error';
 }
 
 Future<List<DashboardPanel>?> selectDashboardPanels(

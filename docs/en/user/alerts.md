@@ -10,6 +10,8 @@ Text search, pagination, and `Read all` are above the list. Open `Filters` to ch
 
 The time is shown in the time zone from `Account` → `Settings` → `Application`.
 
+Long lines wrap to fit the screen. Copying a selection preserves the original text without adding line breaks.
+
 ## Settings
 
 Open `Account` → `Settings` → `Notifications`. Changes take effect immediately on this device. To send them to your favorite instance, select `Save` at the bottom of the [Settings tab](/user/account#settings).

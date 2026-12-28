@@ -1062,6 +1062,147 @@ void main() {
     expect(api.reads, reads + 1);
   });
 
+  testWidgets(
+    'rename saves the open dashboard once and keeps refresh running',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 710);
+      addTearDown(tester.view.reset);
+      final api = _DashboardCanvasApi()..board = _renameBoard;
+      final model = await _model(api, 'en');
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(home: DashboardPage(uuid: 'board')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final settings = find.byTooltip('Dashboard settings');
+      final rename = find.widgetWithText(MenuItemButton, 'Rename');
+      final name = find.byKey(const ValueKey('dashboard-rename-name'));
+      final save = find.widgetWithText(FilledButton, 'Save');
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+      await tester.tap(rename);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(name).controller!.text,
+        _renameBoard.name,
+      );
+      for (final invalid in [' Greenhouse ', '  ', 'a\tb', 'a' * 121]) {
+        await tester.enterText(name, invalid);
+        await tester.pump();
+        expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      }
+
+      api.saveFailure = ApiException(409, '{"error_code":287112}');
+      await tester.enterText(name, 'Warehouse');
+      await tester.pump();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('A dashboard with that name already exists.'),
+        findsOneWidget,
+      );
+      expect(api.board, same(_renameBoard));
+      expect(tester.widget<TextField>(name).controller!.text, 'Warehouse');
+      api.saveFailure = ApiException(400, '{"error_code":287113}');
+      await tester.enterText(name, 'Second name');
+      await tester.pump();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('This dashboard has changed. Refresh it before saving.'),
+        findsOneWidget,
+      );
+      expect(api.board, same(_renameBoard));
+      api.saveFailure = null;
+      await tester.enterText(name, '  East wing  ');
+      await tester.pump();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(name, findsNothing);
+      expect(find.text('East wing'), findsOneWidget);
+      expect(api.saved.single.uuid, _renameBoard.uuid);
+      expect(api.saved.single.toJson(), {
+        ..._renameBoard.toJson(),
+        'name': 'East wing',
+      });
+      expect(api.reads, 1);
+      expect(api.board.revision, _renameBoard.revision + 1);
+      final reads = api.dataReads;
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(api.dataReads, greaterThan(reads));
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Edit'));
+      await tester.pumpAndSettle();
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+      expect(rename, findsNothing);
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Done'));
+      await tester.pumpAndSettle();
+      expect(api.saved.last.name, 'East wing');
+      expect(api.saved.last.revision, _renameBoard.revision + 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'rename from a preview reads the complete board and checks the session',
+    (tester) async {
+      final api = _DashboardCanvasApi()..board = _renameBoard;
+      final model = await _model(api, 'ru');
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(home: DashboardsPage(scope: 5)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final rename = find.descendant(
+        of: find.byKey(const ValueKey('dashboard:board')),
+        matching: find.byTooltip('Переименовать'),
+      );
+      final name = find.byKey(const ValueKey('dashboard-rename-name'));
+      final save = find.widgetWithText(FilledButton, 'Сохранить');
+      await tester.tap(rename);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(name, findsNothing);
+      expect(api.reads, 0);
+      await tester.tap(rename);
+      await tester.pumpAndSettle();
+      await tester.enterText(name, 'Север');
+      await tester.pump();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(api.reads, 1);
+      expect(api.saved.single.toJson(), {
+        ..._renameBoard.toJson(),
+        'name': 'Север',
+      });
+      expect(find.text('Север'), findsOneWidget);
+      expect(model.dashboardTotal, 2);
+
+      await tester.tap(rename);
+      await tester.pumpAndSettle();
+      await tester.enterText(name, 'Юг');
+      await tester.pump();
+      api.onRead = () => model.target!.token = 'changed';
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Активный инстанс или сеанс изменился.'),
+        findsOneWidget,
+      );
+      expect(api.saved, hasLength(1));
+      expect(api.board.name, 'Север');
+    },
+  );
+
   testWidgets('confirming deletion refreshes the existing dashboard list', (
     tester,
   ) async {
@@ -1114,6 +1255,26 @@ void main() {
   });
 }
 
+const _renameBoard = Dashboard(
+  uuid: 'board',
+  name: 'Greenhouse',
+  revision: 12,
+  timeRangeSeconds: 7200,
+  refreshSeconds: 10,
+  tiles: [
+    DashboardPanel(
+      uuid: 'temperature',
+      title: 'Temperature',
+      type: 'stat',
+      x: -3,
+      y: -2,
+      w: 6,
+      h: 4,
+      sources: [DashboardSource(unitIoUuid: 'sensor', lastOnly: true)],
+    ),
+  ],
+);
+
 Future<AppModel> _model(_DashboardCanvasApi api, String language) async {
   final model = AppModel(store: MemoryVaultStore(), api: (_) => api);
   addTearDown(model.dispose);
@@ -1146,6 +1307,8 @@ class _DashboardCanvasApi extends PepeunitApi {
     refreshSeconds: 0,
   );
   final saved = <Dashboard>[];
+  ApiException? saveFailure;
+  VoidCallback? onRead;
   final deleted = <String>[];
   var reads = 0;
   var dataReads = 0;
@@ -1160,7 +1323,7 @@ class _DashboardCanvasApi extends PepeunitApi {
     String order = 'desc',
   }) async {
     final dashboards = [
-      if (!deleted.contains(board.uuid)) board,
+      if (!deleted.contains(board.uuid)) board.copyWith(tiles: const []),
       const Dashboard(uuid: 'other', name: 'Warehouse'),
     ];
     return (count: dashboards.length, dashboards: dashboards);
@@ -1188,12 +1351,14 @@ class _DashboardCanvasApi extends PepeunitApi {
   @override
   Future<Dashboard> readDashboard(String token, String uuid) async {
     reads++;
+    onRead?.call();
     return board;
   }
 
   @override
   Future<Dashboard> saveDashboard(String token, Dashboard board) async {
     expect(token, 'token');
+    if (saveFailure case final failure?) throw failure;
     saved.add(board);
     return this.board = board.copyWith(revision: board.revision + 1);
   }

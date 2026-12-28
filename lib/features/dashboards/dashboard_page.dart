@@ -13,6 +13,7 @@ import '../../dashboards/dashboard_shortcut.dart';
 import '../../dashboards/dashboard_transfer.dart';
 import '../../desktop/desktop_channel.dart';
 import '../../desktop/shortcut.dart';
+import '../../hive/hint.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../file_drop.dart';
@@ -395,12 +396,15 @@ class _DashboardPageState extends State<DashboardPage>
     } catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
-        _failure = error is ApiException && error.status == 409
+        _failure =
+            error is ApiException &&
+                error.status == 409 &&
+                backendErrorCode(error.body) != 287112
             ? const LocalFailure(
                 'Панель изменена в другой вкладке. Отмените этот черновик и загрузите панель заново.',
                 'The dashboard was changed in another tab. Cancel this draft and reload the dashboard.',
               ).toString()
-            : '$error';
+            : dashboardNameFailure(error, AppScope.of(context).vault.language);
       });
     } finally {
       if (mounted && generation == _generation) setState(() => _saving = false);
@@ -702,6 +706,29 @@ class _DashboardPageState extends State<DashboardPage>
         setState(() => _transferring = false);
       }
     }
+  }
+
+  Future<void> _renameDashboard() async {
+    final board = _dashboard;
+    if (board == null || _draft != null || _busy) return;
+    final generation = _generation;
+    final session = DashboardTransferSession(AppScope.of(context));
+    await _runTransfer(() async {
+      final saved = await renameDashboardDialog(
+        context,
+        session: session,
+        dashboard: board,
+        fromList: false,
+      );
+      if (!mounted ||
+          generation != _generation ||
+          !session.current ||
+          saved == null) {
+        return;
+      }
+      // Only the name and revision changed. Keep the viewport, data and timer.
+      setState(() => _dashboard = saved);
+    });
   }
 
   Future<void> _exportDashboard({bool selectPanels = false}) async {
@@ -1041,6 +1068,22 @@ class _DashboardPageState extends State<DashboardPage>
     items: [
       ...layoutActions,
       if (_draft == null) ...[
+        HintTarget(
+          id: 'dashboard-rename',
+          title: localized(
+            language,
+            'Переименовать дашборд',
+            'Rename dashboard',
+          ),
+          color: dashboardsColor,
+          child: MenuItemButton(
+            leadingIcon: const Icon(Icons.drive_file_rename_outline),
+            onPressed: _busy || !AppScope.of(context).dataPipeEnabled
+                ? null
+                : _renameDashboard,
+            child: Text(localized(language, 'Переименовать', 'Rename')),
+          ),
+        ),
         MenuItemButton(
           leadingIcon: const Icon(Icons.file_upload_outlined),
           onPressed: _busy ? null : () => _importDashboard(),

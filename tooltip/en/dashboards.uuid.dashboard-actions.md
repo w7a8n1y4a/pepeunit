@@ -1,3 +1,3 @@
-Import a dashboard or a selection of panels from a JSON file. Export this dashboard or choose the panels to save.
+Choose Rename to change the dashboard name. You can also import or export the whole dashboard or individual tiles as JSON.
 
 On a narrow screen, this menu also has the layout editor and the actions for adding panels.

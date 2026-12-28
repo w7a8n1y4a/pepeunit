@@ -37,6 +37,30 @@ class _DashboardsPageState extends State<DashboardsPage>
   @override
   int scopeOf(DashboardsPage widget) => widget.scope;
 
+  Future<void> _rename(AppModel model, Dashboard dashboard) async {
+    final session = DashboardTransferSession(model);
+    final saved = await renameDashboardDialog(
+      context,
+      session: session,
+      dashboard: dashboard,
+      fromList: true,
+    );
+    if (!mounted || !session.current || saved == null) return;
+    if (_search.trim().isNotEmpty) {
+      retune();
+    } else {
+      setState(() {
+        _dashboards = [
+          for (final item in _dashboards)
+            if (item.uuid == saved.uuid)
+              item.copyWith(name: saved.name, revision: saved.revision)
+            else
+              item,
+        ];
+      });
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -151,13 +175,17 @@ class _DashboardsPageState extends State<DashboardsPage>
       retry: load,
       items: [
         for (final dashboard in _dashboards)
-          CatalogCard(
+          _DashboardCard(
             key: ValueKey('dashboard:${dashboard.uuid}'),
-            title: dashboard.name,
-            artwork: DashboardThumbnail(tiles: dashboard.preview),
-            artworkAspectRatio: DashboardThumbnail.aspectRatio,
-            hint: 'dashboard',
-            location: '/dashboards/${dashboard.uuid}',
+            dashboard: dashboard,
+            language: language,
+            onRename:
+                model.signedIn &&
+                    model.dataPipeEnabled &&
+                    !_importing &&
+                    !loading
+                ? () => _rename(model, dashboard)
+                : null,
             onTap: () async {
               await context.push('/dashboards/${dashboard.uuid}');
               if (mounted) load();
@@ -186,6 +214,49 @@ class _DashboardsPageState extends State<DashboardsPage>
       _count = page.count;
     };
   }
+}
+
+class _DashboardCard extends CatalogCard {
+  _DashboardCard({
+    required Dashboard dashboard,
+    required this.language,
+    required this.onRename,
+    required super.onTap,
+    super.key,
+  }) : super(
+         title: dashboard.name,
+         artwork: DashboardThumbnail(tiles: dashboard.preview),
+         artworkAspectRatio: DashboardThumbnail.aspectRatio,
+         hint: 'dashboard',
+         location: '/dashboards/${dashboard.uuid}',
+       );
+
+  final String language;
+  final VoidCallback? onRename;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      super.build(context),
+      PositionedDirectional(
+        top: 4,
+        end: 4,
+        child: CatalogButton(
+          label: localized(language, 'Переименовать', 'Rename'),
+          semanticLabel: localized(
+            language,
+            'Переименовать «$title»',
+            'Rename “$title”',
+          ),
+          icon: Icons.drive_file_rename_outline,
+          hint: 'dashboard-rename',
+          iconOnly: true,
+          onPressed: onRename,
+        ),
+      ),
+    ],
+  );
 }
 
 /// Name of a new dashboard. Created, it opens on its own card.
@@ -288,7 +359,7 @@ class _DashboardCreatePageState extends State<DashboardCreatePage> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _failure = '$error';
+        _failure = dashboardNameFailure(error, model.vault.language);
       });
     }
   }

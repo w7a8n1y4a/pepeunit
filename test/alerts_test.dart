@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +12,7 @@ import 'package:pepeunit_client/alerts/notice.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/desktop/desktop_channel.dart';
 import 'package:pepeunit_client/features/alerts/alerts_chrome.dart';
 import 'package:pepeunit_client/features/alerts/alerts_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
@@ -385,6 +388,95 @@ void main() {
     },
   );
 
+  testWidgets('wrapped notice selections copy intact with a Russian layout', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final key = 'aF29' * 16;
+    final table = '| Результат | $key |';
+    final api = _NoticeApi(
+      notice: Notice.fromJson({
+        'uuid': 'wrapped',
+        'type': 'ExportAccount',
+        'small_text': 'Экспорт аккаунта',
+        'table_text': table,
+      }),
+    );
+    final model = await _signedIn(api);
+    addTearDown(model.dispose);
+    String? primary;
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(desktopChannel, (call) async {
+      if (call.method == 'setPrimarySelection') {
+        primary = call.arguments as String;
+      }
+      return null;
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = call.arguments['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(desktopChannel, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: AlertsPage(scope: searchScaleTick)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('notice:wrapped')));
+    await tester.pumpAndSettle();
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.byWidgetPredicate(
+        (widget) => widget is RichText && widget.text.toPlainText() == table,
+      ),
+    );
+    final start = table.indexOf(key);
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: start, extentOffset: start + key.length),
+    );
+    expect(boxes.last.top, greaterThan(boxes.first.top));
+    expect(paragraph.size.width, lessThanOrEqualTo(360));
+    final mouse = await tester.startGesture(
+      paragraph.localToGlobal(
+        boxes.first.toRect().centerLeft + const Offset(1, 0),
+      ),
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveTo(
+      paragraph.localToGlobal(
+        boxes.last.toRect().centerRight - const Offset(1, 0),
+      ),
+    );
+    await mouse.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(primary, key);
+    expect(copied, isNull);
+    await tester.sendKeyDownEvent(
+      LogicalKeyboardKey.controlLeft,
+      platform: 'web',
+    );
+    await tester.sendKeyEvent(
+      LogicalKeyboardKey('с'.codeUnitAt(0)),
+      platform: 'web',
+      physicalKey: PhysicalKeyboardKey.keyC,
+      character: 'с',
+    );
+    await tester.sendKeyUpEvent(
+      LogicalKeyboardKey.controlLeft,
+      platform: 'web',
+    );
+    await tester.pump();
+    expect(copied, key);
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
+
   testWidgets('archive notices copy the key alone and preserve import errors', (
     tester,
   ) async {
@@ -462,18 +554,21 @@ void main() {
     expect(copied, key);
     await model.setLanguage('en');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Экспорт аккаунта: Успешно'));
-    await tester.pumpAndSettle();
+    Future<void> tapVisible(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tapVisible(find.text('Экспорт аккаунта: Успешно'));
     expect(find.text(russian), findsOneWidget);
-    await tester.tap(find.text('Copy key'));
-    await tester.pumpAndSettle();
+    await tapVisible(find.text('Copy key'));
     expect(copied, ruKey);
-    await tester.tap(find.byKey(const ValueKey('notice:import')));
-    await tester.pumpAndSettle();
+    await tapVisible(find.byKey(const ValueKey('notice:import')));
     expect(find.text(failed), findsOneWidget);
     expect(find.text('Copy key'), findsNothing);
-    await tester.tap(find.text('Copy'));
-    await tester.pumpAndSettle();
+    await tapVisible(find.text('Copy'));
     expect(copied, failed);
     expect(tester.takeException(), isNull);
   });

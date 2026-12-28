@@ -277,6 +277,7 @@ class _AlertsPageState extends State<AlertsPage> {
     final peer = notice.peer;
     final status = noticeStatusLabel(language, read: notice.isRead);
     final selected = notice.uuid == _open?.uuid;
+    final text = selected ? _noticeText(notice) : '';
     void open() {
       if (selected) {
         _closeNotice();
@@ -338,7 +339,7 @@ class _AlertsPageState extends State<AlertsPage> {
                           ),
                         if (notice.unit == null &&
                             summary.isNotEmpty &&
-                            (!selected || summary != _noticeText(notice)))
+                            (!selected || summary != text))
                           Text(
                             summary,
                             maxLines: 2,
@@ -393,7 +394,10 @@ class _AlertsPageState extends State<AlertsPage> {
                       error: failure,
                       retry: () => _openNotice(notice),
                     ),
-                  if (_noticeText(notice).isNotEmpty) _noticeBody(notice),
+                  if (text.isNotEmpty)
+                    WorkspaceSelection(
+                      Text(text, style: codeMono(13), softWrap: true),
+                    ),
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,
@@ -456,8 +460,7 @@ class _AlertsPageState extends State<AlertsPage> {
                             '/units/${Uri.encodeComponent(unit.uuid)}',
                           ),
                         ),
-                      if (_noticeText(notice).isNotEmpty)
-                        _copyNotice(language, notice),
+                      if (text.isNotEmpty) _copyNotice(language, notice),
                     ],
                   ),
                 ],
@@ -497,19 +500,6 @@ class _AlertsPageState extends State<AlertsPage> {
       compactActions: [_copyNotice(language, notice, compact: true)],
       child: _readingPane(model, notice),
     );
-  }
-
-  Widget _noticeBody(Notice notice) {
-    final text = _noticeText(notice);
-    final content = WorkspaceSelection(Text(text, style: codeMono(13)));
-    if (text == notice.tableText &&
-        (notice.type == 'ExportAccount' || notice.type == 'ImportAccount')) {
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: content,
-      );
-    }
-    return content;
   }
 
   String _noticeText(Notice notice) {
