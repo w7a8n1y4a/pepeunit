@@ -1,1 +1,1 @@
-Show your devices. Turn this off to include other devices you can access.
+Switch between your devices and all available devices. Linking to someone else’s input requires the owner’s signature.

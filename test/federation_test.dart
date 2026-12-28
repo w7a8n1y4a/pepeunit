@@ -14,7 +14,6 @@ import 'package:pepeunit_client/features/dashboards/dashboard_source_picker.dart
 import 'package:pepeunit_client/features/federation/links_page.dart';
 import 'package:pepeunit_client/features/federation/peer_page.dart';
 import 'package:pepeunit_client/features/federation/peer_search.dart';
-import 'package:pepeunit_client/features/units/unit_connection.dart';
 import 'package:pepeunit_client/features/units/unit_io_page.dart';
 import 'package:pepeunit_client/features/units/unit_page.dart';
 import 'package:pepeunit_client/federation/contract.dart';
@@ -246,7 +245,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('power'), findsOneWidget);
-    expect(find.text('Связать топики'), findsOneWidget);
+    expect(find.text('Связать топики'), findsNothing);
     expect(find.text('Доступы'), findsNothing);
     expect(requests, ['/api/v1/units/$_inUnit', '/api/v1/unit-io/$_inIo']);
   });
@@ -503,15 +502,11 @@ void main() {
         ],
       };
     });
-    RemoteInput? input;
     await tester.pumpWidget(
       _wrap(
         model,
         SingleChildScrollView(
-          child: PeerSearch(
-            peer: model.federationPeers.single,
-            onInput: (chosen) => input = chosen,
-          ),
+          child: PeerSearch(peer: model.federationPeers.single),
         ),
       ),
     );
@@ -520,7 +515,6 @@ void main() {
       find.text('Пользователи'),
       find.byKey(const ValueKey('peer-user:nika')),
       find.byKey(const ValueKey('peer-unit:$_inUnit')),
-      find.byIcon(Icons.link),
     ]) {
       await tester.ensureVisible(finder);
       await tester.tap(finder);
@@ -532,9 +526,9 @@ void main() {
       'search-units',
       'list-unit-io',
     ]);
-    expect(input?.owner, owner);
-    expect(input?.io.uuid, _inIo);
-    expect(input?.peer.uuid, 'peer');
+    expect(find.text(owner), findsOneWidget);
+    expect(find.byKey(const ValueKey('peer-topic:$_inIo')), findsOneWidget);
+    expect(find.byIcon(Icons.link), findsNothing);
   });
 
   testWidgets('owner can unblock an address before a first key exchange', (
@@ -601,6 +595,26 @@ void main() {
       var sent = 0;
       final model = _model((request) {
         final path = request.url.path;
+        if (path.endsWith('/links') && request.method == 'GET') {
+          return {'count': 0, 'links': []};
+        }
+        if (path.endsWith('/search-units')) {
+          return {
+            'count': 1,
+            'units': [
+              {'uuid': _inUnit, 'name': 'Lamp'},
+            ],
+          };
+        }
+        if (path.endsWith('/list-unit-io')) {
+          return {
+            'owner_key_hash': input.owner,
+            'unit_ios': [
+              {'uuid': _inIo, 'type': 'Input', 'name': 'power'},
+              {'uuid': _outIo, 'type': 'Output', 'name': 'wrong-end'},
+            ],
+          };
+        }
         if (path.endsWith('/units')) {
           expect(
             request.url.queryParameters.containsKey('visibility_level'),
@@ -646,34 +660,27 @@ void main() {
         sent++;
         return {};
       }, key: key);
-      final remote = (
-        peer: model.federationPeers.single,
-        unit: PeerUnit.fromJson({'uuid': _inUnit, 'name': 'Lamp'}),
-        io: PeerIo.fromJson({'uuid': _inIo, 'type': 'Input', 'name': 'power'}),
-        owner: input.owner,
-      );
-      await tester.pumpWidget(
-        _wrap(
-          model,
-          Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showUnitConnection(context, remoteInput: remote),
-              child: const Text('Open'),
-            ),
-          ),
-        ),
-      );
+      await tester.pumpWidget(_wrap(model, const LinksPage()));
+      await tester.pumpAndSettle();
       for (final finder in [
-        find.text('Open'),
+        find.byKey(const ValueKey('links-create')),
+        find.text('Внешняя'),
+        find.byKey(const ValueKey('link-peer:peer')),
         find.text('Sensor'),
         find.byKey(const ValueKey('connection-topic:$_outIo')),
+        find.text('Lamp'),
+        find.byKey(const ValueKey('connection-topic:$_inIo')),
         find.text('Проверить предложение'),
       ]) {
+        await tester.ensureVisible(finder);
         await tester.tap(finder);
         await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.text('wrong-end'), findsNothing);
       }
       expect(sent, 0);
       expect(find.textContaining(_proposal), findsOneWidget);
+      await tester.ensureVisible(find.text('Подписать и отправить'));
       await tester.tap(find.text('Подписать и отправить'));
       await tester.pumpAndSettle();
       expect(sent, 1);
@@ -743,7 +750,7 @@ void main() {
           _wrap(model, const LinksPage(status: 'Pending')),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Проверить и принять'));
+        await tester.tap(find.byTooltip('Проверить и принять'));
         await tester.pumpAndSettle();
         expect(accepted, isFalse);
         await tester.tap(find.text('Подписать и принять'));

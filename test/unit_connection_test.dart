@@ -8,7 +8,7 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
-import 'package:pepeunit_client/features/units/unit_connection.dart';
+import 'package:pepeunit_client/features/federation/links_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 
 void main() {
@@ -64,40 +64,35 @@ void main() {
         active: true,
       ),
     );
-    var linked = false;
     await tester.pumpWidget(
       AppScope(
         model: model,
-        child: MaterialApp(
-          home: Builder(
-            builder: (context) => TextButton(
-              onPressed: () async => linked = await showUnitConnection(context),
-              child: const Text('Open connections'),
-            ),
-          ),
-        ),
+        child: const MaterialApp(home: Scaffold(body: LinksPage())),
       ),
     );
-    await tester.tap(find.text('Open connections'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Sensor'));
+    Finder within(String side, String label) => find.descendant(
+      of: find.byKey(ValueKey('link-$side')),
+      matching: find.text(label),
+    );
+    await tester.tap(within('output', 'Sensor'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('connection-topic:source')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Relay'));
+    await tester.tap(within('input', 'Relay'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('connection-topic:sink')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Создать связь'));
     await tester.pumpAndSettle();
-    expect(linked, isFalse);
+    expect(find.text('Связь создана.'), findsNothing);
     expect(requests.map((request) => request.path), [
       '/api/v1/io-links/validate',
     ]);
     expect(find.textContaining('поля reading'), findsOneWidget);
-    await tester.tap(find.text('Создать связь'));
+    await tester.tap(find.text('Подтвердить создание'));
     await tester.pumpAndSettle();
-    expect(linked, isTrue);
+    expect(find.text('Связь создана.'), findsOneWidget);
     expect(requests.last.path, '/api/v1/io-links');
     expect(requests.last.body, {'output_uuid': 'source', 'input_uuid': 'sink'});
   });

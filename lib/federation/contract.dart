@@ -26,13 +26,6 @@ extension ContractEndFields on ContractEnd {
   };
 }
 
-ContractEnd inputEnd(RemoteInput input) => (
-  instance: input.peer.keyHash,
-  unit: input.unit.uuid,
-  io: input.io.uuid,
-  owner: input.owner,
-);
-
 /// Only a proposal with the two expected endpoints can be signed. Keep the
 /// original UTF-8 bytes, including whitespace, throughout the approval flow.
 class LinkContract {
@@ -124,6 +117,10 @@ class Connection {
   Connection.fromJson(Map<String, Object?> json)
     : uuid = json['uuid']! as String,
       status = json['status'] as String? ?? 'Active',
+      outputUnitName = json['output_unit_name'] as String?,
+      inputUnitName = json['input_unit_name'] as String?,
+      outputTopicName = json['output_topic_name'] as String?,
+      inputTopicName = json['input_topic_name'] as String?,
       direction = json['direction'] as String?,
       error = json['last_delivery_error'] as String?,
       output = json['output_uuid']! as String,
@@ -152,6 +149,7 @@ class Connection {
   }
 
   final String uuid, output, input, outputUnit, inputUnit, status;
+  final String? outputUnitName, inputUnitName, outputTopicName, inputTopicName;
   final String? direction, error, _outputKey, _signature;
   final LinkContract? contract;
 

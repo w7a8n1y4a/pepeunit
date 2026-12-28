@@ -7,11 +7,12 @@ import '../../federation/contract.dart';
 import '../../federation/directory.dart';
 import '../../locale/languages.dart';
 import '../paged_search.dart';
-import '../units/unit_connection.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_dialog.dart';
 import '../workspace/workspace_page.dart';
 import 'contract_panel.dart';
+import 'link_creation.dart';
+import 'links_table.dart';
 
 class LinksPage extends StatelessWidget {
   const LinksPage({this.topic, this.status, super.key});
@@ -24,41 +25,35 @@ class LinksPage extends StatelessWidget {
     final language = model.vault.language;
     String t(String ru, String en) => localized(language, ru, en);
     final title = t('Связи', 'Links');
-    if (!model.signedIn || !model.federationApiAvailable) {
-      return WorkspacePage(
-        title: title,
-        primaryAction: !model.signedIn
-            ? null
-            : CatalogButton(
-                label: t('Создать связь', 'Create link'),
-                icon: Icons.add,
-                hint: 'topic-link-add',
-                primary: true,
-                onPressed: () => showUnitConnection(context),
-              ),
-        child: Text(
-          !model.signedIn
-              ? model.notSignedIn
-              : t(
-                  'На инстансах 1.6 существующие связи доступны в карточке топика.',
-                  'On 1.6 instances, existing links are listed on the topic card.',
-                ),
-        ),
-      );
+    if (!model.signedIn) {
+      return WorkspacePage(title: title, child: Text(model.notSignedIn));
     }
     return _Links(
-      key: ValueKey((model.target?.url, model.target?.userUuid, topic, status)),
+      key: ValueKey((
+        model.target?.url,
+        model.target?.userUuid,
+        identityHashCode(model.target?.token),
+        model.federationApiAvailable,
+        topic,
+        status,
+      )),
       topic: topic,
       pending: status == 'Pending',
+      legacy: !model.federationApiAvailable,
     );
   }
 }
 
 class _Links extends StatefulWidget {
-  const _Links({required this.topic, required this.pending, super.key});
+  const _Links({
+    required this.topic,
+    required this.pending,
+    required this.legacy,
+    super.key,
+  });
 
   final String? topic;
-  final bool pending;
+  final bool pending, legacy;
 
   @override
   State<_Links> createState() => _LinksState();
@@ -70,6 +65,10 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
   late _View _view = widget.pending ? _View.pending : _View.all;
   List<Connection> _rows = const [];
   Map<String, String> _names = const {};
+  late bool _creating = widget.legacy;
+  String _search = '';
+  bool? _createdProposal;
+  int get _limit => AppScope.of(context).cappedLimit(25);
   int _count = 0;
   bool _saving = false;
 
@@ -82,8 +81,10 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
 
   @override
   Future<VoidCallback> fetch(AppModel model) async {
+    if (widget.legacy) return () {};
     final page = await model.connections(
-      limit: model.cappedLimit(catalogPageSize),
+      search: _search.trim().isEmpty ? null : _search.trim(),
+      limit: _limit,
       offset: offset,
       topic: widget.topic,
       type: switch (_view) {
@@ -93,10 +94,13 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
       },
       status: _view == _View.pending ? 'Pending' : null,
     );
+    // Older 1.7 instances return IDs only. Resolve the visible devices in one batch.
     final local = {
       for (final link in page.rows) ...[
-        if (!link.external || !link.incoming) link.outputUnit,
-        if (!link.external || link.incoming) link.inputUnit,
+        if (link.outputUnitName == null && (!link.external || !link.incoming))
+          link.outputUnit,
+        if (link.inputUnitName == null && (!link.external || link.incoming))
+          link.inputUnit,
       ],
     };
     Map<String, String> names = const {};
@@ -138,8 +142,12 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 8,
                   children: [
-                    SelectableText('${_t('Выход', 'Output')} · ${link.output}'),
-                    SelectableText('${_t('Вход', 'Input')} · ${link.input}'),
+                    SelectableText(
+                      '${_t('Выход', 'Output')} · ${_endpoint(link, false)}',
+                    ),
+                    SelectableText(
+                      '${_t('Вход', 'Input')} · ${_endpoint(link, true)}',
+                    ),
                   ],
                 ),
           actions: [
@@ -180,7 +188,7 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
       if (!mounted) return;
       if (_rows.length == 1 &&
           (removing || accepting && _view == _View.pending)) {
-        offset = (offset - model.cappedLimit(catalogPageSize)).clamp(0, offset);
+        offset = (offset - _limit).clamp(0, offset);
       }
       await load();
     } catch (error) {
@@ -190,198 +198,235 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
     }
   }
 
+  String _endpoint(Connection link, bool input) {
+    final unit = input ? link.inputUnit : link.outputUnit;
+    final name = input ? link.inputUnitName : link.outputUnitName;
+    final topic = input ? link.inputTopicName : link.outputTopicName;
+    return '${name ?? _names[unit] ?? unit} · ${topic ?? (input ? link.input : link.output)}';
+  }
+
+  void _created(bool proposal) {
+    if (widget.topic != null) {
+      context.go(proposal ? '/links?status=Pending' : '/links');
+      return;
+    }
+    setState(() {
+      _creating = widget.legacy;
+      _createdProposal = proposal;
+      _search = '';
+      _view = proposal ? _View.pending : _View.all;
+      _rows = const [];
+      _count = 0;
+    });
+    if (!widget.legacy) retune();
+  }
+
   @override
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
-    final limit = model.cappedLimit(catalogPageSize);
-    return CatalogPage(
+    List<Widget> modes(bool compact) => [
+      if (!widget.legacy)
+        for (final create in [false, true])
+          CatalogButton(
+            key: ValueKey(create ? 'links-create' : 'links-list'),
+            label: create
+                ? (_creating
+                      ? _t('Создание', 'Create')
+                      : compact
+                      ? _t('Создать', 'Create')
+                      : _t('Создать связь', 'Create link'))
+                : _t('Список', 'List'),
+            hint: create ? 'topic-link-add' : 'links-list',
+            icon: create ? Icons.add : Icons.view_list_outlined,
+            selected: _creating == create,
+            primary: create && !_creating,
+            iconOnly: compact && !create,
+            onPressed: _saving
+                ? null
+                : () => setState(() {
+                    _creating = create;
+                    _createdProposal = null;
+                  }),
+          ),
+    ];
+    return WorkspacePage(
       title: _t('Связи', 'Links'),
-      language: _language,
-      busy: _busy,
-      failure: failure,
-      retry: load,
-      actions: [
-        CatalogButton(
-          label: _t('Обновить', 'Refresh'),
-          icon: Icons.refresh,
-          hint: 'links-refresh',
-          onPressed: _busy ? null : load,
-        ),
-      ],
-      primaryAction: CatalogButton(
-        label: _t('Создать связь', 'Create link'),
-        icon: Icons.add,
-        hint: 'topic-link-add',
-        primary: true,
-        onPressed: _busy
-            ? null
-            : () async {
-                if (!await showUnitConnection(context) || !context.mounted) {
-                  return;
-                }
-                if (widget.topic != null) {
-                  context.go('/links');
-                } else {
-                  _view = _View.all;
-                  retune();
-                }
-              },
-      ),
-      pagination: CatalogPagination(
-        language: _language,
-        count: _count,
-        limit: limit,
-        offset: offset,
-        busy: _busy,
-        onStep: (direction) =>
-            step(direction, limit: limit, count: _count, capacity: limit),
-      ),
-      beforeResults: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      maxWidth: 1540,
+      actions: modes(false),
+      compactActions: modes(true),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
         children: [
-          for (final (view, label) in [
-            (_View.all, _t('Все', 'All')),
-            (_View.internal, _t('Внутренние', 'Internal')),
-            (_View.external, _t('Внешние', 'External')),
-            (_View.pending, _t('Предложения', 'Proposals')),
-          ])
-            CatalogButton(
-              label: label,
-              selected: _view == view,
-              hint: 'link-type',
-              onPressed: _saving
-                  ? null
-                  : () {
-                      _view = view;
-                      _rows = const [];
-                      _count = 0;
-                      retune();
-                    },
+          if (_createdProposal case final proposal?)
+            WorkspaceStatusText(
+              label: proposal
+                  ? _t(
+                      'Предложение отправлено владельцу входа.',
+                      'Proposal sent to the input owner.',
+                    )
+                  : _t('Связь создана.', 'Link created.'),
+              tone: WorkspaceStatusTone.success,
+              live: true,
             ),
-          if (widget.topic case final topic?)
-            CatalogButton(
-              label: shortFingerprint(topic),
-              icon: Icons.close,
-              hint: 'clear-topic',
-              onPressed: _saving ? null : () => context.go('/links'),
+          if (widget.legacy)
+            Text(
+              _t(
+                'На инстансах 1.6 существующие связи доступны в карточке топика.',
+                'On 1.6 instances, existing links are listed on the topic card.',
+              ),
             ),
+          if (_creating)
+            UnitConnection(
+              model: model,
+              onBusy: (busy) => setState(() => _saving = busy),
+              onCreated: _created,
+            )
+          else ...[
+            _toolbar(),
+            if (widget.topic case final topic?)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: CatalogButton(
+                  label: _topicLabel(topic),
+                  icon: Icons.close,
+                  hint: 'clear-topic',
+                  onPressed: _saving ? null : () => context.go('/links'),
+                ),
+              ),
+            if (failure case final error?)
+              CatalogError(language: _language, error: error, retry: load),
+            if (_busy) const LinearProgressIndicator(minHeight: 2),
+            if (_rows.isNotEmpty)
+              LinksTable(
+                rows: _rows,
+                names: _names,
+                onAction: _busy ? null : _act,
+              )
+            else if (!_busy && failure == null)
+              WorkspaceSurface(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  _search.trim().isNotEmpty
+                      ? _t(
+                          'Связи с таким аппаратом не найдены.',
+                          'No links found for this device.',
+                        )
+                      : _view == _View.pending
+                      ? _t('Нет предложений', 'No proposals')
+                      : _t('Нет связей', 'No links'),
+                ),
+              ),
+          ],
         ],
       ),
-      emptyLabel: _view == _View.pending
-          ? _t('Нет предложений', 'No proposals')
-          : _t('Нет связей', 'No links'),
-      results: _rows.isEmpty
-          ? null
-          : Column(
-              spacing: 10,
-              children: [for (final link in _rows) _row(model, link)],
-            ),
     );
   }
 
-  Widget _row(AppModel model, Connection link) {
-    final contract = link.contract;
-    final remote = link.incoming ? contract?.output : contract?.input;
-    final peer = model.federationPeers
-        .where((p) => p.keyHash == remote?.instance)
-        .firstOrNull;
-    final label = [
-      link.external ? _t('Внешняя', 'External') : _t('Внутренняя', 'Internal'),
-      if (contract != null)
-        link.incoming
-            ? _t('Входящая', 'Incoming')
-            : _t('Исходящая', 'Outgoing'),
-    ].join(' · ');
-    final active = !link.external || model.federationEnabled;
-    Widget endpoint(bool input) {
-      final local = !link.external || input == link.incoming;
-      final unit = input ? link.inputUnit : link.outputUnit;
-      final io = input ? link.input : link.output;
-      final name = local
-          ? _names[unit] ?? shortFingerprint(unit)
-          : peer?.label ?? shortFingerprint(remote!.instance);
-      return CatalogButton(
-        label: '$name · ${shortFingerprint(io)}',
-        hint: local ? 'link-topic' : 'federation-peer',
-        icon: input ? Icons.login : Icons.logout,
-        onPressed: local
-            ? () => context.push('/units/$unit/io/$io')
-            : peer == null
-            ? null
-            : () => context.push('/peers/view/${peer.uuid}'),
-      );
+  String _topicLabel(String topic) {
+    for (final row in _rows) {
+      if (row.output == topic && row.outputTopicName != null) {
+        return _endpoint(row, false);
+      }
+      if (row.input == topic && row.inputTopicName != null) {
+        return _endpoint(row, true);
+      }
     }
+    return '${_t('Топик', 'Topic')} · ${shortFingerprint(topic)}';
+  }
 
-    return WorkspaceSurface(
-      key: ValueKey('connection:${link.uuid}'),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        spacing: 10,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
+  Widget _toolbar() {
+    final limit = _limit;
+    final filters = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final (view, label) in [
+          (_View.all, _t('Все', 'All')),
+          (_View.internal, _t('Внутренние', 'Internal')),
+          (_View.external, _t('Внешние', 'External')),
+          (_View.pending, _t('Предложения', 'Proposals')),
+        ])
+          CatalogButton(
+            key: ValueKey('links-filter-${view.name}'),
+            label: label,
+            padding: const EdgeInsets.symmetric(horizontal: 7),
+            selected: _view == view,
+            hint: 'link-type',
+            onPressed: _saving
+                ? null
+                : () {
+                    if (view == _view) return;
+                    _view = view;
+                    _createdProposal = null;
+                    _rows = const [];
+                    _count = 0;
+                    retune();
+                  },
+          ),
+      ],
+    );
+    final search = CatalogSearchField(
+      fieldKey: const ValueKey('links-search'),
+      label: _t('Поиск по названию аппарата', 'Search by device name'),
+      value: _search,
+      onChanged: (value) {
+        _search = value;
+        _createdProposal = null;
+        searchLater();
+      },
+    );
+    final pagination = CatalogPagination(
+      language: _language,
+      count: _count,
+      limit: limit,
+      offset: offset,
+      busy: _busy,
+      onStep: (direction) =>
+          step(direction, limit: limit, count: _count, capacity: limit),
+    );
+    final refresh = CatalogButton(
+      label: _t('Обновить', 'Refresh'),
+      icon: Icons.refresh,
+      hint: 'links-refresh',
+      iconOnly: true,
+      onPressed: _busy ? null : load,
+    );
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        if (bounds.maxWidth >= 900 * scale) {
+          return Row(
+            spacing: 10,
             children: [
-              Text(label),
-              WorkspaceStatusText(
-                label: link.pending
-                    ? _t('Ожидает подписи', 'Awaiting signature')
-                    : _t('Активна', 'Active'),
-                tone: link.pending
-                    ? WorkspaceStatusTone.neutral
-                    : WorkspaceStatusTone.success,
-              ),
-            ],
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [endpoint(false), endpoint(true)],
-          ),
-          if (link.error case final error?)
-            CatalogError(language: _language, error: error),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              if (link.canAccept && active)
-                CatalogButton(
-                  label: _t('Проверить и принять', 'Review and accept'),
-                  hint: 'accept-link',
-                  icon: Icons.draw_outlined,
-                  primary: true,
-                  onPressed: _busy ? null : () => _act(link, 'accept'),
-                )
-              else if (contract != null)
-                CatalogButton(
-                  label: _t('Контракт', 'Contract'),
-                  hint: 'view-contract',
-                  icon: Icons.article_outlined,
-                  onPressed: _busy ? null : () => _act(link, 'view'),
+              Expanded(
+                flex: 5,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: search,
                 ),
-              if (link.canSend && active)
-                CatalogButton(
-                  label: _t('Отправить повторно', 'Resend'),
-                  hint: 'resend-link',
-                  icon: Icons.send_outlined,
-                  onPressed: _busy ? null : () => _act(link, 'send'),
-                ),
-              CatalogButton(
-                label: link.canAccept
-                    ? _t('Отклонить', 'Decline')
-                    : _t('Удалить', 'Delete'),
-                icon: Icons.link_off,
-                hint: 'topic-link-remove',
-                danger: true,
-                onPressed: _busy ? null : () => _act(link, 'remove'),
               ),
+              filters,
+              const Spacer(),
+              pagination,
+              refresh,
             ],
-          ),
-        ],
-      ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            CatalogToolbar(
+              search: search,
+              controls: [refresh],
+              compactControls: [refresh],
+              pagination: pagination,
+            ),
+            filters,
+          ],
+        );
+      },
     );
   }
 }

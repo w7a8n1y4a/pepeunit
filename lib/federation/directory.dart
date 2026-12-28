@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import '../instances/portrait.dart';
-
 class FederationSummary {
   FederationSummary.fromJson(Map<String, Object?> json)
     : keyHash = json['instance_key_hash'] as String? ?? '',
@@ -115,4 +113,3 @@ class PeerIo {
 }
 
 typedef PeerTopics = ({String owner, List<PeerIo> topics});
-typedef RemoteInput = ({PeerHead peer, PeerUnit unit, PeerIo io, String owner});

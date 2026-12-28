@@ -12,7 +12,7 @@ Section | What it shows or does
 `Send` | Sends a message to an input you have permission to control
 `Settings` | Visibility and input write access. Available to the creator
 `DataPipe` | [Processing and storage](/user/datapipe/datapipe) for the creator when the instance enables it
-`Links` | Outputs linked to an input or inputs linked to an output
+`Links` | On 1.6 instances, lists [linked topics](/user/unit/io#links)
 `Access` | Grants on a private topic. The creator manages them
 
 The card shows the topic name, direction, and visibility. Use `Refresh` in the header to reload it.
@@ -36,13 +36,19 @@ When MQTT message processing fails, the card marks the failure and the value win
 
 ## Links
 
-Use `Connect topics` in the Unit's navigation or beside `Inputs and outputs` on a narrow screen. Choose an output and an input, then select `Create link`. When you already have a topic open, choose `Links` → `Connect an output` on an input or `Connect to an input` on an output. The active topic is preselected.
+Sign in and open **Links** from the main menu. Select **Create link**, then choose the output that sends messages and the input that receives them.
+
+By default, both devices are on the current instance. Search by device name in each column, then select a device to search its topics. Switch **Mine** to **All** to find another user's input.
+
+For a link between instances, select **External**. Choose **Input** or **Output** for the remote end. Find a trusted instance by address, name or fingerprint. To use a remote output, sign in on that instance first. Choose your own output and your input on the current instance.
+
+For an external link or another user's input, review the contract and sign the proposal. The input owner accepts it under **Links → Proposals**. This second signature is required even if you own both devices on different instances.
 
 The server checks compatible types, constraints, and units of measurement. If compatibility depends on the value, the client asks for confirmation. Both topics must be visible. [Link compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
 
 A link updates the forwarding route on the server. Devices continue subscribing to their own inputs and publishing to their own outputs. To refresh the map after the Unit's topics change, send the standard `io_topics_update` command from a dashboard control.
 
-Open `Links` on either the input or the output to see its linked topics. The link creator or the input creator can remove the link from either side. A link lets a device [find its linked inputs](/development-pepeunit/mechanics/permission#permission-from-link).
+On 1.7 instances, open **Links** from the main menu to see existing links. On 1.6 instances, open **Links** on the input or output card. There the link creator or the input creator can remove the link from either side. A link lets a device [find its linked inputs](/development-pepeunit/mechanics/permission#permission-from-link).
 
 ## Access
 

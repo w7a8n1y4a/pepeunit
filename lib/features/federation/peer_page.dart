@@ -10,7 +10,6 @@ import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../network/network_chrome.dart';
 import '../network/network_row_avatar.dart';
-import '../units/unit_connection.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_dialog.dart';
@@ -389,12 +388,6 @@ class _PeerPageState extends State<PeerPage> {
                   peer.keyHash,
                 )),
                 peer: peer,
-                onInput: (input) async {
-                  if (await showUnitConnection(context, remoteInput: input) &&
-                      context.mounted) {
-                    context.push('/links?status=Pending');
-                  }
-                },
               ),
             ),
         ],

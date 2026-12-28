@@ -330,9 +330,7 @@ void main() {
     final installationLink = sectionButton('Установка');
     final environmentLink = sectionButton('Переменные окружения');
     final ioLink = sectionButton('Входы и выходы');
-    final connect = sectionButton('Связать топики');
-    expect(connect, findsOneWidget);
-    expect(tester.getRect(connect).left, tester.getRect(ioLink).left);
+    expect(sectionButton('Связать топики'), findsNothing);
     expect(
       tester.getCenter(installationLink).dy,
       lessThan(tester.getCenter(environmentLink).dy),

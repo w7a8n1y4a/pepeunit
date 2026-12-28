@@ -13,7 +13,6 @@ import '../../units/unit_view.dart';
 import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
-import 'unit_connection.dart';
 import 'units_chrome.dart';
 import 'units_overview.dart';
 
@@ -273,13 +272,6 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
       ],
     );
     if (widget.pick) return catalog;
-    CatalogButton connect({bool compact = false}) => CatalogButton(
-      label: localized(language, 'Связать топики', 'Connect topics'),
-      icon: Icons.link,
-      hint: 'connect-topics',
-      iconOnly: compact,
-      onPressed: () => showUnitConnection(context),
-    );
     CatalogButton refresh({bool compact = false}) => CatalogButton(
       label: localized(language, 'Обновить сводку', 'Refresh overview'),
       icon: Icons.refresh,
@@ -305,16 +297,10 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
     return WorkspacePage(
       title: localized(language, 'Аппараты', 'Units'),
       preferActionWidth: true,
-      actions: [
-        if (signedIn) ...[connect(), refresh()],
-      ],
+      actions: [if (signedIn) refresh()],
       primaryAction: signedIn ? create() : null,
       compactActions: signedIn
-          ? [
-              connect(compact: true),
-              refresh(compact: true),
-              create(compact: true),
-            ]
+          ? [refresh(compact: true), create(compact: true)]
           : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

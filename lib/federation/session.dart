@@ -1,5 +1,26 @@
 part of '../app_model.dart';
 
+typedef _OutputSessions = ({
+  int epoch,
+  String publicKey,
+  String inputKey,
+  InstanceRecord input,
+  String inputToken,
+  String inputUser,
+  String outputKey,
+  InstanceRecord output,
+  String outputToken,
+  String outputUser,
+});
+
+/// A reviewed proposal can only be sent with the two sessions that prepared it.
+class RemoteOutputProposal {
+  const RemoteOutputProposal._(this.contract, this._sessions);
+
+  final LinkContract contract;
+  final _OutputSessions _sessions;
+}
+
 extension FederationSession on AppModel {
   bool get federationEnabled =>
       signedIn &&
@@ -31,6 +52,159 @@ extension FederationSession on AppModel {
 
   PeerHead? peerById(String uuid) =>
       federationPeers.where((p) => p.uuid == uuid).firstOrNull;
+
+  /// Selecting an output never opens a session or changes the active instance.
+  InstanceRecord? outputSession(PeerHead peer) {
+    if (_disposed ||
+        !federationEnabled ||
+        !vault.hasKey ||
+        target?.userUuid?.isNotEmpty != true ||
+        !isFingerprint(federationSummary!.keyHash) ||
+        !peer.trusted ||
+        !isFingerprint(peer.keyHash) ||
+        peer.keyHash == federationSummary!.keyHash) {
+      return null;
+    }
+    final url = _canonicalHostedUrl(peer.url);
+    if (url == null || url == target!.url) return null;
+    final session = vault.recordFor(url);
+    if (session == null ||
+        !session.signedIn ||
+        session.userUuid?.isNotEmpty != true) {
+      return null;
+    }
+    final current = peerById(peer.uuid);
+    if (current == null ||
+        !current.trusted ||
+        current.keyHash != peer.keyHash ||
+        current.url != peer.url) {
+      return null;
+    }
+    final portrait = portraitOf(url) ?? current.portrait;
+    if (portrait != null &&
+        (portrait.federation == false ||
+            portrait.version.isNotEmpty &&
+                !portrait.version.startsWith('1.7.'))) {
+      return null;
+    }
+    return session;
+  }
+
+  _OutputSessions _outputSessions(PeerHead peer) {
+    final output = outputSession(peer);
+    if (output == null) throw invalidContract;
+    final input = target!;
+    return (
+      epoch: _targetEpoch,
+      publicKey: vault.publicKey!,
+      inputKey: federationSummary!.keyHash,
+      input: input,
+      inputToken: input.token!,
+      inputUser: input.userUuid!,
+      outputKey: peer.keyHash,
+      output: output,
+      outputToken: output.token!,
+      outputUser: output.userUuid!,
+    );
+  }
+
+  Future<PepeunitApi> _outputApi(_OutputSessions sessions) async {
+    final client = _clientFor(sessions.output.url);
+    final summary = await client.federationSummary(sessions.outputToken);
+    if (!summary.enabled || summary.keyHash != sessions.outputKey) {
+      throw invalidContract;
+    }
+    return client;
+  }
+
+  Future<({int count, List<Unit> units})> outputUnits(
+    PeerHead peer, {
+    required String search,
+    required int offset,
+    required int limit,
+  }) async {
+    final sessions = _outputSessions(peer);
+    final client = await _outputApi(sessions);
+    if (sessions != _outputSessions(peer)) throw invalidContract;
+    final cap = (portraitOf(sessions.output.url) ?? peer.portrait)?.pagination;
+    final result = await client.units(
+      token: sessions.outputToken,
+      creatorUuid: sessions.outputUser,
+      ioTypes: const ['Output'],
+      search: search,
+      offset: offset,
+      limit: cap != null && cap > 0 && limit > cap ? cap : limit,
+    );
+    if (sessions != _outputSessions(peer) ||
+        result.units.any(
+          (unit) =>
+              unit.creatorUuid != sessions.outputUser ||
+              unit.ios.any(
+                (io) =>
+                    io.type != 'Output' ||
+                    io.unitUuid != unit.uuid ||
+                    io.creatorUuid != sessions.outputUser,
+              ),
+        )) {
+      throw invalidContract;
+    }
+    return result;
+  }
+
+  Future<RemoteOutputProposal> prepareRemoteOutput(
+    PeerHead peer, {
+    required String unit,
+    required String output,
+    required String inputUnit,
+    required String input,
+  }) async {
+    final sessions = _outputSessions(peer);
+    final owner = _contractSigner(external: true).hashPublicKey;
+    final topic = await _api.readUnitIo(sessions.inputToken, input);
+    if (sessions != _outputSessions(peer) ||
+        !topic.input ||
+        topic.uuid != input ||
+        topic.unitUuid != inputUnit ||
+        topic.creatorUuid != sessions.inputUser) {
+      throw invalidContract;
+    }
+    final destination = (
+      instance: sessions.inputKey,
+      unit: inputUnit,
+      io: input,
+      owner: owner,
+    );
+    // The output server checks its trust in the input server on both POSTs.
+    final client = await _outputApi(sessions);
+    if (sessions != _outputSessions(peer)) throw invalidContract;
+    final contract = await client.prepareContract(
+      sessions.outputToken,
+      output,
+      destination,
+    );
+    if (sessions != _outputSessions(peer)) throw invalidContract;
+    contract.checkEndpoints((
+      instance: sessions.outputKey,
+      unit: unit,
+      io: output,
+      owner: owner,
+    ), destination);
+    return RemoteOutputProposal._(contract, sessions);
+  }
+
+  Future<void> proposeRemoteOutput(
+    PeerHead peer,
+    RemoteOutputProposal proposal,
+  ) async {
+    final sessions = _outputSessions(peer);
+    if (proposal._sessions != sessions) throw invalidContract;
+    final signer = _contractSigner(external: true);
+    final contract = proposal.contract;
+    final signature = await contract.sign(signer, accepting: false);
+    if (sessions != _outputSessions(peer)) throw invalidContract;
+    await _clientFor(sessions.output.url)
+        .proposeConnection(sessions.outputToken, contract.payload, signature);
+  }
 
   Future<void> moderatePeer(
     PeerHead peer,
@@ -100,6 +274,7 @@ extension FederationSession on AppModel {
     String? type,
     String? status,
     String? topic,
+    String? search,
   }) => _api.connections(
     _token,
     offset: offset,
@@ -107,6 +282,7 @@ extension FederationSession on AppModel {
     type: type,
     status: status,
     topic: topic,
+    search: search,
   );
 
   Identity _contractSigner({required bool external}) {

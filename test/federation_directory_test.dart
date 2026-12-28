@@ -309,12 +309,7 @@ void main() {
       };
       await tester.pumpWidget(
         fixture.screen(
-          SingleChildScrollView(
-            child: PeerSearch(
-              peer: trustedPeer,
-              onInput: (_) => fail('Unexpected input'),
-            ),
-          ),
+          SingleChildScrollView(child: PeerSearch(peer: trustedPeer)),
         ),
       );
       await tester.pumpAndSettle();
@@ -382,12 +377,7 @@ void main() {
       };
       await tester.pumpWidget(
         fixture.screen(
-          SingleChildScrollView(
-            child: PeerSearch(
-              peer: trustedPeer,
-              onInput: (_) => fail('Wrong owner'),
-            ),
-          ),
+          SingleChildScrollView(child: PeerSearch(peer: trustedPeer)),
         ),
       );
       await tester.pumpAndSettle();
@@ -398,7 +388,7 @@ void main() {
         find.textContaining('does not match the selected user'),
         findsOneWidget,
       );
-      expect(find.byIcon(Icons.link), findsNothing);
+      expect(_key('peer-topic:$inputIo'), findsNothing);
       fixture.replies[list] = (_) => {'unit_ios': []};
       await tester.click(find.text('Retry'));
       expect(find.text('No available topics.'), findsOneWidget);

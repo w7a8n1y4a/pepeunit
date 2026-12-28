@@ -10,9 +10,7 @@ import '../../navigation/back.dart';
 import '../../units/unit.dart';
 import '../hex_page.dart';
 import '../workspace/catalog_page.dart';
-import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
-import 'unit_connection.dart';
 import 'unit_io_links.dart';
 import 'units_chrome.dart';
 
@@ -43,7 +41,6 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
   String? _failure;
   var _open = false;
   var _loading = true;
-  var _adding = false;
   var _loadRequest = 0;
 
   /// Remote endpoint of the link being deleted.
@@ -62,10 +59,7 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
     final language = AppScope.of(context).vault.language;
     if (widget.embedded) return _content(language);
     final wide = hexWide(MediaQuery.sizeOf(context));
-    final ids = [
-      if (_topic != null) 'add',
-      for (final link in _links) 'link:${link.io.uuid}',
-    ];
+    final ids = [for (final link in _links) 'link:${link.io.uuid}'];
     final placed = cardBoard(ids, wide: wide);
     final remoteColor = unitIoTone(_topic?.input == false);
     final mixed = Color.lerp(unitsColor, remoteColor, 0.5)!;
@@ -73,16 +67,6 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
       for (final slot in placed)
         if (slot.id == 'back')
           backSlot(language, q: slot.q, r: slot.r)
-        else if (slot.id == 'add')
-          HexSlot(
-            id: 'add',
-            title: localized(language, 'Добавить', 'Add'),
-            color: unitLinkColor,
-            busy: _loading || _adding,
-            q: slot.q,
-            r: slot.r,
-            icon: 'assets/icons/actions/plus.svg',
-          )
         else
           _linkSlot(slot, mixed),
     ];
@@ -97,7 +81,7 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
   }
 
   Widget _content(String language) {
-    final busy = _loading || _adding || _deleting != null;
+    final busy = _loading || _deleting != null;
     final input = _topic?.input == true;
     return Column(
       spacing: 12,
@@ -107,29 +91,13 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
           CatalogError(language: language, error: failure, retry: _load),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         if (_topic != null)
-          DetailSection(
-            title: input
-                ? localized(language, 'Связи входа', 'Input links')
-                : localized(language, 'Связи выхода', 'Output links'),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: CatalogButton(
-                label: input
-                    ? localized(
-                        language,
-                        'Подключить выход',
-                        'Connect an output',
-                      )
-                    : localized(
-                        language,
-                        'Подключить к входу',
-                        'Connect to an input',
-                      ),
-                icon: Icons.add,
-                hint: 'topic-link-add',
-                primary: true,
-                onPressed: _adding || _deleting != null ? null : _add,
-              ),
+          Semantics(
+            header: true,
+            child: Text(
+              input
+                  ? localized(language, 'Связи входа', 'Input links')
+                  : localized(language, 'Связи выхода', 'Output links'),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
         if (!_loading && _failure == null && _links.isEmpty)
@@ -200,37 +168,15 @@ class _UnitLinksPageState extends State<UnitLinksPage> {
       setState(() => _open = true);
       return;
     }
-    if (id == 'add') {
-      await _add();
-      return;
-    }
     final link = _find(id);
     if (link != null) await _delete(link);
-  }
-
-  Future<void> _add() async {
-    final topic = _topic;
-    if (_adding || _deleting != null || topic == null) return;
-    setState(() {
-      _adding = true;
-      _failure = null;
-      _open = false;
-    });
-    try {
-      final added = await showUnitConnection(context, fixed: topic);
-      if (added && mounted) await _load();
-    } catch (error) {
-      if (mounted) setState(() => _failure = '$error');
-    } finally {
-      if (mounted) setState(() => _adding = false);
-    }
   }
 
   /// A tap on a link asks the backend to remove it. A refusal is shown in the
   /// error cell and the link stays.
   Future<void> _delete(UnitLink link) async {
     final topic = _topic;
-    if (_deleting != null || _adding || topic == null) return;
+    if (_deleting != null || topic == null) return;
     setState(() {
       _deleting = link.io.uuid;
       _failure = null;

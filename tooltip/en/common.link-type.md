@@ -1,1 +1,1 @@
-Show internal or external links. Proposals are links waiting for a second signature.
+An internal link connects topics on one instance. An external link sends messages between instances.

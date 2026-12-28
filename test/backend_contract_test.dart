@@ -861,7 +861,8 @@ void main() {
       await tester.tap(find.text('Связи'));
       await tester.pumpAndSettle();
       expect(find.text(topic), findsOneWidget);
-      expect(find.text('Подключить выход'), findsOneWidget);
+      expect(find.text('Связи входа'), findsOneWidget);
+      expect(find.text('Подключить выход'), findsNothing);
       expect(find.text('Доступ к топику'), findsNothing);
 
       expect(find.text('Сигналы'), findsNothing);
@@ -959,19 +960,6 @@ void main() {
           return _json({'uuid': 'source', 'name': 'Weather station'});
         case ('GET', '$_root/unit-io'):
           expect(request.url.queryParametersAll['type'], ['Input']);
-          if (query['unit_uuid'] == 'unit-a') {
-            return _json({
-              'count': 1,
-              'unit_ios': [
-                {
-                  'uuid': 'in-new',
-                  'unit_uuid': 'unit-a',
-                  'type': 'Input',
-                  'topic_name': 'set_target',
-                },
-              ],
-            });
-          }
           expect(query['output_uuid'], 'out-a');
           final offset = int.parse(query['offset']!);
           final limit = int.parse(query['limit']!);
@@ -989,14 +977,6 @@ void main() {
             ],
           });
         case ('GET', '$_root/units'):
-          if (!request.url.queryParametersAll.containsKey('uuids')) {
-            return _json({
-              'count': 1,
-              'units': [
-                {'uuid': 'unit-a', 'name': 'Relay'},
-              ],
-            });
-          }
           final uuids = request.url.queryParametersAll['uuids']!;
           unitLookups.add(uuids);
           return _json({
@@ -1011,27 +991,6 @@ void main() {
                 },
             ],
           });
-        case ('POST', '$_root/io-links/validate'):
-          expect(jsonDecode(request.body), {
-            'output_uuid': 'out-a',
-            'input_uuid': 'in-new',
-          });
-          return _json({
-            'compatible': true,
-            'depends_on_value': false,
-            'path': [],
-          });
-        case ('POST', '$_root/io-links'):
-          expect(jsonDecode(request.body), {
-            'output_uuid': 'out-a',
-            'input_uuid': 'in-new',
-          });
-          inputs['in-new'] = (
-            unit: 'unit-a',
-            name: 'Relay',
-            topic: 'set_target',
-          );
-          return http.Response('', 204);
         case ('DELETE', '$_root/io-links'):
           expect(query['output_uuid'], 'out-a');
           final input = query['input_uuid']!;
@@ -1081,6 +1040,7 @@ void main() {
     expect(find.text('Display'), findsOneWidget);
     expect(find.text('set_timeout'), findsOneWidget);
     expect(find.text('Подключить выход'), findsNothing);
+    expect(find.text('Подключить к входу'), findsNothing);
 
     Future<void> remove(String topic) async {
       final row = find.ancestor(
@@ -1111,23 +1071,7 @@ void main() {
     expect(deletions, ['in-b', 'in-b', 'in-a', 'in-c']);
     expect(find.text('Подключённых входов нет'), findsOneWidget);
     expect(find.text('0'), findsOneWidget);
-
-    await tester.tap(find.text('Подключить к входу'));
-    await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.lock_outline), findsOneWidget);
-    final dialog = find.byType(Dialog);
-    expect(
-      find.descendant(of: dialog, matching: find.text('weather')),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const ValueKey('connection-unit:unit-a')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('connection-topic:in-new')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Создать связь'));
-    await tester.pumpAndSettle();
-    expect(dialog, findsNothing);
-    expect(find.text('set_target'), findsOneWidget);
+    expect(find.text('Подключить к входу'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

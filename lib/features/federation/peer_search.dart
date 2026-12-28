@@ -11,19 +11,10 @@ import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 
-/// Both the instance browser and the input selector use this directory. The
-/// selected peer only identifies a row on the user's own instance.
 class PeerSearch extends StatefulWidget {
-  const PeerSearch({
-    required this.peer,
-    required this.onInput,
-    this.inputsOnly = false,
-    super.key,
-  });
+  const PeerSearch({required this.peer, super.key});
 
   final PeerHead peer;
-  final ValueChanged<RemoteInput> onInput;
-  final bool inputsOnly;
 
   @override
   State<PeerSearch> createState() => _PeerSearchState();
@@ -291,36 +282,16 @@ class _PeerSearchState extends State<PeerSearch> with PagedSearch<PeerSearch> {
               ),
               SelectableText(topics.owner),
             ],
-            if (!topics.topics.any(
-              (io) => !widget.inputsOnly || io.type == 'Input',
-            ))
+            if (topics.topics.isEmpty)
               Text(t('Нет доступных топиков.', 'No available topics.')),
             for (final io in topics.topics)
-              if (!widget.inputsOnly || io.type == 'Input')
-                WorkspaceSurface(
-                  child: ListTile(
-                    key: ValueKey('peer-topic:${io.uuid}'),
-                    title: Text(io.name),
-                    subtitle: Text('${io.type} · ${io.uuid}'),
-                    trailing: io.type == 'Input'
-                        ? CatalogButton(
-                            label: widget.inputsOnly
-                                ? t('Выбрать вход', 'Select input')
-                                : t('Подключить выход', 'Connect an output'),
-                            icon: Icons.link,
-                            hint: 'topic-link-add',
-                            iconOnly: true,
-                            primary: true,
-                            onPressed: () => widget.onInput((
-                              peer: widget.peer,
-                              unit: unit,
-                              io: io,
-                              owner: topics.owner,
-                            )),
-                          )
-                        : null,
-                  ),
+              WorkspaceSurface(
+                child: ListTile(
+                  key: ValueKey('peer-topic:${io.uuid}'),
+                  title: Text(io.name),
+                  subtitle: Text('${io.type} · ${io.uuid}'),
                 ),
+              ),
           ],
         ],
       ],

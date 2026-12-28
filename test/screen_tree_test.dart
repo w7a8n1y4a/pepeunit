@@ -169,7 +169,7 @@ void main() {
     test('a row takes the tone and the need of the screen above it', () {
       expect(screenMap.toneOf('/units/:uuid/io/:io/pipe#clear'), 'danger');
       expect(screenMap.toneOf('/units/:uuid/io/:io/pipe#editor'), 'pipe');
-      expect(screenMap.toneOf('/units/:uuid/io/:io/links#add'), 'link');
+      expect(screenMap.toneOf('/units/:uuid/io/:io/links'), 'link');
       expect(screenMap.toneOf('/library/about'), isNull);
       expect(screenMap.needOf('/library'), ScreenNeed.open);
       expect(screenMap.needOf('/units/new#create'), ScreenNeed.signedIn);

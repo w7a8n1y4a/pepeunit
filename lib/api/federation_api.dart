@@ -96,6 +96,7 @@ extension FederationApi on PepeunitApi {
     String? status,
     String? type,
     String? topic,
+    String? search,
   }) async {
     final response = await _send(
       'GET',
@@ -107,6 +108,7 @@ extension FederationApi on PepeunitApi {
         'status': status,
         'type': type,
         'unit_io_uuid': topic,
+        'search_string': search,
       },
     );
     return _page(response, 'links', Connection.fromJson);

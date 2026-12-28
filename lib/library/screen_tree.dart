@@ -390,12 +390,6 @@ const screenTree = <ScreenNode>[
     open: true,
   ),
   ScreenNode(
-    '/units/search#connect-topics',
-    ScreenKind.cell,
-    'Связать топики',
-    'Connect topics',
-  ),
-  ScreenNode(
     '/units/search#refresh-unit-overview',
     ScreenKind.cell,
     'Обновить сводку',
@@ -737,13 +731,6 @@ const screenTree = <ScreenNode>[
     tone: 'io',
   ),
   ScreenNode(
-    '/units/:uuid#connect-topic',
-    ScreenKind.cell,
-    'Связать топики',
-    'Connect topics',
-    need: ScreenNeed.signedIn,
-  ),
-  ScreenNode(
     '/units/:uuid#topic-datapipe',
     ScreenKind.cell,
     'Настроить DataPipe топика',
@@ -810,12 +797,6 @@ const screenTree = <ScreenNode>[
     'Связи',
     'Links',
     tone: 'link',
-  ),
-  ScreenNode(
-    '/units/:uuid/io/:io/links#add',
-    ScreenKind.cell,
-    'Добавить',
-    'Add',
   ),
   ScreenNode(
     '/units/:uuid/io/:io/pipe',
@@ -967,8 +948,44 @@ const screenTree = <ScreenNode>[
     'Создать связь',
     'Create link',
   ),
+  ScreenNode(
+    '/links#links-list',
+    ScreenKind.cell,
+    'Список связей',
+    'Link list',
+  ),
+  ScreenNode(
+    '/links#link-direction',
+    ScreenKind.cell,
+    'Направление связи',
+    'Link direction',
+  ),
+  ScreenNode(
+    '/links#link-instance',
+    ScreenKind.cell,
+    'Выбор инстанса',
+    'Choose instance',
+  ),
+  ScreenNode(
+    '/links#link-change-end',
+    ScreenKind.cell,
+    'Изменить топик',
+    'Change topic',
+  ),
+  ScreenNode(
+    '/links#io-link-mine',
+    ScreenKind.cell,
+    'Мои аппараты',
+    'My devices',
+  ),
   ScreenNode('/links#link-type', ScreenKind.cell, 'Тип связи', 'Link type'),
   ScreenNode('/links#links-refresh', ScreenKind.cell, 'Обновить', 'Refresh'),
+  ScreenNode(
+    '/links#link-resolve',
+    ScreenKind.cell,
+    'Запросить имена',
+    'Look up names',
+  ),
   ScreenNode('/links#link-topic', ScreenKind.cell, 'Топик', 'Topic'),
   ScreenNode(
     '/links#clear-topic',
@@ -1129,12 +1146,6 @@ const screenTree = <ScreenNode>[
     'Пир',
     'Peer',
     need: ScreenNeed.signedIn,
-  ),
-  ScreenNode(
-    '/links#choose-input-instance',
-    ScreenKind.cell,
-    'Инстанс входа',
-    'Input instance',
   ),
   ScreenNode('/links#sign-contract', ScreenKind.cell, 'Подписать', 'Sign'),
   ScreenNode('/peers/instance', ScreenKind.card, 'Экземпляр', 'Instance'),

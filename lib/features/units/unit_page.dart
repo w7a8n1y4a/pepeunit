@@ -16,13 +16,11 @@ import '../workspace/detail_layout.dart';
 import '../workspace/detail_tabs.dart';
 import '../workspace/workspace_page.dart';
 import 'firmware_markdown.dart';
-import 'unit_connection.dart';
 import 'unit_facts.dart';
 import 'unit_forms.dart';
 import 'unit_io_list_page.dart';
 import 'unit_panels.dart';
 import 'unit_work_pages.dart';
-import 'units_chrome.dart';
 
 enum UnitView {
   overview('Обзор', 'Overview', Icons.dashboard_outlined, 'overview'),
@@ -227,14 +225,6 @@ class _UnitPageState extends State<UnitPage> {
             onPressed: () => context.push('$path/work/delete'),
           )
         : null;
-    final connectLabel = localized(
-      language,
-      'Связать топики',
-      'Connect topics',
-    );
-    final connect = unit == null || !model.signedIn
-        ? null
-        : () => showUnitConnection(context, startingUnit: unit);
     final navigation = DetailTabs(
       label: localized(language, 'Раздел аппарата', 'Unit section'),
       value: active,
@@ -247,23 +237,14 @@ class _UnitPageState extends State<UnitPage> {
             hint: view.hint,
             location: '$path?view=${view.name}',
             accent: view == UnitView.installation ? addColor : null,
-            following: view == UnitView.io && connect != null
-                ? DetailLink(
-                    label: connectLabel,
-                    icon: Icons.link,
-                    hint: 'connect-topic',
-                    accent: unitLinkColor,
-                    onPressed: connect,
-                  )
-                : null,
           ),
       ],
       onChanged: _select,
     );
-    Widget sectionBody(double height, {required bool compact}) {
+    Widget sectionBody(double height) {
       final content = unit == null
           ? null
-          : _content(active, unit, language, height, compact ? connect : null);
+          : _content(active, unit, language, height);
       return Column(
         mainAxisSize: bounded ? MainAxisSize.min : MainAxisSize.max,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -360,7 +341,7 @@ class _UnitPageState extends State<UnitPage> {
                   ],
                 ),
           content: (context, bounds, compact) {
-            final body = sectionBody(bounds.maxHeight, compact: compact);
+            final body = sectionBody(bounds.maxHeight);
             if (!compact || bounded || bounds.maxHeight < 70) return body;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -419,13 +400,7 @@ class _UnitPageState extends State<UnitPage> {
     ),
   );
 
-  Widget _content(
-    UnitView view,
-    Unit unit,
-    String language,
-    double height,
-    VoidCallback? connect,
-  ) {
+  Widget _content(UnitView view, Unit unit, String language, double height) {
     final paneHeight = height.clamp(300.0, 740.0).toDouble();
     final documentation = _documentation?.tagUuid == unit.selectedTagUuid
         ? _documentation
@@ -454,26 +429,7 @@ class _UnitPageState extends State<UnitPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              _heading(view.label(language)),
-              if (connect != null)
-                CatalogButton(
-                  label: localized(
-                    language,
-                    'Связать топики',
-                    'Connect topics',
-                  ),
-                  icon: Icons.link,
-                  hint: 'connect-topic',
-                  onPressed: connect,
-                ),
-            ],
-          ),
+          _heading(view.label(language)),
           UnitIoListPage(uuid: unit.uuid, scope: scaleTickMax, embedded: true),
         ],
       ),

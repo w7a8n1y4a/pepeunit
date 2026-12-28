@@ -214,7 +214,8 @@ void main() {
       expect(find.text('Мало памяти'), findsNothing);
       expect(find.text('Офлайн'), findsNWidgets(2));
       expect(find.text('Обновляется'), findsNothing);
-      const labels = ['Связать топики', 'Обновить сводку', 'Создать аппарат'];
+      expect(find.bySemanticsLabel('Связать топики'), findsNothing);
+      const labels = ['Обновить сводку', 'Создать аппарат'];
       final buttons = [
         for (final label in labels)
           find.byWidgetPredicate(

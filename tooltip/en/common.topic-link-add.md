@@ -1,1 +1,1 @@
-Selects the other topic and checks whether the input can accept values from the output.
+Choose a device and topic on each side. Messages flow from the output to the input.

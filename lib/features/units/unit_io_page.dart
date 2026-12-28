@@ -21,7 +21,6 @@ import '../workspace/detail_layout.dart';
 import '../workspace/detail_tabs.dart';
 import '../workspace/workspace_page.dart';
 import 'unit_access_page.dart';
-import 'unit_connection.dart';
 import 'unit_io_links.dart';
 import 'unit_io_send_panel.dart';
 import 'unit_io_settings_page.dart';
@@ -189,17 +188,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
         child: Column(
           spacing: 12,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SelectableText(io.topic),
-            SelectableText(io.uuid),
-            if (io.input)
-              CatalogButton(
-                label: localized(language, 'Связать топики', 'Connect topics'),
-                icon: Icons.link,
-                hint: 'connect-topic',
-                onPressed: () => showUnitConnection(context, fixed: io),
-              ),
-          ],
+          children: [SelectableText(io.topic), SelectableText(io.uuid)],
         ),
       );
     }

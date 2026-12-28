@@ -14,7 +14,6 @@ class DetailTab<T extends Object> {
     this.caption,
     this.accent,
     this.location,
-    this.following,
   });
 
   final T value;
@@ -25,7 +24,6 @@ class DetailTab<T extends Object> {
   final String? caption;
   final Color? accent;
   final String? location;
-  final Widget? following;
 }
 
 /// Renders the same sections as sidebar links or a compact selector.
@@ -70,7 +68,7 @@ class DetailTabs<T extends Object> {
     final select = onChanged;
     return DetailNavigation(
       links: [
-        for (final tab in tabs) ...[
+        for (final tab in tabs)
           DetailLink(
             label: tab.label,
             icon: tab.icon,
@@ -82,8 +80,6 @@ class DetailTabs<T extends Object> {
             location: tab.location,
             onPressed: select == null ? null : () => select(tab.value),
           ),
-          ?tab.following,
-        ],
         ...trailing,
       ],
     );
