@@ -219,6 +219,7 @@ class _RegistryCreatePageState extends State<RegistryCreatePage> {
       Semantics(
         label: label,
         child: LineInput(
+          key: secret ? ValueKey(_platform) : null,
           color: registryColor,
           controller: controller,
           fieldKey: key,

@@ -385,6 +385,24 @@ void main() {
       await tester.enterText(username, ' bob ');
       await tester.enterText(token, ' example-token ');
       await tester.pumpAndSettle();
+      final show = find.byTooltip('Показать значение');
+      await tester.ensureVisible(show);
+      await tester.tap(show);
+      await tester.pumpAndSettle();
+      final revealed = tester.widget<TextField>(token);
+      expect(revealed.obscureText, isFalse);
+      expect(revealed.focusNode!.hasFocus, isTrue);
+      expect(revealed.controller!.text, ' example-token ');
+      await tester.tap(public);
+      await tester.pumpAndSettle();
+      expect(token, findsNothing);
+      await tester.tap(private);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(token).obscureText, isTrue);
+      expect(
+        tester.widget<TextField>(token).controller!.text,
+        ' example-token ',
+      );
       expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
       expect(
         tester.widget<FilledButton>(submit).style!.backgroundColor!.resolve({}),
@@ -418,7 +436,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('repo-create-token')), findsOneWidget);
+    final token = find.byKey(const ValueKey('repo-create-token'));
+    expect(tester.widget<TextField>(token).obscureText, isTrue);
+    await tester.tap(find.byIcon(Icons.visibility));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(token).obscureText, isFalse);
     expect(find.text('bob'), findsOneWidget);
   });
 

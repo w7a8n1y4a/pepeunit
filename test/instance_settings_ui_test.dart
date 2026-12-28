@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pepeunit_client/account/key_file_port.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
@@ -18,6 +20,218 @@ import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 
 void main() {
+  const patKey = 'pu_instance_github_token_pat';
+  const nameKey = 'pu_instance_github_token_name';
+  const botKey = 'pu_telegram_token';
+
+  Future<AppModel> tokenSettings(
+    WidgetTester tester,
+    _SettingsApi api,
+    http.Client client, {
+    String language = 'ru',
+  }) async {
+    final model = AppModel(
+      store: MemoryVaultStore(),
+      api: (_) => api,
+      client: client,
+    );
+    await model.load();
+    addTearDown(model.dispose);
+    model.vault.language = language;
+    model.vault.instances.add(
+      InstanceRecord(
+        url: devInstanceUrl,
+        token: 'instance-session',
+        role: 'Owner',
+        userUuid: 'owner',
+        active: true,
+      ),
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: InstanceSettingsContent(categoryId: 'github'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return model;
+  }
+
+  Finder secretField(String key) => find.descendant(
+    of: find.byKey(ValueKey('setting-$key')),
+    matching: find.byType(EditableText),
+  );
+
+  testWidgets(
+    'owner can verify the saved and edited GitHub PAT before saving',
+    (tester) async {
+      tester.view.physicalSize = const Size(354, 810);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = _SettingsApi()
+        .._settings.addAll({nameKey: 'label', patKey: 'original-pat'});
+      final sent = <http.Request>[];
+      final client = MockClient((req) async {
+        sent.add(req);
+        if (sent.length == 1) return http.Response('original-pat', 401);
+        return http.Response(
+          '{"login":"octo"}',
+          200,
+          headers: {
+            'x-ratelimit-remaining': '122',
+            'x-ratelimit-limit': '5000',
+          },
+        );
+      });
+      await tokenSettings(tester, api, client);
+      final field = secretField(patKey);
+      final check = find.text('Проверить токен');
+      expect(tester.widget<EditableText>(field).obscureText, isTrue);
+      await tester.tap(find.byIcon(Icons.visibility));
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(field).obscureText, isFalse);
+      expect(
+        tester.widget<EditableText>(field).controller.text,
+        'original-pat',
+      );
+      await tester.tap(find.byIcon(Icons.visibility_off));
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(field).obscureText, isTrue);
+      expect(sent, isEmpty);
+      await tester.tap(check);
+      await tester.pumpAndSettle();
+      expect(sent.single.url.toString(), 'https://api.github.com/user');
+      expect(sent.single.method, 'GET');
+      expect(sent.single.followRedirects, isFalse);
+      expect(sent.single.headers['authorization'], 'Bearer original-pat');
+      expect(sent.single.headers.containsKey('x-auth-token'), isFalse);
+      expect(find.textContaining('GitHub отклонил токен'), findsOneWidget);
+      expect(find.text('Копировать'), findsNothing);
+      await tester.enterText(field, '  edited-pat  ');
+      await tester.pump();
+      expect(find.textContaining('GitHub отклонил токен'), findsNothing);
+      await tester.tap(check);
+      await tester.pumpAndSettle();
+      expect(sent.last.headers['authorization'], 'Bearer edited-pat');
+      expect(find.textContaining('@octo'), findsOneWidget);
+      expect(find.textContaining('122 из 5000'), findsOneWidget);
+      expect(api.lastPatch, isNull);
+      await tester.tap(find.text('Сохранить'));
+      await tester.pumpAndSettle();
+      expect(api.lastPatch, {nameKey: 'label', patKey: 'edited-pat'});
+      expect(tester.widget<EditableText>(field).obscureText, isTrue);
+      expect(sent, hasLength(2));
+    },
+  );
+
+  testWidgets(
+    'empty PAT is disabled and stale checks cannot confirm a new token',
+    (tester) async {
+      final api = _SettingsApi().._settings.addAll({nameKey: '', patKey: ''});
+      final reply = Completer<http.Response>();
+      var requests = 0;
+      final client = MockClient((req) async {
+        requests++;
+        return reply.future;
+      });
+      await tokenSettings(tester, api, client, language: 'en');
+      final field = secretField(patKey);
+      final check = find.text('Check token');
+      await tester.tap(check);
+      await tester.pump();
+      expect(requests, 0);
+      await tester.enterText(field, 'draft-one');
+      await tester.pump();
+      await tester.tap(check);
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.tap(check);
+      await tester.pump();
+      expect(requests, 1);
+      await tester.enterText(field, 'draft-two');
+      await tester.pump();
+      reply.complete(http.Response('{"login":"previous"}', 200));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('@previous'), findsNothing);
+      expect(api.lastPatch, isNull);
+    },
+  );
+
+  testWidgets('refreshing saved settings clears the previous PAT result', (
+    tester,
+  ) async {
+    final api = _SettingsApi()
+      .._settings.addAll({nameKey: 'label', patKey: 'first'});
+    final model = await tokenSettings(
+      tester,
+      api,
+      MockClient((_) async => http.Response('{"login":"first-owner"}', 200)),
+    );
+    await tester.tap(find.byIcon(Icons.visibility));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Проверить токен'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('@first-owner'), findsOneWidget);
+    api._settings[patKey] = 'replacement';
+    await model.loadSettings();
+    await tester.pumpAndSettle();
+    final field = tester.widget<EditableText>(secretField(patKey));
+    expect(field.obscureText, isTrue);
+    expect(field.controller.text, 'replacement');
+    expect(find.textContaining('@first-owner'), findsNothing);
+  });
+
+  testWidgets('GitHub and Telegram masks reset when moving between settings', (
+    tester,
+  ) async {
+    final api = _SettingsApi()
+      .._settings.addAll({patKey: 'github-pat', botKey: '123:bot-token'});
+    await tokenSettings(
+      tester,
+      api,
+      MockClient((_) async => fail('Unexpected HTTP check')),
+    );
+    final model = AppScope.of(
+      tester.element(find.byType(InstanceSettingsContent)),
+    );
+    await tester.tap(find.byIcon(Icons.visibility));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<EditableText>(secretField(patKey)).obscureText,
+      isFalse,
+    );
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: InstanceSettingsContent(categoryId: 'telegram-link'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Проверить токен'), findsNothing);
+    final bot = secretField(botKey);
+    expect(tester.widget<EditableText>(bot).obscureText, isTrue);
+    await tester.tap(find.byIcon(Icons.visibility));
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(bot).obscureText, isFalse);
+    expect(tester.widget<EditableText>(bot).controller.text, '123:bot-token');
+    await tester.tap(find.byIcon(Icons.visibility_off));
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(bot).obscureText, isTrue);
+  });
+
   test('a previous instance cannot refill the active settings cache', () async {
     final oldSettings = Completer<Map<String, Object?>>();
     final previous = _SettingsApi(settingsRead: oldSettings.future);

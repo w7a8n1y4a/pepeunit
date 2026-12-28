@@ -71,7 +71,9 @@ Setting | Default | Purpose
 pu_instance_github_token_name | empty | Account name of the `GitHub` token
 pu_instance_github_token_pat | empty | `GitHub` token for read-only access to public repositories. Raises the download limit from 60 to 5000 requests per hour
 
-The name and the token are filled in only together.
+Fill in both fields or leave both empty. Use the eye icon to show or hide the token.
+
+Check token sends the current PAT directly to GitHub. On success, the client shows the account login and the remaining request quota when GitHub provides it. Checking the token does not save changes. Choose Save to apply the new PAT to the instance.
 
 ## Resources
 

@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../api/github_token.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../instances/settings_catalog.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
+import '../secret_visibility.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 
@@ -21,7 +23,12 @@ class InstanceSettingsContent extends StatefulWidget {
 }
 
 class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
+  static const _githubPat = 'pu_instance_github_token_pat';
   final Map<String, String> _drafts = {};
+  Map<String, Object?>? _settings;
+  Future<GitHubTokenInfo>? _githubCheck;
+  GitHubTokenInfo? _verified;
+  LocalFailure? _githubFailure;
   String? _pending;
   String? _failure;
   bool _saved = false;
@@ -45,9 +52,20 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final settings = AppScope.of(context).targetSettings;
+    if (!identical(_settings, settings)) {
+      _settings = settings;
+      _clearGitHubCheck();
+    }
+  }
+
+  @override
   void didUpdateWidget(InstanceSettingsContent oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.categoryId != widget.categoryId) {
+      _clearGitHubCheck();
       _saved = false;
       if (_pending != 'load') _failure = null;
     }
@@ -59,7 +77,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
     final language = model.vault.language;
     final target = model.target;
     final category = settingCategory(widget.categoryId);
-    final values = model.targetSettings;
+    final values = _settings;
     final owner = target?.signedIn == true && target?.ownsInstance == true;
     if (!owner || category == null) return const SizedBox.shrink();
 
@@ -172,7 +190,6 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
   ) {
     final paired = category.id == 'github';
     final ready = settingFieldsReady(category, values);
-    final save = localized(language, 'Сохранить', 'Save');
     final federation = AppScope.of(context).federationApiAvailable;
     final fields = [
       for (final field in category.fields)
@@ -200,29 +217,120 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
               paired: paired,
             ),
           ],
-          if (paired)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: _button(
-                  label: save,
-                  hint: 'button-setting-save',
-                  onPressed: _pending == null && _drafts.isNotEmpty
-                      ? () => _saveFields(
-                          category.fields,
-                          values,
-                          language,
-                          paired: true,
-                        )
-                      : null,
-                  busy: _pending == 'github',
-                  primary: true,
-                ),
+          if (paired) _githubActions(category, language, values),
+        ],
+      ),
+    );
+  }
+
+  void _clearGitHubCheck() {
+    _githubCheck = null;
+    _verified = null;
+    _githubFailure = null;
+  }
+
+  Future<void> _verifyGitHub(String token) async {
+    final request = AppScope.of(context).verifyGitHubToken(token);
+    setState(() {
+      _clearGitHubCheck();
+      _githubCheck = request;
+      _failure = null;
+      _saved = false;
+    });
+    try {
+      final result = await request;
+      if (mounted && _githubCheck == request) {
+        setState(() {
+          _githubCheck = null;
+          _verified = result;
+        });
+      }
+    } on LocalFailure catch (failure) {
+      if (mounted && _githubCheck == request) {
+        setState(() {
+          _githubCheck = null;
+          _githubFailure = failure;
+        });
+      }
+    }
+  }
+
+  Widget _githubActions(
+    SettingCategory category,
+    String language,
+    Map<String, Object?> values,
+  ) {
+    final token = (_drafts[_githubPat] ?? '${values[_githubPat] ?? ''}').trim();
+    final changed = category.fields.any(
+      (field) => _drafts.containsKey(field.key),
+    );
+    final busy = _githubCheck != null;
+    final enabled = _pending == null && !busy;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              _button(
+                label: localized(language, 'Проверить токен', 'Check token'),
+                hint: 'button-check-github-token',
+                busy: busy,
+                onPressed: enabled && token.isNotEmpty
+                    ? () => _verifyGitHub(token)
+                    : null,
+              ),
+              _button(
+                label: localized(language, 'Сохранить', 'Save'),
+                hint: 'button-setting-save',
+                onPressed: enabled && changed
+                    ? () => _saveFields(
+                        category.fields,
+                        values,
+                        language,
+                        paired: true,
+                      )
+                    : null,
+                busy: _pending == 'github',
+                primary: true,
+              ),
+            ],
+          ),
+          if (_verified case final info?)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _verifiedToken(language, info),
+                style: const TextStyle(color: addColor),
+              ),
+            ),
+          if (_githubFailure case final failure?)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                localized(language, failure.ru, failure.en),
+                style: const TextStyle(color: errorColor),
               ),
             ),
         ],
       ),
+    );
+  }
+
+  String _verifiedToken(String language, GitHubTokenInfo info) {
+    final valid = localized(language, 'Токен действителен', 'Token is valid');
+    final account = '$valid · @${info.login}';
+    if (info.remaining == null || info.limit == null) return account;
+    return localized(
+      language,
+      '$account · Осталось ${info.remaining} из ${info.limit} запросов',
+      '$account · ${info.remaining} of ${info.limit} requests remaining',
     );
   }
 
@@ -282,51 +390,63 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
             : null,
       );
     } else {
+      final secret =
+          field.key == _githubPat || field.key == 'pu_telegram_token';
+      Widget editor(bool hidden, Widget? toggle) => TextFormField(
+        key: secret
+            ? ValueKey('setting-${field.key}')
+            : ValueKey(('setting-${field.key}', server)),
+        initialValue: draft ?? server,
+        enabled: enabled,
+        autocorrect: false,
+        enableSuggestions: false,
+        enableIMEPersonalizedLearning: !secret,
+        obscureText: hidden,
+        decoration: InputDecoration(
+          suffixIcon: toggle,
+          isDense: true,
+          isCollapsed: false,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          enabledBorder: const UnderlineInputBorder(
+            borderSide: BorderSide(color: workspaceBorder),
+          ),
+          focusedBorder: const UnderlineInputBorder(
+            borderSide: BorderSide(color: workspaceSecondary),
+          ),
+          errorBorder: const UnderlineInputBorder(
+            borderSide: BorderSide(color: errorColor),
+          ),
+          focusedErrorBorder: const UnderlineInputBorder(
+            borderSide: BorderSide(color: errorColor),
+          ),
+          hintText: field.hint,
+          errorText: draft == null
+              ? null
+              : settingIssue(field, draft, language),
+          errorMaxLines: 3,
+        ),
+        onChanged: (value) => setState(() {
+          if (paired) _clearGitHubCheck();
+          _saved = false;
+          if (value.trim() == server.trim()) {
+            _drafts.remove(field.key);
+          } else {
+            _drafts[field.key] = value;
+          }
+        }),
+        onFieldSubmitted: (_) => submit?.call(),
+      );
       input = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: TextFormField(
-              key: ValueKey(('setting-${field.key}', server)),
-              initialValue: draft ?? server,
-              enabled: enabled,
-              autocorrect: false,
-              enableSuggestions: false,
-              obscureText:
-                  field.key == 'pu_instance_github_token_pat' ||
-                  field.key == 'pu_telegram_token',
-              decoration: InputDecoration(
-                isDense: true,
-                isCollapsed: false,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                enabledBorder: const UnderlineInputBorder(
-                  borderSide: BorderSide(color: workspaceBorder),
-                ),
-                focusedBorder: const UnderlineInputBorder(
-                  borderSide: BorderSide(color: workspaceSecondary),
-                ),
-                errorBorder: const UnderlineInputBorder(
-                  borderSide: BorderSide(color: errorColor),
-                ),
-                focusedErrorBorder: const UnderlineInputBorder(
-                  borderSide: BorderSide(color: errorColor),
-                ),
-                hintText: field.hint,
-                errorText: draft == null
-                    ? null
-                    : settingIssue(field, draft, language),
-                errorMaxLines: 3,
-              ),
-              onChanged: (value) => setState(() {
-                _saved = false;
-                if (value.trim() == server.trim()) {
-                  _drafts.remove(field.key);
-                } else {
-                  _drafts[field.key] = value;
-                }
-              }),
-              onFieldSubmitted: (_) => submit?.call(),
-            ),
+            child: secret
+                ? SecretVisibility(
+                    key: ValueKey((field.key, ObjectKey(values))),
+                    enabled: enabled,
+                    builder: editor,
+                  )
+                : editor(false, null),
           ),
           if (!paired) ...[
             const SizedBox(width: 8),
@@ -479,6 +599,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
     if (_pending != null) return false;
     setState(() {
       _pending = id;
+      _clearGitHubCheck();
       _failure = null;
       _saved = false;
     });

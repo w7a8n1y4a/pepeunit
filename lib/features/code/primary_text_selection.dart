@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../desktop/desktop_channel.dart';
+import '../secret_visibility.dart';
 import 'editor_text_field.dart';
 import 'primary_selection.dart'
     if (dart.library.js_interop) 'primary_selection_web.dart';
@@ -85,7 +86,11 @@ class _PrimaryTextSelectionState extends State<PrimaryTextSelection> {
   }
 
   void _watch(EditableTextState? field) {
-    final controller = field == null || field.widget.obscureText
+    final controller =
+        field == null ||
+            field.widget.obscureText ||
+            field.context.findAncestorWidgetOfExactType<SecretVisibility>() !=
+                null
         ? null
         : field.widget.controller;
     if (controller == _controller) return;

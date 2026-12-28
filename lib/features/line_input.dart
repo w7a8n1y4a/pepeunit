@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../hive/hex_scene.dart';
+import 'secret_visibility.dart';
 import 'workspace/workspace_page.dart';
 
 /// Side inset of a roomy search cell, as a share of the cell.
@@ -165,6 +166,14 @@ class _LineInputState extends State<LineInput>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.obscureText) {
+      return SecretVisibility(
+        key: ObjectKey(widget.controller),
+        enabled: widget.enabled,
+        builder: (obscure, toggle) =>
+            _workspaceInput(context, obscureText: obscure, suffixIcon: toggle),
+      );
+    }
     if (context.findAncestorWidgetOfExactType<WorkspacePage>() != null &&
         !widget.roomyCaption) {
       return _workspaceInput(context);
@@ -313,7 +322,11 @@ class _LineInputState extends State<LineInput>
     );
   }
 
-  Widget _workspaceInput(BuildContext context) {
+  Widget _workspaceInput(
+    BuildContext context, {
+    bool obscureText = false,
+    Widget? suffixIcon,
+  }) {
     const border = UnderlineInputBorder(
       borderSide: BorderSide(color: workspaceBorder),
     );
@@ -327,7 +340,8 @@ class _LineInputState extends State<LineInput>
           controller: widget.controller,
           focusNode: _focus,
           enabled: widget.enabled,
-          obscureText: widget.obscureText,
+          obscureText: obscureText,
+          enableIMEPersonalizedLearning: !widget.obscureText,
           keyboardType: widget.keyboardType,
           textInputAction: widget.inputAction,
           autocorrect: false,
@@ -345,6 +359,7 @@ class _LineInputState extends State<LineInput>
             prefixIcon: widget.leading == null
                 ? null
                 : const Icon(Icons.search, color: workspaceSecondary, size: 20),
+            suffixIcon: suffixIcon,
             hintText: widget.hint,
             hintStyle: const TextStyle(color: workspaceSecondary),
             enabledBorder: border,
@@ -401,7 +416,6 @@ class _LineInputState extends State<LineInput>
         controller: widget.controller,
         focusNode: _focus,
         enabled: widget.enabled,
-        obscureText: widget.obscureText,
         keyboardType: widget.keyboardType,
         textInputAction: widget.inputAction,
         textAlign: TextAlign.center,

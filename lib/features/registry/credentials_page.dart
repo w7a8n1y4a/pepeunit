@@ -5,27 +5,48 @@ import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../registry/repo.dart';
+import '../secret_visibility.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 
-class CredentialsPage extends StatefulWidget {
+class CredentialsPage extends StatelessWidget {
   const CredentialsPage({required this.uuid, this.embedded = false, super.key});
 
   final String uuid;
   final bool embedded;
 
   @override
-  State<CredentialsPage> createState() => _CredentialsPageState();
+  Widget build(BuildContext context) {
+    final target = AppScope.of(context).target;
+    return _CredentialsForm(
+      key: ValueKey((target?.url, target?.userUuid, uuid)),
+      uuid: uuid,
+      embedded: embedded,
+    );
+  }
 }
 
-class _CredentialsPageState extends State<CredentialsPage> {
+class _CredentialsForm extends StatefulWidget {
+  const _CredentialsForm({
+    super.key,
+    required this.uuid,
+    required this.embedded,
+  });
+
+  final String uuid;
+  final bool embedded;
+
+  @override
+  State<_CredentialsForm> createState() => _CredentialsFormState();
+}
+
+class _CredentialsFormState extends State<_CredentialsForm> {
   final _name = TextEditingController();
   final _token = TextEditingController();
   String? _status;
   String? _failure;
   bool _saving = false;
   bool _loading = true;
-  bool _showToken = false;
   bool _saved = false;
 
   @override
@@ -49,9 +70,6 @@ class _CredentialsPageState extends State<CredentialsPage> {
     final status = credentialStatusLabel(language, _status ?? '');
     final enabled = !_loading && !_saving;
     final tokenLabel = localized(language, 'Токен', 'Token');
-    final showLabel = _showToken
-        ? localized(language, 'Скрыть токен', 'Hide token')
-        : localized(language, 'Показать токен', 'Show token');
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 14,
@@ -90,27 +108,27 @@ class _CredentialsPageState extends State<CredentialsPage> {
             contentPadding: const EdgeInsets.all(12),
           ),
         ),
-        TextField(
-          key: const ValueKey('repo-token'),
-          controller: _token,
+        SecretVisibility(
           enabled: enabled,
-          obscureText: !_showToken,
-          autocorrect: false,
-          enableSuggestions: false,
-          onChanged: (_) => setState(() => _saved = false),
-          onSubmitted: enabled ? (_) => _save() : null,
-          decoration: InputDecoration(
-            labelText: tokenLabel,
-            isCollapsed: false,
-            border: const OutlineInputBorder(),
-            enabledBorder: const OutlineInputBorder(
-              borderSide: BorderSide(color: workspaceBorder),
-            ),
-            contentPadding: const EdgeInsets.all(12),
-            suffixIcon: IconButton(
-              tooltip: showLabel,
-              onPressed: () => setState(() => _showToken = !_showToken),
-              icon: Icon(_showToken ? Icons.visibility_off : Icons.visibility),
+          builder: (obscure, toggle) => TextField(
+            key: const ValueKey('repo-token'),
+            controller: _token,
+            enabled: enabled,
+            obscureText: obscure,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            onChanged: (_) => setState(() => _saved = false),
+            onSubmitted: enabled ? (_) => _save() : null,
+            decoration: InputDecoration(
+              labelText: tokenLabel,
+              isCollapsed: false,
+              border: const OutlineInputBorder(),
+              enabledBorder: const OutlineInputBorder(
+                borderSide: BorderSide(color: workspaceBorder),
+              ),
+              contentPadding: const EdgeInsets.all(12),
+              suffixIcon: toggle,
             ),
           ),
         ),

@@ -34,6 +34,14 @@ class _RegistryCredsPageState extends State<RegistryCredsPage> {
   }
 
   @override
+  void didUpdateWidget(RegistryCredsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.draft == oldWidget.draft) return;
+    _name.text = widget.draft.username;
+    _token.text = widget.draft.token;
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     _token.dispose();
@@ -76,8 +84,10 @@ class _RegistryCredsPageState extends State<RegistryCredsPage> {
             r: slot.r,
             tappable: false,
             body: LineInput(
+              key: ObjectKey(widget.draft),
               color: color,
               controller: _token,
+              obscureText: true,
               fieldKey: const ValueKey('repo-create-token'),
               hint: localized(language, 'токен', 'token'),
               issue: '',

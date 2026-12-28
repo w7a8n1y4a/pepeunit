@@ -12,6 +12,7 @@ import 'account/key_file_port.dart';
 import 'account/vault.dart';
 import 'account/vault_store.dart';
 import 'api/backend_version.dart';
+import 'api/github_token.dart';
 import 'api/icon_disk.dart';
 import 'api/icon_disk_open.dart';
 import 'api/icon_store.dart';
@@ -2541,6 +2542,11 @@ class AppModel extends ChangeNotifier {
     if (epoch != _targetEpoch || _disposed) return;
     _applyTargetSettings(current, settings);
     notifyListeners();
+  }
+
+  Future<GitHubTokenInfo> verifyGitHubToken(String token) {
+    _ownerTarget();
+    return checkGitHubToken(_apiClient, token);
   }
 
   Future<void> patchSettings(Map<String, Object?> patch) async {

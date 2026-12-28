@@ -6,6 +6,7 @@ import '../../api/pepeunit_api.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../locale/languages.dart';
+import '../secret_visibility.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
@@ -141,18 +142,22 @@ class _TransferState extends State<AccountTransferPanel> {
                 'Only upload your archive to a trusted instance. Import updates your profile and settings and adds units and dashboards. DataPipe history and settings stay on the source instance.',
               ),
             ),
-            TextField(
-              controller: _key,
-              obscureText: true,
+            SecretVisibility(
+              key: ObjectKey(_file),
               enabled: !busy,
-              autocorrect: false,
-              enableSuggestions: false,
-              enableIMEPersonalizedLearning: false,
-              decoration: profileInputDecoration(
-                context,
-                hint: text('Ключ из уведомления', 'Key from notification'),
+              builder: (obscure, toggle) => TextField(
+                controller: _key,
+                obscureText: obscure,
+                enabled: !busy,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
+                decoration: profileInputDecoration(
+                  context,
+                  hint: text('Ключ из уведомления', 'Key from notification'),
+                ).copyWith(suffixIcon: toggle),
+                onChanged: (_) => setState(() => _error = null),
               ),
-              onChanged: (_) => setState(() => _error = null),
             ),
             Wrap(
               spacing: 10,
