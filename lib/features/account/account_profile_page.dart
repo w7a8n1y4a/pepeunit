@@ -23,6 +23,7 @@ import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/detail_tabs.dart';
+import '../workspace/workspace_input.dart';
 import '../workspace/workspace_page.dart';
 import 'account_action_card.dart';
 import 'account_transfer_panel.dart';
@@ -371,7 +372,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
             if (_maySave) _saveLogin();
           },
           onChanged: (_) => setState(() => _feedback = null),
-          decoration: profileInputDecoration(
+          decoration: workspaceInputDecoration(
             context,
             hint: localized(
               language,

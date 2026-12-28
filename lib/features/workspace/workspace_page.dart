@@ -83,6 +83,7 @@ class WorkspaceSurface extends StatelessWidget {
   const WorkspaceSurface({
     required this.child,
     this.padding = EdgeInsets.zero,
+    this.fit = StackFit.loose,
     this.color,
     this.opacity = workspaceFillOpacity,
     this.grain,
@@ -93,6 +94,7 @@ class WorkspaceSurface extends StatelessWidget {
 
   final Widget child;
   final EdgeInsetsGeometry padding;
+  final StackFit fit;
   final Color? color;
   final double opacity;
   final GrainTile? grain;
@@ -109,6 +111,7 @@ class WorkspaceSurface extends StatelessWidget {
       radius: 8,
       width: 1,
       child: Stack(
+        fit: fit,
         children: [
           Positioned.fill(
             child: IgnorePointer(

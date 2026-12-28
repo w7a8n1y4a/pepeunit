@@ -10,8 +10,8 @@ import '../../locale/languages.dart';
 import '../secret_visibility.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
+import '../workspace/workspace_input.dart';
 import 'account_action_card.dart';
-import 'profile_preferences.dart';
 
 class AccountTransferPanel extends StatefulWidget {
   const AccountTransferPanel({super.key});
@@ -167,7 +167,7 @@ class _TransferState extends State<AccountTransferPanel> {
                     autocorrect: false,
                     enableSuggestions: false,
                     enableIMEPersonalizedLearning: false,
-                    decoration: profileInputDecoration(
+                    decoration: workspaceInputDecoration(
                       context,
                       hint: text(
                         'Ключ из уведомления',

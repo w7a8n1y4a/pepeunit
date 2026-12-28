@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,34 @@ import 'package:pepeunit_client/features/account/account_transfer_panel.dart';
 import 'federation_fixture.dart';
 
 void main() {
+  testWidgets('both archive cards highlight down to their bottom edge', (
+    tester,
+  ) async {
+    final fixture = FederationFixture();
+    fixture.model.vault.language = 'ru';
+    await tester.pumpWidget(
+      fixture.screen(
+        const SingleChildScrollView(child: AccountTransferPanel()),
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    for (final title in ['Выбрать архив', 'Скачать архив']) {
+      final card = find.widgetWithText(AccountActionCard, title);
+      final bounds = tester.getRect(card);
+      final ink = find.descendant(of: card, matching: find.byType(InkWell));
+      await mouse.moveTo(bounds.bottomCenter - const Offset(0, 3));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<InkWell>(ink).statesController!.value,
+        contains(WidgetState.hovered),
+        reason: title,
+      );
+      expect(tester.getRect(ink), bounds, reason: title);
+    }
+  });
+
   testWidgets('without notifications only export is disabled', (tester) async {
     final files = MemoryKeyFilePort()..nextPick = Uint8List.fromList([1]);
     final fixture = FederationFixture(files: files);

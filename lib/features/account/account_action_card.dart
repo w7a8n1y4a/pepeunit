@@ -87,6 +87,7 @@ class AccountActionCard extends StatelessWidget {
         excludeSemantics: true,
         child: WorkspaceSurface(
           color: border,
+          fit: StackFit.passthrough,
           child: Material(
             type: MaterialType.transparency,
             child: TextButton(
