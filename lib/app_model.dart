@@ -21,6 +21,8 @@ import 'dashboards/dashboard.dart';
 import 'dashboards/dashboard_shortcut.dart';
 import 'desktop/desktop_channel.dart' show isNativeDesktop;
 import 'desktop/shortcut.dart';
+import 'federation/contract.dart';
+import 'federation/directory.dart';
 import 'instances/dashboard.dart';
 import 'instances/directory_user.dart';
 import 'instances/hosted_url.dart';
@@ -40,6 +42,9 @@ import 'units/manifest.dart';
 import 'units/unit.dart';
 import 'units/unit_overview.dart';
 import 'units/unit_view.dart';
+
+part 'federation/session.dart';
+part 'account/transfer.dart';
 
 class SyncReport {
   const SyncReport(this.reached, this.problems);
@@ -160,7 +165,16 @@ class AppModel extends ChangeNotifier {
   int _noticeRetrySeconds = 3;
   final Set<String> discovered = {};
   final Map<String, PeerHead> peers = {};
-  Iterable<PeerHead> get moderationPeers => peers.values;
+  bool get federationApiAvailable {
+    final current = target;
+    return current != null &&
+        portraits[current.url]?.version.startsWith('1.7.') == true;
+  }
+
+  List<PeerHead> federationPeers = const [];
+  FederationSummary? federationSummary;
+  Iterable<PeerHead> get moderationPeers =>
+      federationApiAvailable ? federationPeers : peers.values;
   var moderationBusy = false;
   String? moderationFailure;
   var _moderationTicket = 0;
@@ -306,7 +320,7 @@ class AppModel extends ChangeNotifier {
   }
 
   bool _peerVisible(String url) =>
-      peers[url]?.trust != 'Blocking' || canSeeBlockedPeers;
+      peers[url]?.blocked != true || canSeeBlockedPeers;
 
   /// With [waitForNetwork] false the first screen opens at once and the
   /// instance refresh runs behind it, so a slow or unreachable instance
@@ -601,7 +615,10 @@ class AppModel extends ChangeNotifier {
 
   /// Keeps every type the role can receive selected until the user toggles one.
   void alignNoticeTypes(String? role) {
-    final available = noticeTypesForRole(role).toSet();
+    final available = noticeTypesForRole(
+      role,
+      federation: federationApiAvailable,
+    ).toSet();
     if (!noticeQuery.tuned) {
       noticeQuery.types
         ..clear()
@@ -623,7 +640,10 @@ class AppModel extends ChangeNotifier {
 
   bool toggleNoticeType(String type) {
     final role = target?.role;
-    final available = noticeTypesForRole(role);
+    final available = noticeTypesForRole(
+      role,
+      federation: federationApiAvailable,
+    );
     if (!available.contains(type)) return false;
     alignNoticeTypes(role);
     noticeQuery.tuned = true;
@@ -638,7 +658,10 @@ class AppModel extends ChangeNotifier {
   }
 
   List<String> _selectedNoticeTypes(String? role) {
-    final available = noticeTypesForRole(role);
+    final available = noticeTypesForRole(
+      role,
+      federation: federationApiAvailable,
+    );
     return [
       for (final type in available)
         if (noticeQuery.types.contains(type)) type,
@@ -695,7 +718,10 @@ class AppModel extends ChangeNotifier {
     notices = page;
     if (offset == 0 &&
         noticeQuery.read == 'unread' &&
-        noticeQuery.showsAll(current.role)) {
+        noticeQuery.showsAll(
+          current.role,
+          federation: federationApiAvailable,
+        )) {
       unreadCount = page.count;
     }
     notifyListeners();
@@ -952,6 +978,12 @@ class AppModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> blockUnitCreation(String uuid, bool blocked) {
+    final current = _staffTarget();
+    return _clientFor(current.url)
+        .blockUnitCreation(current.token!, uuid, blocked);
+  }
+
   Future<void> updateLocalRepo(String uuid) async {
     final current = _signedTarget();
     await _clientFor(current.url).updateLocalRepository(current.token!, uuid);
@@ -1036,7 +1068,12 @@ class AppModel extends ChangeNotifier {
   }) {
     final current = query ?? unitQuery;
     final target = _signedTarget();
-    if (current.visibility.isEmpty || current.autos.isEmpty) {
+    final ownerFilters =
+        !federationApiAvailable ||
+        current.owner == 'mine' &&
+            (creatorUuid == null || creatorUuid == target.userUuid);
+    if (!federationApiAvailable && current.visibility.isEmpty ||
+        ownerFilters && current.autos.isEmpty) {
       return Future.value((count: 0, units: const <Unit>[]));
     }
     final mine = current.owner == 'mine' ? target.userUuid : null;
@@ -1047,9 +1084,9 @@ class AppModel extends ChangeNotifier {
       search: current.text,
       order: current.order,
       creatorUuid: creatorUuid ?? mine,
-      visibility: current.visibilityFilter,
-      auto: current.autoOnly,
-      status: current.status?.wire,
+      visibility: federationApiAvailable ? null : current.visibilityFilter,
+      auto: ownerFilters ? current.autoOnly : null,
+      status: ownerFilters ? current.status?.wire : null,
       inputUuid: inputUuid,
       includeIos: includeIos,
       ioTypes: ioTypes,
@@ -1176,6 +1213,9 @@ class AppModel extends ChangeNotifier {
         'Выберите инстанс для проверки манифеста',
         'Choose an instance to validate the manifest',
       );
+    }
+    if (!current.signedIn && (federationApiAvailable || targetProfilePending)) {
+      throw const LocalFailure('Нет входа', 'Not signed in');
     }
     return _clientFor(current.url).validateManifest(current.token, yaml);
   }
@@ -1826,13 +1866,25 @@ class AppModel extends ChangeNotifier {
 
   Future<void> deletePipeData(String uuid) => _api.deletePipeData(_token, uuid);
 
+  // The permissions API was removed in 1.7. A dialog opened on an older
+  // instance can outlive a session change.
+  String get _permissionToken {
+    if (federationApiAvailable || targetProfilePending) {
+      throw const LocalFailure(
+        'Управление доступом недоступно на этом инстансе',
+        'This instance does not support access grants',
+      );
+    }
+    return _token;
+  }
+
   Future<({int count, List<AccessGrant> grants})> accessGrants({
     required String resourceUuid,
     required String resourceType,
     required int offset,
     required int limit,
   }) => _api.accessGrants(
-    token: _token,
+    token: _permissionToken,
     resourceUuid: resourceUuid,
     resourceType: resourceType,
     offset: offset,
@@ -1845,7 +1897,7 @@ class AppModel extends ChangeNotifier {
     required String resourceUuid,
     required String resourceType,
   }) => _api.createAccess(
-    _token,
+    _permissionToken,
     agentUuid: agentUuid,
     agentType: agentType,
     resourceUuid: resourceUuid,
@@ -1853,7 +1905,7 @@ class AppModel extends ChangeNotifier {
   );
 
   Future<void> deleteAccess(AccessGrant grant) => _api.deleteAccess(
-    _token,
+    _permissionToken,
     agentUuid: grant.agentUuid,
     resourceUuid: grant.resourceUuid,
   );
@@ -1997,7 +2049,7 @@ class AppModel extends ChangeNotifier {
     notifyListeners();
     final knownUrls = visibleInstances(searched: false).toSet()
       ..remove(current.url);
-    final known = _loadPortraits(knownUrls, active);
+    Future<void>? known;
     Future<void>? currentIcon;
     var checkedProfile = false;
     try {
@@ -2028,6 +2080,7 @@ class AppModel extends ChangeNotifier {
       _targetProfileFailure = null;
       _applyFlags(current, effective);
       _notifySoon();
+      if (!federationApiAvailable) known = _loadPortraits(knownUrls, active);
       currentIcon = _loadPortraitIcon(current.url, active);
       unawaited(_learnErrorCodes(client));
       await _ensureTargetSession(current, client);
@@ -2041,6 +2094,10 @@ class AppModel extends ChangeNotifier {
         unawaited(_restoreProfile(profile, current, client));
       }
       await _commit();
+      if (federationApiAvailable) {
+        if (current.signedIn) await refreshFederation();
+        return;
+      }
       final limit = effective.pagination < 1 ? 100 : effective.pagination;
       final pageLimit = cappedLimit(limit);
       final directoryRevision = _peerDirectoryRevision;
@@ -2108,7 +2165,7 @@ class AppModel extends ChangeNotifier {
         profileLoadFailure = _problem(instanceHost(current.url), error);
       }
     } finally {
-      await Future.wait([known, ?currentIcon]);
+      await Future.wait([?known, ?currentIcon]);
       if (ticket == _ticket && !_disposed) {
         networkBusy = false;
         _syncNoticeStream();
@@ -2298,10 +2355,59 @@ class AppModel extends ChangeNotifier {
     }
   }
 
-  Future<void> loadNetworkAvatars(Iterable<String> urls) =>
-      _loadPortraits(urls, () => !_disposed, onlyMissing: true);
+  Future<void> loadNetworkAvatars(Iterable<String> urls) async {
+    if (federationApiAvailable) return;
+    await _loadPortraits(urls, () => !_disposed, onlyMissing: true);
+  }
+
+  /// Peers without a public URL and peers sharing a domain are distinct records.
+  Future<void> refreshFederation() async {
+    if (!signedIn || !federationApiAvailable || _disposed) return;
+    final ticket = ++_moderationTicket;
+    final current = target!;
+    final token = _token;
+    final client = _api;
+    bool active() =>
+        !_disposed &&
+        ticket == _moderationTicket &&
+        identical(current, target) &&
+        current.token == token;
+    moderationBusy = true;
+    moderationFailure = null;
+    notifyListeners();
+    try {
+      final (summary, rows) = await (
+        client.federationSummary(token),
+        collectPages(
+          fetch: (offset) => client.moderationPeerPage(
+            token,
+            offset: offset,
+            limit: cappedLimit(50),
+          ),
+        ),
+      ).wait;
+      if (!active()) return;
+      federationSummary = summary;
+      federationPeers = rows;
+      _replacePeers(rows);
+      discovered.addAll(peers.keys);
+    } on ParallelWaitError catch (error) {
+      final failures = error.errors as (AsyncError?, AsyncError?);
+      if (active()) {
+        moderationFailure = '${(failures.$1 ?? failures.$2)!.error}';
+      }
+    } catch (error) {
+      if (active()) moderationFailure = '$error';
+    } finally {
+      if (active()) {
+        moderationBusy = false;
+        notifyListeners();
+      }
+    }
+  }
 
   Future<void> refreshModerationPeers() async {
+    if (federationApiAvailable) return refreshFederation();
     final current = target;
     if (_disposed ||
         current == null ||
@@ -2351,6 +2457,7 @@ class AppModel extends ChangeNotifier {
     discovered.removeAll(peers.keys);
     peers.clear();
     for (final head in rows) {
+      if (head.local) continue;
       final canonical = _keepUrl(head.url);
       if (canonical.isEmpty) continue;
       peers[canonical] = canonical == head.url
@@ -2359,6 +2466,11 @@ class AppModel extends ChangeNotifier {
               uuid: head.uuid,
               url: canonical,
               trust: head.trust,
+              keyHash: head.keyHash,
+              relays: head.relays,
+              blockReason: head.blockReason,
+              image: head.image,
+              connected: head.connected,
               lastPing: head.lastPing,
               collectionStatus: head.collectionStatus,
               collectionError: head.collectionError,
@@ -2373,13 +2485,20 @@ class AppModel extends ChangeNotifier {
   Future<void> createPeer(String raw) async {
     final current = _staffTarget();
     final url = canonicalInstanceUrl(raw);
-    await _clientFor(current.url).createPeer(current.token!, url);
+    await _clientFor(
+      current.url,
+    ).createPeer(current.token!, federationApiAvailable ? originOf(url) : url);
     if (identical(current, target)) await refreshModerationPeers();
   }
 
-  /// Owner asks the current instance to start tracking [raw] as a peer.
+  bool get canTrackPeer =>
+      signedIn &&
+      (federationApiAvailable
+          ? target?.managesPeers == true
+          : target?.ownsInstance == true);
+
   Future<void> trackInstance(String raw) async {
-    _ownerTarget();
+    if (!federationApiAvailable) _ownerTarget();
     await createPeer(raw);
   }
 
@@ -2389,12 +2508,13 @@ class AppModel extends ChangeNotifier {
     if (head == null) {
       throw StateError('peer');
     }
+    if (federationApiAvailable) return moderatePeer(head, trust);
     await _clientFor(current.url).updatePeer(current.token!, head.uuid, trust);
     if (identical(current, target)) await refreshModerationPeers();
   }
 
   Future<void> deletePeer(String url) async {
-    final current = _staffTarget();
+    final current = federationApiAvailable ? _ownerTarget() : _staffTarget();
     final head = peers[url];
     if (head == null) throw StateError('peer');
     await _clientFor(current.url).deletePeer(current.token!, head.uuid);
@@ -2460,17 +2580,40 @@ class AppModel extends ChangeNotifier {
         .instanceResources(current.token!, start: start, end: end);
   }
 
-  Future<PublicInstanceDashboard> publicInstanceDashboard(String url) =>
-      _clientFor(url).publicInstanceDashboard();
+  bool canReadInstanceOverview(String url) {
+    if (url == target?.url) {
+      if (targetProfilePending || targetProfileFailure != null) return false;
+      return !federationApiAvailable || signedIn;
+    }
+    final portrait = portraitOf(url);
+    return !federationApiAvailable &&
+        portrait != null &&
+        !portrait.version.startsWith('1.7.');
+  }
 
-  Future<InstanceOverviewResources> publicInstanceResources(String url) =>
-      _clientFor(url).publicInstanceResources();
+  // The 1.6 overview endpoints are anonymous, including other instances.
+  // Never send the current instance's session to another origin.
+  String? _overviewToken(String url) {
+    if (!canReadInstanceOverview(url)) {
+      throw const LocalFailure(
+        'Войдите на инстанс, чтобы увидеть статистику',
+        'Sign in to this instance to see its statistics',
+      );
+    }
+    return url == target?.url && federationApiAvailable ? _token : null;
+  }
 
-  Future<List<NetworkVersionDay>?> publicInstanceVersions(String url) =>
-      _clientFor(url).publicInstanceVersions();
+  Future<PublicInstanceDashboard> publicInstanceDashboard(String url) async =>
+      _clientFor(url).publicInstanceDashboard(token: _overviewToken(url));
 
-  Future<List<NetworkDeviceHour>?> publicInstanceDevices(String url) =>
-      _clientFor(url).publicInstanceDevices();
+  Future<InstanceOverviewResources> publicInstanceResources(String url) async =>
+      _clientFor(url).publicInstanceResources(token: _overviewToken(url));
+
+  Future<List<NetworkVersionDay>?> publicInstanceVersions(String url) async =>
+      _clientFor(url).publicInstanceVersions(token: _overviewToken(url));
+
+  Future<List<NetworkDeviceHour>?> publicInstanceDevices(String url) async =>
+      _clientFor(url).publicInstanceDevices(token: _overviewToken(url));
 
   Future<InstanceDashboard> instanceDashboard(
     String window, {
@@ -2728,6 +2871,12 @@ class AppModel extends ChangeNotifier {
   }
 
   void _clearCatalogs() {
+    if (federationSummary != null) {
+      peers.clear();
+      discovered.clear();
+    }
+    federationPeers = const [];
+    federationSummary = null;
     _directoryTicket++;
     _registryTicket++;
     _moderationTicket++;

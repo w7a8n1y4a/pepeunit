@@ -84,7 +84,7 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
     final canEdit =
         io != null &&
         model.signedIn &&
-        (io.creatorUuid.isEmpty ||
+        (io.creatorUuid.isEmpty && !model.federationApiAvailable ||
             unitOwnedBy(io.creatorUuid, model.target?.userUuid));
     final title = localized(language, 'Настройки топика', 'Topic settings');
     final content = Column(
@@ -101,36 +101,37 @@ class _UnitIoSettingsPageState extends State<UnitIoSettingsPage> {
           ),
         if (_loading || _busy) const LinearProgressIndicator(minHeight: 2),
         if (io != null) ...[
-          DetailSection(
-            title: visibility,
-            child: HintTarget(
-              id: 'node-visibility',
+          if (!model.federationApiAvailable)
+            DetailSection(
               title: visibility,
-              color: unitIoTone(io.input),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final level in unitVisibilities)
-                    CatalogButton(
-                      selected:
-                          (_pendingVisibility ??
-                              (io.visibility.isEmpty
-                                  ? 'Private'
-                                  : io.visibility)) ==
-                          level,
-                      label: unitVisibilityLabel(language, level),
-                      selectedColor: WorkspaceStatusTone.fromVisibility(level)
-                          .color,
-                      busy: _pendingVisibility == level,
-                      onPressed: canEdit && !_busy
-                          ? () => _save(visibility: level)
-                          : null,
-                    ),
-                ],
+              child: HintTarget(
+                id: 'node-visibility',
+                title: visibility,
+                color: unitIoTone(io.input),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final level in unitVisibilities)
+                      CatalogButton(
+                        selected:
+                            (_pendingVisibility ??
+                                (io.visibility.isEmpty
+                                    ? 'Private'
+                                    : io.visibility)) ==
+                            level,
+                        label: unitVisibilityLabel(language, level),
+                        selectedColor: WorkspaceStatusTone.fromVisibility(level)
+                            .color,
+                        busy: _pendingVisibility == level,
+                        onPressed: canEdit && !_busy
+                            ? () => _save(visibility: level)
+                            : null,
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
           if (io.input)
             WorkspaceSurface(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

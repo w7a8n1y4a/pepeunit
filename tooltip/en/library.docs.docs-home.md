@@ -1,1 +1,1 @@
-Closes the documentation and opens Network.
+Closes the documentation and opens Federation.

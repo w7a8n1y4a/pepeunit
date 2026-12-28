@@ -58,6 +58,7 @@ class _InstancePageState extends State<InstancePage> {
   String? _message;
   var _confirmDelete = false;
   Future<InstanceOverviewResources>? _overviewResources;
+  (String?, String?, bool, bool)? _overviewSession;
 
   @override
   void initState() {
@@ -68,6 +69,17 @@ class _InstancePageState extends State<InstancePage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final model = AppScope.of(context);
+    final session = (
+      model.target?.url,
+      model.target?.userUuid,
+      model.signedIn,
+      model.federationApiAvailable,
+    );
+    if (_overviewSession != session) {
+      _overviewSession = session;
+      _overviewResources = null;
+    }
     final targets = WorkspaceScrollTargets.maybeOf(context);
     if (!identical(targets, _scrollTargets)) {
       _scrollTargets?.unregister(_contentScroll);
@@ -149,6 +161,7 @@ class _InstancePageState extends State<InstancePage> {
     final staff = target?.signedIn == true && target?.managesPeers == true;
     final peer = model.peers[url];
     final canModeratePeer =
+        !model.federationApiAvailable &&
         widget.initialSection == InstanceSection.peerModeration.id &&
         staff &&
         peer != null;
@@ -716,6 +729,25 @@ class _InstancePageState extends State<InstancePage> {
           connectionsPercent: portrait?.connectionsPercent,
           users: portrait?.users,
         ),
+        if (model.federationSummary case final summary?
+            when url == model.target?.url)
+          DetailSection(
+            title: localized(language, 'Федерация', 'Federation'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                Text(summary.local ? 'Local' : 'Global'),
+                SelectableText(summary.keyHash),
+                CatalogButton(
+                  label: localized(language, 'Поиск аппаратов', 'Find units'),
+                  icon: Icons.search,
+                  hint: 'peer-units',
+                  onPressed: () => context.push('/units/search'),
+                ),
+              ],
+            ),
+          ),
         if (flags != null)
           WorkspaceSurface(
             key: const ValueKey('instance-overview-flags-card'),
@@ -744,8 +776,7 @@ class _InstancePageState extends State<InstancePage> {
               ],
             ),
           ),
-        if (url != model.target?.url ||
-            (model.targetProfileFailure == null && !model.targetProfilePending))
+        if (model.canReadInstanceOverview(url))
           FutureBuilder(
             future: _overviewResources ??= model.publicInstanceResources(url),
             builder: (context, snapshot) {

@@ -26,7 +26,7 @@ class UnitIdentityFields extends StatelessWidget {
   final UnitFormFields fields;
   final bool enabled;
   final String language;
-  final ValueChanged<String> onVisibility;
+  final ValueChanged<String>? onVisibility;
   final String? issue;
 
   @override
@@ -42,11 +42,12 @@ class UnitIdentityFields extends StatelessWidget {
           language: language,
           issue: issue,
         ),
-        UnitVisibilityField(
-          visibility: fields.visibility,
-          language: language,
-          onChanged: enabled ? onVisibility : null,
-        ),
+        if (onVisibility != null)
+          UnitVisibilityField(
+            visibility: fields.visibility,
+            language: language,
+            onChanged: enabled ? onVisibility : null,
+          ),
       ],
     ),
   );

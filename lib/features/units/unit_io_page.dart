@@ -21,6 +21,7 @@ import '../workspace/detail_layout.dart';
 import '../workspace/detail_tabs.dart';
 import '../workspace/workspace_page.dart';
 import 'unit_access_page.dart';
+import 'unit_connection.dart';
 import 'unit_io_links.dart';
 import 'unit_io_send_panel.dart';
 import 'unit_io_settings_page.dart';
@@ -182,13 +183,38 @@ class _UnitIoPageState extends State<UnitIoPage> {
   Widget _detail(BuildContext context, AppModel model, UnitIo io) {
     final language = model.vault.language;
     final owned = unitOwnedBy(io.creatorUuid, model.target?.userUuid);
+    if (!owned && model.federationApiAvailable) {
+      return DetailSection(
+        title: unitIoTypeLabel(language, io.type),
+        child: Column(
+          spacing: 12,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SelectableText(io.topic),
+            SelectableText(io.uuid),
+            if (io.input)
+              CatalogButton(
+                label: localized(language, 'Связать топики', 'Connect topics'),
+                icon: Icons.link,
+                hint: 'connect-topic',
+                onPressed: () => showUnitConnection(context, fixed: io),
+              ),
+          ],
+        ),
+      );
+    }
     final datapipe =
         owned && model.portraitOf(model.target?.url ?? '')?.datapipe != false;
-    final access = owned && io.visibility == 'Private';
+    final access =
+        !model.federationApiAvailable && owned && io.visibility == 'Private';
     final send =
         model.signedIn &&
         io.topic != firmwareUpdateInputTopic &&
-        canDashboardControlInput(io, model.target?.userUuid);
+        canDashboardControlInput(
+          io,
+          model.target?.userUuid,
+          shared: !model.federationApiAvailable,
+        );
     final schema = _schema;
     final view = switch (_view) {
       _UnitIoView.send when !send => _UnitIoView.overview,
@@ -242,13 +268,14 @@ class _UnitIoPageState extends State<UnitIoPage> {
               ),
             ),
           ),
-        DetailTab(
-          value: _UnitIoView.links,
-          label: localized(language, 'Связи', 'Links'),
-          icon: Icons.link,
-          hint: 'links',
-          caption: _links?.toString(),
-        ),
+        if (!model.federationApiAvailable)
+          DetailTab(
+            value: _UnitIoView.links,
+            label: localized(language, 'Связи', 'Links'),
+            icon: Icons.link,
+            hint: 'links',
+            caption: _links?.toString(),
+          ),
         if (access)
           DetailTab(
             value: _UnitIoView.access,
@@ -257,7 +284,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
             hint: 'access',
             caption: _access?.toString(),
           ),
-        if (owned)
+        if (owned && (!model.federationApiAvailable || io.input))
           DetailTab(
             value: _UnitIoView.settings,
             label: localized(language, 'Настройки', 'Settings'),
@@ -347,11 +374,12 @@ class _UnitIoPageState extends State<UnitIoPage> {
             io.topic,
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          WorkspaceStatusText(
-            label: unitVisibilityLabel(language, io.visibility),
-            tone: WorkspaceStatusTone.fromVisibility(io.visibility),
-            compact: true,
-          ),
+          if (!model.federationApiAvailable)
+            WorkspaceStatusText(
+              label: unitVisibilityLabel(language, io.visibility),
+              tone: WorkspaceStatusTone.fromVisibility(io.visibility),
+              compact: true,
+            ),
           if (io.updated.isNotEmpty)
             Text(
               '${localized(language, 'Обновлён', 'Last updated')}\n'
@@ -622,7 +650,10 @@ class _UnitIoPageState extends State<UnitIoPage> {
         _loading = false;
       });
       unawaited(_loadCounts(model, io, revision));
-      unawaited(_loadSchema());
+      if (!model.federationApiAvailable ||
+          unitOwnedBy(io.creatorUuid, model.target?.userUuid)) {
+        unawaited(_loadSchema());
+      }
     } catch (error) {
       if (!mounted || revision != _revision) return;
       setState(() {
@@ -636,6 +667,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
     final linksRevision = _linksRevision;
     final previousAccess = _access;
     Future<int?> links() async {
+      if (model.federationApiAvailable) return null;
       try {
         return await UnitIoLinks(model, io).count();
       } catch (_) {
@@ -644,7 +676,8 @@ class _UnitIoPageState extends State<UnitIoPage> {
     }
 
     Future<int?> access() async {
-      if (io.visibility != 'Private' ||
+      if (model.federationApiAvailable ||
+          io.visibility != 'Private' ||
           !unitOwnedBy(io.creatorUuid, model.target?.userUuid)) {
         return null;
       }

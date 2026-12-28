@@ -95,9 +95,9 @@ class UnitFormFields {
     return null;
   }
 
-  Map<String, Object?> body(String name) => {
+  Map<String, Object?> body(String name, {bool visibilityEnabled = true}) => {
     'name': name,
-    'visibility_level': visibility,
+    if (visibilityEnabled) 'visibility_level': visibility,
     ...updateBody(),
   };
 

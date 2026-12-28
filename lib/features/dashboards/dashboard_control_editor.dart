@@ -136,7 +136,11 @@ class _DashboardControlEditorState extends State<DashboardControlEditor> {
       final model = widget.model;
       final io = await model.readUnitIo(uuid);
       if (!mounted || request != _request) return;
-      if (!canDashboardControlInput(io, model.target?.userUuid)) {
+      if (!canDashboardControlInput(
+        io,
+        model.target?.userUuid,
+        shared: !model.federationApiAvailable,
+      )) {
         throw const LocalFailure(
           'Вход недоступен для управления.',
           'This input is unavailable for controls.',

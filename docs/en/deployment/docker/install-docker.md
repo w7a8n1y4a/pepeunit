@@ -21,9 +21,10 @@ docker compose version
 
 ## Shell and Git
 
-Run `make_env.sh` with Bash 4.3 or later and standard Linux utilities, including `sha256sum` from coreutils and `flock` from util-linux. Install Git to clone and update the deployment repository.
+Run `make_env.sh` with Bash 4.3 or later and standard Linux utilities, including `sha256sum` from coreutils and `flock` from util-linux. Install Git to clone and update the deployment repository. Install the `acl` package on the host. The script uses `setfacl` to grant the Backend (UID `10001`) read access to `identity.pem`.
 
 ```bash
 bash --version
 git --version
+setfacl --version
 ```

@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../account/alerts.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_order.dart';
+import '../../hive/hint.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
@@ -158,7 +159,10 @@ class _RepoPageState extends State<RepoPage> {
               icon: Icons.add,
               hint: 'unit',
               primary: true,
-              onPressed: !model.signedIn
+              onPressed:
+                  !model.signedIn ||
+                      repo.creationBlocked ||
+                      _pending == 'block-creation'
                   ? null
                   : () => context.push(
                       '/units/new?repo=${widget.uuid}',
@@ -200,6 +204,49 @@ class _RepoPageState extends State<RepoPage> {
                     : WorkspaceStatusTone.neutral,
               ),
               if (compact) ?portrait,
+              if (model.federationApiAvailable &&
+                  model.target?.managesPeers == true)
+                HintTarget(
+                  id: 'block-creation',
+                  title: localized(
+                    language,
+                    'Запретить создание аппаратов',
+                    'Block unit creation',
+                  ),
+                  color: workspaceSecondary,
+                  child: WorkspaceSurface(
+                    child: SwitchListTile(
+                      key: const ValueKey('block-creation'),
+                      title: Text(
+                        localized(
+                          language,
+                          'Запретить создание аппаратов',
+                          'Block unit creation',
+                        ),
+                      ),
+                      subtitle: Text(
+                        localized(
+                          language,
+                          'Для этого репозитория на текущем инстансе.',
+                          'For this repository on the current instance.',
+                        ),
+                      ),
+                      value: repo.creationBlocked,
+                      onChanged:
+                          _loading || _pending != null || _syncUntil != null
+                          ? null
+                          : _blockCreation,
+                    ),
+                  ),
+                )
+              else if (repo.creationBlocked)
+                Text(
+                  localized(
+                    language,
+                    'Создание аппаратов запрещено на этом инстансе.',
+                    'Unit creation is blocked on this instance.',
+                  ),
+                ),
               if (credentials)
                 DetailSection(
                   title: credentialsTitle,
@@ -598,6 +645,24 @@ class _RepoPageState extends State<RepoPage> {
       // One missed read should not end the minute.
     } finally {
       if (_syncUntil == until) _polling = false;
+    }
+  }
+
+  Future<void> _blockCreation(bool blocked) async {
+    if (_pending != null || _loading) return;
+    final model = AppScope.of(context);
+    final uuid = widget.uuid;
+    setState(() {
+      _pending = 'block-creation';
+      _failure = null;
+    });
+    try {
+      await model.blockUnitCreation(uuid, blocked);
+      if (mounted && widget.uuid == uuid) await _load();
+    } catch (error) {
+      if (mounted && widget.uuid == uuid) setState(() => _failure = '$error');
+    } finally {
+      if (mounted && widget.uuid == uuid) setState(() => _pending = null);
     }
   }
 

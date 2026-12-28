@@ -142,7 +142,37 @@ final settingCategories = <SettingCategory>[
     id: 'instance-flags',
     titles: {'ru': 'Флаги', 'en': 'Flags'},
     icon: 'assets/icons/status/flag.svg',
-    fields: [_flag('pu_ff_federation_enable', 'Федерация', 'Federation')],
+    fields: [
+      _flag('pu_ff_federation_enable', 'Федерация', 'Federation'),
+      _real(
+        'pu_instance_grpc_timeout',
+        1,
+        120,
+        ru: 'Таймаут gRPC (с)',
+        en: 'gRPC timeout (s)',
+      ),
+      _real(
+        'pu_instance_unit_io_ttl',
+        1,
+        20,
+        ru: 'Срок жизни сообщения UnitIO (с)',
+        en: 'UnitIO message lifetime (s)',
+      ),
+      _real(
+        'pu_instance_ntp_tolerance',
+        0.001,
+        5,
+        ru: 'Допуск NTP (с)',
+        en: 'NTP tolerance (s)',
+      ),
+      _real(
+        'pu_instance_federation_publication_interval',
+        10800,
+        57600,
+        ru: 'Интервал публикации (с)',
+        en: 'Publication interval (s)',
+      ),
+    ],
   ),
   SettingCategory(
     id: 'contacts',

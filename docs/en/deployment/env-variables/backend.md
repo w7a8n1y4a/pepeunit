@@ -17,6 +17,7 @@ The server connects directly to Git hosts and federation peers at public address
 | --- | --- |
 | `PU_SECRET_KEY` | Required token signing key. Changing it invalidates issued tokens |
 | `PU_ENCRYPT_KEY` | Base64 AES-GCM key for [stored secrets](/development-pepeunit/mechanics/cipher). Keep the existing key when updating so the server can read saved values |
+| `PU_FEDERATION_KEY_FILE` | Path to the instance's ML-DSA-87 private key. Defaults to `./identity.pem` relative to the process's working directory. For Compose, the generator sets `/app/identity.pem`. Store only the path in `.env` |
 
 On a fresh installation, `make_env.sh` replaces `<32-bit-key>` with 32 random bytes encoded in Base64 and saves it in the settings file.
 

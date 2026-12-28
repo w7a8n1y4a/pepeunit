@@ -11,6 +11,7 @@ import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'firmware_markdown.dart';
+import 'unit_override_panel.dart';
 
 enum _UnitFile { asset, env, topics }
 
@@ -118,6 +119,7 @@ class UnitInstallationContent extends StatefulWidget {
     required this.guideLoading,
     required this.guideFailure,
     required this.retryGuide,
+    required this.reloadUnit,
     super.key,
   });
 
@@ -128,6 +130,7 @@ class UnitInstallationContent extends StatefulWidget {
   final bool guideLoading;
   final String? guideFailure;
   final VoidCallback retryGuide;
+  final Future<void> Function() reloadUnit;
 
   @override
   State<UnitInstallationContent> createState() =>
@@ -172,6 +175,13 @@ class _UnitInstallationContentState extends State<UnitInstallationContent> {
             );
           },
         ),
+        if (AppScope.of(context).federationApiAvailable &&
+            AppScope.of(context).signedIn &&
+            unitOwnedBy(
+              unit.creatorUuid,
+              AppScope.of(context).target?.userUuid,
+            ))
+          UnitOverridePanel(unit: unit, onChanged: widget.reloadUnit),
         DetailSection(
           title: localized(
             language,

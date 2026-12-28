@@ -200,7 +200,9 @@ class UnitResults extends StatelessWidget {
                     child: _UnitLine(
                       name: _heading(t('Аппарат', 'Unit')),
                       version: _heading(t('Версия', 'Version')),
-                      visibility: _heading(t('Доступ', 'Access')),
+                      visibility: model.federationApiAvailable
+                          ? null
+                          : _heading(t('Доступ', 'Access')),
                       status: _heading(t('Состояние', 'Status')),
                     ),
                   ),
@@ -259,11 +261,16 @@ class UnitResults extends StatelessWidget {
                 Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(text: '$version · '),
                       TextSpan(
-                        text: visibility,
-                        style: TextStyle(color: visibilityColor),
+                        text: model.federationApiAvailable
+                            ? version
+                            : '$version · ',
                       ),
+                      if (!model.federationApiAvailable)
+                        TextSpan(
+                          text: visibility,
+                          style: TextStyle(color: visibilityColor),
+                        ),
                     ],
                   ),
                   style: Theme.of(context).textTheme.bodySmall
@@ -296,7 +303,7 @@ class UnitResults extends StatelessWidget {
           label: unit.name,
           value: [
             version,
-            visibility,
+            if (!model.federationApiAvailable) visibility,
             ...health.map((item) => unitStatusLabel(item, language)),
           ].join(' · '),
           onTap: open,
@@ -308,10 +315,12 @@ class UnitResults extends StatelessWidget {
                 ? _UnitLine(
                     name: name,
                     version: Text(version),
-                    visibility: Text(
-                      visibility,
-                      style: TextStyle(color: visibilityColor),
-                    ),
+                    visibility: model.federationApiAvailable
+                        ? null
+                        : Text(
+                            visibility,
+                            style: TextStyle(color: visibilityColor),
+                          ),
                     status: status,
                   )
                 : Padding(
@@ -360,7 +369,7 @@ class _UnitLine extends StatelessWidget {
 
   final Widget name;
   final Widget version;
-  final Widget visibility;
+  final Widget? visibility;
   final Widget status;
 
   @override
@@ -371,7 +380,7 @@ class _UnitLine extends StatelessWidget {
       children: [
         Expanded(flex: 4, child: name),
         Expanded(flex: 2, child: version),
-        Expanded(flex: 2, child: visibility),
+        if (visibility case final access?) Expanded(flex: 2, child: access),
         Expanded(flex: 4, child: status),
       ],
     ),

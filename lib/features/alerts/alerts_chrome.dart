@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../alerts/notice.dart';
 import '../../locale/languages.dart';
 import '../../navigation/sections.dart';
 
@@ -42,11 +43,19 @@ String noticeTypeLabel(String language, String type) => switch (type) {
     'Оповещение DataPipe',
     'DataPipe alert',
   ),
+  'FederationKeyMismatch' => localized(
+    language,
+    'Ключ инстанса изменился',
+    'Instance key changed',
+  ),
+  'FederationLink' => localized(language, 'Связь UnitIO', 'UnitIO link'),
   'FirmwareUpdateFailed' => localized(
     language,
     'Ошибка обновления прошивки',
     'Firmware update failed',
   ),
+  'ExportAccount' => localized(language, 'Экспорт аккаунта', 'Account export'),
+  'ImportAccount' => localized(language, 'Импорт аккаунта', 'Account import'),
   'IntegrationTests' => localized(
     language,
     'Интеграционные тесты',
@@ -82,18 +91,43 @@ String noticeTypeLabel(String language, String type) => switch (type) {
   _ => type,
 };
 
+String noticeSummary(String language, Notice notice) =>
+    switch ((notice.type, notice.smallText)) {
+      ('FederationKeyMismatch', _) => [
+        ?notice.peer?.url,
+        localized(
+          language,
+          'Сверьте отпечаток ключа с владельцем инстанса.',
+          'Verify the key fingerprint with the instance owner.',
+        ),
+      ].join(' · '),
+      ('FederationLink', 'Pending') => localized(
+        language,
+        'Ожидает подписи',
+        'Awaiting signature',
+      ),
+      ('FederationLink', 'Active') => localized(language, 'Активна', 'Active'),
+      _ => notice.smallText,
+    };
+
 String noticeIcon(String type) {
   switch (type) {
     case 'InstanceDailyState':
       return 'assets/icons/status/exclaim.svg';
+    case 'FederationKeyMismatch':
     case 'InstanceResourceLimit':
       return 'assets/icons/status/error.svg';
     case 'UnitDailySummary':
       return 'assets/icons/sections/micro.svg';
     case 'DataPipeAlert':
       return 'assets/icons/objects/pipe.svg';
+    case 'FederationLink':
+      return 'assets/icons/objects/links.svg';
     case 'FirmwareUpdateFailed':
       return 'assets/icons/status/error.svg';
+    case 'ExportAccount':
+    case 'ImportAccount':
+      return 'assets/icons/sections/account.svg';
     case 'IntegrationTests':
       return 'assets/icons/objects/rorschach.svg';
     case 'ScanAllPeers':

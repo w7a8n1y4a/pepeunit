@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 
 import '../alerts/notice.dart';
 import '../dashboards/dashboard.dart';
+import '../federation/contract.dart';
+import '../federation/directory.dart';
 import '../instances/dashboard.dart';
 import '../instances/directory_user.dart';
 import '../instances/instance.dart';
@@ -17,6 +19,9 @@ import '../registry/repo.dart';
 import '../units/manifest.dart';
 import '../units/unit.dart';
 import '../units/unit_overview.dart';
+
+part 'federation_api.dart';
+part 'migration_api.dart';
 
 class ApiException implements Exception {
   ApiException(this.status, this.body, {this.retryAfterSeconds});
@@ -213,7 +218,8 @@ class PepeunitApi {
   Future<({int total, List<PeerHead> items})> moderationPeerPage(
     String token, {
     required int offset,
-  }) => _peerPage(offset: offset, token: token);
+    int? limit,
+  }) => _peerPage(offset: offset, token: token, limit: limit);
 
   Future<({int total, List<PeerHead> items})> _peerPage({
     required int offset,
@@ -232,9 +238,9 @@ class PepeunitApi {
     for (final item in json['peers'] as List<Object?>? ?? const []) {
       if (item is! Map) continue;
       final row = item.cast<String, Object?>();
-      final url = row['url'] as String?;
+      final url = row['url'] as String? ?? '';
       final uuid = row['uuid'] as String?;
-      if (url == null || uuid == null) continue;
+      if (uuid == null || uuid.isEmpty) continue;
       final stateRaw = row['state'];
       InstancePortrait? cachedPortrait;
       if (stateRaw is Map) {
@@ -252,6 +258,17 @@ class PepeunitApi {
           uuid: uuid,
           url: url,
           trust: row['trust_status'] as String? ?? '',
+          keyHash: row['instance_key_hash'] as String? ?? '',
+          relays:
+              (row['relay_instance_key_hashes'] as List?)
+                  ?.whereType<String>()
+                  .toList() ??
+              const [],
+          blockReason: row['block_reason'] as String?,
+          connected: row['connected'] == true,
+          image: federationImage(
+            stateRaw is Map ? stateRaw['image_bin'] : null,
+          ),
           lastPing: pingRaw is num ? pingRaw.toDouble() : null,
           collectionStatus: row['last_collection_status'] as String?,
           collectionError: row['last_collection_error'] as String?,
@@ -262,7 +279,11 @@ class PepeunitApi {
         ),
       );
     }
-    return (total: json['total_count'] as int? ?? items.length, items: items);
+    return (
+      total:
+          json['total_count'] as int? ?? json['count'] as int? ?? items.length,
+      items: items,
+    );
   }
 
   Future<void> createPeer(String token, String url) async {
@@ -363,38 +384,50 @@ class PepeunitApi {
     return _list(response, InstanceResourceSample.fromJson);
   }
 
-  Future<PublicInstanceDashboard> publicInstanceDashboard() async {
+  Future<PublicInstanceDashboard> publicInstanceDashboard({
+    String? token,
+  }) async {
     final response = await _send(
       'GET',
       '/instance/dashboard/public',
-      json: false,
+      token: token,
+      json: token != null,
     );
     return PublicInstanceDashboard.fromJson(_object(response));
   }
 
-  Future<InstanceOverviewResources> publicInstanceResources() async {
+  Future<InstanceOverviewResources> publicInstanceResources({
+    String? token,
+  }) async {
     final response = await _send(
       'GET',
       '/instance/resources/public',
-      json: false,
+      token: token,
+      json: token != null,
     );
     return InstanceOverviewResources.fromJson(_object(response));
   }
 
-  Future<List<NetworkVersionDay>?> publicInstanceVersions() async {
+  Future<List<NetworkVersionDay>?> publicInstanceVersions({
+    String? token,
+  }) async {
     final response = await _send(
       'GET',
       '/instance/dashboard/public/versions',
-      json: false,
+      token: token,
+      json: token != null,
     );
     return NetworkVersionDay.historyFromJson(_object(response));
   }
 
-  Future<List<NetworkDeviceHour>?> publicInstanceDevices() async {
+  Future<List<NetworkDeviceHour>?> publicInstanceDevices({
+    String? token,
+  }) async {
     final response = await _send(
       'GET',
       '/instance/dashboard/public/devices',
-      json: false,
+      token: token,
+      json: token != null,
     );
     return NetworkDeviceHour.historyFromJson(_object(response));
   }
@@ -686,6 +719,19 @@ class PepeunitApi {
     await _send('DELETE', '/repos/$uuid', token: token);
   }
 
+  Future<void> blockUnitCreation(
+    String token,
+    String uuid,
+    bool blocked,
+  ) async {
+    await _send(
+      'PATCH',
+      '/repos/$uuid',
+      token: token,
+      body: {'is_creation_blocked': blocked},
+    );
+  }
+
   Future<void> updateLocalRepository(String token, String uuid) async {
     await _send('POST', '/repos/$uuid/sync', token: token);
   }
@@ -794,8 +840,7 @@ class PepeunitApi {
       for (final level in visibility ?? const <String>[])
         'visibility_level=${Uri.encodeQueryComponent(level)}',
       if (auto != null) 'is_auto_update_unit=$auto',
-      if (status != null)
-        'status=${Uri.encodeQueryComponent(status)}',
+      if (status != null) 'status=${Uri.encodeQueryComponent(status)}',
       if (repoUuid != null && repoUuid.isNotEmpty)
         'repo_uuid=${Uri.encodeQueryComponent(repoUuid)}',
       if (inputUuid != null && inputUuid.isNotEmpty)

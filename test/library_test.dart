@@ -477,7 +477,7 @@ void main() {
         await tester.tap(find.bySemanticsLabel('Назад'));
         await tester.pumpAndSettle();
         expect(find.bySemanticsLabel('Назад'), findsNothing);
-        await tester.tap(find.bySemanticsLabel('В сеть'));
+        await tester.tap(find.bySemanticsLabel('В федерацию'));
         await settle(tester);
         expect(find.byType(DocsPage), findsNothing);
         expect(find.text('Документация'), findsOneWidget);
@@ -796,7 +796,7 @@ void main() {
           'assets/icons/actions/back.svg',
         );
         check();
-        await tester.tap(find.bySemanticsLabel('В сеть'));
+        await tester.tap(find.bySemanticsLabel('В федерацию'));
         await settle(tester);
         expect(find.byType(DocsPage), findsNothing);
         expect(find.byType(NetworkSearchPage), findsOneWidget);

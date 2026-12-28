@@ -13,13 +13,13 @@ The server returns an encrypted archive without keeping a copy. Each export key 
 - Profile, settings, and dashboards without the source account ID, public key, or fingerprint.
 - Units, their state, environment, Unit Storage, `PU_SECRET_KEY`, and `PU_ENCRYPT_KEY`.
 - UnitIO, their settings, last saved values, and internal links with both endpoints in the archive.
-- Repository URLs, exact revisions, release details, and private repository credentials.
+- Repository URLs, tag names, selected release asset names, and private repository credentials.
 
 The archive excludes DataPipe settings and data, logs, and other ClickHouse data. [Export UnitIO history separately](/user/datapipe/import).
 
 ### Import
 
-The user uploads the archive and key to the destination account. The instance checks the archive, Git access, revisions, `unit.yml`, and release assets. A failed import leaves data unchanged. The user receives a notification with the result.
+The user uploads the archive and key to the destination account. The instance looks up tags by name, validates the current `unit.yml`, and checks that the selected release assets are available. If a developer moved a tag to another commit, the import uses the tag’s current contents. A failed import leaves data unchanged. The user receives a notification with the result.
 
 New objects receive new UUIDs. The instance restores references, re-encrypts secrets, preserves Unit keys, and issues a new `PU_AUTH_TOKEN` for each Unit.
 

@@ -107,6 +107,7 @@ class _UnitPageState extends State<UnitPage> {
   late var _view = widget.initialView;
   var _current = false;
   var _seen = false;
+  (String?, String?, String?)? _session;
   Timer? _poll;
   var _polls = 0;
   Object? _firmwareRequest;
@@ -126,7 +127,15 @@ class _UnitPageState extends State<UnitPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final now = ModalRoute.of(context)?.isCurrent ?? true;
-    if (now && !_current && _seen) _load();
+    final target = AppScope.of(context).target;
+    final session = (target?.url, target?.userUuid, target?.token);
+    final switched = _session != null && session != _session;
+    _session = session;
+    if (switched) {
+      _reset();
+    } else if (now && !_current && _seen) {
+      _load();
+    }
     _current = now;
   }
 
@@ -137,7 +146,10 @@ class _UnitPageState extends State<UnitPage> {
       _view = widget.initialView;
       _resetScroll();
     }
-    if (oldWidget.uuid == widget.uuid) return;
+    if (oldWidget.uuid != widget.uuid) _reset();
+  }
+
+  void _reset() {
     _stop();
     _unit = null;
     _repo = null;
@@ -152,6 +164,7 @@ class _UnitPageState extends State<UnitPage> {
     _dashboardFailure = null;
     _view = widget.initialView;
     _access = null;
+    _seen = false;
     _resetScroll();
     _load();
   }
@@ -192,7 +205,8 @@ class _UnitPageState extends State<UnitPage> {
     final repository = unit == null || unit.repoUuid.isEmpty
         ? null
         : _repository(unit, language);
-    final access = owned && unit.visibility == 'Private'
+    final access =
+        !model.federationApiAvailable && owned && unit.visibility == 'Private'
         ? DetailLink(
             label: localized(language, 'Доступы', 'Access'),
             icon: Icons.people_outline,
@@ -422,6 +436,13 @@ class _UnitPageState extends State<UnitPage> {
       baseUrl: docsBaseUrl,
     );
     return switch (view) {
+      UnitView.overview
+          when AppScope.of(context).federationApiAvailable &&
+              !unitOwnedBy(
+                unit.creatorUuid,
+                AppScope.of(context).target?.userUuid,
+              ) =>
+        DetailSection(title: unit.name, child: SelectableText(unit.uuid)),
       UnitView.overview => UnitFacts(
         unit: unit,
         language: language,
@@ -488,6 +509,7 @@ class _UnitPageState extends State<UnitPage> {
         guideLoading: _documentationRequest != null,
         guideFailure: _documentationFailure,
         retryGuide: () => _loadDocumentation(unit),
+        reloadUnit: _load,
       ),
       UnitView.settings => UnitSettingsPage(
         key: ValueKey(unit.uuid),
@@ -533,11 +555,12 @@ class _UnitPageState extends State<UnitPage> {
           'PNG · $iconSide × $iconSide',
           style: TextStyle(color: workspaceSecondary),
         ),
-      WorkspaceStatusText(
-        label: unitVisibilityLabel(language, unit.visibility),
-        tone: WorkspaceStatusTone.fromVisibility(unit.visibility),
-        compact: true,
-      ),
+      if (!AppScope.of(context).federationApiAvailable)
+        WorkspaceStatusText(
+          label: unitVisibilityLabel(language, unit.visibility),
+          tone: WorkspaceStatusTone.fromVisibility(unit.visibility),
+          compact: true,
+        ),
       if (unit.currentTag ?? unit.branch case final tag when tag.isNotEmpty)
         Text(tag, style: const TextStyle(color: workspaceSecondary)),
     ],
@@ -611,7 +634,8 @@ class _UnitPageState extends State<UnitPage> {
   /// Users and units together. Only the creator of a private unit sees the cell.
   Future<void> _loadAccess(Unit unit) async {
     final model = AppScope.of(context);
-    if (unit.visibility != 'Private' ||
+    if (model.federationApiAvailable ||
+        unit.visibility != 'Private' ||
         !unitOwnedBy(unit.creatorUuid, model.target?.userUuid)) {
       if (_access != null) setState(() => _access = null);
       return;
@@ -623,7 +647,9 @@ class _UnitPageState extends State<UnitPage> {
         offset: 0,
         limit: 1,
       );
-      if (mounted) setState(() => _access = page.count);
+      if (mounted && identical(unit, _unit)) {
+        setState(() => _access = page.count);
+      }
     } catch (_) {
       // The cell stays without a count; the access screen shows the error.
     }
@@ -633,9 +659,7 @@ class _UnitPageState extends State<UnitPage> {
     if (unit.repoUuid.isEmpty) return;
     try {
       final repo = await AppScope.of(context).readRepo(unit.repoUuid);
-      if (!mounted ||
-          widget.uuid != unit.uuid ||
-          _unit?.repoUuid != unit.repoUuid) {
+      if (!mounted || !identical(unit, _unit)) {
         return;
       }
       setState(() => _repo = repo);
@@ -646,6 +670,9 @@ class _UnitPageState extends State<UnitPage> {
 
   Future<void> _load() async {
     final model = AppScope.of(context);
+    final session = _session;
+    final uuid = widget.uuid;
+    bool current() => mounted && session == _session && uuid == widget.uuid;
     if (!model.signedIn) {
       setState(() {
         _loading = false;
@@ -659,21 +686,23 @@ class _UnitPageState extends State<UnitPage> {
       _failure = null;
     });
     try {
-      final uuid = widget.uuid;
       final unit = await model.readUnit(uuid);
-      if (!mounted || widget.uuid != uuid) return;
+      if (!current()) return;
       setState(() {
         _unit = unit;
         if (_repo?.uuid != unit.repoUuid) _repo = null;
         _loading = false;
         _seen = true;
       });
-      _watch(unit);
-      unawaited(_loadDocumentation(unit));
+      if (!model.federationApiAvailable ||
+          unitOwnedBy(unit.creatorUuid, model.target?.userUuid)) {
+        _watch(unit);
+        unawaited(_loadDocumentation(unit));
+      }
       unawaited(_loadRepo(unit));
       unawaited(_loadAccess(unit));
     } catch (error) {
-      if (!mounted) return;
+      if (!current()) return;
       setState(() {
         _loading = false;
         _seen = true;
@@ -799,8 +828,9 @@ class _UnitPageState extends State<UnitPage> {
       return;
     }
     try {
+      final session = _session;
       final unit = await AppScope.of(context).readUnit(widget.uuid);
-      if (!mounted) return;
+      if (!mounted || session != _session || widget.uuid != unit.uuid) return;
       final changedTag = _unit?.selectedTagUuid != unit.selectedTagUuid;
       setState(() => _unit = unit);
       if (changedTag) unawaited(_loadDocumentation(unit));

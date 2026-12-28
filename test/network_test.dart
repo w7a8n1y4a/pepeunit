@@ -508,7 +508,16 @@ void main() {
         for (final field in category.fields) field.key,
     ];
     expect(keys.toSet().length, keys.length);
-    expect(keys.length, 63);
+    expect(keys.length, 67);
+    expect(
+      keys,
+      containsAll([
+        'pu_instance_grpc_timeout',
+        'pu_instance_unit_io_ttl',
+        'pu_instance_ntp_tolerance',
+        'pu_instance_federation_publication_interval',
+      ]),
+    );
     expect(keys, isNot(contains('pu_ff_prometheus_enable')));
     for (final category in settingCategories) {
       expect(category.fields.length, lessThanOrEqualTo(6));
@@ -1083,7 +1092,7 @@ void main() {
       expect(button.onPressed, section == 'Панели' ? isNotNull : isNull);
     }
 
-    await tester.tap(find.text('Сеть'));
+    await tester.tap(find.text('Федерация'));
     await tester.pumpAndSettle();
     final unitCard = find.byKey(const ValueKey('open:$_unit'));
     final dcCard = find.byKey(const ValueKey('open:$_dc'));
@@ -1424,13 +1433,14 @@ class _DirectoryApi extends PepeunitApi {
   Future<void> integrationTests(String token) async => onTests?.call();
 
   @override
-  Future<InstanceOverviewResources> publicInstanceResources() async =>
-      InstanceOverviewResources(
-        rangeStart: DateTime.utc(2026, 12, 6),
-        rangeEnd: DateTime.utc(2026, 12, 13),
-        instanceLoad: const [],
-        deviceActivity: const [],
-      );
+  Future<InstanceOverviewResources> publicInstanceResources({
+    String? token,
+  }) async => InstanceOverviewResources(
+    rangeStart: DateTime.utc(2026, 12, 6),
+    rangeEnd: DateTime.utc(2026, 12, 13),
+    instanceLoad: const [],
+    deviceActivity: const [],
+  );
 
   static const _member = DirectoryUser(
     uuid: 'member-1',
@@ -1550,7 +1560,8 @@ class _QuietApi extends _DirectoryApi {
   Future<({int total, List<PeerHead> items})> moderationPeerPage(
     String token, {
     required int offset,
-  }) => peers(offset: offset, limit: 100);
+    int? limit,
+  }) => peers(offset: offset, limit: limit ?? 100);
 
   @override
   Future<({String role, String uuid})> user(String token, String uuid) async {

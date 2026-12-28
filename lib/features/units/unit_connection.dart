@@ -2,7 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../app_model.dart';
 import '../../app_scope.dart';
+import '../../federation/contract.dart';
+import '../../federation/directory.dart';
+import '../../instances/instance.dart';
+import '../../instances/portrait.dart';
 import '../../locale/languages.dart';
+import '../federation/contract_panel.dart';
+import '../federation/peer_search.dart';
 import '../../units/unit.dart';
 import '../../units/unit_view.dart';
 import '../paged_search.dart';
@@ -15,6 +21,7 @@ Future<bool> showUnitConnection(
   UnitIo? fixed,
   String? unitName,
   Unit? startingUnit,
+  RemoteInput? remoteInput,
 }) async {
   final model = AppScope.of(context);
   if (!model.signedIn) return false;
@@ -26,12 +33,13 @@ Future<bool> showUnitConnection(
           fixed: fixed,
           unitName: unitName,
           startingUnit: startingUnit,
+          remoteInput: remoteInput,
         ),
       ) ??
       false;
 }
 
-typedef _Endpoint = ({UnitIo io, String? unitName});
+typedef _Endpoint = ({UnitIo io, String? unitName, String unitUuid});
 
 class _UnitConnectionDialog extends StatefulWidget {
   const _UnitConnectionDialog({
@@ -39,12 +47,14 @@ class _UnitConnectionDialog extends StatefulWidget {
     this.fixed,
     this.unitName,
     this.startingUnit,
+    this.remoteInput,
   });
 
   final AppModel model;
   final UnitIo? fixed;
   final String? unitName;
   final Unit? startingUnit;
+  final RemoteInput? remoteInput;
 
   @override
   State<_UnitConnectionDialog> createState() => _UnitConnectionDialogState();
@@ -58,12 +68,17 @@ class _UnitConnectionDialogState extends State<_UnitConnectionDialog> {
   late _Endpoint? _input = _fixed(true);
   String? _failure;
   String? _conditionalPath;
+  late RemoteInput? _remote = widget.remoteInput;
+  late PeerHead? _peer = widget.remoteInput?.peer;
+  LinkContract? _contract;
+  bool _choosingPeer = false;
+  String _peerQuery = '';
   bool _submitting = false;
 
   _Endpoint? _fixed(bool input) {
     final io = widget.fixed;
     return io != null && io.input == input
-        ? (io: io, unitName: widget.unitName)
+        ? (io: io, unitName: widget.unitName, unitUuid: io.unitUuid)
         : null;
   }
 
@@ -79,36 +94,77 @@ class _UnitConnectionDialogState extends State<_UnitConnectionDialog> {
     // Capture the active session before the dialog starts opening pickers.
     _instance = widget.model.target?.url;
     _token = widget.model.target?.token;
-    _selectInput = widget.fixed?.input == false;
+    final device = widget.startingUnit;
+    _selectInput =
+        widget.fixed?.input == false ||
+        device != null &&
+            widget.model.federationApiAvailable &&
+            device.creatorUuid != widget.model.target?.userUuid;
   }
 
   void _select(bool input, Unit unit, UnitIo io) {
     if (!_sameSession) return;
     setState(() {
-      final endpoint = (io: io, unitName: unit.name);
+      final endpoint = (io: io, unitName: unit.name, unitUuid: unit.uuid);
       if (input) {
         _input = endpoint;
+        _remote = null;
       } else {
         _output = endpoint;
       }
       _selectInput = _output == null
           ? false
-          : _input == null
+          : _input == null && _remote == null
           ? true
           : null;
       _failure = _conditionalPath = null;
     });
   }
 
+  ContractEnd? get _contractInput {
+    final remote = _remote;
+    if (remote != null) return inputEnd(remote);
+    final local = _input;
+    final model = widget.model;
+    if (local == null ||
+        !model.federationApiAvailable ||
+        local.io.creatorUuid == model.target?.userUuid) {
+      return null;
+    }
+    return (
+      instance: model.federationSummary?.keyHash ?? '',
+      unit: local.unitUuid,
+      io: local.io.uuid,
+      owner: '',
+    );
+  }
+
   Future<void> _submit() async {
     final output = _output?.io.uuid;
-    final input = _input?.io.uuid;
+    final remote = _remote;
+    final input = remote?.io.uuid ?? _input?.io.uuid;
     if (_submitting || output == null || input == null || !_sameSession) return;
     setState(() {
       _submitting = true;
       _failure = null;
     });
     try {
+      final destination = _contractInput;
+      if (destination != null) {
+        final preview = _contract;
+        if (preview == null) {
+          final contract = await widget.model.prepareContract(
+            _output!.unitUuid,
+            output,
+            destination,
+          );
+          if (mounted && _sameSession) setState(() => _contract = contract);
+          return;
+        }
+        await widget.model.proposeConnection(preview, destination);
+        if (mounted && _sameSession) Navigator.of(context).pop(true);
+        return;
+      }
       if (_conditionalPath == null) {
         final result = await widget.model.checkLinkCompatibility(
           outputUuid: output,
@@ -144,74 +200,198 @@ class _UnitConnectionDialogState extends State<_UnitConnectionDialog> {
   Widget build(BuildContext context) =>
       PopScope(canPop: !_submitting, child: _dialog());
 
-  Widget _dialog() => WorkspaceDialog(
-    title: _t('Связать топики', 'Connect topics'),
-    width: 620,
-    content: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: [
-        _section(false, _output),
-        _section(true, _input),
-        if (_selectInput case final input?)
-          _EndpointPicker(
-            key: ValueKey(input),
-            input: input,
-            initialUnit: _output == null && _input == null
-                ? widget.startingUnit
-                : null,
-            language: _language,
-            onSelected: (unit, io) => _select(input, unit, io),
-          ),
-        if (_failure case final failure?)
-          CatalogError(language: _language, error: failure),
-        if (_conditionalPath case final path?)
-          Text(
-            _t(
-              'Вход получит только подходящие значения поля $path.',
-              'The input will receive only matching values at $path.',
+  Widget _dialog() {
+    final proposal = _contract;
+    final chooseInput = _selectInput == true;
+    final canPickPeer = chooseInput && widget.model.federationEnabled;
+    final peer = _peer;
+    final canSubmit =
+        !_submitting &&
+        _output != null &&
+        (_input != null || _remote != null) &&
+        _selectInput == null &&
+        _sameSession;
+    return WorkspaceDialog(
+      title: proposal == null
+          ? _t('Связать топики', 'Connect topics')
+          : _t('Проверить предложение', 'Review proposal'),
+      width: 820,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          if (proposal == null) ...[
+            LayoutBuilder(
+              builder: (_, bounds) {
+                final output = _section(false, _output);
+                final input = _section(true, _input);
+                return bounds.maxWidth >= 600
+                    ? Row(
+                        spacing: 10,
+                        children: [
+                          Expanded(child: output),
+                          Expanded(child: input),
+                        ],
+                      )
+                    : Column(spacing: 8, children: [output, input]);
+              },
             ),
+            if (canPickPeer)
+              CatalogButton(
+                label: peer?.label ?? instanceHost(_instance!),
+                icon: Icons.dns_outlined,
+                hint: 'choose-input-instance',
+                selected: _choosingPeer,
+                onPressed: () => setState(() {
+                  _choosingPeer = !_choosingPeer;
+                  _peerQuery = '';
+                }),
+              ),
+            if (canPickPeer && _choosingPeer) ...[
+              CatalogSearchField(
+                label: _t('Инстанс или отпечаток', 'Instance or fingerprint'),
+                value: _peerQuery,
+                onChanged: (value) => setState(() => _peerQuery = value),
+              ),
+              for (final option in <PeerHead?>[
+                null,
+                ...widget.model.trustedInstances,
+              ])
+                if ([
+                      option?.label ?? instanceHost(_instance!),
+                      option?.keyHash ?? '',
+                    ]
+                    .join(' ')
+                    .toLowerCase()
+                    .contains(_peerQuery.trim().toLowerCase()))
+                  ListTile(
+                    key: ValueKey('input-instance:${option?.uuid}'),
+                    title: Text(option?.label ?? instanceHost(_instance!)),
+                    subtitle: Text(
+                      option == null
+                          ? _t('Мой инстанс', 'My instance')
+                          : shortFingerprint(option.keyHash),
+                    ),
+                    selected: option?.uuid == peer?.uuid,
+                    onTap: () => setState(() {
+                      _peer = option;
+                      _choosingPeer = false;
+                      _input = null;
+                      _remote = null;
+                      _conditionalPath = _failure = null;
+                    }),
+                  ),
+            ] else if (canPickPeer && peer != null)
+              PeerSearch(
+                key: ValueKey(peer.uuid),
+                peer: peer,
+                inputsOnly: true,
+                onInput: (input) => setState(() {
+                  _input = null;
+                  _remote = input;
+                  _selectInput = _output == null ? false : null;
+                  _conditionalPath = _failure = null;
+                }),
+              )
+            else if (_selectInput case final input?)
+              _EndpointPicker(
+                key: ValueKey(input),
+                input: input,
+                initialUnit:
+                    _output == null && _input == null && _remote == null
+                    ? widget.startingUnit
+                    : null,
+                language: _language,
+                onSelected: (unit, io) => _select(input, unit, io),
+              ),
+          ] else ...[
+            Text(
+              _t(
+                'Проверьте оба топика и отпечатки. Подпись отправит предложение владельцу входа.',
+                'Review both topics and fingerprints. Signing sends the proposal to the input owner.',
+              ),
+            ),
+            ContractPanel(contract: proposal, language: _language),
+          ],
+          if (_failure case final failure?)
+            CatalogError(language: _language, error: failure),
+          if (_conditionalPath case final path?)
+            Text(
+              _t(
+                'Вход получит только подходящие значения поля $path.',
+                'The input will receive only matching values at $path.',
+              ),
+            ),
+          if (_submitting) const LinearProgressIndicator(minHeight: 2),
+        ],
+      ),
+      actions: [
+        CatalogButton(
+          label: _t('Отмена', 'Cancel'),
+          hint: 'button-close',
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+        ),
+        if (proposal != null)
+          CatalogButton(
+            label: _t('Назад', 'Back'),
+            hint: 'back',
+            onPressed: _submitting
+                ? null
+                : () => setState(() {
+                    _contract = null;
+                    _failure = null;
+                  }),
           ),
-        if (_submitting) const LinearProgressIndicator(minHeight: 2),
+        CatalogButton(
+          label: proposal != null
+              ? _t('Подписать и отправить', 'Sign and send')
+              : _contractInput == null
+              ? _t('Создать связь', 'Create link')
+              : _t('Проверить предложение', 'Review proposal'),
+          icon: proposal == null ? Icons.link : Icons.draw_outlined,
+          hint: proposal == null ? 'topic-link-add' : 'sign-contract',
+          primary: true,
+          onPressed: canSubmit ? _submit : null,
+        ),
       ],
-    ),
-    actions: [
-      CatalogButton(
-        label: _t('Отмена', 'Cancel'),
-        hint: 'button-close',
-        onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-      ),
-      CatalogButton(
-        label: _t('Создать связь', 'Create link'),
-        icon: Icons.link,
-        hint: 'topic-link-add',
-        primary: true,
-        onPressed: _submitting || _output == null || _input == null
-            ? null
-            : _submit,
-      ),
-    ],
-  );
+    );
+  }
 
   Widget _section(bool input, _Endpoint? endpoint) {
     final label = input ? _t('Вход', 'Input') : _t('Выход', 'Output');
     final fixed = widget.fixed?.input == input;
+    final remote = input ? _remote : null;
     return WorkspaceSurface(
       child: ListTile(
         dense: true,
         leading: Icon(input ? Icons.input : Icons.output, size: 20),
         title: Text(label),
         subtitle: Text(
-          endpoint == null
+          remote != null
+              ? [
+                  remote.peer.label,
+                  remote.unit.name,
+                  remote.io.name,
+                ].join(' · ')
+              : endpoint == null
               ? _t('Выбрать аппарат и топик', 'Choose device and topic')
-              : [?endpoint.unitName, endpoint.io.topic].join(' · '),
+              : [
+                  if (widget.model.federationApiAvailable)
+                    instanceHost(_instance!),
+                  ?endpoint.unitName,
+                  endpoint.io.topic,
+                ].join(' · '),
         ),
         trailing: fixed
             ? const Icon(Icons.lock_outline, size: 16)
             : const Icon(Icons.chevron_right, size: 20),
         onTap: fixed || _submitting
             ? null
-            : () => setState(() => _selectInput = input),
+            : () => setState(() {
+                _selectInput = input;
+                _choosingPeer = false;
+                _failure = _conditionalPath = null;
+              }),
       ),
     );
   }
@@ -322,7 +502,8 @@ class _EndpointPickerState extends State<_EndpointPicker>
             },
           ),
           controls: [
-            if (unit == null)
+            if (unit == null &&
+                (widget.input || !AppScope.of(context).federationApiAvailable))
               CatalogButton(
                 label: _t('Мои аппараты', 'My devices'),
                 icon: _mine ? Icons.check : Icons.circle_outlined,

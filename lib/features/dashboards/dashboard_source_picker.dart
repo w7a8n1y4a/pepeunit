@@ -114,13 +114,14 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
       _error = null;
     });
     try {
-      final page = _mine || widget.inputOnly
+      final mine = _mine || model.federationApiAvailable;
+      final page = mine || widget.inputOnly
           ? await model.listUnits(
               offset: offset,
               limit: limit,
               query: UnitQuery()
                 ..text = search
-                ..owner = _mine ? 'mine' : 'all',
+                ..owner = mine ? 'mine' : 'all',
             )
           : await model.listDashboardSharedUnits(
               offset: offset,
@@ -224,7 +225,11 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
         if (widget.accepts?.call(io) == false) continue;
         if (widget.inputOnly &&
             io.unitUuid == uuid &&
-            canDashboardControlInput(io, model.target?.userUuid)) {
+            canDashboardControlInput(
+              io,
+              model.target?.userUuid,
+              shared: !model.federationApiAvailable,
+            )) {
           choices.add((io: io, policy: null));
           continue;
         }
@@ -273,7 +278,7 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
       spacing: 8,
       children: [
         _deviceToolbar(),
-        if (_showFilters)
+        if (_showFilters && !widget.model.federationApiAvailable)
           Padding(
             padding: const EdgeInsetsDirectional.only(start: 4, bottom: 4),
             child: CatalogFilterGroup(
@@ -353,15 +358,16 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
             onChanged: (value) => _search(query: value),
           ),
         ),
-        CatalogButton(
-          label: _t('Фильтры', 'Filters'),
-          icon: Icons.tune,
-          hint: 'catalog-filters',
-          iconOnly: bounds.maxWidth < 375,
-          selected: _showFilters,
-          selectedColor: dashboardEditorAccent,
-          onPressed: () => setState(() => _showFilters = !_showFilters),
-        ),
+        if (!widget.model.federationApiAvailable)
+          CatalogButton(
+            label: _t('Фильтры', 'Filters'),
+            icon: Icons.tune,
+            hint: 'catalog-filters',
+            iconOnly: bounds.maxWidth < 375,
+            selected: _showFilters,
+            selectedColor: dashboardEditorAccent,
+            onPressed: () => setState(() => _showFilters = !_showFilters),
+          ),
       ],
     ),
   );

@@ -6,9 +6,13 @@ import '../instances/network_view.dart';
 const noticeTypes = <String>[
   'InstanceDailyState',
   'InstanceResourceLimit',
+  'FederationKeyMismatch',
   'UnitDailySummary',
   'DataPipeAlert',
+  'FederationLink',
   'FirmwareUpdateFailed',
+  'ExportAccount',
+  'ImportAccount',
   'IntegrationTests',
   'ScanAllPeers',
   'ScanPeer',
@@ -29,22 +33,33 @@ const _staffTypes = <String>{
   'UpdateAllUnitsFirmware',
 };
 
-const _ownerTypes = <String>{'InstanceResourceLimit', 'RebootInstance'};
+const _ownerTypes = <String>{
+  'InstanceResourceLimit',
+  'FederationKeyMismatch',
+  'RebootInstance',
+};
 
 /// Types this role can receive.
 ///
 /// A plain user gets summaries, data-pipe alerts, and the repo or firmware
 /// tasks they themselves start. Admin adds the instance commands. Owner adds
 /// reboot and resource limits. The backend only sends types the role can receive.
-List<String> noticeTypesForRole(String? role) {
+List<String> noticeTypesForRole(String? role, {bool federation = true}) {
   final staff = role == 'Admin' || role == 'Owner';
   final owner = role == 'Owner';
   return [
     for (final type in noticeTypes)
-      if ((!_staffTypes.contains(type) && !_ownerTypes.contains(type)) ||
-          (staff && _staffTypes.contains(type)) ||
-          (owner && _ownerTypes.contains(type)))
-        type,
+      if (federation ||
+          !const {
+            'FederationLink',
+            'FederationKeyMismatch',
+            'ExportAccount',
+            'ImportAccount',
+          }.contains(type))
+        if ((!_staffTypes.contains(type) && !_ownerTypes.contains(type)) ||
+            (staff && _staffTypes.contains(type)) ||
+            (owner && _ownerTypes.contains(type)))
+          type,
   ];
 }
 
@@ -60,8 +75,8 @@ class NoticeQuery {
   final Set<String> types = {};
   var tuned = false;
 
-  bool showsAll(String? role) {
-    final available = noticeTypesForRole(role);
+  bool showsAll(String? role, {bool federation = true}) {
+    final available = noticeTypesForRole(role, federation: federation);
     if (available.isEmpty) return types.isEmpty;
     return available.every(types.contains);
   }
@@ -87,6 +102,7 @@ class Notice {
     required this.isRead,
     this.bigText = '',
     this.unit,
+    this.peer,
   });
 
   final String uuid;
@@ -96,12 +112,17 @@ class Notice {
   final String tableText;
   final bool isRead;
   final ({String uuid, String name})? unit;
+  final ({String url, String keyHash})? peer;
 
-  /// Pytest log. Only integration-test notices carry it, and those may have
-  /// no table.
   final String bigText;
 
-  bool get hasLog => bigText.trim().isNotEmpty;
+  bool get hasLog => type == 'IntegrationTests' && bigText.trim().isNotEmpty;
+
+  String? get exportKey {
+    if (type != 'ExportAccount') return null;
+    final value = bigText.trim().split('\n').last.trim();
+    return RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(value) ? value : null;
+  }
 
   Notice copyWith({bool? isRead}) {
     return Notice(
@@ -112,6 +133,7 @@ class Notice {
       tableText: tableText,
       bigText: bigText,
       unit: unit,
+      peer: peer,
       isRead: isRead ?? this.isRead,
     );
   }
@@ -124,6 +146,12 @@ class Notice {
       smallText: json['small_text'] as String? ?? '',
       tableText: json['table_text'] as String? ?? '',
       bigText: json['big_text'] as String? ?? '',
+      peer: switch (json['data']) {
+        {'url': final String url, 'instance_key_hash': final String hash}
+            when json['type'] == 'FederationKeyMismatch' =>
+          (url: url, keyHash: hash),
+        _ => null,
+      },
       unit: switch (json['unit']) {
         {'uuid': final String uuid, 'name': final String name}
             when uuid.isNotEmpty =>

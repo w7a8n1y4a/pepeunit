@@ -8,6 +8,16 @@
 const errorTexts = <String, Map<String, String>>{'ru': _ru, 'en': _en};
 
 const _ru = <String, String>{
+  'ACCOUNT_MIGRATION_ALREADY_RUNNING':
+      'Для аккаунта уже идёт экспорт или импорт. Дождитесь завершения.',
+  'INSTANCE_MIGRATION_LIMIT_EXCEEDED':
+      'На инстансе уже идут десять переносов. Повторите позже.',
+  'ACCOUNT_ARCHIVE_INVALID': 'Проверьте файл архива и ключ из уведомления.',
+  'ACCOUNT_ARCHIVE_TOO_LARGE':
+      'Архив аккаунта или распакованные данные превышают 10 МиБ.',
+  'ACCOUNT_ARCHIVE_UNAVAILABLE': 'Не удалось доставить ключ в личные уведомления. Проверьте настройки инстанса.',
+  'UNIT_ENV_OVERRIDE_INVALID':
+      'Нужен полный .env с целевого инстанса для этой версии аппарата.',
   // Access
   'ACCESS_TOKEN_EXPIRED': 'Сессия истекла. Войдите в инстанс заново.',
   'ACCESS_TOKEN_INVALID':
@@ -184,7 +194,8 @@ const _ru = <String, String>{
   'GIT_REPO_FILE_NOT_FOUND': 'В этом коммите нет нужного файла.',
   'GIT_REPO_TOO_LARGE': 'Репозиторий больше разрешённого размера.',
   'GIT_REPO_ENV_JSON_INVALID': 'env.json не читается как JSON.',
-  'GIT_REPO_COMMIT_MISSING': 'Коммит не найден в репозитории.',
+  'GIT_REPO_COMMIT_MISSING':
+      'Нет данных о коммите. Синхронизируйте репозиторий и повторите попытку.',
   'GIT_REPO_UNIT_MANIFEST_INVALID': 'Манифест unit.yml не прошёл проверку.',
   'GIT_REPO_TAG_NOT_FOUND':
       'Тег недоступен. Синхронизируйте репозиторий и выберите тег.',
@@ -320,6 +331,7 @@ const _ru = <String, String>{
   'REPO_PRIVATE_REPO_JSON_INVALID':
       'Данные приватного репозитория не читаются как JSON.',
   'REPO_UUID_INVALID': 'Идентификатор репозитория записан неверно.',
+  'REPO_CREATION_BLOCKED': 'На этом инстансе запрещено создавать аппараты из выбранного репозитория.',
 
   // Unit
   'UNIT_NOT_FOUND': 'Юнит не найден.',
@@ -368,6 +380,16 @@ const _ru = <String, String>{
 };
 
 const _en = <String, String>{
+  'ACCOUNT_MIGRATION_ALREADY_RUNNING':
+      'An account export or import is already running. Wait for it to finish.',
+  'INSTANCE_MIGRATION_LIMIT_EXCEEDED':
+      'Ten transfers are already running on the instance. Try again later.',
+  'ACCOUNT_ARCHIVE_INVALID':
+      'Check the archive file and the key from the notification.',
+  'ACCOUNT_ARCHIVE_TOO_LARGE':
+      'The account archive or its unpacked data exceeds 10 MiB.',
+  'ACCOUNT_ARCHIVE_UNAVAILABLE': 'The export key could not be sent to your private notifications. Check instance settings.',
+  'UNIT_ENV_OVERRIDE_INVALID': 'Choose the full .env file from the target instance for this unit version.',
   // Access
   'ACCESS_TOKEN_EXPIRED':
       'The session has expired. Sign in to the instance again.',
@@ -564,7 +586,8 @@ const _en = <String, String>{
   'GIT_REPO_FILE_NOT_FOUND': 'This commit does not have the needed file.',
   'GIT_REPO_TOO_LARGE': 'The repository is larger than the allowed size.',
   'GIT_REPO_ENV_JSON_INVALID': 'env.json cannot be read as JSON.',
-  'GIT_REPO_COMMIT_MISSING': 'The commit is not found in the repository.',
+  'GIT_REPO_COMMIT_MISSING':
+      'Commit details are missing. Sync the repository and try again.',
   'GIT_REPO_UNIT_MANIFEST_INVALID': 'The unit.yml manifest failed validation.',
   'GIT_REPO_TAG_NOT_FOUND':
       'The tag is unavailable. Synchronize the repository and choose a tag.',
@@ -706,6 +729,8 @@ const _en = <String, String>{
   'REPO_PRIVATE_REPO_JSON_INVALID':
       'The private repository data cannot be read as JSON.',
   'REPO_UUID_INVALID': 'The repository identifier is written incorrectly.',
+  'REPO_CREATION_BLOCKED':
+      'This instance blocks creation of units from the selected repository.',
 
   // Unit
   'UNIT_NOT_FOUND': 'Unit not found.',

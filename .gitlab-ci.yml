@@ -190,6 +190,7 @@ build:image:master:
 
 deploy_dev:image:master:
   stage: deploy
+  resource_group: pu-web-dev
   tags:
     - shell-runer
   variables:
@@ -199,13 +200,17 @@ deploy_dev:image:master:
       when: on_success
     - when: never
   before_script:
-    - docker login -u $CI_REGISTRY_USER_MAIN -p $CI_ACCESS_TOKEN $CI_REGISTRY
+    - printf '%s\n' "$CI_ACCESS_TOKEN" | docker login --username "$CI_REGISTRY_USER_MAIN" --password-stdin "$CI_REGISTRY"
   script:
+    - previous_image=$(docker inspect --type container --format '{{.Config.Image}}' "$PROJ" 2>/dev/null || true)
     - docker pull $DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG
     - docker stop $PROJ || echo $?
     - docker rm $PROJ || echo $?
     - docker run -d --name="$PROJ" -p 5501:80 --restart=always --env INSTANCE_URL "$DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG"
-    - docker system prune -a -f
+    - |
+      if [[ "$previous_image" == "$DOCKER_IMAGE_NAME:"* && "$previous_image" != "$DOCKER_IMAGE_NAME:$DOCKER_IMAGE_TAG" ]]; then
+        docker image rm "$previous_image" || true
+      fi
 
 test:flutter:
   stage: test

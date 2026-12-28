@@ -165,7 +165,7 @@ class _UnitIoListPageState extends State<UnitIoListPage>
       color: unitIoTone(io.input),
       child: Semantics(
         label: io.topic,
-        value: '$type · $visibility',
+        value: model.federationApiAvailable ? type : '$type · $visibility',
         button: true,
         onTap: open,
         excludeSemantics: true,
@@ -180,17 +180,19 @@ class _UnitIoListPageState extends State<UnitIoListPage>
             ),
           ),
           title: Text(io.topic),
-          subtitle: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: '$type · '),
-                TextSpan(
-                  text: visibility,
-                  style: TextStyle(color: tone.color),
+          subtitle: model.federationApiAvailable
+              ? Text(type)
+              : Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: '$type · '),
+                      TextSpan(
+                        text: visibility,
+                        style: TextStyle(color: tone.color),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
-          ),
           trailing: const Icon(Icons.chevron_right, size: 20),
           onTap: open,
         ),

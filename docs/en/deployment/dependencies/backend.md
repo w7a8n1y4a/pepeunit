@@ -12,12 +12,18 @@ The server from `pepeunit_server` implements REST, MQTT, Git operations, telemet
 
 In `pepeunit_server`, fill in `.env` using `.env_example` as a template. Set the PostgreSQL, ClickHouse, Redis, and EMQX addresses reachable from the host running the Backend.
 
+By default, the server reads `./identity.pem` from the process's working directory. With `make -C pepeunit_server start`, this resolves to `pepeunit_server/identity.pem` next to `.env`. To use another path, set `PU_FEDERATION_KEY_FILE` in the environment or `.env`.
+
+When upgrading, check the key before running `make federation-key` or starting the server. If `tmp/federation/identity.pem` exists and `./identity.pem` is missing, run `mv -n tmp/federation/identity.pem ./identity.pem` in `pepeunit_server`. The `-n` flag prevents overwrites. The server never searches for or moves old keys. If the key is lost, restore the original file from backup.
+
+Before the first start, run `make federation-key`. It builds the server and creates a key for a new instance or checks the existing key.
+
 ```bash
-make build
+make federation-key
 ./bin/pepeunit serve
 ```
 
-The server waits for PostgreSQL, applies PostgreSQL and ClickHouse SQL migrations, configures the broker, and starts HTTP, DataPipe, and background jobs.
+`serve` only reads the key. Use `make start` for subsequent starts. The server waits for PostgreSQL, applies PostgreSQL and ClickHouse SQL migrations, configures the broker, and starts HTTP, DataPipe, and background jobs.
 
 ### Configuration
 

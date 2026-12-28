@@ -10,14 +10,20 @@
 
 ### Запуск из консоли
 
-В каталоге `pepeunit_server` заполните `.env` на основе `.env_example`. Укажите адреса PostgreSQL, ClickHouse, Redis и EMQX, доступные с машины, на которой запускаете Backend.
+В `pepeunit_server` заполните `.env` на основе `.env_example`. Укажите адреса PostgreSQL, ClickHouse, Redis и EMQX, доступные с машины, на которой запускаете Backend.
+
+По умолчанию сервер читает `./identity.pem` из рабочей папки процесса. При запуске через `make -C pepeunit_server start` это `pepeunit_server/identity.pem` рядом с `.env`. Другой путь задайте через `PU_FEDERATION_KEY_FILE` в окружении или `.env`.
+
+При обновлении проверьте ключ до запуска `make federation-key` или сервера. Если есть `tmp/federation/identity.pem`, а `./identity.pem` отсутствует, выполните в `pepeunit_server` команду `mv -n tmp/federation/identity.pem ./identity.pem`. Флаг `-n` защищает от перезаписи. Сервер не ищет и не переносит старые ключи. При утрате ключа восстановите исходный файл из бэкапа.
+
+Перед первым запуском выполните `make federation-key`. Команда собирает сервер и создаёт ключ нового инстанса или проверяет существующий.
 
 ```bash
-make build
+make federation-key
 ./bin/pepeunit serve
 ```
 
-Сервер ждёт PostgreSQL, применяет SQL-миграции PostgreSQL и ClickHouse, настраивает брокер и запускает HTTP, DataPipe и фоновые задачи.
+`serve` только читает ключ. Для последующих запусков используйте `make start`. Сервер ждёт PostgreSQL, применяет SQL-миграции PostgreSQL и ClickHouse, настраивает брокер и запускает HTTP, DataPipe и фоновые задачи.
 
 ### Что где настраивается
 

@@ -26,7 +26,12 @@ class _NetworkPageState extends State<NetworkPage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      AppScope.of(context).refreshTarget();
+      final model = AppScope.of(context);
+      // The parent route is mounted for every peer page. Reuse the directory
+      // already fetched on sign-in and let the visible page handle refresh.
+      if (!model.networkBusy && !model.federationApiAvailable) {
+        model.refreshTarget();
+      }
     });
   }
 

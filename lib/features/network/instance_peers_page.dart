@@ -5,6 +5,7 @@ import '../../app_scope.dart';
 import '../../instances/instance.dart';
 import '../../instances/portrait.dart';
 import '../../locale/languages.dart';
+import '../federation/federation_directory.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
 import 'network_chrome.dart';
@@ -38,7 +39,7 @@ class _InstancePeersPageState extends State<InstancePeersPage> {
       path: '/peers/instance',
       queryParameters: {'url': url, 'section': 'peer-moderation'},
     ).toString();
-    final owner = model.target?.ownsInstance == true;
+    final canAdd = model.canTrackPeer;
     final knownPeers = model.moderationPeers;
     final title = localized(language, 'Модерация инстансов', 'Peer moderation');
     final search = _text.trim().toLowerCase();
@@ -73,7 +74,7 @@ class _InstancePeersPageState extends State<InstancePeersPage> {
                   hint: 'moderation-refresh',
                   onPressed: refresh,
                 ),
-                if (owner)
+                if (canAdd)
                   CatalogButton(
                     label: localized(
                       language,
@@ -89,94 +90,102 @@ class _InstancePeersPageState extends State<InstancePeersPage> {
             ),
           ],
         ),
-        CatalogPage(
-          language: language,
-          title: title,
-          embedded: true,
-          busy: model.moderationBusy,
-          failure: model.moderationFailure,
-          retry: refresh,
-          emptyLabel: knownPeers.isEmpty
-              ? localized(
-                  language,
-                  'Список соседних инстансов пока пуст.',
-                  'The peer list is empty.',
-                )
-              : localized(
-                  language,
-                  'Нет инстансов по выбранным условиям.',
-                  'No peers match these filters.',
-                ),
-          search: CatalogSearchField(
-            label: localized(language, 'Поиск по адресу', 'Search by address'),
-            value: _text,
-            fieldKey: const ValueKey('instance-peers-search'),
-            onChanged: (value) => setState(() {
-              _text = value;
-              _offset = 0;
-            }),
-          ),
-          beforeResults: WorkspaceSurface(
-            padding: const EdgeInsets.all(14),
-            child: CatalogFilterGroup(
-              label: localized(language, 'Статус доверия', 'Trust status'),
-              choices: [
-                for (final status in const <String?>[null, ...trustStatuses])
-                  (
-                    label: status == null
-                        ? localized(language, 'Все', 'All')
-                        : trustLabel(language, status),
-                    selected: _trust == status,
-                    onTap: () => setState(() {
-                      _trust = status;
-                      _offset = 0;
-                    }),
-                  ),
-              ],
-            ),
-          ),
-          pagination: CatalogPagination(
+        if (model.federationApiAvailable)
+          const FederationDirectory(moderation: true)
+        else
+          CatalogPage(
             language: language,
-            offset: offset,
-            limit: catalogPageSize,
-            count: peers.length,
+            title: title,
+            embedded: true,
             busy: model.moderationBusy,
-            onStep: (direction) => setState(() {
-              _offset = offset + direction * catalogPageSize;
-            }),
-          ),
-          results: peers.isEmpty
-              ? null
-              : NetworkDirectoryTable(
-                  key: const ValueKey('instance-moderation-table'),
-                  headings: (
-                    localized(language, 'Домен', 'Domain'),
-                    localized(language, 'Версия', 'Version'),
-                    localized(language, 'Статус доверия', 'Trust status'),
+            failure: model.moderationFailure,
+            retry: refresh,
+            emptyLabel: knownPeers.isEmpty
+                ? localized(
+                    language,
+                    'Список соседних инстансов пока пуст.',
+                    'The peer list is empty.',
+                  )
+                : localized(
+                    language,
+                    'Нет инстансов по выбранным условиям.',
+                    'No peers match these filters.',
                   ),
-                  icon: 'assets/icons/objects/instance.svg',
-                  hint: 'moderation-peer',
-                  entries: [
-                    for (final peer in peers.skip(offset).take(catalogPageSize))
-                      (
-                        key: 'open:${peer.url}',
-                        title:
-                            instanceSite(peer.url)?.authority ??
-                            instanceHost(peer.url),
-                        image: model.iconOf(peer.url),
-                        location: peerLocation(peer.url),
-                        open: () => context.push(peerLocation(peer.url)),
-                        detail: switch (model.portraitOf(peer.url)?.version) {
-                          final version? when version.isNotEmpty => version,
-                          _ => '—',
-                        },
-                        detailTone: null,
-                        status: trustLabel(language, peer.trust),
-                        statusTone: trustStatusTone(peer.trust),
-                      ),
-                  ],
-                ),
-        ),
+            search: CatalogSearchField(
+              label: localized(
+                language,
+                'Поиск по адресу',
+                'Search by address',
+              ),
+              value: _text,
+              fieldKey: const ValueKey('instance-peers-search'),
+              onChanged: (value) => setState(() {
+                _text = value;
+                _offset = 0;
+              }),
+            ),
+            beforeResults: WorkspaceSurface(
+              padding: const EdgeInsets.all(14),
+              child: CatalogFilterGroup(
+                label: localized(language, 'Статус доверия', 'Trust status'),
+                choices: [
+                  for (final status in const <String?>[null, ...trustStatuses])
+                    (
+                      label: status == null
+                          ? localized(language, 'Все', 'All')
+                          : trustLabel(language, status),
+                      selected: _trust == status,
+                      onTap: () => setState(() {
+                        _trust = status;
+                        _offset = 0;
+                      }),
+                    ),
+                ],
+              ),
+            ),
+            pagination: CatalogPagination(
+              language: language,
+              offset: offset,
+              limit: catalogPageSize,
+              count: peers.length,
+              busy: model.moderationBusy,
+              onStep: (direction) => setState(() {
+                _offset = offset + direction * catalogPageSize;
+              }),
+            ),
+            results: peers.isEmpty
+                ? null
+                : NetworkDirectoryTable(
+                    key: const ValueKey('instance-moderation-table'),
+                    headings: (
+                      localized(language, 'Домен', 'Domain'),
+                      localized(language, 'Версия', 'Version'),
+                      localized(language, 'Статус доверия', 'Trust status'),
+                    ),
+                    icon: 'assets/icons/objects/instance.svg',
+                    hint: 'moderation-peer',
+                    entries: [
+                      for (final peer
+                          in peers.skip(offset).take(catalogPageSize))
+                        (
+                          key: 'open:${peer.url}',
+                          title:
+                              instanceSite(peer.url)?.authority ??
+                              instanceHost(peer.url),
+                          image: model.iconOf(peer.url),
+                          location: peerLocation(peer.url),
+                          open: () => context.push(peerLocation(peer.url)),
+                          detail: switch (model.portraitOf(peer.url)?.version) {
+                            final version? when version.isNotEmpty => version,
+                            _ => '—',
+                          },
+                          detailTone: null,
+                          status: trustLabel(language, peer.trust),
+                          statusTone: trustStatusTone(peer.trust),
+                        ),
+                    ],
+                  ),
+          ),
       ],
     );
   }

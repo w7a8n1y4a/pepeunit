@@ -11,6 +11,7 @@ class RegistryRepo {
     required this.public,
     required this.branches,
     this.childUnitCount = 0,
+    this.creationBlocked = false,
     this.creatorUuid = '',
     this.hasManifest = false,
     this.manifest,
@@ -27,6 +28,7 @@ class RegistryRepo {
   final String platform;
   final String repositoryUrl;
   final bool public;
+  final bool creationBlocked;
 
   /// Set only so the creator can delete this repo. Not sent as a filter.
   final String creatorUuid;
@@ -94,6 +96,7 @@ class RegistryRepo {
       platform: json['platform'] as String? ?? '',
       repositoryUrl: json['repository_url'] as String? ?? '',
       public: json['is_public_repository'] == true,
+      creationBlocked: json['is_creation_blocked'] == true,
       creatorUuid: creator is String ? creator : '',
       childUnitCount: units is num ? units.round() : 0,
       hasManifest: json['is_have_front_unit_yml'] == true,

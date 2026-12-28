@@ -95,7 +95,8 @@ class _UnitSettingsPageState extends State<UnitSettingsPage> {
           CatalogError(key: _error, language: language, error: failure),
         if (unit != null) ...[
           _nameSection(unit, language, editable),
-          _visibilitySection(unit, language, editable),
+          if (!model.federationApiAvailable)
+            _visibilitySection(unit, language, editable),
           _updatesSection(unit, language, editable),
           if (!widget.embedded)
             UnitAvatar(

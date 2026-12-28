@@ -26,7 +26,8 @@ void main() {
     expect(backendCompatible('1.6.0'), isTrue);
     expect(backendCompatible('1.6.9'), isTrue);
     expect(backendCompatible('1.5.9'), isFalse);
-    expect(backendCompatible('1.7.0'), isFalse);
+    expect(backendCompatible('1.7.0'), isTrue);
+    expect(backendCompatible('1.8.0'), isFalse);
   });
 
   test('fresh vault has no target until one is chosen', () {
@@ -66,8 +67,9 @@ void main() {
     expect(router.state.uri.path, '/peers/search');
     expect(find.text('Главная'), findsNothing);
     final sectionOrder = [
-      'Сеть',
+      'Федерация',
       'Аппараты',
+      'Связи',
       'Репозитории',
       'Панели',
       'Уведомления',

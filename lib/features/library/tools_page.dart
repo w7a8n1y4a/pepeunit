@@ -159,7 +159,10 @@ class _ToolsPageState extends State<ToolsPage> {
   Future<void> _process(String id, Future<Uint8List?> Function() read) async {
     if (_busy != null) return;
     final model = AppScope.of(context);
-    if (id == 'readme' && !model.signedIn) {
+    if (!model.signedIn &&
+        (id == 'readme' ||
+            model.federationApiAvailable ||
+            model.targetProfilePending)) {
       _fail(model.notSignedIn);
       return;
     }

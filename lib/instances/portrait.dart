@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'instance.dart';
+
 class InstancePortrait {
   const InstancePortrait({
     required this.url,
@@ -17,6 +21,9 @@ class InstancePortrait {
     this.repos,
     this.unitIos,
     this.links,
+    this.externalLinks,
+    this.internalLinks,
+    this.trustedPeers,
     this.email = '',
     this.telegramContact = '',
     this.latitude,
@@ -51,6 +58,9 @@ class InstancePortrait {
   final int? repos;
   final int? unitIos;
   final int? links;
+  final int? externalLinks;
+  final int? internalLinks;
+  final int? trustedPeers;
   final String email;
   final String telegramContact;
   final double? latitude;
@@ -111,6 +121,9 @@ class InstancePortrait {
       repos: repos,
       unitIos: unitIos,
       links: links,
+      externalLinks: externalLinks,
+      internalLinks: internalLinks,
+      trustedPeers: trustedPeers,
       email: email ?? this.email,
       telegramContact: telegramContact ?? this.telegramContact,
       latitude: latitude ?? this.latitude,
@@ -163,6 +176,11 @@ class PeerHead {
     required this.uuid,
     required this.url,
     required this.trust,
+    this.keyHash = '',
+    this.relays = const [],
+    this.connected = false,
+    this.blockReason,
+    this.image,
     this.lastPing,
     this.collectionStatus,
     this.collectionError,
@@ -175,6 +193,18 @@ class PeerHead {
   final String uuid;
   final String url;
   final String trust;
+  final String keyHash;
+  final List<String> relays;
+  final bool connected;
+  final String? blockReason;
+  final Uint8List? image;
+
+  bool get local => url.isEmpty;
+  bool get trusted => trust == 'Trust' && keyHash.isNotEmpty;
+  bool get blocked => trust == 'Blocked' || trust == 'Blocking';
+  String get label => local
+      ? 'Local · ${keyHash.length >= 12 ? keyHash.substring(0, 12) : uuid}'
+      : instanceSite(url)?.authority ?? url;
   final double? lastPing;
   final String? collectionStatus;
   final String? collectionError;
@@ -184,16 +214,21 @@ class PeerHead {
   final InstancePortrait? portrait;
 }
 
+const federationStatuses = ['Trust', 'New', 'Pending', 'Blocked'];
 const trustStatuses = ['Trust', 'Pending', 'Blocking'];
 
 InstancePortrait portraitFromJson(
   Map<String, Object?> json, {
   required String url,
 }) {
+  final envelope = json;
+  if (json['instance'] is Map) json = _map(json['instance']);
   final flags = _map(json['feature_flags']);
-  final metrics = _map(json['metrics']);
+  final metrics = _map(envelope['metrics'] ?? envelope['state']);
+  final internal = _int(metrics['internal_link_count']);
+  final external = _int(metrics['external_link_count']);
   final settings = _map(json['settings']);
-  final state = _map(json['state']);
+  final state = _map(envelope['time'] ?? envelope['state']);
   final contacts = _map(json['contacts']);
   final pagination = settings['pu_instance_max_pagination_size'];
   return InstancePortrait(
@@ -213,7 +248,12 @@ InstancePortrait portraitFromJson(
     units: _int(metrics['unit_count']),
     repos: _int(metrics['repo_count']),
     unitIos: _int(metrics['unit_io_count']),
-    links: _int(metrics['link_count']),
+    links:
+        _int(metrics['link_count']) ??
+        (internal == null || external == null ? null : internal + external),
+    internalLinks: internal,
+    externalLinks: external,
+    trustedPeers: _int(metrics['trust_peer_count']),
     email: contacts['email'] as String? ?? '',
     telegramContact: contacts['telegram'] as String? ?? '',
     latitude: _double(json['latitude']),

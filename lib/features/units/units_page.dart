@@ -135,6 +135,7 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
     final model = AppScope.of(context);
     final language = model.vault.language;
     final query = _query(model);
+    final ownerFilters = !model.federationApiAvailable || query.owner == 'mine';
     final limit = model.cappedLimit(_pageSize);
     final catalog = CatalogPage(
       language: language,
@@ -173,39 +174,41 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
               ),
           ],
         ),
-        CatalogFilterGroup(
-          label: localized(language, 'Видимость', 'Visibility'),
-          choices: [
-            for (final visibility in unitVisibilities)
-              (
-                label: unitVisibilityLabel(language, visibility),
-                selected: query.visibility.contains(visibility),
-                onTap: () {
-                  final changed = widget.pick
-                      ? query.toggleVisibility(visibility)
-                      : model.toggleUnitVisibility(visibility);
-                  if (changed) retune();
-                },
-              ),
-          ],
-        ),
-        CatalogFilterGroup(
-          label: localized(language, 'Автообновление', 'Auto-update'),
-          choices: [
-            for (final auto in const ['on', 'off'])
-              (
-                label: unitAutoLabel(language, auto),
-                selected: query.autos.contains(auto),
-                onTap: () {
-                  final changed = widget.pick
-                      ? query.toggleAuto(auto)
-                      : model.toggleUnitAuto(auto);
-                  if (changed) retune();
-                },
-              ),
-          ],
-        ),
-        if (!widget.pick)
+        if (!model.federationApiAvailable)
+          CatalogFilterGroup(
+            label: localized(language, 'Видимость', 'Visibility'),
+            choices: [
+              for (final visibility in unitVisibilities)
+                (
+                  label: unitVisibilityLabel(language, visibility),
+                  selected: query.visibility.contains(visibility),
+                  onTap: () {
+                    final changed = widget.pick
+                        ? query.toggleVisibility(visibility)
+                        : model.toggleUnitVisibility(visibility);
+                    if (changed) retune();
+                  },
+                ),
+            ],
+          ),
+        if (ownerFilters)
+          CatalogFilterGroup(
+            label: localized(language, 'Автообновление', 'Auto-update'),
+            choices: [
+              for (final auto in const ['on', 'off'])
+                (
+                  label: unitAutoLabel(language, auto),
+                  selected: query.autos.contains(auto),
+                  onTap: () {
+                    final changed = widget.pick
+                        ? query.toggleAuto(auto)
+                        : model.toggleUnitAuto(auto);
+                    if (changed) retune();
+                  },
+                ),
+            ],
+          ),
+        if (!widget.pick && ownerFilters)
           CatalogFilterGroup(
             label: localized(language, 'Состояние', 'Status'),
             choices: [
@@ -255,7 +258,8 @@ class _UnitsPageState extends State<UnitsPage> with PagedSearch<UnitsPage> {
               key: ValueKey('unit:${unit.uuid}'),
               title: unit.name,
               detail: [
-                unitVisibilityLabel(language, unit.visibility),
+                if (!model.federationApiAvailable)
+                  unitVisibilityLabel(language, unit.visibility),
                 if ((unit.currentTag ?? unit.tag ?? unit.branch).isNotEmpty)
                   unit.currentTag ?? unit.tag ?? unit.branch,
               ].join(' · '),

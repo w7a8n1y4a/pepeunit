@@ -2,7 +2,7 @@
 
 Install Docker and Compose. The `pepeunit_deploy` stack runs the images specified in `docker-compose.yml` and initializes PostgreSQL and ClickHouse in new volumes. [Docker installation](/deployment/docker/install-docker)
 
-To run Backend 1.6 from source, [start it from the console](/deployment/dependencies/backend#starting-from-the-console).
+To run the Backend from source, [start it from the console](/deployment/dependencies/backend#starting-from-the-console).
 
 ```bash
 git clone https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy.git
@@ -30,7 +30,11 @@ The deployment serves the API at `/api/v1` and Swagger at `/docs`. See the [envi
 
 ## Generating configs
 
-`make_env.sh` generates `.env` for Compose and the Nginx and Prometheus configuration from templates. Run `bash make_env.sh --dry-run` to check the settings before generating the files. Rerun the generator after editing settings. Keep the owner settings file with the [backup](/deployment/docker/backup-update).
+Run `bash make_env.sh` on the host before the first start and after editing settings. The script generates `.env` for Compose and the Nginx and Prometheus configuration from templates. Use `bash make_env.sh --dry-run` to check settings without writing files.
+
+The script creates the instance's private key at `./identity.pem` alongside `.env` or checks the existing key. It uses OpenSSL on the host if it supports ML-DSA-87. Otherwise it runs `pepeunit federation-key` once from the Backend image.
+
+For the federation key, the script writes only the path `PU_FEDERATION_KEY_FILE=/app/identity.pem` to `.env`. Compose mounts the file read-only for the Backend alone. `serve` never creates a key. If the file is lost, restore the original key from [backup](/deployment/docker/backup-update).
 
 ## Ports
 

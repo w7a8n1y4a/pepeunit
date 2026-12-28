@@ -87,6 +87,19 @@ class UnitFacts extends StatelessWidget {
     final lastUpdate = shortStamp(unit.firmwareAt);
     final statusTone = WorkspaceStatusTone.fromResult(unit.firmwareStatus);
     final firmwareCards = [
+      if (unit.hasEnvOverride)
+        _FactCard(
+          compact: true,
+          title: text('Разовый .env', 'One-time .env'),
+          icon: Icons.schedule,
+          primary: text('Ожидает получения', 'Waiting for delivery'),
+          lines: [
+            text(
+              'Управление во вкладке «Установка».',
+              'Manage it on the Installation tab.',
+            ),
+          ],
+        ),
       _FactCard(
         compact: true,
         title: text('Версии', 'Versions'),

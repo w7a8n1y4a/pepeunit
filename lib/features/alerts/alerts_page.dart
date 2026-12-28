@@ -233,7 +233,10 @@ class _AlertsPageState extends State<AlertsPage> {
                     'Notification type',
                   ),
                   choices: [
-                    for (final type in noticeTypesForRole(role))
+                    for (final type in noticeTypesForRole(
+                      role,
+                      federation: model.federationApiAvailable,
+                    ))
                       (
                         label: noticeTypeLabel(language, type),
                         selected: query.types.contains(type),
@@ -270,6 +273,8 @@ class _AlertsPageState extends State<AlertsPage> {
   Widget _noticeCard(AppModel model, Notice notice, int index) {
     final language = model.vault.language;
     final title = noticeTypeLabel(language, notice.type);
+    final summary = noticeSummary(language, notice);
+    final peer = notice.peer;
     final status = noticeStatusLabel(language, read: notice.isRead);
     final selected = notice.uuid == _open?.uuid;
     void open() {
@@ -289,7 +294,7 @@ class _AlertsPageState extends State<AlertsPage> {
       child: Semantics(
         label: title,
         value: status,
-        hint: notice.smallText,
+        hint: summary,
         selected: selected,
         button: true,
         onTap: open,
@@ -332,11 +337,10 @@ class _AlertsPageState extends State<AlertsPage> {
                             style: const TextStyle(color: workspaceSecondary),
                           ),
                         if (notice.unit == null &&
-                            notice.smallText.isNotEmpty &&
-                            (!selected ||
-                                notice.smallText != _noticeText(notice)))
+                            summary.isNotEmpty &&
+                            (!selected || summary != _noticeText(notice)))
                           Text(
-                            notice.smallText,
+                            summary,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -397,6 +401,50 @@ class _AlertsPageState extends State<AlertsPage> {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
+                      if (notice.type == 'FederationKeyMismatch' &&
+                          model.target?.ownsInstance == true &&
+                          GoRouter.maybeOf(context) != null)
+                        CatalogButton(
+                          label: localized(
+                            language,
+                            'Проверить инстанс',
+                            'Review instance',
+                          ),
+                          hint: 'review-instance',
+                          icon: Icons.verified_user_outlined,
+                          onPressed: () {
+                            final known = peer == null
+                                ? null
+                                : model.federationPeers
+                                      .where(
+                                        (entry) => peer.keyHash.isNotEmpty
+                                            ? entry.keyHash == peer.keyHash
+                                            : entry.url == peer.url,
+                                      )
+                                      .firstOrNull;
+                            context.push(
+                              known == null
+                                  ? '/peers/search'
+                                  : '/peers/view/${known.uuid}',
+                            );
+                          },
+                        ),
+                      if (notice.type == 'FederationLink' &&
+                          GoRouter.maybeOf(context) != null)
+                        CatalogButton(
+                          label: localized(
+                            language,
+                            'Открыть связи',
+                            'Open links',
+                          ),
+                          hint: 'notification-links',
+                          icon: Icons.link,
+                          onPressed: () => context.push(
+                            notice.smallText == 'Pending'
+                                ? '/links?status=Pending'
+                                : '/links',
+                          ),
+                        ),
                       if (notice.unit case final unit?
                           when GoRouter.maybeOf(context) != null)
                         CatalogButton(
@@ -412,7 +460,7 @@ class _AlertsPageState extends State<AlertsPage> {
                           ),
                         ),
                       if (_noticeText(notice).isNotEmpty)
-                        _copyNotice(language, _noticeText(notice)),
+                        _copyNotice(language, notice),
                     ],
                   ),
                 ],
@@ -427,32 +475,42 @@ class _AlertsPageState extends State<AlertsPage> {
       ? localized(language, 'Результаты тестов', 'Test results')
       : noticeTypeLabel(language, notice.type);
 
-  Widget _copyNotice(String language, String text, {bool compact = false}) =>
-      CatalogButton(
-        label: localized(language, 'Скопировать', 'Copy'),
-        icon: Icons.copy,
-        hint: 'button-copy',
-        iconOnly: compact,
-        onPressed: () => Clipboard.setData(ClipboardData(text: text)),
-      );
+  Widget _copyNotice(String language, Notice notice, {bool compact = false}) {
+    final key = notice.exportKey;
+    return CatalogButton(
+      label: key == null
+          ? localized(language, 'Скопировать', 'Copy')
+          : localized(language, 'Скопировать ключ', 'Copy key'),
+      icon: Icons.copy,
+      hint: 'button-copy',
+      iconOnly: compact,
+      onPressed: () =>
+          Clipboard.setData(ClipboardData(text: key ?? _noticeText(notice))),
+    );
+  }
 
   Widget _details(AppModel model, Notice notice) {
     final language = model.vault.language;
-    final text = _noticeText(notice);
     return WorkspacePage(
       title: _detailTitle(language, notice),
       subtitle: noticeWhen(notice.created, model.vault.timeZone),
       onBack: _closeNotice,
       scrollable: false,
-      actions: [_copyNotice(language, text)],
-      compactActions: [_copyNotice(language, text, compact: true)],
+      actions: [_copyNotice(language, notice)],
+      compactActions: [_copyNotice(language, notice, compact: true)],
       child: _readingPane(model, notice),
     );
   }
 
   String _noticeText(Notice notice) {
-    if (notice.hasLog) return notice.bigText;
-    return notice.tableText.isEmpty ? notice.smallText : notice.tableText;
+    if (notice.hasLog || notice.exportKey != null) return notice.bigText;
+    if (notice.tableText.isNotEmpty) return notice.tableText;
+    final language = AppScope.of(context).vault.language;
+    final summary = noticeSummary(language, notice);
+    if (notice.peer case final peer? when peer.keyHash.isNotEmpty) {
+      return '$summary\n${peer.keyHash}';
+    }
+    return summary;
   }
 
   Widget _readingPane(AppModel model, Notice notice) {
@@ -711,6 +769,7 @@ class _NoticeSearch {
   bool matches(String language, Notice notice) =>
       noticeTypeLabel(language, notice.type).toLowerCase().contains(query) ||
       notice.type.toLowerCase().contains(query) ||
+      noticeSummary(language, notice).toLowerCase().contains(query) ||
       notice.smallText.toLowerCase().contains(query) ||
       (notice.unit?.name.toLowerCase().contains(query) ?? false);
 }

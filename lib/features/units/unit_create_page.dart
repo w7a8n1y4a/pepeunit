@@ -37,7 +37,7 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
   var _loading = false;
   var _busy = false;
 
-  bool get _ready => _repo != null && !_loading;
+  bool get _ready => _repo?.creationBlocked == false && !_loading;
 
   @override
   void initState() {
@@ -81,6 +81,14 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
                 spacing: 10,
                 children: [
                   if (repo != null) Text(repoCaption(repo.repositoryUrl)),
+                  if (repo?.creationBlocked == true)
+                    Text(
+                      localized(
+                        language,
+                        'На инстансе запрещено создавать аппараты из этого репозитория.',
+                        'This instance blocks creation of units from this repository.',
+                      ),
+                    ),
                   CatalogButton(
                     label: localized(
                       language,
@@ -104,8 +112,9 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
                   language: language,
                   enabled: !_busy,
                   issue: _issue,
-                  onVisibility: (value) =>
-                      setState(() => _form.visibility = value),
+                  onVisibility: AppScope.of(context).federationApiAvailable
+                      ? null
+                      : (value) => setState(() => _form.visibility = value),
                 ),
                 UnitReleaseFields(
                   repoUuid: repo?.uuid ?? '',
@@ -206,7 +215,7 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
     });
     try {
       final unit = await model.createUnit({
-        ..._form.body(name),
+        ..._form.body(name, visibilityEnabled: !model.federationApiAvailable),
         'repo_uuid': repo.uuid,
       });
       if (!mounted) return;

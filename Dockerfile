@@ -41,8 +41,8 @@ FROM flutter AS builder
 
 COPY --chown=flutter:flutter docker/stamp-web.sh docker/stamp-web.sh
 
-ARG CLIENT_VERSION=1.6.0
-RUN flutter build web --release --dart-define="CLIENT_VERSION=${CLIENT_VERSION}" --base-href / \
+ARG CLIENT_VERSION
+RUN flutter build web --release ${CLIENT_VERSION:+--dart-define="CLIENT_VERSION=$CLIENT_VERSION"} --base-href / \
     && bash docker/stamp-web.sh build/web
 
 FROM nginx:1.30.9-alpine3.24

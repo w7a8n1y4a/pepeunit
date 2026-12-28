@@ -10,6 +10,7 @@ import 'package:pepeunit_client/alerts/notice.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/features/alerts/alerts_chrome.dart';
 import 'package:pepeunit_client/features/alerts/alerts_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
@@ -20,7 +21,10 @@ void main() {
     expect(noticeTypesForRole('User'), [
       'UnitDailySummary',
       'DataPipeAlert',
+      'FederationLink',
       'FirmwareUpdateFailed',
+      'ExportAccount',
+      'ImportAccount',
       'UpdateRepo',
       'UpdateUnitsFirmware',
     ]);
@@ -28,7 +32,10 @@ void main() {
       'InstanceDailyState',
       'UnitDailySummary',
       'DataPipeAlert',
+      'FederationLink',
       'FirmwareUpdateFailed',
+      'ExportAccount',
+      'ImportAccount',
       'IntegrationTests',
       'ScanAllPeers',
       'ScanPeer',
@@ -40,10 +47,29 @@ void main() {
     expect(noticeTypesForRole('Owner'), [
       'InstanceDailyState',
       'InstanceResourceLimit',
+      'FederationKeyMismatch',
       ...noticeTypesForRole('Admin').skip(1),
       'RebootInstance',
     ]);
     expect(noticeTypesForRole(null), noticeTypesForRole('User'));
+  });
+
+  test('a key mismatch names the peer only for the owner on 1.7', () {
+    const type = 'FederationKeyMismatch';
+    final alert = Notice.fromJson({
+      'type': type,
+      'small_text': 'Federation key mismatch',
+      'data': {'url': 'https://other.example', 'instance_key_hash': 'a' * 64},
+    }).copyWith(isRead: true);
+    expect(alert.peer?.keyHash, 'a' * 64);
+    expect(noticeSummary('ru', alert), contains('https://other.example'));
+    expect(noticeSummary('en', alert), contains('fingerprint'));
+    expect(
+      noticeTypesForRole('Owner', federation: false),
+      isNot(contains(type)),
+    );
+    expect(noticeTypesForRole('Owner'), contains(type));
+    expect(noticeTypesForRole('Admin'), isNot(contains(type)));
   });
 
   test('notice time is month.day hour:minute in the client zone', () {

@@ -25,7 +25,7 @@ class MenuSection {
 const menuSections = <MenuSection>[
   MenuSection(
     id: 'peers',
-    titles: {'ru': 'Сеть', 'en': 'Network'},
+    titles: {'ru': 'Федерация', 'en': 'Federation'},
     color: Color(0xFFFF9800),
     q: 0,
     r: -1,
@@ -38,6 +38,14 @@ const menuSections = <MenuSection>[
     q: 1,
     r: -1,
     icon: 'assets/icons/sections/micro.svg',
+  ),
+  MenuSection(
+    id: 'links',
+    titles: {'ru': 'Связи', 'en': 'Links'},
+    color: Color(0xFF68DBC8),
+    q: 2,
+    r: -1,
+    icon: 'assets/icons/objects/links.svg',
   ),
   MenuSection(
     id: 'registry',

@@ -842,7 +842,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('shell-navigation')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Сеть').hitTestable());
+      await tester.tap(find.text('Федерация').hitTestable());
       await tester.pumpAndSettle();
       expect(find.byType(NetworkSearchPage), findsOneWidget);
       expect(
@@ -1042,7 +1042,7 @@ void main() {
 
     final shortcut = find.byKey(const ValueKey('shell-instance'));
     final account = find.text('Аккаунт');
-    final network = find.widgetWithText(TextButton, 'Сеть');
+    final network = find.widgetWithText(TextButton, 'Федерация');
     expect(
       tester.getRect(shortcut).top,
       greaterThan(tester.getRect(network).bottom),

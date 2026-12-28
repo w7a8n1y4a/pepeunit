@@ -21,7 +21,10 @@ class AlertTypesPage extends StatelessWidget {
     final color = alertsColor;
     final role = model.target?.role;
     model.alignNoticeTypes(role);
-    final types = noticeTypesForRole(role);
+    final types = noticeTypesForRole(
+      role,
+      federation: model.federationApiAvailable,
+    );
     final wide = hexWide(MediaQuery.sizeOf(context));
     final frame = hexFrame(
       count: types.length,
@@ -56,7 +59,12 @@ class AlertTypesPage extends StatelessWidget {
     final on = query.types.contains(type);
     return HexSlot(
       id: 'type:$type',
-      hint: type == 'InstanceResourceLimit' ? 'resource-limit' : null,
+      hint: switch (type) {
+        'InstanceResourceLimit' => 'resource-limit',
+        'FederationKeyMismatch' => 'review-instance',
+        'FederationLink' => 'notification-links',
+        _ => null,
+      },
       title: noticeTypeLabel(language, type),
       footer: on
           ? localized(language, 'Вкл', 'On')

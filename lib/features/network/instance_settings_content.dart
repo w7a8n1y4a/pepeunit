@@ -173,10 +173,16 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
     final paired = category.id == 'github';
     final ready = settingFieldsReady(category, values);
     final save = localized(language, 'Сохранить', 'Save');
+    final federation = AppScope.of(context).federationApiAvailable;
     final fields = [
       for (final field in category.fields)
-        if (field.key != instanceNetworkInterfacesSetting ||
-            values.containsKey(field.key))
+        if (field.key == 'pu_instance_retention_days'
+            ? !federation
+            : category.id == 'instance-flags' &&
+                  field.key != 'pu_ff_federation_enable'
+            ? federation
+            : field.key != instanceNetworkInterfacesSetting ||
+                  values.containsKey(field.key))
           field,
     ];
     return WorkspaceSurface(

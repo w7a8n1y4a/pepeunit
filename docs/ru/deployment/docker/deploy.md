@@ -2,7 +2,7 @@
 
 Установите Docker и Compose. Стек из `pepeunit_deploy` запускает образы, указанные в `docker-compose.yml`. PostgreSQL и ClickHouse инициализируются в новых томах. [Установка Docker](/deployment/docker/install-docker)
 
-Для Backend 1.6 из исходников используйте [запуск из консоли](/deployment/dependencies/backend#запуск-из-консоли).
+Для Backend из исходников используйте [запуск из консоли](/deployment/dependencies/backend#запуск-из-консоли).
 
 ```bash
 git clone https://git.pepemoss.com/pepe/pepeunit/pepeunit_deploy.git
@@ -30,7 +30,11 @@ API доступен по `/api/v1`, а Swagger — по `/docs`. Использ
 
 ## Генерация конфигов
 
-`make_env.sh` создаёт `.env` для Compose и конфигурации Nginx и Prometheus из шаблонов. Чтобы проверить настройки перед генерацией файлов, выполните `bash make_env.sh --dry-run`. После изменения параметров повторно запускайте генератор. Сохраните исходный файл настроек вместе с [бэкапом](/deployment/docker/backup-update).
+Запустите `bash make_env.sh` на хосте перед первым стартом и после изменения настроек. Скрипт создаёт `.env` для Compose и конфигурации Nginx и Prometheus из шаблонов. Для проверки без записи файлов используйте `bash make_env.sh --dry-run`.
+
+Скрипт создаёт приватный ключ инстанса `./identity.pem` рядом с `.env` или проверяет существующий. Если OpenSSL на хосте поддерживает ML-DSA-87, скрипт использует его. Иначе он однократно запускает `pepeunit federation-key` из образа Backend.
+
+Для ключа федерации скрипт записывает в `.env` только путь `PU_FEDERATION_KEY_FILE=/app/identity.pem`. Compose подключает файл только к Backend в режиме чтения. `serve` не создаёт ключ. При утрате файла восстановите исходный ключ из [бэкапа](/deployment/docker/backup-update).
 
 ## Порты
 

@@ -21,9 +21,10 @@ docker compose version
 
 ## Оболочка и Git
 
-Для запуска `make_env.sh` нужны Bash 4.3 или новее и стандартные утилиты Linux, в том числе `sha256sum` из coreutils и `flock` из util-linux. Установите Git, чтобы клонировать и обновлять репозиторий развёртывания.
+Для запуска `make_env.sh` нужны Bash 4.3 или новее и стандартные утилиты Linux, в том числе `sha256sum` из coreutils и `flock` из util-linux. Установите Git, чтобы клонировать и обновлять репозиторий развёртывания. Установите на хосте пакет `acl`. Скрипт использует `setfacl`, чтобы разрешить Backend (UID `10001`) читать `identity.pem`.
 
 ```bash
 bash --version
 git --version
+setfacl --version
 ```

@@ -21,6 +21,7 @@ import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
+import 'account_transfer_panel.dart';
 import 'error_reader.dart';
 import 'profile_preferences.dart';
 
@@ -149,6 +150,10 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
             if (compact) _avatar(language, png, key),
             _identityPanel(language, inlineSave: bounds.maxWidth >= 396),
             _transferPanel(language, host, compact: bounds.maxWidth < 356),
+            if (model.signedIn && model.federationApiAvailable)
+              AccountTransferPanel(
+                key: ValueKey((target?.url, target?.userUuid)),
+              ),
             if (compact) ...[
               notifications,
               preferences,

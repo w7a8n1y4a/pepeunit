@@ -13,11 +13,16 @@ const dashboardControlMaxPayloadBytes = 4096;
 bool hasDashboardControlPreset(String topic) =>
     unitInputCommands.containsKey(topic);
 
-bool canDashboardControlInput(UnitIo io, String? user) =>
+bool canDashboardControlInput(
+  UnitIo io,
+  String? user, {
+  required bool shared,
+}) =>
     user != null &&
     io.input &&
     (unitOwnedBy(io.creatorUuid, user) ||
-        io.topic != firmwareUpdateInputTopic &&
+        shared &&
+            io.topic != firmwareUpdateInputTopic &&
             !hasDashboardControlPreset(io.topic));
 
 String dashboardControlCodec(UnitIoSchema? schema, String topic) {

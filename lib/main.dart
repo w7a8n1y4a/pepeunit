@@ -20,6 +20,8 @@ import 'features/code/primary_text_selection.dart';
 import 'features/dashboards/dashboard_page.dart';
 import 'features/dashboards/dashboards_menu_page.dart';
 import 'features/dashboards/dashboards_page.dart';
+import 'features/federation/links_page.dart';
+import 'features/federation/peer_page.dart';
 import 'features/library/about_page.dart';
 import 'features/library/docs_page.dart';
 import 'features/library/tip_modal.dart';
@@ -222,11 +224,25 @@ class _PepeunitAppState extends State<PepeunitApp> {
         ],
       ),
       GoRoute(
+        path: '/links',
+        builder: (_, state) => LinksPage(
+          topic: state.uri.queryParameters['topic'],
+          status: state.uri.queryParameters['status'],
+        ),
+      ),
+      GoRoute(
         path: '/peers',
         redirect: (_, state) =>
             state.uri.path == '/peers' ? '/peers/search' : null,
         builder: (context, state) => const NetworkPage(),
         routes: [
+          GoRoute(
+            path: 'view/:uuid',
+            builder: (_, state) => PeerPage(
+              key: ValueKey(state.pathParameters['uuid']),
+              uuid: state.pathParameters['uuid']!,
+            ),
+          ),
           GoRoute(
             path: 'search',
             builder: (context, state) => NetworkSearchPage(
@@ -256,9 +272,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
             path: 'track',
             redirect: (context, _) {
               final model = AppScope.of(context);
-              return model.signedIn && model.target?.ownsInstance == true
-                  ? null
-                  : '/peers/search';
+              return model.canTrackPeer ? null : '/peers/search';
             },
             builder: (context, state) => const NetworkAddPage(track: true),
           ),
@@ -403,6 +417,10 @@ class _PepeunitAppState extends State<PepeunitApp> {
           ),
           GoRoute(
             path: 'access/kind',
+            redirect: (context, state) =>
+                AppScope.of(context).federationApiAvailable
+                ? '/units/search'
+                : null,
             builder: (context, state) => const AccessKindPage(),
           ),
           GoRoute(
@@ -580,6 +598,10 @@ class _PepeunitAppState extends State<PepeunitApp> {
               ),
               GoRoute(
                 path: 'access',
+                redirect: (context, state) =>
+                    AppScope.of(context).federationApiAvailable
+                    ? '/units/${state.pathParameters['uuid']}'
+                    : null,
                 builder: (context, state) => AccessPage(
                   resourceUuid: state.pathParameters['uuid']!,
                   resourceType: 'Unit',
@@ -613,6 +635,10 @@ class _PepeunitAppState extends State<PepeunitApp> {
                       ),
                       GoRoute(
                         path: 'links',
+                        redirect: (context, state) =>
+                            AppScope.of(context).federationApiAvailable
+                            ? '/links?topic=${Uri.encodeQueryComponent(state.pathParameters['io']!)}'
+                            : null,
                         builder: (context, state) => UnitLinksPage(
                           key: ValueKey(state.pathParameters['io']),
                           unitUuid: state.pathParameters['uuid']!,
@@ -642,6 +668,10 @@ class _PepeunitAppState extends State<PepeunitApp> {
                       ),
                       GoRoute(
                         path: 'access',
+                        redirect: (context, state) =>
+                            AppScope.of(context).federationApiAvailable
+                            ? '/units/${state.pathParameters['uuid']}/io/${state.pathParameters['io']}'
+                            : null,
                         builder: (context, state) => AccessPage(
                           resourceUuid: state.pathParameters['io']!,
                           resourceType: 'UnitIO',

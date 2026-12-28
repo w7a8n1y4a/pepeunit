@@ -32,6 +32,7 @@ class Unit {
     this.currentTagUuid,
     this.selectedAssetAvailable = false,
     this.isOffline = false,
+    this.hasEnvOverride = false,
     this.firmwareStatus,
     this.firmwareError,
     this.firmwareAt,
@@ -54,6 +55,7 @@ class Unit {
   final String? currentTagUuid;
   final bool selectedAssetAvailable;
   final bool isOffline;
+  final bool hasEnvOverride;
   final String updated;
   final String creatorUuid;
   final String repoUuid;
@@ -82,6 +84,7 @@ class Unit {
       currentTagUuid: _text(json['current_repository_tag_uuid']),
       selectedAssetAvailable: json['selected_asset_available'] == true,
       isOffline: json['is_offline'] == true,
+      hasEnvOverride: json['has_env_override'] == true,
       updated: json['last_update_datetime'] as String? ?? '',
       creatorUuid: json['creator_uuid'] as String? ?? '',
       repoUuid: json['repo_uuid'] as String? ?? '',
@@ -269,7 +272,7 @@ class UnitIo {
       type: json['type'] as String? ?? '',
       visibility: json['visibility_level'] as String? ?? '',
       rewritable: json['is_rewritable_input'] == true,
-      topic: json['topic_name'] as String? ?? '',
+      topic: json['topic_name'] as String? ?? json['name'] as String? ?? '',
       updated: json['last_update_datetime'] as String? ?? '',
       pipeActive: json['is_data_pipe_active'] == true,
       pipeYml: _text(json['data_pipe_yml']),

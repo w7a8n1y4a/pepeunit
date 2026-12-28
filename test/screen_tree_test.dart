@@ -129,6 +129,7 @@ void main() {
         'people',
         'units',
         'peers',
+        'links',
         'registry',
         'dashboards',
         'alerts',

@@ -28,10 +28,13 @@ String integrationTestStatusLabel(String language, String status) =>
 
 String trustLabel(String language, String trust) {
   switch (trust) {
+    case 'New':
+      return localized(language, 'Новый', 'New');
     case 'Trust':
       return localized(language, 'Доверенный', 'Trusted');
     case 'Pending':
       return localized(language, 'Ожидает', 'Waiting');
+    case 'Blocked':
     case 'Blocking':
       return localized(language, 'Заблокирован', 'Blocked');
     default:
@@ -42,7 +45,7 @@ String trustLabel(String language, String trust) {
 WorkspaceStatusTone trustStatusTone(String trust) => switch (trust) {
   'Trust' => WorkspaceStatusTone.success,
   'Pending' => WorkspaceStatusTone.pending,
-  'Blocking' => WorkspaceStatusTone.error,
+  'Blocked' || 'Blocking' => WorkspaceStatusTone.error,
   _ => WorkspaceStatusTone.neutral,
 };
 
@@ -69,6 +72,7 @@ String memberOrderLabel(String language, String order) {
 
 Color trustColor(String? trust, Color accent) {
   switch (trust) {
+    case 'Blocked':
     case 'Blocking':
       return errorColor;
     case 'Pending':
