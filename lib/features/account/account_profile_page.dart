@@ -24,6 +24,7 @@ import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/detail_tabs.dart';
 import '../workspace/workspace_page.dart';
+import 'account_action_card.dart';
 import 'account_transfer_panel.dart';
 import 'error_reader.dart';
 import 'profile_overview.dart';
@@ -31,10 +32,7 @@ import 'profile_preferences.dart';
 
 enum ProfileSection {
   overview('Обзор', 'Overview', Icons.dashboard_outlined),
-  monitoring('Мониторинг', 'Monitoring', Icons.monitor_heart_outlined),
   identity('Настройки', 'Settings', Icons.manage_accounts_outlined),
-  notifications('Уведомления', 'Notifications', Icons.notifications_outlined),
-  application('Приложение', 'Application', Icons.tune),
   sync('Обмен профилем', 'Profile sync', Icons.sync),
   transfer(
     'Перенос аккаунта',
@@ -51,10 +49,12 @@ enum ProfileSection {
 
 enum _ProfileAction { avatar, login, send, receive, download, signOut }
 
-class AccountProfilePage extends StatefulWidget {
-  const AccountProfilePage({this.section = ProfileSection.overview, super.key});
+enum ProfileSettingsAnchor { notifications, application }
 
-  final ProfileSection section;
+class AccountProfilePage extends StatefulWidget {
+  const AccountProfilePage({this.settingsAnchor, super.key});
+
+  final ProfileSettingsAnchor? settingsAnchor;
 
   @override
   State<AccountProfilePage> createState() => _AccountProfilePageState();
@@ -63,7 +63,8 @@ class AccountProfilePage extends StatefulWidget {
 class _AccountProfilePageState extends State<AccountProfilePage> {
   final _login = TextEditingController();
   final _contentScroll = ScrollController();
-  late ProfileSection _section = widget.section;
+  final _anchor = GlobalKey();
+  ProfileSection _section = ProfileSection.overview;
   String _savedLogin = '';
   String? _identity;
   _ProfileAction? _pending;
@@ -75,6 +76,25 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
   bool get _busy => _pending != null;
   bool get _maySave => !_busy && _dirty && loginStorable(_login.text);
 
+  @override
+  void initState() {
+    super.initState();
+    _openInitialSection();
+  }
+
+  void _openInitialSection() {
+    if (widget.settingsAnchor == null) {
+      _section = ProfileSection.overview;
+      return;
+    }
+    _section = ProfileSection.identity;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_anchor.currentContext case final target?) {
+        Scrollable.ensureVisible(target);
+      }
+    });
+  }
+
   void _select(ProfileSection section) {
     if (section == _section) return;
     if (_contentScroll.hasClients) _contentScroll.jumpTo(0);
@@ -84,7 +104,9 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
   @override
   void didUpdateWidget(AccountProfilePage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.section != oldWidget.section) _section = widget.section;
+    if (widget.settingsAnchor != oldWidget.settingsAnchor) {
+      _openInitialSection();
+    }
   }
 
   @override
@@ -133,14 +155,6 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
       ],
       onChanged: _select,
     );
-    Widget downloadKey({bool compact = false}) => _button(
-      localized(language, 'Скачать ключ', 'Download key'),
-      'key',
-      !_busy ? _download : null,
-      icon: Icons.key_outlined,
-      primary: true,
-      iconOnly: compact,
-    );
     Widget signOut({bool compact = false}) => _button(
       localized(language, 'Выход', 'Sign out'),
       'signout',
@@ -154,9 +168,8 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
       title: localized(language, 'Профиль', 'Profile'),
       onBack: () => popOrHome(context),
       maxWidth: 1050,
-      actions: [downloadKey()],
       primaryAction: signOut(),
-      compactActions: [downloadKey(compact: true), signOut(compact: true)],
+      compactActions: [signOut(compact: true)],
       scrollable: false,
       child: DetailViewport(
         controller: _contentScroll,
@@ -185,31 +198,51 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
               ),
             if (compact && _section == ProfileSection.overview)
               _avatar(language, png, key),
+            if (host != null &&
+                (_section == ProfileSection.sync ||
+                    _section == ProfileSection.transfer))
+              _instanceHeader(language, host),
             switch (_section) {
-              ProfileSection.overview ||
-              ProfileSection.monitoring => ProfileOverview(
+              ProfileSection.overview => ProfileOverview(
                 key: ValueKey((
                   target?.url,
                   target?.userUuid,
                   model.signedIn,
                   model.federationApiAvailable,
                 )),
-                monitoring: _section == ProfileSection.monitoring,
                 publicKeyHash: hash,
+                downloadKey: CatalogButton(
+                  label: localized(language, 'Скачать ключ', 'Download key'),
+                  hint: 'key',
+                  onPressed: !_busy ? _download : null,
+                  busy: _pending == _ProfileAction.download,
+                  icon: Icons.key_outlined,
+                  primary: true,
+                ),
               ),
-              ProfileSection.identity => _identityPanel(
-                language,
-                inlineSave: bounds.maxWidth >= 396,
+              ProfileSection.identity => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: [
+                  _identityPanel(language, inlineSave: bounds.maxWidth >= 396),
+                  ProfileNotifications(
+                    key:
+                        widget.settingsAnchor ==
+                            ProfileSettingsAnchor.notifications
+                        ? _anchor
+                        : null,
+                    enabled: !_busy,
+                  ),
+                  ProfileApplication(
+                    key:
+                        widget.settingsAnchor ==
+                            ProfileSettingsAnchor.application
+                        ? _anchor
+                        : null,
+                  ),
+                ],
               ),
-              ProfileSection.notifications => ProfileNotifications(
-                enabled: !_busy,
-              ),
-              ProfileSection.application => const ProfileApplication(),
-              ProfileSection.sync => _transferPanel(
-                language,
-                host,
-                compact: bounds.maxWidth < 356,
-              ),
+              ProfileSection.sync => _syncPanel(language, host),
               ProfileSection.transfer
                   when model.signedIn && model.federationApiAvailable =>
                 AccountTransferPanel(
@@ -222,6 +255,43 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
       ),
     );
   }
+
+  Widget _instanceHeader(String language, String host) => WorkspaceSurface(
+    key: const ValueKey('profile-instance'),
+    padding: const EdgeInsets.all(16),
+    child: Row(
+      spacing: 12,
+      children: [
+        const Icon(Icons.dns_outlined, color: workspaceSecondary),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              Text(
+                localized(language, 'Избранный инстанс', 'Favorite instance'),
+                style: const TextStyle(color: workspaceSecondary),
+              ),
+              Semantics(
+                header: true,
+                child: Text(
+                  host,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _pickInstance(String language) => CatalogButton(
+    label: localized(language, 'Выбрать инстанс', 'Choose instance'),
+    icon: Icons.dns_outlined,
+    hint: 'shell-instance',
+    onPressed: () => context.go('/peers/search'),
+  );
 
   Widget _transferUnavailable(String language) => DetailSection(
     title: ProfileSection.transfer.label(language),
@@ -236,12 +306,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
             'Sign in to an instance running version 1.7 or later to transfer your account.',
           ),
         ),
-        CatalogButton(
-          label: localized(language, 'Выбрать инстанс', 'Choose instance'),
-          icon: Icons.dns_outlined,
-          hint: 'shell-instance',
-          onPressed: () => context.go('/peers/search'),
-        ),
+        _pickInstance(language),
       ],
     ),
   );
@@ -378,11 +443,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     );
   }
 
-  Widget _transferPanel(
-    String language,
-    String? host, {
-    required bool compact,
-  }) {
+  Widget _syncPanel(String language, String? host) {
     final model = AppScope.of(context);
     final cooldown = model.profileCooldownLeft;
     final canTransfer =
@@ -391,122 +452,84 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
       _ProfileAction.send,
       _ProfileAction.receive,
     });
-    final buttons = [
-      CatalogButton(
-        label: localized(language, 'Отправить', 'Send'),
-        semanticLabel: host == null
-            ? localized(language, 'Отправить в избранный', 'Send to favorite')
-            : localized(language, 'Отправить на $host', 'Send to $host'),
-        icon: Icons.upload_outlined,
-        hint: 'profile-send',
-        fullWidth: true,
-        onPressed: canTransfer && cooldown == Duration.zero
-            ? () => _transfer(true, host)
-            : null,
-      ),
-      CatalogButton(
-        label: localized(language, 'Загрузить', 'Load'),
-        semanticLabel: host == null
-            ? localized(
-                language,
-                'Загрузить из избранного',
-                'Load from favorite',
-              )
-            : localized(language, 'Загрузить с $host', 'Load from $host'),
-        icon: Icons.download_outlined,
-        hint: 'profile-receive',
-        fullWidth: true,
-        onPressed: canTransfer ? () => _transfer(false, host) : null,
-      ),
-    ];
-    return WorkspaceSurface(
+    String text(String ru, String en) => localized(language, ru, en);
+    return Column(
       key: const ValueKey('profile-transfer'),
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 10,
-        children: [
-          Text(
-            localized(language, 'Обмен профилем', 'Profile sync'),
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          Text(
-            localized(
-              language,
-              model.legacyProfile
-                  ? 'В версии 1.6 передаются логин, аватар и настройки уведомлений. Язык и часовой пояс остаются на устройстве.'
-                  : 'При обмене передаются логин, аватар, настройки уведомлений, язык интерфейса и часовой пояс.',
-              model.legacyProfile
-                  ? 'Version 1.6 syncs your login, avatar and notifications. Language and time zone stay on this device.'
-                  : 'Sync includes your login, avatar, notification settings, interface language and time zone.',
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        if (host == null)
+          DetailSection(
+            title: text(
+              'Избранный инстанс не выбран',
+              'No favorite instance selected',
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _pickInstance(language),
             ),
           ),
-          if (host != null)
-            Row(
-              spacing: 8,
-              children: [
-                const Icon(
-                  Icons.dns_outlined,
-                  size: 16,
-                  color: workspaceSecondary,
-                ),
-                Expanded(
-                  child: Text(
-                    host,
-                    style: const TextStyle(color: workspaceSecondary),
-                  ),
-                ),
-              ],
+        AccountActionPair(
+          AccountActionCard(
+            title: text('Отправить', 'Send'),
+            semanticLabel: host == null
+                ? null
+                : text('Отправить на $host', 'Send to $host'),
+            description: text(
+              'Сохранить профиль с этого устройства на инстансе.',
+              'Save the profile from this device to the instance.',
             ),
-          if (compact)
-            Column(
-              spacing: 8,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: buttons,
-            )
-          else
-            Row(
-              spacing: 8,
-              children: [for (final button in buttons) Expanded(child: button)],
+            icon: 'assets/icons/actions/upload.svg',
+            hint: 'profile-send',
+            accent: accessColor,
+            busy: _pending == _ProfileAction.send,
+            cooldown: cooldown > Duration.zero ? cooldownClock(cooldown) : null,
+            onPressed: canTransfer && cooldown == Duration.zero
+                ? () => _transfer(true, host)
+                : null,
+          ),
+          AccountActionCard(
+            title: text('Загрузить', 'Load'),
+            semanticLabel: host == null
+                ? null
+                : text('Загрузить с $host', 'Load from $host'),
+            description: text(
+              'Применить профиль с инстанса на этом устройстве.',
+              'Apply the profile from the instance to this device.',
             ),
-          if (model.profileLoading ||
-              _pending == _ProfileAction.send ||
-              _pending == _ProfileAction.receive)
-            const LinearProgressIndicator(),
-          ?feedback,
-          if (feedback == null && model.profileLoadFailure != null)
-            ErrorCell(
-              message: localized(
-                language,
-                'Не удалось полностью загрузить профиль при входе.',
-                'The profile could not be fully loaded at sign-in.',
-              ),
-              detail: model.profileLoadFailure,
-              copyLabel: localized(language, 'Скопировать', 'Copy'),
+            icon: 'assets/icons/actions/download.svg',
+            hint: 'profile-receive',
+            accent: addColor,
+            busy: model.profileLoading || _pending == _ProfileAction.receive,
+            onPressed: canTransfer ? () => _transfer(false, host) : null,
+          ),
+        ),
+        ?feedback,
+        if (feedback == null && model.profileLoadFailure != null)
+          ErrorCell(
+            message: text(
+              'Не удалось полностью загрузить профиль при входе.',
+              'The profile could not be fully loaded at sign-in.',
             ),
-          if (host == null || _dirty || cooldown > Duration.zero)
-            Text(
-              host == null
-                  ? localized(
-                      language,
-                      'Выберите инстанс для обмена профилем.',
-                      'Select an instance to sync the profile.',
-                    )
-                  : _dirty
-                  ? localized(
-                      language,
-                      'Сохраните или сбросьте изменения логина.',
-                      'Save or reset the login changes.',
-                    )
-                  : localized(
-                      language,
-                      'Повторная отправка через ${cooldownClock(cooldown)}',
-                      'Send again in ${cooldownClock(cooldown)}',
-                    ),
-              style: const TextStyle(color: workspaceSecondary),
+            detail: model.profileLoadFailure,
+            copyLabel: text('Скопировать', 'Copy'),
+          ),
+        if (_dirty)
+          Text(
+            text(
+              'Сохраните или сбросьте изменения логина в настройках.',
+              'Save or reset the login changes in Settings.',
             ),
-        ],
-      ),
+          ),
+        if (model.legacyProfile)
+          Text(
+            text(
+              'В версии 1.6 передаются логин, аватар и настройки уведомлений. Язык и часовой пояс остаются на устройстве.',
+              'Version 1.6 syncs your login, avatar and notifications. Language and time zone stay on this device.',
+            ),
+            style: const TextStyle(color: workspaceSecondary),
+          ),
+      ],
     );
   }
 

@@ -652,8 +652,17 @@ void main() {
       final overview = find.byKey(const ValueKey('profile-overview'));
       final navigation = find.byType(DetailNavigation);
       expect(
-        find.byType(DetailLink),
-        findsNWidgets(ProfileSection.values.length),
+        tester
+            .widgetList<DetailLink>(find.byType(DetailLink))
+            .map((item) => item.label),
+        ['Обзор', 'Настройки', 'Обмен профилем', 'Перенос аккаунта'],
+      );
+      final download = find.widgetWithText(CatalogButton, 'Скачать ключ');
+      expect(tester.widget<CatalogButton>(download).primary, isTrue);
+      expect(find.descendant(of: overview, matching: download), findsOneWidget);
+      expect(
+        tester.getCenter(download).dy,
+        tester.getCenter(find.text('Логин не задан')).dy,
       );
       expect(frame.top, tester.getRect(overview).top);
       expect(frame.right, lessThan(tester.getRect(overview).left));
@@ -693,14 +702,9 @@ void main() {
       await tester.pumpAndSettle();
       await _profileTab(tester, 'Обмен профилем');
       expect(find.byKey(const ValueKey('profile-transfer')), findsOneWidget);
-      final download = find.widgetWithText(CatalogButton, 'Скачать ключ');
+      expect(download, findsNothing);
       final signOut = find.widgetWithText(CatalogButton, 'Выход');
       final back = find.byKey(const ValueKey('workspace-back'));
-      expect(tester.widget<CatalogButton>(download).primary, isTrue);
-      expect(
-        tester.getRect(download).right,
-        lessThan(tester.getRect(signOut).left),
-      );
       expect(tester.widget<CatalogButton>(signOut).danger, isTrue);
       expect(
         tester.getRect(signOut).right,
@@ -747,8 +751,17 @@ void main() {
       await tapVisible(find.widgetWithText(TextButton, 'Сбросить'));
       expect(tester.widget<TextField>(login).controller!.text, 'pepe');
 
-      await _profileTab(tester, 'Приложение');
-      expect(login, findsNothing);
+      expect(login, findsOneWidget);
+      expect(notifications, findsOneWidget);
+      expect(preferences, findsOneWidget);
+      expect(
+        tester.getRect(login).bottom,
+        lessThan(tester.getRect(notifications).top),
+      );
+      expect(
+        tester.getRect(notifications).bottom,
+        lessThan(tester.getRect(preferences).top),
+      );
       final zone = find.descendant(
         of: preferences,
         matching: find.byType(WorkspaceSelect<int>),
@@ -756,8 +769,6 @@ void main() {
       await select(zone, 'Лагос +1');
       expect((await store.read()).timeZone, '60');
 
-      await _profileTab(tester, 'Уведомления');
-      expect(preferences, findsNothing);
       await tapVisible(
         find.widgetWithText(SwitchListTile, 'Ежедневные сводки'),
       );
@@ -771,7 +782,6 @@ void main() {
       await select(hour, '17');
       expect((await store.read()).alerts.time, '17:00');
 
-      await _profileTab(tester, 'Приложение');
       await select(find.byType(WorkspaceSelect<String>), 'English');
       expect((await store.read()).language, 'en');
       expect(tester.widget<WorkspaceSelect<int>>(zone).value, 60);
@@ -851,9 +861,8 @@ void main() {
     await tester.tap(pull);
     await tester.pumpAndSettle();
     expect(find.text('Profile loaded from unit.pepeunit.com.'), findsOneWidget);
-    await _profileTab(tester, 'Application');
-    expect(find.text('Kathmandu +5:45'), findsOneWidget);
     await _profileTab(tester, 'Settings');
+    expect(find.text('Kathmandu +5:45'), findsOneWidget);
     expect(tester.widget<TextField>(login).controller!.text, 'remote-login');
     expect(model.vault.login, 'remote-login');
     expect(tester.takeException(), isNull);
@@ -889,12 +898,20 @@ void main() {
       expect(find.byKey(const ValueKey('profile-avatar')), findsNothing);
       final selector = find.byKey(const ValueKey('profile-sections'));
       expect(selector, findsOneWidget);
+      expect(find.byType(ProfileApplication), findsOneWidget);
+      expect(find.byType(ProfileNotifications), findsOneWidget);
+      expect(find.byKey(const ValueKey('login-field')), findsOneWidget);
       await tester.tap(selector);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Приложение').last);
+      expect(find.text('Мониторинг'), findsNothing);
+      await tester.tap(find.text('Обмен профилем').last);
       await tester.pumpAndSettle();
-      expect(find.byType(ProfileApplication), findsOneWidget);
+      expect(find.byType(ProfileApplication), findsNothing);
       expect(find.byType(ProfileNotifications), findsNothing);
+      expect(
+        tester.getRect(find.text('Отправить')).bottom,
+        lessThan(tester.getRect(find.text('Загрузить')).top),
+      );
       final workspace = tester.element(find.byType(AccountProfilePage).first);
       GoRouter.of(workspace).go('/people');
       await tester.pumpAndSettle();
@@ -903,7 +920,14 @@ void main() {
       final download = find.bySemanticsLabel('Скачать ключ');
       final signOut = find.bySemanticsLabel('Выход');
       expect(tester.getCenter(title).dy, tester.getCenter(back).dy);
-      expect(tester.getCenter(download).dy, tester.getCenter(back).dy);
+      expect(
+        tester.getRect(download).top,
+        greaterThan(
+          tester
+              .getRect(find.byKey(const ValueKey('profile-copy-hash')))
+              .bottom,
+        ),
+      );
       expect(tester.getCenter(signOut).dy, tester.getCenter(back).dy);
       final portrait = tester.getRect(
         find.byKey(const ValueKey('profile-portrait')),

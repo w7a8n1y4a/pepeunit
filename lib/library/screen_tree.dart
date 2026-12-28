@@ -84,31 +84,10 @@ const screenTree = <ScreenNode>[
     need: ScreenNeed.signedIn,
   ),
   ScreenNode(
-    '/people#profile-tab-monitoring',
-    ScreenKind.cell,
-    'Мониторинг',
-    'Monitoring',
-    need: ScreenNeed.signedIn,
-  ),
-  ScreenNode(
     '/people#profile-tab-identity',
     ScreenKind.cell,
     'Настройки',
     'Settings',
-    need: ScreenNeed.signedIn,
-  ),
-  ScreenNode(
-    '/people#profile-tab-notifications',
-    ScreenKind.cell,
-    'Уведомления',
-    'Notifications',
-    need: ScreenNeed.signedIn,
-  ),
-  ScreenNode(
-    '/people#profile-tab-application',
-    ScreenKind.cell,
-    'Приложение',
-    'Application',
     need: ScreenNeed.signedIn,
   ),
   ScreenNode(

@@ -1,1 +1,1 @@
-Choose the .cms file from your source instance. You will need the key from your notification.
+Choose the .cms file from the source instance. Enter the key from your private notification in the form that opens.

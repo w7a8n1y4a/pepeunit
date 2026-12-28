@@ -9,7 +9,7 @@ import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/features/account/account_transfer_panel.dart';
-import 'package:pepeunit_client/features/network/instance_overview_charts.dart';
+import 'package:pepeunit_client/features/account/account_action_card.dart';
 import 'package:pepeunit_client/features/workspace/detail_layout.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
@@ -17,7 +17,7 @@ import 'package:pepeunit_client/main.dart';
 
 void main() {
   testWidgets(
-    'profile counts belong to the signed-in user and charts load on demand',
+    'profile only loads personal counts and names the instance for both actions',
     (tester) async {
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1;
@@ -37,17 +37,9 @@ void main() {
             'update_failed': 1,
             'updates_available': 4,
             'status_needs_attention': 6,
-            'low_memory': 2,
-            'memory_reporting': 19,
           },
           '/api/v1/federation/links' => {'count': 38, 'links': []},
           '/api/v1/repos' => {'count': 7, 'repos': []},
-          '/api/v1/instance/resources/public' => {
-            'range_start': '2026-03-01T00:00:00Z',
-            'range_end': '2026-03-08T00:00:00Z',
-            'instance_load': [],
-            'device_activity': [],
-          },
           _ => null,
         };
         return http.Response(jsonEncode(data), data == null ? 404 : 200);
@@ -113,17 +105,38 @@ void main() {
       final links = calls.singleWhere((r) => r.url.path.endsWith('/links'));
       expect(links.url.queryParameters['status'], 'Active');
       expect(links.url.queryParameters['limit'], '0');
-      await select('Мониторинг');
-      expect(find.textContaining('2 из 19'), findsOneWidget);
-      expect(find.byType(InstanceOverviewCharts), findsOneWidget);
-      expect(calls, hasLength(4));
-      await select('Обзор');
-      expect(calls, hasLength(4));
       await tester.tap(find.bySemanticsLabel('Обновить статистику'));
       await tester.pumpAndSettle();
       count('dashboards', 5);
-      expect(calls, hasLength(8));
-      await select('Перенос аккаунта');
+      expect(calls, hasLength(7));
+      for (final (label, left, right) in [
+        ('Обмен профилем', 'Отправить', 'Загрузить'),
+        ('Перенос аккаунта', 'Скачать архив', 'Выбрать архив'),
+      ]) {
+        await select(label);
+        final header = find.byKey(const ValueKey('profile-instance'));
+        expect(
+          find.descendant(
+            of: header,
+            matching: find.text('devunit.pepeunit.com'),
+          ),
+          findsOneWidget,
+        );
+        final first = find.widgetWithText(AccountActionCard, left);
+        final second = find.widgetWithText(AccountActionCard, right);
+        expect(
+          tester.getRect(header).bottom,
+          lessThan(tester.getRect(first).top),
+        );
+        expect(
+          tester.getRect(first).right,
+          lessThan(tester.getRect(second).left),
+        );
+        expect(
+          tester.widget<AccountActionCard>(first).accent,
+          isNot(tester.widget<AccountActionCard>(second).accent),
+        );
+      }
       expect(find.byType(AccountTransferPanel), findsOneWidget);
       target.active = false;
       model.notifyListeners();
@@ -134,7 +147,7 @@ void main() {
       count('links', 0);
       count('repos', 0);
       count('dashboards', 0);
-      expect(calls, hasLength(8));
+      expect(calls, hasLength(7));
     },
   );
 }

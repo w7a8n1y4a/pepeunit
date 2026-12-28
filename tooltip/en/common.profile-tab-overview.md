@@ -1,1 +1,1 @@
-View your account ID and counts of your units, active links, repositories, and dashboards on your favorite instance.
+Download your private key, copy your public key hash, or view your statistics on your favorite instance.

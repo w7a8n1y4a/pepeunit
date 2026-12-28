@@ -1,1 +1,1 @@
-Opens the profile and app settings: avatar, login, language, time zone, and alerts.
+Open the Application section of the Settings tab in your profile.

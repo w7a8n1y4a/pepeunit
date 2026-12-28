@@ -1,1 +1,1 @@
-Choose the interface language. You can set the language of the bundled documentation separately.
+Choose the language for the interface and the bundled documentation.

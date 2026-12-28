@@ -14,7 +14,7 @@ class AccountSettingsPage extends StatelessWidget {
     return vault.hasKey
         ? AccountProfilePage(
             key: ValueKey(vault.publicKey),
-            section: ProfileSection.application,
+            settingsAnchor: ProfileSettingsAnchor.application,
           )
         : const AccountMenuPage();
   }

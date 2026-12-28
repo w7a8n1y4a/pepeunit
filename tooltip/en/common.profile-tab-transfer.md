@@ -1,1 +1,1 @@
-Transfer account data to another instance using an encrypted archive and the key from your private notification.
+Check the instance address at the top. Export the archive on the source instance, then choose it on the destination instance to open the import form.

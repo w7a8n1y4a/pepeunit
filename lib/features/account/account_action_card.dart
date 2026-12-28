@@ -5,6 +5,36 @@ import '../../hive/bevel.dart';
 import '../../hive/hint.dart';
 import '../workspace/workspace_page.dart';
 
+class AccountActionPair extends StatelessWidget {
+  const AccountActionPair(this.first, this.second, {super.key});
+
+  final AccountActionCard first;
+  final AccountActionCard second;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth < 560) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [first, second],
+        );
+      }
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
+          children: [
+            Expanded(child: first),
+            Expanded(child: second),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 class AccountActionCard extends StatelessWidget {
   const AccountActionCard({
     required this.title,
@@ -13,6 +43,7 @@ class AccountActionCard extends StatelessWidget {
     required this.hint,
     required this.accent,
     required this.onPressed,
+    this.semanticLabel,
     this.cooldown,
     this.busy = false,
     this.highlighted = false,
@@ -20,6 +51,7 @@ class AccountActionCard extends StatelessWidget {
   });
 
   final String title;
+  final String? semanticLabel;
   final String description;
   final String icon;
   final String hint;
@@ -48,7 +80,7 @@ class AccountActionCard extends StatelessWidget {
       child: Semantics(
         button: true,
         enabled: enabled,
-        label: title,
+        label: semanticLabel ?? title,
         hint: description,
         value: cooldown,
         onTap: onPressed,

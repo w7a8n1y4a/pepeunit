@@ -6,7 +6,7 @@
 | --- | --- |
 | `Registration` → `Generate key` | Creates an `ML-DSA-87` key pair on the device. Further generation is available two minutes after starting |
 | `Login` → `Load key` | Loads a saved key from a selected or dropped file |
-| `Download key` | Saves the key to a file |
+| `Overview` → `Download key` | Saves the account’s private key to a file |
 | `Sign out` | Clears the local key and ends the session in the app |
 
 The client saves your key in the platform’s secure storage. If secure storage is unavailable, you can use a new key in the current session. After restarting the app, load it from your key file.
@@ -17,47 +17,48 @@ Keep a private key backup apart from the device. You need the key to sign in. Ac
 
 ## Profile
 
-At sign-in, the client loads your [profile](#profile-sync) from your favorite instance in the background. Open `Account` and choose a tab from the sidebar or the drop-down list on a phone. The header includes `Download key` and `Sign out`.
+At sign-in, the client loads your [profile](#profile-sync) from your favorite instance in the background. Open `Account` and choose a tab from the sidebar or the drop-down list on a phone. The `Sign out` button is in the header.
 
 ### Overview
 
-This tab shows your login and account ID. Select `Copy hash` to copy the full SHA-256 fingerprint of your public key to the clipboard (64 hexadecimal characters).
+In the section with your login and public key hash, select the green `Download key` button to save your private key for future sign-ins. Keep the file in a safe place.
+
+To share your account ID, select `Copy hash`. This copies the full SHA-256 fingerprint of your public key to the clipboard (64 hexadecimal characters).
 
 `My data` shows counts of your units, active links, repositories, and dashboards on your favorite instance. Select `Refresh statistics` to update the counts. All counts show zero when you have no favorite instance. A dash means the count is unavailable.
 
 To change your avatar, select it or drop a 192 × 192 pixel PNG onto it. On a wide screen, the avatar is on the left. On a phone, open the `Overview` tab.
 
-### Monitoring
-
-`My units` shows available updates, update errors, and offline units. If your units report memory usage, the summary shows how many of them have 10% or less RAM or flash storage free. The charts under `Entire instance` show the overall load on your favorite instance.
-
 ### Settings
+
+#### Login
 
 Enter a login and select `Save`. Logins can contain 4 to 20 Latin letters, digits, periods, hyphens, or underscores. [Send your profile](#profile-sync) to the instance so others can find you by your new login.
 
-### Notifications
+#### Notifications
 
 Choose whether to receive daily summaries, DataPipe alerts, and copies in Telegram. Set the delivery time for daily summaries in UTC. See [notification settings](/user/alerts#settings).
 
-### Application
+#### Application
 
-Choose the interface language and the time zone used for timestamps. On desktop, you can also set a keyboard shortcut to open the unit list.
+Choose the interface language and the time zone used for timestamps. The bundled documentation opens in the interface language. On desktop, you can also set a keyboard shortcut to open the unit list.
 
 ### Profile sync
 
-Check the address of your favorite instance. Save or reset any login changes before syncing.
+Save or reset any login changes before syncing. Check the address of your favorite instance at the top of the tab, then choose one of the two cards below it.
 
 - `Send` saves your login, avatar, and notification preferences on the instance. You can send the profile again after one minute.
 - `Load` applies the profile from the instance to this device. This also happens automatically at sign-in.
 
-On version 1.7, the profile also includes the interface language and UTC offset. If the instance has yet to save these preferences or runs version 1.6, loading the profile keeps your device’s current values. The language of the bundled documentation (`RU` / `EN`) and keyboard shortcuts stay local.
+On version 1.7, the profile also includes the interface language and UTC offset. If the instance has yet to save these preferences or runs version 1.6, loading the profile keeps your device’s current values. Keyboard shortcuts stay on this device.
 
 ### Account transfer
 
-On version 1.7, you can transfer your data in an encrypted archive of up to 10 MiB.
+On version 1.7, you can transfer your data in an encrypted archive of up to 10 MiB. The selected instance address appears at the top of the tab.
 
-1. On the source instance, select `Export archive`. The archive key arrives in a private notification. Export requires notifications to be enabled on the instance.
+1. Check the source instance address and select `Export archive`. The archive key arrives in a private notification. Export requires notifications to be enabled on the instance.
 2. Set the destination instance as your [favorite](/user/network#favorite-instance) and open `Account` → `Account transfer`.
-3. Select `Choose archive`, pick the `.cms` file, enter the key from the notification, and select `Import account`. Check your notifications for the result.
+3. Check the destination instance address. Select `Choose archive` and pick the `.cms` file.
+4. In the form that opens, enter the key from the notification and select `Import account`. Check your notifications for the result.
 
 See [what the archive includes and how to switch units](/roadmap/federation#account-migration).

@@ -14,7 +14,7 @@ class AccountAlertsPage extends StatelessWidget {
     return vault.hasKey
         ? AccountProfilePage(
             key: ValueKey(vault.publicKey),
-            section: ProfileSection.notifications,
+            settingsAnchor: ProfileSettingsAnchor.notifications,
           )
         : const AccountMenuPage();
   }

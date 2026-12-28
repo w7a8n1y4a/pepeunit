@@ -1,6 +1,6 @@
 # Getting started
 
-Open Pepeunit in a browser at the instance address. Find installers in About. This client release requires a 1.6.x server.
+Open Pepeunit in a browser at the instance address. Find installers in About. This client release supports server versions 1.6.x and 1.7.x.
 
 ## Choosing an instance
 
@@ -11,7 +11,7 @@ The web build picks an instance automatically when the deployment sets `INSTANCE
 Sign in with the account's private key.
 
 1. `Account` → `Registration` → `Generate key`
-1. `Account` → `Download key` and hide the file: without it you cannot get back into the account
+1. In `Account` → `Overview`, select `Download key`. Keep the file in a safe place for future sign-ins.
 1. Next time: `Account` → `Login` → `Load key`
 
 One key works for all instances. More: [Account](/user/account).

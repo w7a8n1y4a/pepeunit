@@ -107,27 +107,7 @@ class _AccountEntryState extends State<_AccountEntry> {
       title: localized(language, 'Аккаунт', 'Account'),
       onBack: () => popOrHome(context),
       maxWidth: 920,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 560) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 14,
-              children: [loginCard, registrationCard],
-            );
-          }
-          return IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 16,
-              children: [
-                Expanded(child: loginCard),
-                Expanded(child: registrationCard),
-              ],
-            ),
-          );
-        },
-      ),
+      child: AccountActionPair(loginCard, registrationCard),
     );
   }
 }

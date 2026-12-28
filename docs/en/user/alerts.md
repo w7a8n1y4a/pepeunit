@@ -8,11 +8,11 @@ New notifications appear on their own, there is no need to refresh the screen. E
 
 Text search, pagination, and `Read all` are above the list. Open `Filters` to choose read status or notification types. Available types depend on your role.
 
-The time is shown in the time zone from `Account` → `Application`.
+The time is shown in the time zone from `Account` → `Settings` → `Application`.
 
 ## Settings
 
-Open `Account` → `Notifications`. To apply your changes on your favorite instance, open [Profile sync](/user/account#profile-sync) and select `Send`.
+Open `Account` → `Settings` → `Notifications`. To apply your changes on your favorite instance, open [Profile sync](/user/account#profile-sync) and select `Send`.
 
 Setting | What it means
 -- | --

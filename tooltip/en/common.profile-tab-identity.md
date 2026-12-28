@@ -1,1 +1,1 @@
-Change the login others can use to find you.
+Change your login, set notification preferences, and choose your interface language and time zone.
