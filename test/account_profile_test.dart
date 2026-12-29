@@ -97,8 +97,8 @@ void main() {
     expect(formatUtcOffset(330), '+5:30');
     expect(formatUtcOffset(0), '+0');
     expect(zoneLabel('UTC', 'ru'), 'Лондон +0');
-    expect(zoneLabel('180', 'ru'), 'Архангельск +3');
-    expect(zoneLabel('180', 'en'), 'Arkhangelsk +3');
+    expect(zoneLabel('180', 'ru'), 'Гиперборея +3');
+    expect(zoneLabel('180', 'en'), 'Hyperborea +3');
     expect(stepZone('0', 1), 60);
     expect(stepZone('0', -1), -60);
     expect(stepZone('840', 1), timeZones.first.minutes);

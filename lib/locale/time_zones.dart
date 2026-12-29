@@ -29,7 +29,7 @@ const timeZones = <TimeZoneOption>[
   TimeZoneOption(0, {'ru': 'Лондон', 'en': 'London'}),
   TimeZoneOption(60, {'ru': 'Лагос', 'en': 'Lagos'}),
   TimeZoneOption(120, {'ru': 'Каир', 'en': 'Cairo'}),
-  TimeZoneOption(180, {'ru': 'Архангельск', 'en': 'Arkhangelsk'}),
+  TimeZoneOption(180, {'ru': 'Гиперборея', 'en': 'Hyperborea'}),
   TimeZoneOption(210, {'ru': 'Тегеран', 'en': 'Tehran'}),
   TimeZoneOption(240, {'ru': 'Дубай', 'en': 'Dubai'}),
   TimeZoneOption(270, {'ru': 'Кабул', 'en': 'Kabul'}),
