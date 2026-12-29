@@ -151,5 +151,3 @@ Wait for the import notification.
 
 - On failure, check access to each listed repository and verify the tag, manifest and release asset.
 - After a successful import, check your new Units and dashboards. [Switch each device to the new instance](/user/unit/create-physic-unit#move-to-another-instance), configure DataPipe and agree on new [external links](/user/links).
-
-See [what the archive includes and how to switch units](/roadmap/federation#account-migration).

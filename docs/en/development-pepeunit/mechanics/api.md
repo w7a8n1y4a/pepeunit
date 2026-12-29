@@ -161,4 +161,4 @@ The [Links screen](/user/links) shows both endpoints and the status. [Federation
 | Rename a dashboard | Read `GET /dashboards/{uuid}`, change `name`, and send the full document including `revision` and `tiles` via `PUT` on the same path. List entries only have previews. Fetch the latest dashboard on a revision conflict |
 | Transfer user data | Save the body of `POST /account/export` as a file. Read the key from the private notification. Send `file` and `key` as `multipart/form-data` to `POST /account/import` using the recipient's JWT |
 
-Each instance issues its own token and UUIDs. Fetch the Unit list again after import. See [account migration](/roadmap/federation#account-migration) for the contents of the archive and the steps for running Units.
+Each instance issues its own token and UUIDs. Fetch the Unit list again after import. See [Account transfer](/user/account#account-transfer) for the archive contents and how to switch running Units to the new instance.

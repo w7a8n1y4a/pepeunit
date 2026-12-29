@@ -163,7 +163,6 @@
     "text": "Roadmap",
     "collapsed": true,
     "items": [
-      { "text": "Федерация", "link": "/roadmap/federation" },
       { "text": "Монетизация для держателей инстансов", "link": "/roadmap/monetisation" },
       { "text": "Систем дизайн", "link": "/roadmap/system-design" },
       { "text": "Прошивка из клиента", "link": "/roadmap/client-upload" },
