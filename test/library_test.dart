@@ -216,9 +216,10 @@ void main() {
           final intro = lang == 'ru' ? 'О проекте' : 'About Pepeunit';
           expect(tree.sidebar.first.text, intro);
           expect(tree.first?.path, 'introduction');
-          expect([
-            for (final n in tree.sidebar) n.text,
-          ], unorderedEquals([intro, ...sidebarTitles[lang]!, 'Roadmap']));
+          expect(
+            [for (final n in tree.sidebar) n.text],
+            [intro, ...sidebarTitles[lang]!, 'Roadmap'],
+          );
           expect(tree.article('definitions'), isNull);
           expect(tree.article('conception/overview'), isNull);
           expect(tree.article('development-pepeunit/maps'), isNotNull);
@@ -501,6 +502,18 @@ void main() {
     final docsSections = find.byKey(const ValueKey('docs-sections'));
     final docsArticle = find.byKey(const ValueKey('docs-article'));
     final docsOutline = find.byKey(const ValueKey('docs-outline'));
+
+    Future<void> scrollToSection(WidgetTester tester, String title) async {
+      await tester.scrollUntilVisible(
+        find.descendant(of: docsSections, matching: find.text(title)),
+        180,
+        scrollable: find.descendant(
+          of: docsSections,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
 
     testWidgets('Library: the About header uses the bundled project image', (
       tester,
@@ -978,21 +991,83 @@ void main() {
           of: find.descendant(of: docsSections, matching: find.text(title)),
           matching: find.byType(TextButton),
         );
-        final parent = row('Развёртывание');
-        final first = row('Настройки инстанса');
-        final next = row('Зависимости');
+        String iconOf(Finder item) {
+          final svg = tester.widget<SvgPicture>(
+            find.descendant(of: item, matching: find.byType(SvgPicture)),
+          );
+          return (svg.bytesLoader as SvgAssetLoader).assetName;
+        }
+
+        final parent = row('Пользователю');
+        final first = row('Начало работы');
+        final next = row('Аккаунт');
+        final folder = row('Unit');
+        final leaf = row('Создание Unit');
         expect(
-          tester.getTopLeft(first).dx,
-          greaterThan(tester.getTopLeft(parent).dx),
+          tester.getTopLeft(first).dx - tester.getTopLeft(parent).dx,
+          greaterThanOrEqualTo(20),
         );
         expect(tester.getSize(first).height, inInclusiveRange(38, 42));
         expect(
           tester.getTopLeft(next).dy - tester.getTopLeft(first).dy,
           lessThan(44),
         );
+        expect(iconOf(parent), endsWith('/folder_open.svg'));
+        expect(iconOf(first), endsWith('/file.svg'));
+        expect(iconOf(folder), endsWith('/folder.svg'));
+        expect(leaf, findsNothing);
+        await tester.tap(folder);
+        await tester.pumpAndSettle();
+        expect(iconOf(folder), endsWith('/folder_open.svg'));
+        expect(iconOf(leaf), endsWith('/file.svg'));
+        expect(
+          tester.getTopLeft(leaf).dx - tester.getTopLeft(folder).dx,
+          greaterThanOrEqualTo(20),
+        );
+        await tester.tap(folder);
+        await tester.pumpAndSettle();
+        expect(leaf, findsNothing);
+        expect(iconOf(folder), endsWith('/folder.svg'));
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('Library: a nested English article stays selected on resize', (
+      tester,
+    ) async {
+      final model = await start(tester);
+      await model.setLanguage('en');
+      await settle(tester);
+      final router = GoRouter.of(
+        tester.element(find.byType(NetworkSearchPage)),
+      );
+      tester.view.physicalSize = const Size(320, 740);
+      router.go('/library/docs');
+      await settle(tester);
+      await tester.tap(find.bySemanticsLabel('Sections'));
+      await tester.pumpAndSettle();
+      Finder section(String title) =>
+          find.descendant(of: docsSections, matching: find.text(title));
+      await tester.tap(section('Unit'));
+      await tester.pumpAndSettle();
+      final device = section('Running a Unit on a device');
+      await tester.tap(device);
+      await settle(tester);
+      expect(docsSections, findsNothing);
+      expect(
+        router.state.uri.queryParameters['doc'],
+        'user/unit/create-physic-unit',
+      );
+
+      tester.view.physicalSize = const Size(1200, 800);
+      await tester.pumpAndSettle();
+      expect(device.hitTestable(), findsOneWidget);
+      expect(
+        tester.getSemantics(device).flagsCollection.isSelected,
+        ui.Tristate.isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('Library: opening a deep link reveals its row in the tree', (
       tester,
@@ -1021,6 +1096,7 @@ void main() {
       await settle(tester);
       // The monitoring article links to Prometheus, which sits in a folded
       // group: following the link unfolds it.
+      await scrollToSection(tester, 'Мониторинг');
       await tester.tap(find.text('Мониторинг'));
       await settle(tester);
       expect(find.text('Зависимости'), findsOneWidget);
@@ -1053,6 +1129,7 @@ void main() {
       expect(find.text('Конфигурации Nginx'), findsNothing);
       await tester.tap(find.bySemanticsLabel('Разделы'));
       await tester.pumpAndSettle();
+      await scrollToSection(tester, 'Мониторинг');
       expect(find.text('Конфигурации Nginx'), findsOneWidget);
       await tester.tap(find.text('Мониторинг'));
       await settle(tester);

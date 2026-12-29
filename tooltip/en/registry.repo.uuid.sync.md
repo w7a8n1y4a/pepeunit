@@ -1,1 +1,1 @@
-Starts synchronization with Git and updates the branches and commits on the instance.
+Starts Git synchronization. The instance refreshes branches, tags and releases.

@@ -1,1 +1,1 @@
-Enter your new login and select Save at the bottom of Settings to save it on this device and send it to your favorite instance.
+Enter a login or clear the field and choose Save. On 1.7, saving an empty field removes your previous login.

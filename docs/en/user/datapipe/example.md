@@ -2,6 +2,12 @@
 
 These YAML configurations are also available in the client editor. Use them to [configure a pipeline](/user/datapipe/datapipe) and substitute values that your IO allows.
 
+Start with one example.
+
+1. Choose `Copy example` in the editor, paste it in place of the current YAML, adapt the fields to your topic and select `Check`.
+2. Save after validation.
+3. To compare the result with your expectations, send new messages from the device and open `Data` on the topic card.
+
 ## LastValue
 
 Keeps the latest sample and accepts an update at most once every five seconds.
@@ -18,6 +24,9 @@ filters:
 processing_policy:
   policy_type: LastValue
 ```
+
+1. After an accepted `open` message, send `closed` two seconds later. The stored value remains `open`.
+2. Send `closed` again six seconds after the first message. The stored value should now be `closed`.
 
 ## NRecords
 
@@ -42,6 +51,10 @@ processing_policy:
   n_records_count: 512
 ```
 
+For `Alarm`, `Alarm`, `Info`, `Warning`, the stored sequence is `Alarm`, `Warning`.
+
+The second message repeats the last value and `Info` is missing from the allowed list. Letter case matters.
+
 ## TimeWindow
 
 Stores samples from the past day. Use a numeric IO with a range that includes 0–100.
@@ -64,6 +77,11 @@ processing_policy:
   policy_type: TimeWindow
   time_window_size: 86400
 ```
+
+1. Check that `end` is still in the future.
+2. Send `23.456` and then `102` one minute later.
+
+The first number rounds to `23.46` and the second exceeds the upper filter bound.
 
 ## Aggregation
 
@@ -94,6 +112,10 @@ processing_policy:
   aggregation_functions: Avg
 ```
 
+If a window receives `20`, `85` and `24`, the pipeline excludes `85` and calculates an average of `22`.
+
+To average all readings including repeats, set `last_unique_check` to `false`.
+
 ## Alerts
 
 Creates an alert after three consecutive accepted values in the inclusive range from 18 to 26. Alerts arrive at most once per minute.
@@ -116,3 +138,11 @@ alerts:
   consecutive_count: 3
   max_frequency: 60
 ```
+
+For `20`, `21`, `30`, `22`, `23`, `24` the first alert fires at `24`.
+
+The value `30` breaks the streak. If the streak continues after the first alert, a new matching value can trigger the next alert once a minute has elapsed.
+
+For a **high-temperature** alert, change `Range` to `Min` in `alerts`, set `threshold_min: 30` and remove `threshold_max`. This matches values of 30 and above.
+
+Confirm that the manifest allows these values and that `filters` lets them through.

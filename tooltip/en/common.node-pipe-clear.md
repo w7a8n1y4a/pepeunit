@@ -1,1 +1,1 @@
-Goes to the confirmation for deleting all DataPipe data of this input or output.
+Asks for confirmation before deleting all DataPipe records for this topic.

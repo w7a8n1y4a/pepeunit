@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">
+  <!-- Original Pepeunit artwork for the documentation tree. -->
+  <path d="M1.75 15V4.25L3 3h4.5l2 2H16l1 1v2.5" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="m1.75 15.5 2-6 1.5-1H18l1 1-2.25 6.75-1 .75H3Z" fill="#fff" fill-opacity=".32" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

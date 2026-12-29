@@ -19,13 +19,26 @@
 
 ## How entities relate
 
-Each Unit uses one Repo and has its own creator. Its IOs are created from [`unit.yml`](/developer/files/struct-unit-yml), including standard dictionary declarations. The creator manages their own Units and IOs under the [access rules](/development-pepeunit/mechanics/permission). Remove linked Units before deleting a Repo.
+- Each Unit uses one Repo and has its own creator.
+- Its IOs are created from [`unit.yml`](/developer/files/struct-unit-yml), including standard dictionary declarations.
+- The creator manages their own Units and IOs under the [access rules](/development-pepeunit/mechanics/permission).
+- Remove linked Units before deleting a Repo.
 
 PostgreSQL stores DataPipe configurations and `LastValue` samples. ClickHouse stores DataPipe history, including Unit log batches, and resource measurements.
 
 ## Repo
 
-After signing in, you can see both public and private repositories in the list. Syncing a private repository or creating a Unit from it requires valid hosting credentials. Credentials are stored [encrypted](/development-pepeunit/mechanics/cipher) per user. Credential states are `Valid`, `NotVerified`, and `Error`. Sync states are `Processing`, `Updated`, and `Error`. [Working with repositories](/user/repo).
+After signing in, you can see both public and private repositories in the list.
+
+- Syncing a private repository or creating a Unit from it requires valid hosting credentials.
+- Credentials are stored [encrypted](/development-pepeunit/mechanics/cipher) per user.
+
+| Check | Possible states |
+| --- | --- |
+| Git hosting credentials | `Valid`, `NotVerified`, `Error` |
+| Repository sync | `Processing`, `Updated`, `Error` |
+
+[Working with repositories](/user/repo).
 
 ## UnitIO
 
@@ -44,3 +57,17 @@ In 1.7 a new peer starts as `New`. At `Pending`, the owner verifies the key fing
 ## Agents and entities
 
 Authorization uses the agent type from the token and checks the role for a `User`. [Agent types](/development-pepeunit/mechanics/roles#agents).
+
+## Identifier scope
+
+| Value | How to use it |
+| --- | --- |
+| `User.uuid` and key fingerprint | The UUID addresses an account on one instance. The fingerprint identifies the same public key on another instance |
+| `Repo` and tag | A tag row UUID belongs to one database. [Account transfer](/user/account) matches the repository, tag name, and release filename |
+| `UnitIO.uuid` | Identifies one input or output. A tile on another Unit may use the same topic name |
+| `Peer.uuid` and `instance_key_hash` | Use the local peer UUID for REST requests to your server. Use the fingerprint to verify server identity |
+| `proposal_uuid` | Connects both sides of one signed proposal. Its lifecycle uses `Pending`, `Active`, and `Deleted` |
+
+A signed link can have just one local endpoint. The instance fingerprint and remote IO UUID identify the other side.
+
+A `Deleted` link is hidden. Redelivery of an old proposal must not activate it again.

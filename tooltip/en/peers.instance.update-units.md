@@ -1,1 +1,1 @@
-Sends the update command to all suitable Units of the instance.
+The instance owner can request updates for all eligible units.

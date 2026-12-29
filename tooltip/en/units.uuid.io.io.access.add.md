@@ -1,1 +1,1 @@
-Opens granting access to the input or output to a user or another Unit.
+On 1.6, choose a user or unit to grant access to this private topic.

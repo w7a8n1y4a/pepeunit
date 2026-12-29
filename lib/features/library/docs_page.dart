@@ -406,7 +406,7 @@ class _DocsPageState extends State<DocsPage> {
                       final width = constraints.maxWidth;
                       final wide = width >= detailSideMinWidth;
                       final outlined = width >= _docsOutlineMinWidth;
-                      final sideWidth = width >= 1050 ? 248.0 : 200.0;
+                      final sideWidth = (width * .26).clamp(216.0, 268.0);
                       final sideCount = outlined ? 2 : (wide ? 1 : 0);
                       return Center(
                         child: ConstrainedBox(
@@ -535,7 +535,7 @@ class _DocsPageState extends State<DocsPage> {
           if (tree != null)
             Expanded(
               child: DocSidebar(
-                rows: _rows(tree.sidebar).toList(),
+                nodes: tree.sidebar,
                 expanded: _open,
                 article: _reader?.page.path,
                 language: language,
@@ -873,18 +873,5 @@ class _DocsPageState extends State<DocsPage> {
         defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.iOS;
     return apple ? 'Cmd+$key' : 'Ctrl+$key';
-  }
-
-  /// The rows the sidebar shows: a folded group hides what is under it.
-  Iterable<({DocNode node, int depth})> _rows(
-    List<DocNode> nodes, [
-    int depth = 0,
-  ]) sync* {
-    for (final node in nodes) {
-      yield (node: node, depth: depth);
-      if (node.isGroup && _open.contains(node.id)) {
-        yield* _rows(node.items, depth + 1);
-      }
-    }
   }
 }

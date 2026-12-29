@@ -1,1 +1,1 @@
-Saves the input or output settings on the instance.
+Saves the topic settings on the instance.

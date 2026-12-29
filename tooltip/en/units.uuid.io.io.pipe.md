@@ -1,1 +1,1 @@
-Opens DataPipe: the rules for storing and processing the values of this input or output.
+Opens the DataPipe processing and storage settings for this topic.

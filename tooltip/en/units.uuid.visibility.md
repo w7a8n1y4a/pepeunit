@@ -1,1 +1,1 @@
-Changes who can see this unit. The selected visibility is saved immediately.
+Changes who can see the unit on a 1.6 instance.

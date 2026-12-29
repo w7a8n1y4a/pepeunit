@@ -1,3 +1,3 @@
-Opens the list of users and Units that have been granted access to the private Unit.
+On 1.6, lists users and units granted access to this private unit.
 
 See also: [Working with access](/development-pepeunit/mechanics/permission.md)

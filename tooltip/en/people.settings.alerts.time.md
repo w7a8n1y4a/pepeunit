@@ -1,1 +1,1 @@
-Sets the UTC time for regular summaries. The arrows change it step by step.
+Select the UTC hour and minute for daily summaries.

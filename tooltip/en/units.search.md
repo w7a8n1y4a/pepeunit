@@ -1,1 +1,1 @@
-Opens the Unit search by name, owner, and visibility.
+Search for units by name. Choose your own units or all units available on this instance.

@@ -1,1 +1,1 @@
-Saves the Unit name on the instance. Save visibility and updates separately.
+Saves the unit name on the instance. Save update settings separately.

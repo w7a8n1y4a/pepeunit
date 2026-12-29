@@ -4,39 +4,52 @@ Open Pepeunit in a browser at the instance address. Find installers in About. Th
 
 ## Account
 
-Before you sign in with a key, all menu items are visible, including `Choose instance`. Only `Account`, `Documentation`, and `About` are available. Open `Account` to sign in or register.
+On first launch, choose between signing in and registering. Until this device has a key, you can open `Account`, `Documentation` and `About`.
+
+Before following a link to a Unit or dashboard, sign in and choose the right instance.
 
 - If you need a key, select `Registration` → `Generate key`. Open `Account` → `Overview` and select `Download key`. Keep the file in a safe place for future sign-ins.
 - If you already have a private key file, select `Login` → `Load key` and choose the file.
 
+:::tip
+Use `pepeunit-ml-dsa-87.key` to sign in on another device. Generate a new key only for a separate account.
+
+Matching logins across instances do not establish identity. Compare the public key hashes to check whether the accounts use the same key.
+:::
+
 ## Choosing an instance
 
-Once you have a key, select `Choose instance` and search by address in `Federation`. If the address is missing, select `Add instance` to save it on your device. Open the instance card and select [`Make favorite`](/user/network#favorite-instance).
+1. Once you have a key, select `Choose instance` and search by address in `Federation`.
+2. If the address is missing, select `Add instance` to save it on your device.
+3. Open the instance card and select [`Make favorite`](/user/network#favorite-instance).
 
-If the web deployment sets `INSTANCE_URL`, the app selects that instance automatically once your key is loaded. The first time you use this key on an instance, the app registers an [account](/user/account) with your public key. Once signed in, it loads the instance details.
+When you sign in again, the client uses the saved favorite. On first use, the web app may take the address from `INSTANCE_URL`.
+
+When you use this key on an instance for the first time, the client registers an [account](/user/account) with your public key, then requests instance details.
 
 ## Sections
 
-Section | What it is for | When it is available
--- | -- | --
-`Federation` | Find instances and choose a favorite | Once you load or generate a key
-`Units` | [Unit](/user/unit/create-unit), their inputs, outputs, and data | After signing in on the favorite instance
-`Repositories` | [Repo](/user/repo) with programs for devices | After signing in on the favorite instance
-`Dashboards` | [DataPipe charts](/user/dashboards) | After signing in
-`Alerts` | [List of notifications](/user/alerts) | After signing in
-`Tools` | Manifest validation, README generator | After signing in
-`Documentation` | Usage and deployment guides | Always
-`About` | Version, updates, client downloads | Always
-`Account` | Login and registration, profile, and settings | Always. Your profile and settings are available once you load or generate a key
+| Section | What it is for | When it is available |
+| --- | --- | --- |
+| `Federation` | Find instances and choose a favorite | Once you load or generate a key |
+| `Units` | [Unit](/user/unit/create-unit), their inputs, outputs, and data | After signing in on the favorite instance |
+| `Links` | [Forward messages from an output to an input](/user/links) | After sign-in. On 1.6 the list is on each topic card |
+| `Repositories` | [Repo](/user/repo) with programs for devices | After signing in on the favorite instance |
+| `Dashboards` | [Charts and controls](/user/dashboards) | After sign-in on an instance with DataPipe enabled |
+| `Alerts` | [List of notifications](/user/alerts) | After signing in |
+| `Tools` | Manifest validation, README generator | After signing in |
+| `Documentation` | Usage and deployment guides | Always |
+| `About` | Version, updates, client downloads | Always |
+| `Account` | Login and registration, profile, and settings | Always. Your profile and settings are available once you load or generate a key |
 
 ## First Unit
 
 1. [Add a Repo](/user/repo) with a program and `unit.yml`, or find one with the `With manifest` filter
-1. [Create a Unit](/user/unit/create-unit) from this `Repo`
-1. [Fill in the environment variables and run the Unit on a device](/user/unit/create-physic-unit)
-1. [Watch logs and values](/user/unit/manage), [link Units to each other](/user/unit/io)
+2. [Create a Unit](/user/unit/create-unit) from this `Repo`
+3. [Fill in the environment variables and run the Unit on a device](/user/unit/create-physic-unit)
+4. [Watch logs and values](/user/unit/manage), [link Units to each other](/user/unit/io)
 
-What a `User` can do, and what `Admin` and `Owner` can: [Roles](/development-pepeunit/mechanics/roles).
+See [Roles](/development-pepeunit/mechanics/roles) for the permissions of each user, administrator and owner.
 
 ## How the screen works
 
@@ -45,5 +58,11 @@ The workspace sections are in the left sidebar. On a phone, open them with the m
 - The client version is shown to the right of Pepeunit in the menu. Select it to open About.
 - Open global search from the navigation panel or press Ctrl/Cmd+K. Find records on the selected instance and instances known to the client.
 - Search, filters, and pagination are above the results.
-- The DataPipe editor has its own page. Choose Check or Save to see YAML errors.
+- The DataPipe tab shows the editor once processing is enabled. Choose Check to see YAML errors before saving.
 - Hold an action to open its tip. Middle-click a result to open it in a new browser tab.
+
+## If a section is unavailable
+
+- You only see sign-in and registration. Load your private key file. A different browser has its own storage.
+- The profile opens but Units are unavailable. Check the address above your account. Choose an instance and wait for its card to load. If sign-in fails, check the server address and the version in the error message.
+- The list is empty after switching addresses. Return to the original instance and clear filters. To move data, follow the [transfer procedure](/user/account#account-transfer).

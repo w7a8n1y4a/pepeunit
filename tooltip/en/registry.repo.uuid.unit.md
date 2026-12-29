@@ -1,1 +1,1 @@
-Opens the creation of a Unit based on this repository.
+Starts creating a unit from the repository. The button is disabled if an admin or the owner has blocked creation.

@@ -1,1 +1,1 @@
-Shows the name, visibility and program version of the Unit. Pressing it reloads the card.
+Refreshes the unit details on this card.

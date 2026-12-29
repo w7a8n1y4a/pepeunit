@@ -432,7 +432,7 @@ class AppModel extends _SessionState
   Future<void> reboot() async => _ownerApi.reboot(_token);
 
   Future<void> runIntegrationTests() async =>
-      _staffApi.integrationTests(_token);
+      _ownerApi.integrationTests(_token);
 
   Future<void> setInstanceIcon(Uint8List png) async {
     final current = _ownerTarget();

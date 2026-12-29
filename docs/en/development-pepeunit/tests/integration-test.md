@@ -1,8 +1,10 @@
 # Integration and API E2E tests
 
-In server 1.6, Rust integration tests exercise storage and providers. API E2E tests exercise a running instance over REST and MQTT. Both are under `src/tests` in `pepeunit_server`.
+In server 1.7, Rust integration tests exercise storage and providers. API E2E tests exercise a running instance over REST and MQTT. Both are under `src/tests` in `pepeunit_server`.
 
 ## Running from the console
+
+### Isolated run
 
 Run these commands from the server checkout. The script creates an isolated Compose project and removes its temporary containers and volumes after each run.
 
@@ -11,13 +13,41 @@ make test-integration
 bash tests/run-isolated.sh api-e2e
 ```
 
-After `deploy` and `security`, GitLab runs the suites in order on the image built by the pipeline. Unit tests run in `unit-test`, integration tests in `integration-test`, and API E2E tests in `api-e2e`. On `master`, start REST or MQTT load testing manually from `load-api` or `load-mqtt`.
+### GitLab jobs
 
-To run all three suites locally with an existing image, run `bash tests/run-isolated.sh ci --image IMAGE`. The launcher removes its Compose resources and retains the supplied image.
+These jobs run on branches. Creating a tag does not rerun this test matrix.
 
-To run API E2E against a separate, preconfigured test instance, use `make test-api-e2e` from matching server sources. The suite removes its prior test data. By default, the server CLI uses the active `Owner` from the configured database. To connect explicitly, provide both test tokens and the API URL through the variables below.
+- GitLab jobs `test:unit` and `test:integration` use the current pipeline image.
+- On `master`, `test:api-e2e` checks the running dev container's image before running the suite inside it.
+- The manual jobs `test:load-api` and `test:load-mqtt` start [load tests](/development-pepeunit/tests/load-test).
 
-The `Tests` command in instance management starts API E2E in the background. The result arrives as an `IntegrationTests` notification. `GET /instance` exposes the summary in `state.integration_tests_*`.
+### Local run with an existing image
+
+To run unit, integration, and API E2E tests in one command, replace `IMAGE` with the name of your image.
+
+```bash
+bash tests/run-isolated.sh ci --image IMAGE
+```
+
+The launcher removes its Compose resources and retains the supplied image.
+
+### API E2E on a configured instance
+
+:::warning
+The suite removes its prior test data.
+:::
+
+To run API E2E against a separate, preconfigured test instance, use `make test-api-e2e` from matching server sources.
+
+- By default, the server CLI uses the active `Owner` from the configured database.
+- To connect explicitly, provide both test tokens and the API URL through the variables below.
+
+### Running from the app
+
+The instance `Owner` starts API E2E from the Tests action. The suite runs in the background.
+
+- The `IntegrationTests` notification carries the report.
+- `GET /instance` returns the latest status in `state.integration_tests_*`.
 
 ## What is checked
 
@@ -42,8 +72,62 @@ The `Tests` command in instance management starts API E2E in the background. The
 
 ## Scenario selection
 
-Some cases are skipped when flags or fixture repositories are unavailable. `--case` selects scenarios by a substring, `--require-case` requires a named scenario to run, and `--require-all` disallows skips for selected cases. This example uses a separate Compose project.
+Some cases are skipped when flags or fixture repositories are unavailable.
+
+| Flag | Effect |
+| --- | --- |
+| `--case` | Selects scenarios by a substring of the name |
+| `--require-case` | Requires the named scenario to pass |
+| `--require-all` | Disallows skips for selected cases |
+
+This example uses a separate Compose project.
 
 ```bash
 bash tests/run-isolated.sh api-e2e --case mqtt_to_data_pipe_storage
 ```
+
+## Investigating a single failure
+
+Choose one of the following runs.
+
+### Isolated Compose project
+
+The isolated run below uses separate databases and `tests/data/nginx.conf`.
+
+```bash
+bash tests/run-isolated.sh api-e2e --case unit_lifecycle_and_configuration_files --case unit_and_io_permissions --require-all
+```
+
+:::tip
+If Docker cannot allocate a subnet automatically, pass an unused range with `--subnet CIDR` before the first `--case`.
+:::
+
+### Configured test instance
+
+Use `API_E2E_ARGS` to rerun a single case.
+
+```bash
+make test-api-e2e API_E2E_ARGS="--case unit_and_io_permissions --require-all"
+```
+
+### Reading the report
+
+| Report entry | What to check |
+| --- | --- |
+| `FAILED` | Find the first operation and its expected status. Use `request_id` to find the server response in the log. If cleanup failed, check `DELETE /maintenance/test-data` before rerunning |
+| `SKIPPED` | Read the reason. Testing a firmware asset requires a configured tag with a release file. Cases that change the entire instance require isolation |
+| `429` | Check the test API address and both proxy logs. An in-app run uses the instance scheme and domain. A request may reach both an external Nginx and the Compose proxy before the server sees it |
+| Local exchange test | The launcher starts a second instance with its own key and broker for `federation_exchange_with_local_instance`. This case requires both servers |
+
+The success rate counts executed checks. Skipped and unstarted cases are excluded. For example, 19 passes and one failure give 95% regardless of the number of skipped cases.
+
+### Request limits and HTTP 429
+
+The standard Compose proxy allows 30 API requests per second per IP with burst capacity. The main sequence of E2E requests uses a 50 ms interval.
+
+- The runner allows up to three retries on a temporary Nginx `429`.
+- If the server limiter rejects a request in `enforce` mode, the runner respects `Retry-After`.
+- A case that expects a `429` receives it immediately.
+- Persistent failures still fail the test.
+
+In the isolated `api-e2e` and `ci` profiles, `tests/api-limits.yaml` mounts `tests/data/api-limits.conf` into Nginx. Load measurement uses a separate profile.

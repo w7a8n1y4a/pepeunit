@@ -1,6 +1,39 @@
 [
   { "text": "About Pepeunit", "link": "/introduction" },
   {
+    "text": "For users",
+    "collapsed": false,
+    "items": [
+      { "text": "Getting started", "link": "/user/start" },
+      { "text": "Account", "link": "/user/account" },
+      { "text": "Federation", "link": "/user/network" },
+      { "text": "Links", "link": "/user/links" },
+      { "text": "Repositories", "link": "/user/repo" },
+      {
+        "text": "Unit",
+        "collapsed": true,
+        "items": [
+          { "text": "Creating a Unit", "link": "/user/unit/create-unit" },
+          { "text": "Running a Unit on a device", "link": "/user/unit/create-physic-unit" },
+          { "text": "Managing a Unit", "link": "/user/unit/manage" },
+          { "text": "Inputs and outputs", "link": "/user/unit/io" }
+        ]
+      },
+      {
+        "text": "DataPipe",
+        "collapsed": true,
+        "items": [
+          { "text": "Pipeline setup", "link": "/user/datapipe/datapipe" },
+          { "text": "Examples", "link": "/user/datapipe/example" },
+          { "text": "Importing data", "link": "/user/datapipe/import" }
+        ]
+      },
+      { "text": "Dashboards", "link": "/user/dashboards" },
+      { "text": "Alerts", "link": "/user/alerts" },
+      { "text": "Documentation, tools, and client information", "link": "/user/library" }
+    ]
+  },
+  {
     "text": "Deployment",
     "collapsed": false,
     "items": [
@@ -49,38 +82,6 @@
     ]
   },
   {
-    "text": "For users",
-    "collapsed": false,
-    "items": [
-      { "text": "Getting started", "link": "/user/start" },
-      { "text": "Account", "link": "/user/account" },
-      { "text": "Federation", "link": "/user/network" },
-      { "text": "Repositories", "link": "/user/repo" },
-      {
-        "text": "Unit",
-        "collapsed": true,
-        "items": [
-          { "text": "Creating a Unit", "link": "/user/unit/create-unit" },
-          { "text": "Running a Unit on a device", "link": "/user/unit/create-physic-unit" },
-          { "text": "Managing a Unit", "link": "/user/unit/manage" },
-          { "text": "Inputs and outputs", "link": "/user/unit/io" }
-        ]
-      },
-      {
-        "text": "DataPipe",
-        "collapsed": true,
-        "items": [
-          { "text": "Pipeline setup", "link": "/user/datapipe/datapipe" },
-          { "text": "Examples", "link": "/user/datapipe/example" },
-          { "text": "Importing data", "link": "/user/datapipe/import" }
-        ]
-      },
-      { "text": "Dashboards", "link": "/user/dashboards" },
-      { "text": "Alerts", "link": "/user/alerts" },
-      { "text": "Documentation, tools, and client information", "link": "/user/library" }
-    ]
-  },
-  {
     "text": "Unit developers",
     "collapsed": false,
     "items": [
@@ -91,7 +92,7 @@
         "text": "Files",
         "collapsed": true,
         "items": [
-          { "text": "GIT repository structure", "link": "/developer/files/struct-git-repo" },
+          { "text": "Git repository structure", "link": "/developer/files/struct-git-repo" },
           { "text": "unit.yml", "link": "/developer/files/struct-unit-yml" },
           { "text": "io_topics.yml", "link": "/developer/files/struct-io-topics-yml" },
           { "text": ".env", "link": "/developer/files/struct-env-json" },
@@ -107,7 +108,9 @@
         "items": [
           { "text": "Unit libraries overview", "link": "/developer/libraries/framework" },
           { "text": "Python", "link": "/developer/libraries/python" },
-          { "text": "Rust", "link": "/developer/libraries/rust" }
+          { "text": "Rust", "link": "/developer/libraries/rust" },
+          { "text": "Go", "link": "/developer/libraries/go" },
+          { "text": "ESP-IDF", "link": "/developer/libraries/esp-idf" }
         ]
       },
       {

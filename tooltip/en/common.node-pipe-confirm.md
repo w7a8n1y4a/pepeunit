@@ -1,1 +1,1 @@
-Confirms the irreversible deletion of all DataPipe data of the input or output.
+Permanently deletes all DataPipe records for this topic.

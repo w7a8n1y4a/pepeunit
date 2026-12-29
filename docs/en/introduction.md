@@ -26,3 +26,22 @@ For example, you can bring a moisture sensor and an irrigation controller online
 3. Use the [Unit development guide](/developer/alg-create-unit) for your own program or the [deployment guide](/deployment/docker/deploy) for your own instance.
 
 The [repository map](/development-pepeunit/maps) links to the client, server, deployment configuration, and example Units.
+
+## From a sensor to a controller
+
+For two garden beds with identical sensors, register the sensor software once and create two Units from the same Repo. Each Unit gets its own ID, token, and settings.
+
+| Goal | Where to start |
+| --- | --- |
+| Set a moisture threshold | Declare the parameter in [`unit.yml`](/developer/files/struct-unit-yml) and set its value in the Unit's [`.env`](/developer/files/struct-env-json) |
+| See the first reading | Start the Unit and open its [output](/user/unit/io). Configure [DataPipe](/user/datapipe/datapipe) to keep a history |
+| Send readings to a controller | In [Links](/user/links), connect the sensor output to a compatible controller input. The controller software decides when to water the plants |
+| Use a controller on a peer | Choose a trusted instance in [Federation](/user/network) and agree on an external link with the other Unit's owner |
+
+## What you need
+
+- **To read the documentation** or open the About screen, you can continue as a guest.
+- **To manage devices**, create a key or sign in with an existing one. Keep a backup of your private key in a safe place.
+- **To try the platform**, use an existing instance. To run your own server, start with [Compose setup](/deployment/docker/deploy).
+
+**Compatibility.** Client 1.7 supports servers in the 1.6.x and 1.7.x series. Available actions depend on the selected instance, your role, and enabled features. Both servers need 1.7 federation support for links over gRPC.

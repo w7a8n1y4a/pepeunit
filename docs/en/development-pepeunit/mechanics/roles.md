@@ -2,33 +2,79 @@
 
 ## Roles
 
-A role belongs to a registered user on a particular instance. Role privileges accumulate from `User` to `Admin` to `Owner`. Access to particular Units and IOs follows [visibility and permission rules](/development-pepeunit/mechanics/visibility).
+A role belongs to a registered user on a particular instance. Role privileges accumulate from `User` to `Admin` to `Owner`.
+
+Access to particular Units and IOs follows [visibility and permission rules](/development-pepeunit/mechanics/visibility).
 
 ### Unit Developer
 
-The developer prepares the Git repository with [`unit.yml`](/developer/files/struct-unit-yml), documents the environment, and publishes versions. See the [Unit developer guide](/developer/alg-create-unit).
+A developer can have any of the three roles in the table below. The API has no dedicated `Unit Developer` role.
+
+The developer prepares the Git repository with [`unit.yml`](/developer/files/struct-unit-yml), documents the environment, and publishes versions.
+
+See the [Unit developer guide](/developer/alg-create-unit).
 
 ### User
 
-A person receives the `User` role after [registering](/development-pepeunit/mechanics/authentication). Users manage their Units, IOs, links, and dashboards and edit their profile and notifications. Working with a private Repo requires valid [Git hosting credentials](/user/repo).
+A person receives the `User` role after [registering](/development-pepeunit/mechanics/authentication).
+
+- Users manage their Units, IOs, links and dashboards.
+- They edit their profiles and choose notification preferences.
+- Working with a private Repo requires valid [Git hosting credentials](/user/repo).
 
 ### Admin
 
-An `Admin` manages account statuses and [peers](/development-pepeunit/mechanics/federation), starts repository syncs, automatic Unit updates, and API E2E tests. Administrators receive the Backend daily report when summaries are enabled. [Operations](/development-pepeunit/mechanics/operations).
+In addition to the actions available to users, an `Admin` can do the following.
+
+- Change user statuses.
+- Add [peers](/development-pepeunit/mechanics/federation) and start peer scans.
+- Start a sync of all repositories and trigger updates for Units in automatic mode.
+
+With summaries enabled, admins receive an error report for days with server errors. See [operations and notifications](/development-pepeunit/mechanics/operations).
 
 ### Owner
 
-One user is the instance `Owner`. For a Docker deployment, an operator with access to the `backend` container runs [`pepeunit set-owner`](/deployment/docker/deploy#registration-and-owner) to assign the role. The owner grants and revokes `Admin`, changes [settings](/deployment/instance-settings), reads resources, sets the instance icon, and restarts the server.
+One user is the instance `Owner`. For a Docker deployment, an operator with access to the `backend` container runs [`pepeunit set-owner`](/deployment/docker/deploy#registration-and-owner) to assign the role.
+
+- The owner grants and revokes the `Admin` role.
+- The owner also changes [settings](/deployment/instance-settings), reviews resource usage and sets the instance icon.
+- The owner can restart the server.
+
+Only the owner confirms peer trust and starts [API E2E](/development-pepeunit/tests/integration-test) from the interface.
+
+Assigning a role on one instance does not change the same key's permissions elsewhere.
+
+### Examples of role checks
+
+| Minimum role | Example | Restriction |
+| --- | --- | --- |
+| `User` | Edit your profile, create a Unit or a dashboard | Only its creator can edit a Unit |
+| `Admin` | Start `POST /peers/scan` | Changing trust requires `Owner` |
+| `Owner` | Start `POST /maintenance/test-runs` | Managing an instance does not transfer ownership of another user's Units |
 
 ## Agents
 
+The agent type identifies the API caller. For user requests, the server also checks the user’s role on this instance.
+
 ### Bot
 
-Before [signing in](/development-pepeunit/mechanics/authentication), the client can register a public key through `POST /users` and obtain a token through `POST /auth/challenge` and `POST /auth/token`. Reading instance details and the peer list requires a user token.
+Before [signing in](/development-pepeunit/mechanics/authentication), the client makes these requests.
+
+1. On first registration, send the public key through `POST /users`.
+2. Request a challenge to sign through `POST /auth/challenge`.
+3. Obtain a user token through `POST /auth/token`.
+
+Reading instance details and the peer list requires a user token.
 
 ### Unit
 
-The `Unit` uses its `PU_AUTH_TOKEN` from [`.env`](/developer/files/struct-env-json). It fetches its own firmware, environment, topic map, and selected version, manages its [state storage](/developer/state-storage-unit), and sends state and logs. Access to other IOs follows visibility, link, and `is_rewritable_input` rules.
+The `Unit` uses its `PU_AUTH_TOKEN` from [`.env`](/developer/files/struct-env-json).
+
+- The Unit fetches its own firmware, environment, MQTT topic map and selected version.
+- It manages its [state storage](/developer/state-storage-unit) and sends state and logs.
+- In 1.7, `is_rewritable_input` permits the Unit to write its own custom input over REST.
+
+A link between Units forwards messages in the agreed direction.
 
 ### Backend
 
@@ -36,4 +82,7 @@ This internal server agent is used for broker configuration and server calls. It
 
 ## Statuses
 
-`Active` permits account use. With `Blocked`, the Backend rejects user tokens during session validation.
+| Status | Effect during session validation |
+| --- | --- |
+| `Active` | The user can access the account |
+| `Blocked` | The backend rejects the user token |

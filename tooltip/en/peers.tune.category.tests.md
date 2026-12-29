@@ -1,1 +1,1 @@
-Runs the instance's built-in tests. Results appear in notifications.
+Only the instance owner can run the API E2E tests. The result appears in notifications.

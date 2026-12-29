@@ -287,7 +287,6 @@ void main() {
         'reboot',
       ]);
       expect(operationActions(owner: false, staff: true, federation: true), [
-        'tests',
         'scan-all',
         'update-repos',
       ]);
@@ -1400,6 +1399,8 @@ void main() {
     model.target!.role = 'Admin';
     model.notifyListeners();
     await tester.pump();
+    await expectLater(model.runIntegrationTests(), throwsStateError);
+    expect(integrationTests, 0);
     await tester.tap(find.text('Фильтры'));
     await tester.pumpAndSettle();
     for (final (label, selected) in [

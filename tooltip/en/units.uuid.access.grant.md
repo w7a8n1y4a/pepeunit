@@ -1,1 +1,1 @@
-Removes this access. Pressing it immediately revokes the permission from the selected user or Unit.
+Asks you to confirm revocation. Once confirmed, the selected user or unit loses this grant.

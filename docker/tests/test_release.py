@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 COMMIT = "a" * 40
 NEXT_COMMIT = "b" * 40
 FILES = {

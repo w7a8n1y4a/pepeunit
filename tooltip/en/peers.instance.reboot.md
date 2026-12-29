@@ -1,1 +1,1 @@
-Restarts the favorite instance. The server will be temporarily unavailable during the restart.
+The owner can restart the server after confirmation. The instance is unavailable during the restart.

@@ -1,1 +1,1 @@
-Marks the link with the instance as trusted. This allows further interaction in the federation.
+Before confirming trust, verify the key fingerprint with the peer’s owner through an independent channel.

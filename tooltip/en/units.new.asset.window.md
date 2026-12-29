@@ -1,1 +1,1 @@
-Pages through the available platforms.
+Pages through the list of release assets.

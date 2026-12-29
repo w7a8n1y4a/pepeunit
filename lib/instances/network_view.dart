@@ -325,8 +325,7 @@ const ownerSettingSections = <String>[
   'icon',
 ];
 
-/// Commands inside `/peers/tune/ops`. Reboot and updating every unit are
-/// owner-only.
+/// Commands available on the selected instance.
 List<String> operationActions({
   required bool owner,
   required bool staff,
@@ -334,7 +333,7 @@ List<String> operationActions({
 }) {
   if (!owner && !staff) return const [];
   return [
-    'tests',
+    if (owner) 'tests',
     if (federation) 'scan-all',
     'update-repos',
     if (owner) 'update-units',

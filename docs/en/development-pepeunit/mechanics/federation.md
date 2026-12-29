@@ -4,7 +4,10 @@ In 1.7, instances exchange profiles, addresses, and lists of public repositories
 
 ## gRPC
 
-For [federation lookups](/development-pepeunit/mechanics/api#federation-lookups), the app sends a REST request to its own instance. Instances communicate through the `pepeunit.federation.v1.Federation` service over HTTP/2. The contract is in `pepeunit_server/src/interface_adapters/federation/federation.proto`. For incoming connections, [configure Nginx](/deployment/nginx#nginx-reverse-proxy) to forward `/pepeunit.federation.v1.Federation/`.
+1. For [federation lookups](/development-pepeunit/mechanics/api#federation-lookups), the app sends a REST request to its own instance.
+2. Instances communicate through the `pepeunit.federation.v1.Federation` service over HTTP/2.
+
+The contract is in `pepeunit_server/src/interface_adapters/federation/federation.proto`. For incoming connections, [configure Nginx](/deployment/nginx#nginx-reverse-proxy) to forward `/pepeunit.federation.v1.Federation/`.
 
 | Method | Exchange |
 | --- | --- |
@@ -14,7 +17,14 @@ For [federation lookups](/development-pepeunit/mechanics/api#federation-lookups)
 
 ## Peer
 
-A `Peer` records a neighboring instance’s address, trust status, latest poll result, and saved profile. A new address starts as `New`. After the key exchange, `Pending` means the owner needs to verify the key fingerprint. `Trust` allows data exchange and `Blocked` blocks the peer.
+A `Peer` stores a neighbor’s address, trust status, most recent poll result, and instance details.
+
+| Status | Meaning |
+| --- | --- |
+| `New` | The address is known. Key exchange is pending |
+| `Pending` | The instance has received the key. Its owner needs to check the fingerprint |
+| `Trust` | The instances can exchange data |
+| `Blocked` | The neighbor is blocked |
 
 ## What each instance exposes
 
@@ -34,8 +44,44 @@ Trusted instances send each other updates on a schedule. The server can also req
 
 ## What an Admin can do
 
-An `Admin` or `Owner` can add an address with `POST /peers` and start polls with `POST /peers/{uuid}/scan` or `POST /peers/scan`. A poll of all peers can start once every 10 minutes. A [notification](/development-pepeunit/mechanics/operations) reports the result. Only the `Owner` can change trust through `PATCH /peers/{uuid}` or remove a peer.
+| Action | Method | Minimum role |
+| --- | --- | --- |
+| Add an address | `POST /peers` | `Admin` |
+| Poll one peer | `POST /peers/{uuid}/scan` | `Admin` |
+| Poll all peers, at most once every 10 minutes | `POST /peers/scan` | `Admin` |
+| Change trust | `PATCH /peers/{uuid}` | `Owner` |
+| Remove a peer | `DELETE /peers/{uuid}` | `Owner` |
+
+The owner can also perform admin actions. A [notification](/development-pepeunit/mechanics/operations) reports the result of a bulk scan.
 
 ## What the client does
 
-Adding an address in [instance search](/user/network) saves it only on your device. When you choose a favorite, the app opens a separate session on that instance. To add a peer on the server, open `Moderation`.
+- Adding an address in [instance search](/user/network) saves it only on your device.
+- When you choose a favorite, the app opens a separate session on that instance.
+- To add a peer on the server, open `Moderation`.
+
+## Exchange messages
+
+The three RPCs are defined in `federation.proto`. Other names refer to commands carried by `Exchange`.
+
+- `request_id` matches a response to its request.
+- `route` describes the route.
+- `signature` carries the signature for verification.
+- `payload` contains exactly one message variant.
+
+| Command | When it is used |
+| --- | --- |
+| `GetInstance` | Read instance details, version, and clock information |
+| `ListPeers`, `ListRepositories` | Read pages of addresses and public repositories. Increment `offset` by the actual number of rows received |
+| `SearchUsers`, `SearchUnits`, `ListUnitIO` | Find a user, a Unit, or its inputs and outputs when selecting the other endpoint |
+| `NegotiateUnitIOLink` | Exchange a signed proposal and acceptance |
+| `VerifyPeer` | Verify peer information |
+
+A direct session lives in process memory. The `Peer` record, trust decision, and stored details survive a restart. A known peer can therefore appear temporarily disconnected.
+
+## Troubleshooting
+
+1. Check whether each server is `Global` or `Local`. For a public address, verify HTTPS and HTTP/2 at the outer and inner proxy. A local instance initiates the connection to its gateway.
+2. If Swagger loads but exchange fails, separately check the gRPC path, `grpc_pass`, the clocks on both servers, and supported protocol versions.
+3. On a key mismatch, check which `identity.pem` is mounted after an upgrade or restore. Verify the fingerprint with the owner over a known channel.
+4. If exchange succeeds but data is missing, check `Trust`, the federation flag, and the `Active` status of the [link](/user/links). RPC timeout and UnitIO message lifetime have [separate settings](/deployment/instance-settings).

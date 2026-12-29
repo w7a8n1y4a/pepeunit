@@ -1,8 +1,12 @@
 # AGENTS.md — Build a Unit SDK
 
-- Target Pepeunit 1.6.0 over REST and MQTT. Implement contract version V1 (`contract_version: v1` in `unit.yml`).
+- Target Pepeunit 1.7.0 over REST and MQTT. Implement contract version V1 (`contract_version: v1` in `unit.yml`).
 - Expose client start and stop, input handlers by name, and output publication.
 - Notify the app of configuration changes and errors. Use platform adapters for restart, installation, and system metrics.
+
+Server 1.7 keeps the V1 contract and Unit file formats from 1.6. Check the contract version separately from the program tag and SDK version.
+
+For links between instances, keep using the Unit's own MQTT broker. The instances handle gRPC delivery.
 
 ## Reference files
 
@@ -16,7 +20,7 @@
 | Release asset delivery on `Update` | [Installation files](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/en/developer/files/struct-archive-update.md) |
 | Build commands for an ESP32 or ESP8266 test project | [`AGENTS.md` in the `esp_idf_builder` repository](https://git.pepemoss.com/pepe/pepeunit/env/esp_idf_builder/-/blob/master/AGENTS.md) |
 
-- Check REST against `/docs` or `/api/v1/openapi.json` on a Pepeunit 1.6.0 instance.
+- Check REST against `/docs` or `/api/v1/openapi.json` on a Pepeunit 1.7.0 instance.
 - On microcontrollers, implement `dictionary.yml` rules in code if needed. Parse the runtime `.env` and `io_topics.yml`. Document tighter platform limits.
 
 ## REST and storage
@@ -36,11 +40,28 @@
 | `GET /units/{uuid}/storage`, `PUT /units/{uuid}/storage` | Read the JSON string. Replace it with `{"state":"…"}`. A write returns `204`. An empty string clears storage. `pu_instance_cipher_max_length` limits characters |
 | `GET /unit-io?output_uuid=…`, `GET /units?unit_io_uuids=…` | Find `unit_ios` by your output UUID, then `units` by their input UUIDs. Honor `limit` and `offset` |
 
+### Unit access in 1.7
+
+- In 1.7 avoid probing `GET /api/v1`. That route was removed.
+- The `/instance`, `/error-codes` and icon endpoints require an account JWT.
+- Check Unit access by requesting its topic map or selected version.
+- Filtering by the Unit's output UUID returns accessible linked local inputs.
+  - With a Unit token on 1.7, expect `uuid`, `type`, `topic_name`, `unit_uuid` and `creator_uuid` in each `unit_ios` entry.
+  - Accept missing state, errors and DataPipe settings.
+  - For `selected-link` use the input UUID from the agreed link.
+
+### Reading the environment
+
+- Always download the device environment format. In 1.7 `text/x-dotenv` serves the creator's template.
+- Avoid probing `/env` for connectivity because a request with the Unit token can consume a one-time migration file.
 - Store `.env` alongside the app or in the controller's persistent storage.
 - Split `NAME=value` at the first `=`. Preserve numbers, booleans, and `null`.
 - Handle JSON escaping in double-quoted strings. Handle backslash and apostrophe escaping in single-quoted JSON arrays and objects.
 - Validate size, UTF-8, and required values before applying. Write via a temporary file or transaction.
 - Protect `PU_AUTH_TOKEN`, `PU_SECRET_KEY`, and `PU_ENCRYPT_KEY` in files and logs.
+
+### Topic map and error handling
+
 - Fetch the map on startup, reconnect, and `IOTopicsUpdate`.
 - Cache the map in memory or local storage by instance and Unit.
 - On failure, keep the last valid map and retry.
@@ -55,6 +76,9 @@
 - Use map QoS (`0` by default, `1` supported). Handle QoS 1 duplicates. Publish without `retain`.
 - Use `unit.yml` codecs. `json` for UTF-8 JSON, `utf8` for strings, `raw` for bytes.
 - For `selected-link`, publish `{"input_uuid":"…","data":…}` to your output. The server selects the destination and transforms data per the link contract.
+
+### Restoring subscriptions
+
 - Check instance and broker reachability separately from network interface state.
 - Connect on startup. Reconnect after Wi-Fi, internet, or broker connection loss with a bounded retry delay.
 - Restore all current subscriptions after `CONNACK`. Treat the client as ready after successful `SUBACK` responses.
@@ -68,6 +92,15 @@
 2. Apply new values, including reporting and log settings, at runtime. Pass app changes to its callback.
 3. On broker, token, or session changes, reconnect and restore subscriptions.
 4. On failure, keep the last working configuration and report the error.
+
+#### Moving to another instance in 1.7
+
+The creator uploads the new instance's complete `.env` for the same tag to the old instance. The first environment request with the Unit token consumes the file.
+
+1. Check size and format and stage the file before switching.
+2. Rebuild the REST client for the new origin and JWT, extract the new UUID and fetch the map from the new instance.
+3. Keep the old Unit's cache separate, restore subscriptions and publish `state`.
+4. Allow the creator to upload the file again if the transfer fails.
 
 ### IOTopicsUpdate
 
@@ -88,6 +121,8 @@
 | `io_topics_update` / `IOTopicsUpdate` | Fetch and apply the running client's topic map |
 | `log_sync` / `LogSync` | Send buffered entries through `log` |
 | `reset` / `Reset` | Restart the device or process. Signal the application if it manages restarts |
+
+### Version confirmation and state
 
 - Publish JSON to `state` on startup and at `PU_STATE_SEND_INTERVAL`.
 - Report the nonempty installed `pu_tag_version`. The server uses it to confirm the update.
@@ -127,9 +162,17 @@ Use the same logging conventions in [the Unit](https://git.pepemoss.com/pepe/pep
 
 ## Verification
 
+### Startup and connectivity
+
 - Run an example with one input and one output on the target. For ESP32 and ESP8266, use the `AGENTS.md` in the table.
 - Check typed `.env`, size limits, both QoS levels, and each command's observable result.
 - Drop the connection. Restart the broker. Verify delivery both ways after recovery.
 - Change the map. Check the new addresses and QoS, and confirm removed addresses stop receiving messages. Repeat after reconnecting.
+
+### Updates and migration
+
 - Check `PU_STATE_SEND_INTERVAL` changes, reconnect after transport changes, and preservation of working settings on invalid `.env`.
 - Check that interrupted downloads and installs preserve a working program. After updating, check the tag in `state`.
+- Check an empty string, `"123"`, a number, `null`, nested JSON, an apostrophe and a backslash in the file. Compare the character limit with the actual UTF-8 byte count.
+- Move a test Unit between instances. Check the new UUID, absence of publications to old addresses, restart after migration and network loss during one-time file delivery.
+- If the SDK supports both server versions, repeat shared V1 checks on 1.6 and 1.7. Record the versions, platform and outcome of each scenario.

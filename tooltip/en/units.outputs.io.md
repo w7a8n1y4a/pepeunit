@@ -1,1 +1,1 @@
-Picks this Unit's output for the current link. The cell shows the topic, type, and visibility.
+Selects the unit’s output for the link. Check the topic name and message type.

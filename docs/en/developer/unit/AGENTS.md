@@ -1,6 +1,10 @@
 # AGENTS.md — Build a Unit
 
-Build a Unit for Pepeunit 1.6.0 using contract V1.
+Build a Unit for Pepeunit 1.7.0 using contract V1.
+
+Server 1.7 keeps the V1 contract and Unit file formats from 1.6. Check the contract version separately from the program tag and SDK version.
+
+For links between instances, keep using the Unit's own MQTT broker. The instances handle gRPC delivery.
 
 ## Reference files
 
@@ -19,27 +23,48 @@ Build a Unit for Pepeunit 1.6.0 using contract V1.
 
 | SDK | GitLab repository | Documentation |
 | --- | --- | --- |
-| Python SDK | [`pepeunit_python_client`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_python_client) | [`README.md`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_python_client/-/blob/master/README.md) |
-| Rust SDK | [`pepeunit_rust_client`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_rust_client) | [`README.md`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_rust_client/-/blob/master/README.md) |
-| ESP-IDF SDK | [`pepeunit_esp_idf_client`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_esp_idf_client) | [`README.md`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_esp_idf_client/-/blob/master/README.md) |
-| Go SDK | [`pepeunit_go_client`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_go_client) | [`README.md`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_go_client/-/blob/master/README.md) |
+| Python SDK | [`pepeunit_python_client`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_python_client) | [`README.md`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_python_client/-/blob/master/README.md) · [Getting started](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/en/developer/libraries/python.md) |
+| Rust SDK | [`pepeunit_rust_client`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_rust_client) | [`README.md`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_rust_client/-/blob/master/README.md) · [Getting started](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/en/developer/libraries/rust.md) |
+| ESP-IDF SDK | [`pepeunit_esp_idf_client`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_esp_idf_client) | [`README.md`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_esp_idf_client/-/blob/master/README.md) · [Getting started](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/en/developer/libraries/esp-idf.md) |
+| Go SDK | [`pepeunit_go_client`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_go_client) | [`README.md`](https://git.pepemoss.com/pepe/pepeunit/libs/pepeunit_go_client/-/blob/master/README.md) · [Getting started](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/en/developer/libraries/go.md) |
 
+- Run SDK examples on a dedicated test Unit. The Python and Rust examples replace stored state.
+- On ESP32 check the chip and flash layout. ESP8266 requires a client for its own SDK.
+- The SDK READMEs still target 1.6.0. Verify TLS settings, callback registration and restart behavior on the target platform with 1.7.
 - Run the [instance test scenarios](#test-on-an-instance) on the target. Verify subscription recovery and live topic-map and `.env` updates. Pin the tested SDK revision.
 - For SDK or transport changes, follow the SDK `AGENTS.md` in the reference table.
 
 ## Manifest and files
 
+### Version and platform
+
 - Base the root `unit.yml` (max 1 MiB) on `universal_test_unit` from the [reference table](#reference-files).
   - Set `contract_version: v1`, `search.type`, `search.name`, `search.platforms`, and `search.description`.
   - Use exact target IDs such as `esp8266`, `esp32c6`, and `linux-arm64`.
+
+### Environment variables
+
 - In `env`, declare user settings, types, defaults, and limits.
   - Omit standard variables supplied by `dictionary.yml`.
   - For values that allow `null`, set `nullable: true` and explain when a value is needed.
   - Mark secrets with `secret: true`. Show placeholders such as `<PASSWORD>`. Set actual values in the Unit's environment.
+  - Apply limits to nested fields as well.
+  - Use `enum` for booleans, a range or `enum` for numbers, `max_length` for strings, `max_items` for arrays and `extra: false` for objects.
+  - Reserve `any` and `bytes` for IO.
+
+### Inputs, outputs and examples
+
 - In `input` and `output`, set unique names, types, size limits, codecs, QoS (`0` or `1`), and UCUM units for physical quantities.
   - Omit dictionary topics or declare them with `{}`.
-  - Add optional `examples` where you can show useful commands or representative values. Use a flat mapping from short, unique English labels to complete values, such as `"Get network state": {type: get_state}`. Check each value against the declaration, including required fields, limits, and the IO codec.
-  - On inputs, include commands a user can choose and send with the supplied values. Describe commands that require a device-specific address, timestamp, or setup conditions in `docs.algorithm`. Use placeholders for environment samples and keep actual secrets in the Unit's environment.
+  - Add optional `examples` where you can show useful commands or representative values.
+  - Use a flat mapping from short, unique English labels to complete values, such as `"Get network state": {type: get_state}`.
+  - Check each value against the declaration, including required fields, limits, and the IO codec.
+  - On inputs, include commands a user can choose and send with the supplied values.
+  - Describe commands that require a device-specific address, timestamp, or setup conditions in `docs.algorithm`.
+  - Use placeholders for environment samples and keep actual secrets in the Unit's environment.
+
+### Installation guide
+
 - In `docs.installation`, give the first-install steps in Pepeunit.
   1. Select the tag and platform asset.
   2. Enter first-run settings.
@@ -48,10 +73,22 @@ Build a Unit for Pepeunit 1.6.0 using contract V1.
   - Attach any separate first-flash image to the same release. Name the installation and update files.
   - Keep build, CI, and firmware internals in developer docs.
 - In `docs.algorithm`, describe the Unit's behavior. Keep `.env` and the topic cache out of Git.
-- For a physical Unit, provide a wiring diagram for the reference board at a public image URL in `docs.schema.link`. Use `docs.images` for other board variants. Show the controller and modules as they look during assembly, with wires ending at the actual pads. Label GPIOs, power and ground, and identify any wiring that requires environment overrides.
-- Work from local `unit.yml` before tagging.
+
+### Wiring diagram
+
+- For a physical Unit, provide a wiring diagram for the reference board at a public image URL in `docs.schema.link`.
+- Use `docs.images` for other board variants.
+- Show the controller and modules as they look during assembly, with wires ending at the actual pads.
+- Label GPIOs, power, and ground.
+- Identify any wiring that requires environment overrides.
+
+### Manifest validation and README generation
+
+- Work from local `unit.yml` before tagging. After publication compare the tagged file with the validated source.
   - Open the tagged manifest at `https://git.pepemoss.com/<repository-path>/-/blob/<tag>/unit.yml`.
   - Download with **Open raw** or replace `/blob/` with `/raw/`.
+- Sign in to the instance. For both `/manifests` requests send the user JWT in `x-auth-token`.
+- In 1.7 the saved user language determines README headings.
 - Validate in **Tools → Manifest validation** (`/library/tools`).
   - Via API, send `multipart/form-data` field `file` to `POST /api/v1/manifests/validate`. Expect `200` with `[]`.
 - Generate `README.md` from the validated manifest and save at the repository root.
@@ -61,13 +98,21 @@ Build a Unit for Pepeunit 1.6.0 using contract V1.
 
 ## Startup and reconnection
 
+- Save settings and download the complete file from **Installation**. The editor template can contain placeholders.
 - Place `.env` in the working directory or persistent storage and load it at startup.
 - Fetch `io_topics.yml` through the SDK. Register handlers and publish by manifest name. Handle QoS 1 duplicates safely.
 - Persist settings and state across restarts.
 - Enable network recovery and handle SDK errors.
-- Apply `EnvUpdate` settings live.
+
+### Standard commands
+
+- Apply `EnvUpdate` live. Preserve the running tag.
+  - When a new file changes the instance, obtain the UUID from the new token, fetch the map at the new origin and restore subscriptions.
 - Keep using manifest names through `IOTopicsUpdate` so the SDK can change addresses.
 - Handle `Reset` with a controlled restart. Report `state` and `log`.
+
+### Networking and TLS
+
 - Use Wi-Fi, Ethernet, another IP interface, or a gateway that handles REST and MQTT.
 - Test TLS on memory-constrained hardware. Configure MQTT TLS separately from HTTPS.
   - One trusted root can cover HTTPS if it validates the required hosts. Check hostname, time, and trust chain through redirects.
@@ -112,6 +157,8 @@ Build a Unit for Pepeunit 1.6.0 using contract V1.
    - For Python, include code, required files, and dependency metadata in ZIP, TAR, TGZ, or TAR.GZ.
    - For controllers, use an OTA- or bootloader-compatible binary.
    - Follow the `.gitlab-ci.yml` example in the reference table.
+   - Verify the branch, published file or link name and publication time. Automatic selection uses publication time among releases on this branch with the specified asset name.
+   - Before changing a tag manually, check `warnings` from `POST /api/v1/units/{uuid}/firmware/preview`. Test settings migration and existing links.
 3. On `Update`, fetch `asset_url` and verify integrity with platform tools.
    - Stage apart from the running version. Preserve settings and data.
    - For Python, check archive paths before extraction, activate, and restart through the SDK or supervisor.
@@ -120,8 +167,16 @@ Build a Unit for Pepeunit 1.6.0 using contract V1.
 
 ## Test on an instance
 
-1. Sync the repository and create a Unit on a test Pepeunit 1.6.0 instance. Configure its environment, start on target, and check input, output, linked Unit, `state`, and `log`.
-2. Separately interrupt Wi-Fi, cut internet with Wi-Fi up, and restart the broker. After each recovery and a Unit restart, send an input command and check output.
-3. Change the topic map and send `IOTopicsUpdate`. Check delivery on new inputs and outputs and that removed inputs stop accepting commands. Repeat after reconnection.
-4. Change a setting and send `EnvUpdate`. Verify live behavior, such as the measurement interval, and persistence after restart.
-5. Publish a second release with the same asset filename. Update from the instance, interrupt the download and retry. Check the installed tag in `state` and on the Unit screen.
+1. **First startup.** Sync the repository and create a Unit on a test Pepeunit 1.7.0 instance.
+   - Configure its environment, start on target, and check input, output, linked Unit, `state`, and `log`.
+2. **Connection recovery.** Separately interrupt Wi-Fi, cut internet with Wi-Fi up, and restart the broker.
+   - After each recovery and a Unit restart, send an input command and check output.
+3. **Topic map.** Change the topic map and send `IOTopicsUpdate`.
+   - Check delivery on new inputs and outputs and that removed inputs stop accepting commands. Repeat after reconnection.
+4. **Environment.** Change a setting and send `EnvUpdate`.
+   - Verify live behavior, such as the measurement interval, and persistence after restart.
+5. **Update.** Publish a second release with the same asset filename.
+   - Update from the instance, interrupt the download and retry.
+   - Check the installed tag in `state` and on the Unit screen.
+6. **Migration.** To support migration, test one-time delivery of a complete `.env` from another instance via `EnvUpdate` on a dedicated Unit.
+   - Verify that it reports `state` to the new instance after a restart.

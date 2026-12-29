@@ -1,1 +1,1 @@
-Opens Unit creation from a repository: name, visibility, branch, and update policy.
+Create a unit from a repository. Enter a name, choose a branch and set the update mode.

@@ -1,48 +1,110 @@
 # Federation
 
-After you [create or load a key](/user/start#account), open `Federation` to search for instances by address. Until you choose a favorite, the app contacts only those instances where you already have an open session.
+After you [create or load your key](/user/start#account), open `Federation` to search for instances by address.
+
+Until you choose a favorite, the app contacts only those instances where you already have an open session.
 
 If the instance is missing, select `Add instance` and enter its address, for example `https://instance.example`. The app saves the address on your device without contacting the instance or registering an account.
 
 ## Favorite instance
 
-The favorite instance is the one the app works with. It holds your account, `Unit`, `Repo`, and `Dashboard`. A web deployment can set the initial address with `INSTANCE_URL`. The card shows the server version. This client works with 1.6.x and 1.7.x.
+The favorite instance is the one the app works with. It holds your account, `Unit`, `Repo`, and `Dashboard`.
+
+A web deployment can set the initial address with `INSTANCE_URL`. The card shows the server version. This client works with 1.6.x and 1.7.x.
 
 The button above your account in the menu shows the favorite instance's address and opens its card. If you haven't chosen one yet, `Choose instance` opens the search.
 
 1. Open `Federation` and search by address. The card shows the version and trust status when available
-1. Select the instance's row to open its card. The favorite instance's domain is green
-1. Select `Make favorite`. The client signs in to the instance and loads its details. If you have no account there, the client registers one with your public key
+2. Select the instance's row to open its card. The favorite instance's domain is green
+3. Select `Make favorite`. The client signs in to the instance and loads its details. If you have no account there, the client registers one with your public key
 
 `Make favorite` and `Remove from favorites` appear next to the instance name. Use the latter to clear the instance choice.
 
+Switching favorites changes which Units, repositories and alerts you see. The client keeps a separate session for each address.
+
+To sign in to a federation member, open its row, choose `Open by address` and then `Make favorite`. A local instance without a public address has no such button.
+
+Saving an address, choosing a favorite and establishing trust between servers are separate actions.
+
+- An address and a key suffice for ordinary sign-in.
+- [External links](/user/links#external-link) also require mutual trust.
+
 ## Instance card
 
-After signing in, the client loads details about your favorite instance and its [peers](/development-pepeunit/mechanics/federation). You can filter peers by trust status in search. Only instance admins and owners can use the `Blocked` filter.
+After signing in, the client loads details about your favorite instance and its [peers](/development-pepeunit/mechanics/federation).
 
-Section or action | Purpose
--- | --
-`Overview` | Repositories, units, connection percentage, users, feature flags, and seven days of hourly load history. The version and role appear below the avatar
-`Open instance` | Opens the instance website
-`Copy address` | Copies the instance address for adding it elsewhere
-`Telegram Bot` | The favorite instance’s header button for linking [notifications](/user/alerts#settings)
-`Instance users` | Searchable rows with avatars, roles and account status
-`Settings` | Configuration groups available to the [Owner](/development-pepeunit/mechanics/roles#owner)
-`Commands` | Operations available to administrators and owners
-`Moderation` | The favorite instance’s server-side peer list. Available to [Admin](/development-pepeunit/mechanics/roles#admin) and `Owner`
+You can filter peers by trust status in search. Only instance admins and owners can use the `Blocked` filter.
+
+| Section or action | Purpose |
+| --- | --- |
+| `Overview` | Repositories, units, connection percentage, users, feature flags, and seven days of hourly load history. The version and role appear below the avatar |
+| `Open instance` | Opens the instance website |
+| `Copy address` | Copies the instance address for adding it elsewhere |
+| `Telegram Bot` | The favorite instance’s header button for linking [notifications](/user/alerts#settings) |
+| `Instance users` | Searchable rows with avatars, roles and account status |
+| `Settings` | Configuration groups available to the [Owner](/development-pepeunit/mechanics/roles#owner) |
+| `Commands` | Operations available to administrators and owners |
+| `Moderation` | The favorite instance’s server-side peer list. Available to [Admin](/development-pepeunit/mechanics/roles#admin) and `Owner` |
+
+## Searching the network
+
+In 1.7 the summary separates the current instance's statistics from the totals for the network of trusted instances.
+
+Enter part of an address, name or fingerprint in the list. If a saved address disappears after filtering, reset the status to `All`.
+
+### Sorting
+
+The list starts with your favorite, followed by trusted, new, pending and, if visible to you, blocked instances. Each group starts with the highest user count.
+
+- Select `Users` to sort the entire list by that count and select it again to reverse the order.
+- `Trust` restores the groups.
+
+### Peer card
+
+Open a peer's row. In `Overview`, check its `Global` or `Local` type, version, key fingerprint, last exchange and available relays.
+
+- A peer without a direct connection may still exchange data through a relay.
+- Several entries can share one address. Check the fingerprint.
+
+When federation is enabled, trusted peers offer `Users` and `Units` tabs.
+
+- Search for a user by login, UUID or fingerprint. Select a user to list their Units.
+- Search for a Unit by name, UUID or link and narrow the results by repository URL. Use the topic UUID search if you know a topic.
+
+The Unit owner retains access to detailed values and secrets.
 
 ## Instance federation
 
-Open the favorite instance card and choose `Moderation` in its left menu. The list shows peer domains, avatars, and statuses. It opens with all statuses selected. Trusted peers are green, waiting peers yellow, and blocked peers red.
+Open the favorite instance card and choose `Moderation` in its left menu. The list shows peer domains, avatars, and statuses.
 
-In 1.7, `Add instance` under `Moderation` adds a peer on the server with the status `New`. After the key exchange, the status changes to `Waiting`. Before confirming trust, the owner verifies the key fingerprint with the other instance’s owner. [How polling works](/development-pepeunit/mechanics/federation#how-an-instance-polls-peers).
+It opens with all statuses selected. Trusted peers are green, waiting peers yellow, and blocked peers red.
+
+### Adding a peer and verifying trust
+
+In 1.7, `Add instance` under `Moderation` adds a peer on the server with the status `New`. After the key exchange, the status changes to `Waiting`.
+
+Before confirming trust, the owner verifies the key fingerprint with the other instance’s owner. [How polling works](/development-pepeunit/mechanics/federation#how-an-instance-polls-peers).
+
+1. An administrator or owner opens the peer card and selects `Poll`.
+2. If polling continues in the background, return to the card later and select `Refresh`. The result also appears in notifications.
+3. When a pending peer has a key fingerprint, the owner of your instance can select `Trust`.
+4. Obtain the SHA-256 fingerprint from the other owner over an independent channel, enter it and confirm. For mutual exchange, the other owner performs the same check.
+
+### Key changes and revoking trust
+
+- If an alert reports a changed key, contact the other owner to find out why.
+- `Revoke trust` moves the peer back to pending.
+- To block a peer, select a reason. After unblocking, confirm trust again.
+- Deleting a peer can remove dependent external links.
+
+Instances running 1.6 use the earlier peer list. Searching for Units through trusted instances and signing external links require 1.7.
 
 ## Users
 
 `Instance users` opens login search and user cards with their roles and statuses. The instance portrait and menu stay on the left on wide screens.
 
-- `Owner` assigns and removes the `Admin` role: `Grant admin`, `Revoke admin`
-- `Admin` and `Owner` block and unblock: `Block`, `Unblock`
+- The `Owner` can use `Grant admin` or `Revoke admin` to change the `Admin` role.
+- An `Admin` or the `Owner` can select `Block` or `Unblock`.
 
 See [Roles](/development-pepeunit/mechanics/roles).
 
@@ -52,5 +114,18 @@ Open the favorite instance and choose a section on the left. On a phone, use the
 
 - Owners can update the avatar in the overview. Click the picture or drop a square PNG, JPEG or WebP image onto it. The same limits apply as for the [account avatar](/user/account).
 - Open `Settings` in the left menu and choose a category above its fields. See [Instance settings](/deployment/instance-settings).
-- `Resources` shows usage for the last 1, 6, or 24 hours, estimated monthly traffic, and the share of the limit used. The measurements table and monthly traffic estimate are shown in this section. Use `Limits` to configure disk and network limits. [Monitoring](/deployment/monitoring).
-- `Commands`: `Tests`, `Poll neighbors`, `Update repositories`, `Update all units`, `Reboot`. The result arrives as a [notification](/user/alerts), and what each command does: [Operations and notifications](/development-pepeunit/mechanics/operations)
+
+### Monitoring
+
+- Administrators and owners can open `Dashboard`.
+- Owners can also review resource history for 1, 6 or 24 hours, individual measurements and estimated monthly traffic.
+- Choose `Limits` to configure disk and network limits.
+
+See [Monitoring](/deployment/monitoring).
+
+### Commands
+
+- Under `Commands`, administrators and owners can poll peers and update repositories.
+- Owners also see buttons to run [API E2E](/development-pepeunit/tests/integration-test), update all Units in automatic mode, and reboot the instance.
+
+Check [Alerts](/user/alerts) for the results of [background operations](/development-pepeunit/mechanics/operations).

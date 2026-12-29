@@ -1,1 +1,1 @@
-Shows the favorite instance’s peers and their trust status. Open a peer card to change its status.
+Shows the peers of your favorite instance and their trust status. Only the instance owner can change trust.

@@ -2,7 +2,8 @@
 
 ## Operations
 
-The server records the start time and `Running` status in `OperationTask`. When the job finishes, the initiator receives one notification with status `Success` or `Error`. Its type matches the operation type.
+1. The server records the start time and `Running` status in `OperationTask`.
+2. When the task finishes, the initiator receives one notification with the result, `Success` or `Error`. The notification type matches the operation type.
 
 | Type | Initiator | Effect |
 | --- | --- | --- |
@@ -15,11 +16,16 @@ The server records the start time and `Running` status in `OperationTask`. When 
 | `IntegrationTests` | `Owner` | Runs [API E2E](/development-pepeunit/tests/integration-test) on the configured test instance |
 | `RebootInstance` | `Owner` | Restarts the server and reports the result after startup |
 
-Global operations are under `Federation` → favorite instance → `Manage instance` → `Commands`. Rebooting and running tests require the `Owner` role. Scheduled checks use the same [repository and firmware](/development-pepeunit/mechanics/update-system) workflows.
+Global operations are under `Federation` → favorite instance → `Manage instance` → `Commands`.
+
+- Rebooting and running tests require the `Owner` role.
+- Scheduled checks use the same [repository and firmware](/development-pepeunit/mechanics/update-system) workflows.
 
 ## Notifications
 
-The recipient lists messages through `GET /notifications`. `GET /notifications/stream` delivers new records as SSE. Use `PATCH /notifications/{uuid}/read` or `PATCH /notifications/read` to mark records as read.
+- The recipient lists messages through `GET /notifications`.
+- `GET /notifications/stream` delivers new records as SSE.
+- Use `PATCH /notifications/{uuid}/read` or `PATCH /notifications/read` to mark records as read.
 
 | Type | Recipient and contents |
 | --- | --- |
@@ -34,8 +40,27 @@ The recipient lists messages through `GET /notifications`. `GET /notifications/s
 
 The server creates each daily summary only if at least one relevant error occurred in the last 24 hours. Units with no errors are omitted.
 
-The server writes new notifications in the recipient's profile language (`language` is `ru` or `en` and defaults to `en`). Existing messages keep their original text when the user changes languages. For `FederationLink` notifications, read `data.status` (`Pending` or `Active`) in both the notification list and the SSE stream.
+### Language and link status
+
+- The server writes new notifications in the recipient's profile language (`language` is `ru` or `en` and defaults to `en`).
+- Existing messages keep their original text when the user changes languages.
+- For `FederationLink` notifications, read `data.status` (`Pending` or `Active`) in both the notification list and the SSE stream.
 
 ### Notification settings
 
-Under `Account` → `Settings` → `Notifications`, configure summaries, UTC time, DataPipe alerts, and Telegram delivery. The user who started an operation receives its result even when summaries and the Telegram bot are off. [Notifications screen](/user/alerts).
+Open `Account` → `Settings` → `Notifications`.
+
+- Choose a UTC time for summaries.
+- Enable DataPipe alerts to receive notifications when rules trigger.
+- Link your chat and opt in to receive copies in Telegram.
+
+The initiator can still read results on the [notifications screen](/user/alerts) when summaries and the Telegram bot are off.
+
+## Tracking the result
+
+1. Check the API response after submitting a command. Long operations continue in the background. The server sends no separate start notification.
+2. Wait for `GET /notifications/stream` or read `GET /notifications`. Reload the list after a stream interruption. Fetch a single message with `GET /notifications/{uuid}`.
+3. Check the status and result row. For an import failure, look for the affected repository, tag, release file, or invalid object. For `IntegrationTests`, open the full [API E2E report](/development-pepeunit/tests/integration-test).
+4. Mark one message as read with `PATCH /notifications/{uuid}/read` or all with `PATCH /notifications/read`. Delivery preferences live at `/notifications/settings`.
+
+In 1.7, notifications are always available. The `pu_ff_telegram_bot_enable` flag controls the bot. Telegram copies also require a linked chat and the recipient's delivery preference.

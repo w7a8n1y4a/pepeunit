@@ -1,1 +1,1 @@
-Sends the entered address to the favorite instance so it can start tracking this peer.
+Adds a peer address to your favorite instance for federation exchanges.

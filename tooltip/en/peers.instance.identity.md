@@ -1,1 +1,1 @@
-Shows the address, version and state of the instance. For the favorite instance, a tap refreshes the account registration.
+Shows the address and available instance details. Make the instance your favorite to sign in.

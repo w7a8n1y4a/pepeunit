@@ -1,1 +1,1 @@
-Turns regular summaries about the state of your Units on or off.
+Turns daily error summaries on or off. If there are no errors, the server skips the summary.

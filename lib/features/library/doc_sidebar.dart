@@ -1,6 +1,8 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../hive/hint.dart';
 import '../../library/library.dart';
@@ -8,9 +10,28 @@ import '../../locale/languages.dart';
 import '../workspace/workspace_page.dart';
 import 'library_theme.dart';
 
+// Each guide indicates whether this level continues below the row.
+typedef _TreeRow = ({DocNode node, List<bool> guides});
+
+Iterable<_TreeRow> _visibleRows(
+  List<DocNode> nodes,
+  Set<String> expanded, [
+  List<bool>? ancestors,
+]) sync* {
+  for (final (index, node) in nodes.indexed) {
+    final guides = ancestors == null
+        ? const <bool>[]
+        : [...ancestors, index < nodes.length - 1];
+    yield (node: node, guides: guides);
+    if (node.isGroup && expanded.contains(node.id)) {
+      yield* _visibleRows(node.items, expanded, guides);
+    }
+  }
+}
+
 class DocSidebar extends StatefulWidget {
-  const DocSidebar({
-    required this.rows,
+  DocSidebar({
+    required List<DocNode> nodes,
     required this.expanded,
     required this.article,
     required this.language,
@@ -18,9 +39,9 @@ class DocSidebar extends StatefulWidget {
     required this.onOpen,
     required this.onToggle,
     super.key,
-  });
+  }) : _rows = _visibleRows(nodes, expanded).toList();
 
-  final List<({DocNode node, int depth})> rows;
+  final List<_TreeRow> _rows;
   final Set<String> expanded;
   final String? article;
   final String language;
@@ -52,7 +73,7 @@ class _DocSidebarState extends State<DocSidebar> {
   void _reveal() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients || widget.article == null) return;
-      final index = widget.rows.indexWhere(
+      final index = widget._rows.indexWhere(
         (row) => row.node.path == widget.article,
       );
       if (index < 0) return;
@@ -77,28 +98,28 @@ class _DocSidebarState extends State<DocSidebar> {
               _lineHeight *
               2 +
           4,
-    );
+    ).ceilToDouble();
     if (extent != _extent) {
       _extent = extent;
       _reveal();
     }
     final indexes = {
-      for (final (index, row) in widget.rows.indexed) row.node.id: index,
+      for (final (index, row) in widget._rows.indexed) row.node.id: index,
     };
     return ListView.builder(
       controller: _scroll,
       primary: false,
       padding: EdgeInsets.zero,
       itemExtent: extent,
-      itemCount: widget.rows.length,
+      itemCount: widget._rows.length,
       findChildIndexCallback: (key) =>
           key is ValueKey<String> ? indexes[key.value] : null,
       itemBuilder: (context, index) {
-        final (node: node, :depth) = widget.rows[index];
+        final (:node, :guides) = widget._rows[index];
         return _DocRow(
           key: ValueKey(node.id),
           node: node,
-          depth: depth,
+          guides: guides,
           language: widget.language,
           selected: node.path != null && node.path == widget.article,
           expanded: widget.expanded.contains(node.id),
@@ -110,10 +131,44 @@ class _DocSidebarState extends State<DocSidebar> {
   }
 }
 
+class _TreeGuides extends CustomPainter {
+  const _TreeGuides(this.guides);
+
+  static const indent = 24.0;
+  final List<bool> guides;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFF57575F)
+      ..strokeWidth = 1;
+    final middle = (size.height / 2).floor() + .5;
+    for (final (level, continues) in guides.indexed) {
+      // Align the stem with the center of the parent folder.
+      final x = level * indent + 16.5;
+      final elbow = level == guides.length - 1;
+      if (continues || elbow) {
+        canvas.drawLine(
+          Offset(x, 0),
+          Offset(x, continues ? size.height : middle),
+          paint,
+        );
+      }
+      if (elbow) {
+        canvas.drawLine(Offset(x, middle), Offset(size.width, middle), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TreeGuides oldDelegate) =>
+      !listEquals(guides, oldDelegate.guides);
+}
+
 class _DocRow extends StatelessWidget {
   const _DocRow({
     required this.node,
-    required this.depth,
+    required this.guides,
     required this.language,
     required this.selected,
     required this.expanded,
@@ -123,7 +178,7 @@ class _DocRow extends StatelessWidget {
   });
 
   final DocNode node;
-  final int depth;
+  final List<bool> guides;
   final String language;
   final bool selected;
   final bool expanded;
@@ -138,18 +193,33 @@ class _DocRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final branch = node.isGroup;
     final link = node.path != null;
+    final accent = Color.lerp(libraryColor, Colors.white, .34)!;
     final color = selected
-        ? libraryColor
-        : branch && depth == 0
+        ? accent
+        : branch
         ? Colors.white
         : workspaceSecondary;
-    final arrow = Icon(
-      expanded ? Icons.keyboard_arrow_down : Icons.chevron_right,
-      size: 18,
-      color: branch && depth == 0 ? libraryColor : workspaceSecondary,
+    final asset = switch ((branch, expanded)) {
+      (false, _) => 'file',
+      (true, true) => 'folder_open',
+      (true, false) => 'folder',
+    };
+    final iconColor = branch ? (expanded ? accent : libraryColor) : color;
+    final icon = SizedBox.square(
+      dimension: 20,
+      child: Center(
+        child: SvgPicture.asset(
+          'assets/icons/objects/$asset.svg',
+          width: branch ? 20 : 16,
+          height: branch ? 20 : 16,
+          excludeFromSemantics: true,
+          colorFilter: ColorFilter.mode(iconColor, BlendMode.srcIn),
+        ),
+      ),
     );
     final buttonStyle = TextButton.styleFrom(
       foregroundColor: color,
+      backgroundColor: selected ? libraryColor.withValues(alpha: .16) : null,
       minimumSize: Size.zero,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       alignment: AlignmentDirectional.centerStart,
@@ -166,69 +236,73 @@ class _DocRow extends StatelessWidget {
       ),
     );
 
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(min(depth, 4) * 12.0, 1, 0, 1),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (branch && link)
-            HintTarget(
-              id: 'doc-group',
-              title: node.text,
-              color: libraryColor,
-              child: SizedBox(
-                width: 30,
-                child: TextButton(
-                  style: buttonStyle,
-                  onPressed: onToggle,
-                  child: Semantics(
-                    expanded: expanded,
-                    label: expanded
-                        ? localized(
-                            language,
-                            'Свернуть раздел ${node.text}',
-                            'Collapse section ${node.text}',
-                          )
-                        : localized(
-                            language,
-                            'Раскрыть раздел ${node.text}',
-                            'Expand section ${node.text}',
-                          ),
-                    child: arrow,
-                  ),
-                ),
-              ),
-            ),
-          Expanded(
-            child: HintTarget(
-              id: link ? 'doc-article' : 'doc-group',
-              title: node.text,
-              color: libraryColor,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (guides.isNotEmpty)
+          CustomPaint(
+            size: Size(guides.length * _TreeGuides.indent, 0),
+            painter: _TreeGuides(guides),
+          ),
+        if (branch && link)
+          HintTarget(
+            id: 'doc-group',
+            title: node.text,
+            color: libraryColor,
+            child: SizedBox(
+              width: 36,
               child: TextButton(
-                onPressed: link ? onOpen : onToggle,
                 style: buttonStyle,
+                onPressed: onToggle,
                 child: Semantics(
-                  selected: selected ? true : null,
-                  expanded: branch && !link ? expanded : null,
-                  child: Row(
-                    spacing: 6,
-                    children: [
-                      if (branch && !link) arrow,
-                      if (!branch)
-                        Icon(
-                          Icons.description_outlined,
-                          size: 14,
-                          color: color,
+                  expanded: expanded,
+                  label: expanded
+                      ? localized(
+                          language,
+                          'Свернуть раздел ${node.text}',
+                          'Collapse section ${node.text}',
+                        )
+                      : localized(
+                          language,
+                          'Раскрыть раздел ${node.text}',
+                          'Expand section ${node.text}',
                         ),
-                      Expanded(child: title),
-                    ],
-                  ),
+                  child: icon,
                 ),
               ),
             ),
           ),
-        ],
-      ),
+        Expanded(
+          child: HintTarget(
+            id: link ? 'doc-article' : 'doc-group',
+            title: node.text,
+            color: libraryColor,
+            child: TextButton(
+              onPressed: link ? onOpen : onToggle,
+              style: buttonStyle,
+              child: Semantics(
+                selected: selected ? true : null,
+                expanded: branch && !link ? expanded : null,
+                child: Row(
+                  spacing: 6,
+                  children: [
+                    if (!branch || !link) icon,
+                    Expanded(child: title),
+                    if (branch && !link)
+                      Icon(
+                        expanded
+                            ? Icons.keyboard_arrow_down
+                            : Icons.chevron_right,
+                        size: 18,
+                        color: workspaceSecondary,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

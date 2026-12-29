@@ -1,1 +1,1 @@
-Opens the settings and commands of the favorite instance. Available to the instance owner.
+Opens the favorite instance’s settings for the owner. Administrative actions are under Commands.

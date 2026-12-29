@@ -1,1 +1,1 @@
-Deletes the link with this instance on the favorite server.
+Removes the peer from your favorite instance after confirmation. Only the owner can do this.

@@ -1,1 +1,1 @@
-Shows the previous page of platforms.
+Shows the previous page of release assets.

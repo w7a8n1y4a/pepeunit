@@ -1,6 +1,8 @@
 # Alerts
 
-The `Alerts` section is available after signing in. A `Notification` is visible only to its recipient. Types, recipients, and sources: [Operations and notifications](/development-pepeunit/mechanics/operations#notifications).
+Open `Alerts` after signing in on your favorite instance. Each recipient has a separate inbox.
+
+See [Operations and notifications](/development-pepeunit/mechanics/operations#notifications) for message types and recipients.
 
 ## List
 
@@ -12,29 +14,81 @@ The time is shown in the time zone from `Account` → `Settings` → `Applicatio
 
 Long lines wrap to fit the screen. Copying a selection preserves the original text without adding line breaks.
 
+### Finding a message you have read
+
+The default view shows unread messages. Opening a message keeps it expanded even when its status changes.
+
+- To find it again after closing it, choose `Filters` → `Status` → `All` or `Read`.
+- `Read all` marks every message for this account on this instance as read, including hidden results and other pages.
+
+### Search and actions
+
+Search respects the selected status and types. Enter a Unit name, a message type such as `UpdateRepo` or part of the summary.
+
+The client searches older pages as needed. Open the message itself to inspect detailed tables and full logs.
+
+| What happened | What to check |
+| --- | --- |
+| Firmware update failed | Select `Open device` and check the tag, release asset and [logs](/user/unit/manage#control-unit) |
+| You received a link proposal | Choose `Open links`, [verify the contract](/user/links#signatures-and-proposals) and decide whether to sign |
+| A peer key changed | The owner can choose `Review instance`. Verify the new fingerprint with the peer owner |
+| Account export completed | Select `Copy key`. The clipboard receives only the 64 characters needed for [import](/user/account#account-transfer) |
+| Account import failed | Open the notification to see a table of repository names and failure reasons |
+
 ## Settings
 
-Open `Account` → `Settings` → `Notifications`. Changes take effect immediately on this device. To send them to your favorite instance, select `Save` at the bottom of the [Settings tab](/user/account#settings).
+Open `Account` → `Settings` → `Notifications`.
 
-Setting | What it means
--- | --
-`Daily summaries` | Receive summaries of errors over the last 24 hours
-`UTC time` | When to send the summaries. Select hours and minutes separately
-`DataPipe` | Receive `DataPipeAlert`: an [alerts](/user/datapipe/datapipe#alerts) rule fired. The rule itself does not change
-`Send a copy to Telegram` | Duplicate notifications to the Telegram bot of the instance
+Changes take effect immediately on this device. To send them to your favorite instance, select `Save` at the bottom of the [Settings tab](/user/account#settings).
 
-`UnitDailySummary` lists only your units with errors. Admins and the owner also receive `InstanceDailyState` for server errors. The server skips each summary if there were no relevant errors in the last 24 hours. You receive operation results regardless of this setting.
+| Setting | What it means |
+| --- | --- |
+| `Daily summaries` | Receive summaries of errors over the last 24 hours |
+| `UTC time` | When to send the summaries. Select hours and minutes separately |
+| `DataPipe` | Receive `DataPipeAlert` when an [alerts](/user/datapipe/datapipe#alerts) rule fires. The rule on the topic stays in place |
+| `Send a copy to Telegram` | Duplicate notifications to the Telegram bot of the instance |
+
+### What daily summaries include
+
+- `UnitDailySummary` lists only your units with errors.
+- Admins and the owner also receive `InstanceDailyState` for server errors.
+
+The server skips each summary if there were no relevant errors in the last 24 hours. You receive operation results regardless of this setting.
 
 ## Message language
 
-On version 1.7, the instance uses the language saved in your profile for new notifications and bot messages. If you have not saved a language, the server uses English. Choose a language under `Account` → `Settings` → `Application` and select `Save`. Existing messages keep their original text. Technical data and log entries may remain in their original language.
+On version 1.7, the instance uses the language saved in your profile for new notifications and bot messages. If you have not saved a language, the server uses English.
+
+Choose a language under `Account` → `Settings` → `Application` and select `Save`.
+
+Existing messages keep their original text. Technical data and log entries may remain in their original language.
 
 ## Telegram
 
-If the instance enables the Telegram bot (`pu_ff_telegram_bot_enable`), go to `Federation` → your favorite instance → `Telegram Bot` and [link your account](/development-pepeunit/mechanics/authentication#telegram). In notification settings, enable `Send a copy to Telegram` and select `Save`. The bot will send copies of notifications, including the [account archive key](/user/account#account-transfer).
+1. If the instance enables the Telegram bot (`pu_ff_telegram_bot_enable`), go to `Federation` → your favorite instance → `Telegram Bot` and [link your account](/development-pepeunit/mechanics/authentication#telegram).
+2. In notification settings, enable `Send a copy to Telegram` and select `Save`.
+
+The bot will send copies of notifications, including the [account archive key](/user/account#account-transfer).
+
+Follow the link from the app to a private chat with the bot and select `Start`. Use `/help` for available actions and `/alerts` for the notification list.
+
+- After account export, the bot sends the key after the word “Key”.
+- If you open the notification through `/alerts`, look for the key in the result row of the table.
+- If the menu expires, run the command again.
+
+### If copies are missing
+
+- Check that you linked the bot of your favorite instance and saved the preferences there.
+- For DataPipe alerts, also check the `DataPipe` switch in your profile and the rule in the topic's YAML.
+- List filters only change what you see.
 
 ## Resource limits
 
-The owner receives `InstanceResourceLimit` when CPU or RAM usage exceeds 90%, or network speed or database size exceeds 90% of its configured limit. For PostgreSQL and ClickHouse, the alert shows the percentage, storage used, and the limit, for example `95.0% (9.50 of 10.00 GiB)`. Network speed is in MiB/s. The server combines all exceeded limits into one alert at most once every 15 minutes.
+The owner receives `InstanceResourceLimit` when CPU or RAM usage exceeds 90%, or network speed or database size exceeds 90% of its configured limit.
+
+- For PostgreSQL and ClickHouse, the alert shows the percentage, storage used, and the limit, for example `95.0% (9.50 of 10.00 GiB)`.
+- Network speed is in MiB/s.
+
+The server combines all exceeded limits into one alert at most once every 15 minutes.
 
 Hide the type through `Filters` → `Notification type`. Usage history and monthly traffic are available in [instance resources](/deployment/instance-settings#resources).

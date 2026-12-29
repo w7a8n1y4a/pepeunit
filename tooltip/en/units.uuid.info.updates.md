@@ -1,1 +1,1 @@
-Shows the commit on the device, the selected firmware version, and the update status.
+Shows the unit’s current tag, selected firmware version and update status.

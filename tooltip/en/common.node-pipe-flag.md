@@ -1,1 +1,1 @@
-Turns DataPipe on or off for this input or output.
+Turns DataPipe collection on or off for this topic.

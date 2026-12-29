@@ -1,1 +1,1 @@
-Save your login, notification preferences, language, and time zone on this device and send them to your favorite instance. Without a favorite instance, settings stay on this device. If sending fails, select Save again.
+Saves settings on this device. If a favorite instance is selected, it also receives your login and notification preferences. Version 1.7 also receives your language and time zone. If sending fails, choose Save again.

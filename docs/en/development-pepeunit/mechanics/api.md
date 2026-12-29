@@ -1,6 +1,11 @@
 # REST API 1.7
 
-Open `/docs` on your instance for Swagger or request `GET /api/v1/openapi.json` for the schema. The REST API starts at `/api/v1`. Paths in the tables are relative to that base. The old `/redoc` and `/docs/oauth2-redirect` pages have been removed. [Development instance Swagger](https://devunit.pepeunit.com/docs)
+The REST base path is `/api/v1`. Paths in the tables below are relative to that base.
+
+- **Interactive API reference.** Open `/docs` on your instance or use [Swagger on the development instance](https://devunit.pepeunit.com/docs).
+- **OpenAPI schema.** Download it with `GET /api/v1/openapi.json`.
+
+Version 1.7 removes the old `/redoc` and `/docs/oauth2-redirect` pages.
 
 ## Requests
 
@@ -13,36 +18,64 @@ Open `/docs` on your instance for Swagger or request `GET /api/v1/openapi.json` 
 | `GET /icons/{uuid}` | Image in `image/png` format |
 | `GET /icons` | Icons by UUID. The `icons` field is an object mapping UUIDs to Base64-encoded PNGs |
 
-To fetch multiple icons in one request, repeat the `uuids` parameter for each icon. Pass 1 to 50 values, counting duplicates. The server returns each matching icon once. If none match, the response is `{"icons":{}}`. An empty list, an invalid UUID or too many values returns `422`.
+### Fetch multiple icons in one request
+
+In `GET /icons`, repeat the `uuids` parameter for each icon. Pass 1 to 50 values, counting duplicates.
+
+- Each matching icon appears once.
+- If none match, the response is `{"icons":{}}`.
+- An empty list, an invalid UUID, or too many values returns `422`.
 
 ```http
 GET /api/v1/icons?uuids=80ef0c14-615e-4e78-b1cf-20443ed282da&uuids=b09de984-512b-46c9-bda2-18e3478388d9 HTTP/1.1
 x-auth-token: <JWT>
 ```
 
+### Version and response format
+
 In 1.7, `GET /api/v1` returns `404`. Read the server version from the `version` field in the `GET /instance` response. This response no longer includes `name`, `description`, or `telegram_bot`.
 
-Use `Content-Type: application/json` for JSON bodies. Lists with `offset` and `limit` return a named array and the total in `count` or `total_count`. `pu_instance_max_pagination_size` caps `limit`. Use the paths as shown in Swagger.
+- Use `Content-Type: application/json` for JSON bodies.
+- Lists with `offset` and `limit` return a named array and the total in `count` or `total_count`.
+- `pu_instance_max_pagination_size` caps `limit`.
+- Use the paths as shown in Swagger.
 
 ## Resources
 
-`/instance` covers the local server, and `/peers` covers its neighbors. `/units` covers the devices and their firmware, environment, state storage, and MQTT topic map. `/unit-io`, `/io-links`, `/data-pipes`, and `/unit-logs` cover inputs and outputs, links, telemetry, and logs. Use `/dashboards` for dashboards and `/repos` for repositories. Version 1.7 removes the `Permissions` section and the `/permissions` route. The server checks [access to each operation](/development-pepeunit/mechanics/permission) based on role, agent type and resource ownership.
+- `/instance` covers the local server, and `/peers` covers its neighbors.
+- `/units` covers the devices and their firmware, environment, state storage, and MQTT topic map.
+- `/unit-io`, `/io-links`, `/data-pipes`, and `/unit-logs` cover inputs and outputs, links, telemetry, and logs.
+- Use `/dashboards` for dashboards and `/repos` for repositories.
+
+Version 1.7 removes the `Permissions` section and the `/permissions` route. The server checks [access to each operation](/development-pepeunit/mechanics/permission) based on role, agent type and resource ownership.
+
+### Units, manifests, and firmware
 
 | Methods | Purpose |
 | --- | --- |
 | `POST /manifests/validate`, `POST /manifests/readme` | After signing in, send `unit.yml` in the multipart `file` field. Validation returns an array of issues. README generation returns Markdown |
 | `GET /units`, `GET /units/overview` | List visible Units with an optional `status` filter, or read status counts for the signed-in user's Units |
-| `POST /units/{uuid}/dashboard` | Create an editable dashboard from an owned Unit's selected manifest when DataPipe is enabled |
-| `POST /dashboards/import` | Create a dashboard from an imported configuration |
 | `GET /units/{uuid}/topics` | Download the `io_topics.yml` map with addresses and QoS |
 | `GET /units/{uuid}/env`, `PATCH /units/{uuid}/env`, `GET /units/{uuid}/env/max-size` | [Unit environment](/developer/files/struct-env-json). The creator edits a `.env` template and the Unit receives the validated file. Older clients can use JSON |
 | `POST /units/{uuid}/firmware/preview` | Preview a version change by branch and tag |
+| `POST /units/{uuid}/firmware/update` | Request an update to the selected firmware version. Use `latest=true` to select the latest published tag |
+
+### Inputs, outputs, and links
+
+| Methods | Purpose |
+| --- | --- |
 | `GET /unit-io/{uuid}/schema` | Read the declaration (`yaml`) and message type (`value_type_yaml`) for a visible topic from the selected version's manifest |
 | `POST /unit-io/{uuid}/messages/validate`, `POST /unit-io/{uuid}/messages` | Check the input contract and publish without writing the stored value |
 | `GET`, `POST /unit-io/{uuid}/signals`, `GET`, `PUT`, `DELETE /unit-io/{uuid}/signals/{signal_uuid}` | Manage an account's saved commands for an input |
 | `PATCH /unit-io/{uuid}/state` | Publish and store the input value |
-| `POST /units/{uuid}/firmware/update` | Request an update to the selected firmware version. Use `latest=true` to select the latest published tag |
 | `POST /io-links/validate`, `POST /io-links` | Check compatibility and create a link. Both bodies contain `output_uuid` and `input_uuid` |
+
+### Dashboards, telemetry, and resources
+
+| Methods | Purpose |
+| --- | --- |
+| `POST /units/{uuid}/dashboard` | Create an editable dashboard from an owned Unit's selected manifest when DataPipe is enabled |
+| `POST /dashboards/import` | Create a dashboard from an imported configuration |
 | `GET /data-pipes/{uuid}/options`, `GET /data-pipes/{uuid}/samples` | Read allowed pipeline modes and stored samples for an IO |
 | `GET /unit-io/{uuid}/resources` | Read usage history for an IO visible to the agent |
 | `GET /instance/resources`, `GET /instance/traffic` | Read resource samples and monthly traffic as `Owner` |
@@ -61,6 +94,38 @@ For both searches, `offset` starts at zero and `limit` ranges from 1 to 50. The 
 
 ## Errors and background operations
 
-Domain errors include an HTTP status, a descriptive `detail` field, and a numeric `error_code`. Resolve the code to a name through that instance's `GET /error-codes`. Request validation errors can return a `detail` array with `loc`, `msg`, and `type`. A successful `204` has an empty body.
+| Response | How to handle it |
+| --- | --- |
+| Operation error | Check the HTTP status, read `detail`, and look up the numeric `error_code` in `GET /error-codes` on this instance |
+| Request validation error | If `detail` is an array, use `loc` for the field, `msg` for the description, and `type` for the error type |
+| Success `204` | The body is empty. Skip JSON decoding |
 
 The results of [background operations](/development-pepeunit/mechanics/operations) appear in `GET /notifications`. `GET /notifications/stream` delivers new events as `text/event-stream`.
+
+## Links and signatures
+
+- For two of your own Units on the same instance, call `POST /io-links/validate` followed by `POST /io-links`.
+- For links that require signatures, start with a proposal.
+- Use `GET /federation/links` to list your connections and proposals.
+
+| Step | Method | Data |
+| --- | --- | --- |
+| Prepare | `POST /federation/links/prepare` | Keep the exact `payload` string. Check both owners, endpoint IDs, and direction before signing |
+| Propose | `POST /federation/links` | The output owner submits `payload` and `signature`. Serializing the JSON again may change the signed bytes |
+| Accept | `POST /federation/links/{uuid}/accept` | The input owner signs the same `payload` string and submits their own `signature` |
+| Redeliver | `POST /federation/links/{uuid}/send` | Resend an existing proposal or acceptance after connectivity returns |
+| Delete | `DELETE /federation/links/{uuid}` | Use the local record UUID. A deleted signed link stops carrying data |
+
+The [Links screen](/user/links) shows both endpoints and the status. [Federation](/development-pepeunit/mechanics/federation) explains how proposals travel between servers.
+
+## Environment, dashboards, and data transfer
+
+| Goal | Request sequence |
+| --- | --- |
+| Edit program settings | `GET /units/{uuid}/env/schema` describes the fields. `PATCH /units/{uuid}/env` accepts `KEY=value` lines as `text/plain`. Follow the [merge rules](/development-pepeunit/mechanics/alg-env) |
+| Move a running Unit | `POST /units/{uuid}/env/override` accepts the complete destination file as `text/plain`. Cancel before delivery with `DELETE` on the same path |
+| Validate DataPipe | `POST /data-pipes/validate` checks a configuration. For validation and saving, upload YAML in the `data` multipart field. Use `GET` and `PUT /data-pipes/{uuid}/config` to read and save it. For history, use `/data-pipes/{uuid}/samples/csv` |
+| Rename a dashboard | Read `GET /dashboards/{uuid}`, change `name`, and send the full document including `revision` and `tiles` via `PUT` on the same path. List entries only have previews. Fetch the latest dashboard on a revision conflict |
+| Transfer user data | Save the body of `POST /account/export` as a file. Read the key from the private notification. Send `file` and `key` as `multipart/form-data` to `POST /account/import` using the recipient's JWT |
+
+Each instance issues its own token and UUIDs. Fetch the Unit list again after import. See [account migration](/roadmap/federation#account-migration) for the contents of the archive and the steps for running Units.

@@ -1,1 +1,1 @@
-Shows that there are no suitable outputs or nodes to choose from. They appear after the Unit's MQTT schema is published.
+No matching topics. Check the input and output declarations in `unit.yml` for the selected unit version.

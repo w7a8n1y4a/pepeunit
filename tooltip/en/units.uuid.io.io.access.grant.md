@@ -1,1 +1,1 @@
-Removes this access permission for the input or output.
+Asks you to confirm revocation. Once confirmed, the selected user or unit loses this grant.

@@ -1,6 +1,39 @@
 [
   { "text": "О проекте", "link": "/introduction" },
   {
+    "text": "Пользователю",
+    "collapsed": false,
+    "items": [
+      { "text": "Начало работы", "link": "/user/start" },
+      { "text": "Аккаунт", "link": "/user/account" },
+      { "text": "Федерация", "link": "/user/network" },
+      { "text": "Связи", "link": "/user/links" },
+      { "text": "Репозитории", "link": "/user/repo" },
+      {
+        "text": "Unit",
+        "collapsed": true,
+        "items": [
+          { "text": "Создание Unit", "link": "/user/unit/create-unit" },
+          { "text": "Запуск Unit на устройстве", "link": "/user/unit/create-physic-unit" },
+          { "text": "Управление Unit", "link": "/user/unit/manage" },
+          { "text": "Входы и выходы", "link": "/user/unit/io" }
+        ]
+      },
+      {
+        "text": "DataPipe",
+        "collapsed": true,
+        "items": [
+          { "text": "Настройка конвейера", "link": "/user/datapipe/datapipe" },
+          { "text": "Примеры", "link": "/user/datapipe/example" },
+          { "text": "Импорт данных", "link": "/user/datapipe/import" }
+        ]
+      },
+      { "text": "Панели", "link": "/user/dashboards" },
+      { "text": "Уведомления", "link": "/user/alerts" },
+      { "text": "Документация, инструменты и сведения о клиенте", "link": "/user/library" }
+    ]
+  },
+  {
     "text": "Развёртывание",
     "collapsed": false,
     "items": [
@@ -29,7 +62,7 @@
         "items": [
           { "text": "Установка Docker и Compose", "link": "/deployment/docker/install-docker" },
           { "text": "Развёртывание", "link": "/deployment/docker/deploy" },
-          { "text": "Бэкапы и Обновление", "link": "/deployment/docker/backup-update" },
+          { "text": "Бэкапы и обновление", "link": "/deployment/docker/backup-update" },
           { "text": "Полезные команды", "link": "/deployment/docker/commands" }
         ]
       },
@@ -49,38 +82,6 @@
     ]
   },
   {
-    "text": "Пользователю",
-    "collapsed": false,
-    "items": [
-      { "text": "Начало работы", "link": "/user/start" },
-      { "text": "Аккаунт", "link": "/user/account" },
-      { "text": "Федерация", "link": "/user/network" },
-      { "text": "Репозитории", "link": "/user/repo" },
-      {
-        "text": "Unit",
-        "collapsed": true,
-        "items": [
-          { "text": "Создание Unit", "link": "/user/unit/create-unit" },
-          { "text": "Запуск Unit на устройстве", "link": "/user/unit/create-physic-unit" },
-          { "text": "Управление Unit", "link": "/user/unit/manage" },
-          { "text": "Входы и выходы", "link": "/user/unit/io" }
-        ]
-      },
-      {
-        "text": "DataPipe",
-        "collapsed": true,
-        "items": [
-          { "text": "Настройка конвейера", "link": "/user/datapipe/datapipe" },
-          { "text": "Примеры", "link": "/user/datapipe/example" },
-          { "text": "Импорт данных", "link": "/user/datapipe/import" }
-        ]
-      },
-      { "text": "Панели", "link": "/user/dashboards" },
-      { "text": "Уведомления", "link": "/user/alerts" },
-      { "text": "Документация, инструменты и сведения о клиенте", "link": "/user/library" }
-    ]
-  },
-  {
     "text": "Разработчику Unit",
     "collapsed": false,
     "items": [
@@ -91,7 +92,7 @@
         "text": "Файлы",
         "collapsed": true,
         "items": [
-          { "text": "Структура GIT репозитория", "link": "/developer/files/struct-git-repo" },
+          { "text": "Структура Git репозитория", "link": "/developer/files/struct-git-repo" },
           { "text": "unit.yml", "link": "/developer/files/struct-unit-yml" },
           { "text": "io_topics.yml", "link": "/developer/files/struct-io-topics-yml" },
           { "text": ".env", "link": "/developer/files/struct-env-json" },
@@ -107,7 +108,9 @@
         "items": [
           { "text": "Библиотеки для Unit", "link": "/developer/libraries/framework" },
           { "text": "Python", "link": "/developer/libraries/python" },
-          { "text": "Rust", "link": "/developer/libraries/rust" }
+          { "text": "Rust", "link": "/developer/libraries/rust" },
+          { "text": "Go", "link": "/developer/libraries/go" },
+          { "text": "ESP-IDF", "link": "/developer/libraries/esp-idf" }
         ]
       },
       {
@@ -133,11 +136,11 @@
         "collapsed": true,
         "items": [
           { "text": "Сущности", "link": "/development-pepeunit/mechanics/entities" },
-          { "text": "Система Ролей", "link": "/development-pepeunit/mechanics/roles" },
+          { "text": "Роли", "link": "/development-pepeunit/mechanics/roles" },
           { "text": "Вход по ключу", "link": "/development-pepeunit/mechanics/authentication" },
-          { "text": "Система Видимости", "link": "/development-pepeunit/mechanics/visibility" },
-          { "text": "Система Доступов", "link": "/development-pepeunit/mechanics/permission" },
-          { "text": "Система Обновлений", "link": "/development-pepeunit/mechanics/update-system" },
+          { "text": "Видимость", "link": "/development-pepeunit/mechanics/visibility" },
+          { "text": "Права доступа", "link": "/development-pepeunit/mechanics/permission" },
+          { "text": "Обновления", "link": "/development-pepeunit/mechanics/update-system" },
           { "text": "Шифрование", "link": "/development-pepeunit/mechanics/cipher" },
           { "text": "Генерация окружения Unit", "link": "/development-pepeunit/mechanics/alg-env" },
           { "text": "Федерация инстансов", "link": "/development-pepeunit/mechanics/federation" },

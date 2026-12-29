@@ -1,1 +1,1 @@
-Opens the peer card to view and change its trust status.
+Opens peer details. The instance owner can change the trust status.

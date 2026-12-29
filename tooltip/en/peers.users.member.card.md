@@ -1,1 +1,1 @@
-Shows the user's login, public key, role and status.
+Shows the user’s login, key fingerprint, role and status.

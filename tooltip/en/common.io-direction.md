@@ -1,1 +1,1 @@
-Show inputs, outputs, or nodes of both types.
+Show inputs, outputs or both topic types.

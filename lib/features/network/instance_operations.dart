@@ -42,8 +42,8 @@ class _InstanceOperationsState extends State<InstanceOperations> {
         localized(language, 'Тесты', 'Tests'),
         localized(
           language,
-          'Запустить интеграционные тесты инстанса.',
-          'Run the instance integration tests.',
+          'Запустить API E2E на этом инстансе. Отчёт придёт в уведомлениях.',
+          'Run API E2E on this instance. Check notifications for the report.',
         ),
         model.runIntegrationTests,
       ),
