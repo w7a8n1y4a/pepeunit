@@ -63,24 +63,26 @@ Sign in and open **Links** from the main menu. Select **Create link**, then choo
 
 ### On one instance
 
-By default, both devices are on the current instance.
+On one instance, start from your own output. If another user owns the input, they need to accept your proposal.
 
 - Search by device name in each column, then select a device to search its topics.
 - Switch **Mine** to **All** to find another user's input.
 
 ### Across instances
 
+You only need a session on your Unit’s instance to propose a link.
+
 1. For a link between instances, select **External**.
-2. Choose **Input** or **Output** for the remote end.
-3. Find a trusted instance by address, name or fingerprint.
-4. To use a remote output, sign in on that instance first. Choose your own output and your input on the current instance.
+2. Under **On another instance**, choose **Input** to send data from your output or **Output** to receive data at your input.
+3. Select your topic on the current instance. On the other side, find a trusted instance by address, name or fingerprint. Instances without a public address are reachable through a gateway.
+4. Choose the remote Unit and topic. They can belong to another user.
 
 ### Approval and compatibility
 
-- For an external link or another user's input, review the contract and sign the proposal.
-- The input owner accepts it under **Links → Filters → Proposals**. This second signature is required even if you own both devices on different instances.
+- The proposer reviews the contract and signs the proposal. Linking two of your own Units on one instance requires no signatures.
+- The other Unit’s owner accepts on their instance under **Links → Filters → Proposals**. If you own both Units on different instances, sign the contract on each instance.
 
-The server checks compatible types, constraints, and units of measurement. If compatibility depends on the value, the client asks for confirmation.
+The server checks types, constraints and units of measurement for compatibility. When linking your own topics directly on one instance, the client asks for confirmation if compatibility depends on the value.
 
 Both topics must be visible. [Link compatibility](/developer/mqtt/struct-topic-messages#link-compatibility).
 

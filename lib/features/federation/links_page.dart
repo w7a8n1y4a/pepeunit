@@ -263,8 +263,8 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
             WorkspaceStatusText(
               label: proposal
                   ? _t(
-                      'Предложение отправлено владельцу входа.',
-                      'Proposal sent to the input owner.',
+                      'Предложение отправлено. Связь ожидает второй подписи.',
+                      'Proposal sent. The link is awaiting a second signature.',
                     )
                   : _t('Связь создана.', 'Link created.'),
               tone: WorkspaceStatusTone.success,

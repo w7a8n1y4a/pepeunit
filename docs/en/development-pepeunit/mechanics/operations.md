@@ -34,7 +34,8 @@ Global operations are under `Federation` → favorite instance → `Manage insta
 | `DataPipeAlert` | Unit creator, match of a [DataPipe rule](/user/datapipe/datapipe#alerts) |
 | `InstanceResourceLimit` | `Owner`, when CPU or RAM usage exceeds 90%, or network speed, PostgreSQL size or ClickHouse size exceeds 90% of its configured limit. Network and database alerts include the current value and limit. The server checks every minute and combines all excesses into one alert at most every 15 minutes |
 | `FirmwareUpdateFailed` | Unit creator, when an automatic update command fails to send or the Unit fails to confirm the version in time |
-| `FederationLink` | The input owner receives a link proposal, and the output owner receives confirmation when the link becomes active |
+| `FederationLink` | The other Unit’s owner receives the `Pending` proposal. The proposer receives `Active` confirmation when the link is activated |
+| `FederationPending` | Only an active `Owner`, when the peer first moves from `New` to `Pending`. Repeated checks and revoking trust do not trigger this notice |
 | `FederationKeyMismatch` | `Owner`, when a peer's key differs from the stored key. At most once an hour per address |
 | Operation types | Initiator of the operation, job status and result |
 

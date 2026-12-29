@@ -46,6 +46,14 @@ class ContractPanel extends StatelessWidget {
         SelectableText(
           '${t('Предложение', 'Proposal')} · ${contract.proposal}',
         ),
+        Text(
+          contract.initiatedByInput
+              ? t('Инициатор — владелец входа', 'Proposed by the input owner')
+              : t(
+                  'Инициатор — владелец выхода',
+                  'Proposed by the output owner',
+                ),
+        ),
         LayoutBuilder(
           builder: (_, bounds) => bounds.maxWidth >= 600
               ? Row(

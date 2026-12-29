@@ -37,7 +37,6 @@ class _UnitConnectionState extends State<UnitConnection> {
   LinkEndpoint? _output, _input;
   String? _failure, _conditionalPath;
   LinkContract? _contract;
-  RemoteOutputProposal? _remoteProposal;
   bool _submitting = false;
 
   bool get _external => _remote != _Remote.none;
@@ -53,7 +52,6 @@ class _UnitConnectionState extends State<UnitConnection> {
     setState(() {
       change();
       _contract = null;
-      _remoteProposal = null;
       _failure = _conditionalPath = null;
     });
   }
@@ -74,11 +72,11 @@ class _UnitConnectionState extends State<UnitConnection> {
           _input != null &&
           _input!.creator != _model.target?.userUuid;
 
-  ContractEnd _destination(LinkEndpoint input) => (
+  ContractEnd _otherEndpoint(LinkEndpoint end) => (
     instance: _peer?.keyHash ?? _model.federationSummary?.keyHash ?? '',
-    unit: input.unit,
-    io: input.io,
-    owner: input.ownerHash,
+    unit: end.unit,
+    io: end.io,
+    owner: end.ownerHash,
   );
 
   Future<void> _submit() async {
@@ -92,31 +90,19 @@ class _UnitConnectionState extends State<UnitConnection> {
     final proposal = _requiresSignature;
     try {
       if (proposal) {
+        final local = _fromPeer ? input : output;
+        final other = _otherEndpoint(_fromPeer ? output : input);
         final preview = _contract;
         if (preview == null) {
-          if (_fromPeer) {
-            _remoteProposal = await _model.prepareRemoteOutput(
-              _peer!,
-              unit: output.unit,
-              output: output.io,
-              inputUnit: input.unit,
-              input: input.io,
-            );
-            _contract = _remoteProposal!.contract;
-          } else {
-            _contract = await _model.prepareContract(
-              output.unit,
-              output.io,
-              _destination(input),
-            );
-          }
+          _contract = await _model.prepareContract(
+            local.unit,
+            local.io,
+            other,
+            fromInput: _fromPeer,
+          );
           return;
         }
-        if (_fromPeer) {
-          await _model.proposeRemoteOutput(_peer!, _remoteProposal!);
-        } else {
-          await _model.proposeConnection(preview, _destination(input));
-        }
+        await _model.proposeConnection(preview, other);
       } else {
         if (_conditionalPath == null) {
           final result = await _model.checkLinkCompatibility(
@@ -165,7 +151,7 @@ class _UnitConnectionState extends State<UnitConnection> {
                 _model.trustedInstances.any(
                   (p) => p.uuid == _peer?.uuid && p.keyHash == _peer?.keyHash,
                 ) &&
-                (!_fromPeer || _model.outputSession(_peer!) != null));
+                (!_fromPeer || _input!.creator == _model.target?.userUuid));
     return PopScope(
       canPop: !_submitting,
       child: Column(
@@ -211,10 +197,15 @@ class _UnitConnectionState extends State<UnitConnection> {
             ),
             if (preview != null) ...[
               Text(
-                _t(
-                  'Проверьте топики и отпечатки перед подписью. Связь заработает после подтверждения владельцем входа.',
-                  'Check the topics and fingerprints before signing. The link becomes active when the input owner accepts.',
-                ),
+                _fromPeer
+                    ? _t(
+                        'Проверьте топики и отпечатки перед подписью. Связь заработает после подтверждения владельцем выхода.',
+                        'Check the topics and fingerprints before signing. The link becomes active when the output owner accepts.',
+                      )
+                    : _t(
+                        'Проверьте топики и отпечатки перед подписью. Связь заработает после подтверждения владельцем входа.',
+                        'Check the topics and fingerprints before signing. The link becomes active when the input owner accepts.',
+                      ),
               ),
               ContractPanel(contract: preview, language: _language),
             ],
@@ -396,7 +387,6 @@ class _UnitConnectionState extends State<UnitConnection> {
             ),
             if (remote && peer == null)
               LinkInstancePicker(
-                input: input,
                 onSelect: (value) => _edit(() => _peer = value),
               )
             else if (endpoint != null)

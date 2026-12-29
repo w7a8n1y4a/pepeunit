@@ -122,14 +122,17 @@ extension FederationApi on PepeunitApi {
 
   Future<LinkContract> prepareContract(
     String token,
-    String output,
-    ContractEnd input,
-  ) async {
+    String localIo,
+    ContractEnd other, {
+    bool fromInput = false,
+  }) async {
     final response = await _send(
       'POST',
       '$_links/prepare',
       token: token,
-      body: {'output_uuid': output, 'input': input.toJson()},
+      body: fromInput
+          ? {'input_uuid': localIo, 'output': other.toJson()}
+          : {'output_uuid': localIo, 'input': other.toJson()},
     );
     return LinkContract.parse(_object(response)['payload']! as String);
   }

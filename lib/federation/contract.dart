@@ -29,12 +29,21 @@ extension ContractEndFields on ContractEnd {
 /// Only a proposal with the two expected endpoints can be signed. Keep the
 /// original UTF-8 bytes, including whitespace, throughout the approval flow.
 class LinkContract {
-  LinkContract._(this.payload, this.proposal, this.output, this.input);
+  LinkContract._(
+    this.payload,
+    this.proposal,
+    this.output,
+    this.input,
+    this.initiatedByInput,
+  );
 
   final String payload, proposal;
   final ContractEnd output, input;
+  final bool initiatedByInput;
 
   bool get external => output.instance != input.instance;
+  ContractEnd get proposer => initiatedByInput ? input : output;
+  ContractEnd get recipient => initiatedByInput ? output : input;
 
   factory LinkContract.parse(String payload) {
     if (utf8.encode(payload).length > 4096) throw invalidContract;
@@ -52,9 +61,13 @@ class LinkContract {
       return id;
     }
 
-    if (value is! Map ||
-        value.length != 3 ||
-        value['proposal_uuid'] is! String) {
+    if (value is! Map || value['proposal_uuid'] is! String) {
+      throw invalidContract;
+    }
+    // Output proposals retain the original three-field wire format.
+    final fromInput = value.containsKey('initiator');
+    if (value.length != (fromInput ? 4 : 3) ||
+        fromInput && value['initiator'] != 'Input') {
       throw invalidContract;
     }
     ContractEnd endpoint(Object? entry) {
@@ -86,8 +99,10 @@ class LinkContract {
       uuid(value['proposal_uuid'] as String),
       endpoint(value['output']),
       endpoint(value['input']),
+      fromInput,
     );
-    if (!result.external && result.output.owner == result.input.owner) {
+    if (!result.external &&
+        (fromInput || result.output.owner == result.input.owner)) {
       throw invalidContract;
     }
     return result;
@@ -100,7 +115,7 @@ class LinkContract {
   }
 
   Future<String> sign(Identity signer, {required bool accepting}) async {
-    if (signer.hashPublicKey != (accepting ? input : output).owner) {
+    if (signer.hashPublicKey != (accepting ? recipient : proposer).owner) {
       throw invalidContract;
     }
     final bytes = inFlutterTestRunner
@@ -129,9 +144,7 @@ class Connection {
       inputUnit = json['input_unit_uuid']! as String,
       contract = json['payload'] is String
           ? LinkContract.parse(json['payload']! as String)
-          : null,
-      _outputKey = json['output_public_key'] as String?,
-      _signature = json['output_signature'] as String? {
+          : null {
     if (external != (json['type'] == 'External') ||
         pending && contract == null) {
       throw invalidContract;
@@ -146,40 +159,61 @@ class Connection {
         throw invalidContract;
       }
     }
+    final (sender, receiver) = contract?.initiatedByInput == true
+        ? ('input', 'output')
+        : ('output', 'input');
+    // Pending proposals carry only the initiator's proof. Empty or absent
+    // fields on the other side are equivalent across the two wire formats.
+    _proof = switch ((
+      json['${sender}_public_key'],
+      json['${sender}_signature'],
+      json['${receiver}_public_key'],
+      json['${receiver}_signature'],
+    )) {
+      (String key, String signature, null || '', null || '') => (
+        key: key,
+        signature: signature,
+      ),
+      _ => null,
+    };
   }
 
   final String uuid, output, input, outputUnit, inputUnit, status;
   final String? outputUnitName, inputUnitName, outputTopicName, inputTopicName;
-  final String? direction, error, _outputKey, _signature;
+  final String? direction, error;
+  late final ({String key, String signature})? _proof;
   final LinkContract? contract;
 
   bool get incoming => direction == 'Input';
   bool get pending => status == 'Pending';
   bool get external => contract?.external == true;
-  bool get canAccept => contract != null && incoming && pending;
-  bool get canSend => external && (incoming != pending);
+  bool get _initiatedHere => contract?.initiatedByInput == incoming;
+  bool get canAccept => contract != null && pending && !_initiatedHere;
+  bool get canSend =>
+      external &&
+      (pending ? _initiatedHere : status == 'Active' && !_initiatedHere);
 
   void verifyProposal(String instanceHash, String ownerHash) {
     final c = contract;
+    final proof = _proof;
     if (!canAccept ||
         c == null ||
-        c.input.instance != instanceHash ||
-        c.input.owner != ownerHash ||
-        _outputKey == null ||
-        _signature == null) {
+        c.recipient.instance != instanceHash ||
+        c.recipient.owner != ownerHash ||
+        proof == null) {
       throw invalidContract;
     }
     final Uint8List key;
     final Uint8List signature;
     try {
-      key = base64Decode(_outputKey);
-      signature = base64Decode(_signature);
+      key = base64Decode(proof.key);
+      signature = base64Decode(proof.signature);
     } on FormatException {
       throw invalidContract;
     }
     if (key.length != Identity.params.publicKeyBytes ||
         signature.length != Identity.params.signatureBytes ||
-        publicKeyHashHex(key) != c.output.owner ||
+        publicKeyHashHex(key) != c.proposer.owner ||
         !MlDsa.verify(
           key,
           utf8.encode(c.payload),

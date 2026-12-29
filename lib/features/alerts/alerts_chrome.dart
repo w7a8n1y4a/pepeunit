@@ -48,6 +48,11 @@ String noticeTypeLabel(String language, String type) => switch (type) {
     'Ключ инстанса изменился',
     'Instance key changed',
   ),
+  'FederationPending' => localized(
+    language,
+    'Обнаружен новый инстанс',
+    'New instance detected',
+  ),
   'FederationLink' => localized(language, 'Связь UnitIO', 'UnitIO link'),
   'FirmwareUpdateFailed' => localized(
     language,
@@ -127,6 +132,7 @@ String noticeIcon(String type) {
       return 'assets/icons/objects/rorschach.svg';
     case 'ScanAllPeers':
       return 'assets/icons/sections/instances.svg';
+    case 'FederationPending':
     case 'ScanPeer':
       return 'assets/icons/objects/instance.svg';
     case 'UpdateAllRepos':

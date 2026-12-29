@@ -274,7 +274,7 @@ class AppModel extends _SessionState
     var checkedProfile = false;
     try {
       final client = _clientFor(current.url);
-      await _ensureTargetSession(current, client);
+      final user = await _ensureTargetSession(current, client);
       if (!active()) return;
       final token = _token;
       final portrait = await _fetchPortrait(current.url, token);
@@ -298,9 +298,13 @@ class AppModel extends _SessionState
       current.telegram = effective.telegram;
       _notifySoon();
       if (!federationApiAvailable) known = _loadPortraits(knownUrls, active);
-      currentIcon = _loadPortraitIcon(current.url, active);
-      unawaited(_learnErrorCodes(client, token));
       final profile = _profileSync;
+      currentIcon = _loadTargetIcons(
+        current,
+        profile == null ? user : null,
+        active,
+      );
+      unawaited(_learnErrorCodes(client, token));
       if (profile != null &&
           profile.atSignIn &&
           !profile.started &&
@@ -579,7 +583,7 @@ abstract class _SessionState extends ChangeNotifier {
   Future<void> _pending = Future<void>.value();
   var _targetEpoch = 0;
   var _accountEpoch = 0;
-  ({int epoch, Future<void> ready})? _sessionRefresh;
+  ({int epoch, Future<DirectoryUser?> ready})? _sessionRefresh;
   var _disposed = false;
   var _notifyScheduled = false;
 
@@ -816,11 +820,11 @@ abstract class _SessionState extends ChangeNotifier {
     return created;
   }
 
-  Future<void> _ensureTargetSession(
+  Future<DirectoryUser?> _ensureTargetSession(
     InstanceRecord record,
     PepeunitApi client,
   ) async {
-    if (!vault.hasKey) return;
+    if (!vault.hasKey) return null;
     final epoch = _targetEpoch;
     if (_sessionRefresh case (epoch: final activeEpoch, :final ready)
         when epoch == activeEpoch) {
@@ -829,13 +833,13 @@ abstract class _SessionState extends ChangeNotifier {
     final ready = _validateOrOpenSession(record, client);
     _sessionRefresh = (epoch: epoch, ready: ready);
     try {
-      await ready;
+      return await ready;
     } finally {
       if (_sessionRefresh?.ready == ready) _sessionRefresh = null;
     }
   }
 
-  Future<void> _validateOrOpenSession(
+  Future<DirectoryUser?> _validateOrOpenSession(
     InstanceRecord record,
     PepeunitApi client,
   ) async {
@@ -852,20 +856,21 @@ abstract class _SessionState extends ChangeNotifier {
     if (record.signedIn && token != null && userUuid != null) {
       try {
         final user = await client.user(token, userUuid);
-        if (sameSession()) record.role = user.role;
-        return;
+        if (!sameSession()) return null;
+        record.role = user.role;
+        return user;
       } on ApiException catch (error) {
-        if (!sameSession()) return;
+        if (!sameSession()) return null;
         if (error.status != 401 && error.status != 403) rethrow;
         record.token = null;
         record.role = null;
       }
     }
     final identity = Identity.fromParts(publicKey, vault.secretKey!);
-    await _open(record, client, identity);
+    return _open(record, client, identity);
   }
 
-  Future<void> _open(
+  Future<DirectoryUser> _open(
     InstanceRecord record,
     PepeunitApi client,
     Identity identity,
@@ -884,6 +889,7 @@ abstract class _SessionState extends ChangeNotifier {
     record.token = session.token;
     record.userUuid = session.uuid;
     record.role = session.role;
+    return session.user;
   }
 
   Future<void> _loadPortraits(
@@ -938,10 +944,15 @@ abstract class _SessionState extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadPortraitIcon(String url, bool Function() active) async {
+  Future<void> _loadPortraitIcon(
+    String url,
+    bool Function() active, {
+    String? avatar,
+  }) async {
     final portrait = portraitOf(url);
-    if (portrait == null || portrait.image != null) return;
-    await _fillIcons(url: url, uuids: [portrait.iconUuid], active: active);
+    final icon = portrait?.image == null ? portrait?.iconUuid : null;
+    if (icon == null && avatar == null) return;
+    await _fillIcons(url: url, uuids: [icon, avatar], active: active);
   }
 
   String _keepUrl(String raw) {

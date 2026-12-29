@@ -32,32 +32,46 @@ For incompatible types, choose another pair or change the declarations in the [m
 
 Both instances need version 1.7, federation enabled and [mutual trust](/user/network#instance-federation).
 
+To propose a link, you only need a session on the instance that hosts your Unit. Federation lets you find another owner’s input or output. A remote instance without a public address needs a working route through a gateway.
+
 Open `Links` → `Create link` → `External`. Under `On another instance`, choose the remote end.
 
-- **Input**. Select your local output. Find a trusted instance by address or fingerprint, then select the recipient's Unit and input. You can propose a link to another account owner.
-- **Output**. Select your own remote output and your own local input. The remote instance needs an address and an existing session for the same key.
+| On another instance | On the current instance | Example |
+| --- | --- | --- |
+| `Input` | Choose your output | You offer to send readings from your sensor to someone else’s controller |
+| `Output` | Choose your input | You request readings from someone else’s sensor for your controller |
 
-If you have no session there, make that instance your favorite, wait for sign-in and switch back. Choosing the output in the form leaves your favorite unchanged.
+In the remote topic column, find the trusted instance by address or fingerprint. Select the Unit and its topic. Your favorite instance stays the same.
 
 If an instance is missing, refresh the federation summary and check the trust status. If the fingerprint changed, contact the instance owner and wait until the new key is verified before signing.
 
 ## Signatures and proposals
 
-The output owner signs first. Forwarding starts once the input owner has reviewed and signed the contract.
+The person proposing the link signs first. The other owner approves it on the instance that hosts their Unit. Readings always flow from output to input.
+
+### Sending a proposal
+
+1. Select `Review proposal`. Check the proposer, both instance and owner fingerprints, and the Unit and topic IDs.
+2. Verify the other owner’s fingerprint with them directly. You can [copy your fingerprint from your profile](/user/account#overview).
+3. Select `Sign and send`. While the status is `Awaiting signature`, the link does not forward data.
+
+### Accepting a proposal
+
+1. On your Unit’s instance, choose `Open links` in the [notification](/user/alerts) or select `Links` → `Filters` → `Proposals`.
+2. Choose `Review and accept`. Check the proposer, the direction and both endpoints of the contract. Decline any proposal you do not recognize.
+3. Select `Sign and accept`. The client verifies the proposer’s signature and key fingerprint, then signs the same contract with your key.
+
+If you own both Units on different instances, switch to the other instance and approve the proposal there with the same key.
 
 ### For the output owner
 
-1. As the output owner, choose `Review proposal`. Check both instances, the owner fingerprints and the Unit and topic IDs in the contract.
-2. Verify the recipient's fingerprint with them directly. You can [copy your fingerprint from your profile](/user/account#overview).
-3. Select `Sign and send`. While the status is `Awaiting signature`, the link does not forward data.
+On a single instance, you always propose the link to the other owner. For an external link, the input owner can also send you a request. Before accepting it, check what data your Unit will share.
+
+Select `Refresh`. Once the link is `Active`, send a safe new test value from the output.
 
 ### For the input owner
 
-1. As the input owner, switch to the receiving instance. Choose `Open links` in the [notification](/user/alerts) or select `Links` → `Filters` → `Proposals`.
-2. Choose `Review and accept`. Verify the direction and both ends of the contract, then select `Sign and accept`. Decline any proposal you do not recognize.
-3. Select `Refresh`. Once the link is `Active`, send a safe new test value from the device and check it at the input.
-
-If you own both Units on different instances, complete both signing steps yourself.
+On a single instance, wait for the output owner’s proposal. For an external link, you can request data yourself. After activation, check that the input receives the test value from the intended output in the expected units.
 
 ## Checking and removing links
 
@@ -65,12 +79,14 @@ Search the list by device name. Under `Filters`, choose `All`, `Internal`, `Exte
 
 - If you only see IDs, select `Show device and topic`.
 - You can open `Contract` for a signed link.
-
 - **Inactive**. Check that federation is enabled and the peer is still trusted. For an active link with no messages, check device connectivity, output publication and the input schema.
 
 ### Resending if one side lacks confirmation
 
-Once communication resumes, use `Resend` when available. The output owner resends a pending proposal and the input owner resends a signed contract.
+Once the instances reconnect, use `Resend`. Button availability depends on the link status and who signed first.
+
+- `Pending` — the proposer resends the proposal.
+- `Active` — the owner who accepted the proposal resends the signed contract.
 
 This action does not replay old readings.
 

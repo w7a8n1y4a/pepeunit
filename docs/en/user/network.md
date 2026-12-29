@@ -27,7 +27,7 @@ To sign in to a federation member, open its row, choose `Open by address` and th
 Saving an address, choosing a favorite and establishing trust between servers are separate actions.
 
 - An address and a key suffice for ordinary sign-in.
-- [External links](/user/links#external-link) also require mutual trust.
+- [External links](/user/links#external-link) require mutual trust. Sign in on your Unit’s instance to propose a link from your input or output. You can choose the remote topic through federation even when the peer has no public address.
 
 ## Instance card
 

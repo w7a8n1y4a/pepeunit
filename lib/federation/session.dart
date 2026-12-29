@@ -1,26 +1,5 @@
 part of '../app_model.dart';
 
-typedef _OutputSessions = ({
-  int epoch,
-  String publicKey,
-  String inputKey,
-  InstanceRecord input,
-  String inputToken,
-  String inputUser,
-  String outputKey,
-  InstanceRecord output,
-  String outputToken,
-  String outputUser,
-});
-
-/// A reviewed proposal can only be sent with the two sessions that prepared it.
-class RemoteOutputProposal {
-  const RemoteOutputProposal._(this.contract, this._sessions);
-
-  final LinkContract contract;
-  final _OutputSessions _sessions;
-}
-
 extension FederationSession on AppModel {
   bool get federationEnabled =>
       signedIn &&
@@ -52,159 +31,6 @@ extension FederationSession on AppModel {
 
   PeerHead? peerById(String uuid) =>
       federationPeers.where((p) => p.uuid == uuid).firstOrNull;
-
-  /// Selecting an output never opens a session or changes the active instance.
-  InstanceRecord? outputSession(PeerHead peer) {
-    if (_disposed ||
-        !federationEnabled ||
-        !vault.hasKey ||
-        target?.userUuid?.isNotEmpty != true ||
-        !isFingerprint(federationSummary!.keyHash) ||
-        !peer.trusted ||
-        !isFingerprint(peer.keyHash) ||
-        peer.keyHash == federationSummary!.keyHash) {
-      return null;
-    }
-    final url = _canonicalHostedUrl(peer.url);
-    if (url == null || url == target!.url) return null;
-    final session = vault.recordFor(url);
-    if (session == null ||
-        !session.signedIn ||
-        session.userUuid?.isNotEmpty != true) {
-      return null;
-    }
-    final current = peerById(peer.uuid);
-    if (current == null ||
-        !current.trusted ||
-        current.keyHash != peer.keyHash ||
-        current.url != peer.url) {
-      return null;
-    }
-    final portrait = current.portrait ?? portraitOf(url);
-    if (portrait != null &&
-        (portrait.federation == false ||
-            portrait.version.isNotEmpty &&
-                !portrait.version.startsWith('1.7.'))) {
-      return null;
-    }
-    return session;
-  }
-
-  _OutputSessions _outputSessions(PeerHead peer) {
-    final output = outputSession(peer);
-    if (output == null) throw invalidContract;
-    final input = target!;
-    return (
-      epoch: _targetEpoch,
-      publicKey: vault.publicKey!,
-      inputKey: federationSummary!.keyHash,
-      input: input,
-      inputToken: input.token!,
-      inputUser: input.userUuid!,
-      outputKey: peer.keyHash,
-      output: output,
-      outputToken: output.token!,
-      outputUser: output.userUuid!,
-    );
-  }
-
-  Future<PepeunitApi> _outputApi(_OutputSessions sessions) async {
-    final client = _clientFor(sessions.output.url);
-    final summary = await client.federationSummary(sessions.outputToken);
-    if (!summary.enabled || summary.keyHash != sessions.outputKey) {
-      throw invalidContract;
-    }
-    return client;
-  }
-
-  Future<({int count, List<Unit> units})> outputUnits(
-    PeerHead peer, {
-    required String search,
-    required int offset,
-    required int limit,
-  }) async {
-    final sessions = _outputSessions(peer);
-    final client = await _outputApi(sessions);
-    if (sessions != _outputSessions(peer)) throw invalidContract;
-    final cap = (portraitOf(sessions.output.url) ?? peer.portrait)?.pagination;
-    final result = await client.units(
-      token: sessions.outputToken,
-      creatorUuid: sessions.outputUser,
-      ioTypes: const ['Output'],
-      search: search,
-      offset: offset,
-      limit: cap != null && cap > 0 && limit > cap ? cap : limit,
-    );
-    if (sessions != _outputSessions(peer) ||
-        result.units.any(
-          (unit) =>
-              unit.creatorUuid != sessions.outputUser ||
-              unit.ios.any(
-                (io) =>
-                    io.type != 'Output' ||
-                    io.unitUuid != unit.uuid ||
-                    io.creatorUuid != sessions.outputUser,
-              ),
-        )) {
-      throw invalidContract;
-    }
-    return result;
-  }
-
-  Future<RemoteOutputProposal> prepareRemoteOutput(
-    PeerHead peer, {
-    required String unit,
-    required String output,
-    required String inputUnit,
-    required String input,
-  }) async {
-    final sessions = _outputSessions(peer);
-    final owner = _contractSigner(external: true).hashPublicKey;
-    final topic = await _api.readUnitIo(sessions.inputToken, input);
-    if (sessions != _outputSessions(peer) ||
-        !topic.input ||
-        topic.uuid != input ||
-        topic.unitUuid != inputUnit ||
-        topic.creatorUuid != sessions.inputUser) {
-      throw invalidContract;
-    }
-    final destination = (
-      instance: sessions.inputKey,
-      unit: inputUnit,
-      io: input,
-      owner: owner,
-    );
-    // The output server checks its trust in the input server on both POSTs.
-    final client = await _outputApi(sessions);
-    if (sessions != _outputSessions(peer)) throw invalidContract;
-    final contract = await client.prepareContract(
-      sessions.outputToken,
-      output,
-      destination,
-    );
-    if (sessions != _outputSessions(peer)) throw invalidContract;
-    contract.checkEndpoints((
-      instance: sessions.outputKey,
-      unit: unit,
-      io: output,
-      owner: owner,
-    ), destination);
-    return RemoteOutputProposal._(contract, sessions);
-  }
-
-  Future<void> proposeRemoteOutput(
-    PeerHead peer,
-    RemoteOutputProposal proposal,
-  ) async {
-    final sessions = _outputSessions(peer);
-    if (proposal._sessions != sessions) throw invalidContract;
-    final signer = _contractSigner(external: true);
-    final contract = proposal.contract;
-    final signature = await contract.sign(signer, accepting: false);
-    if (sessions != _outputSessions(peer)) throw invalidContract;
-    await _clientFor(sessions.output.url)
-        .proposeConnection(sessions.outputToken, contract.payload, signature);
-  }
 
   Future<void> moderatePeer(
     PeerHead peer,
@@ -282,95 +108,122 @@ extension FederationSession on AppModel {
     search: search,
   );
 
-  Identity _contractSigner({required bool external}) {
+  /// Both directions use the current account and its own instance, even
+  /// when the selected peer is only reachable through a gateway.
+  (Identity, void Function()) _contractSession(ContractEnd other) {
     if (!vault.hasKey || !federationApiAvailable || federationSummary == null) {
       throw const LocalFailure(
         'Для подписи войдите по ключу и обновите сведения об инстансе.',
         'Sign in with a key and refresh the instance details before signing.',
       );
     }
-    if (external && !federationEnabled) throw invalidContract;
-    return Identity.fromParts(vault.publicKey!, vault.secretKey!);
+    final current = _signedTarget();
+    final token = _token;
+    final user = current.userUuid;
+    final epoch = _targetEpoch;
+    final key = vault.publicKey!;
+    final instance = federationSummary!.keyHash;
+    void check() {
+      if (!_activeEpoch(epoch) ||
+          !_sameSession(current, token) ||
+          target?.userUuid != user ||
+          !vault.hasKey ||
+          vault.publicKey != key ||
+          federationSummary?.keyHash != instance ||
+          !federationApiAvailable) {
+        throw invalidContract;
+      }
+      if (other.instance != instance &&
+          (!federationEnabled ||
+              !trustedInstances.any((p) => p.keyHash == other.instance) ||
+              !isFingerprint(other.owner))) {
+        throw invalidContract;
+      }
+    }
+
+    check();
+    return (Identity.fromParts(key, vault.secretKey!), check);
   }
 
-  /// The server resolves the owner of another local user's input. A remote
-  /// peer supplied its owner fingerprint when listing the unit's topics.
-  ContractEnd _selectedInput(ContractEnd input, String? resolvedOwner) {
-    if (input.instance == federationSummary?.keyHash) {
-      if (input.owner.isNotEmpty) return input;
-      return (
-        instance: input.instance,
-        unit: input.unit,
-        io: input.io,
-        owner: resolvedOwner ?? '',
-      );
-    }
-    if (!trustedInstances.any((p) => p.keyHash == input.instance) ||
-        !isFingerprint(input.owner)) {
-      throw invalidContract;
-    }
-    return input;
+  /// Only another local user's input can have an unresolved owner.
+  ContractEnd _recipient(ContractEnd selected, LinkContract contract) {
+    if (selected.owner.isNotEmpty || contract.external) return selected;
+    return (
+      instance: selected.instance,
+      unit: selected.unit,
+      io: selected.io,
+      owner: contract.input.owner,
+    );
   }
 
   Future<LinkContract> prepareContract(
     String unit,
-    String output,
-    ContractEnd input,
-  ) async {
-    final signer = _contractSigner(
-      external: input.instance != federationSummary?.keyHash,
-    );
-    final endpoint = (
+    String localIo,
+    ContractEnd other, {
+    bool fromInput = false,
+  }) async {
+    final (signer, check) = _contractSession(other);
+    final local = (
       instance: federationSummary!.keyHash,
       owner: signer.hashPublicKey,
       unit: unit,
-      io: output,
+      io: localIo,
     );
+    if (fromInput && other.instance == local.instance) throw invalidContract;
     final contract = await _api.prepareContract(
       _token,
-      output,
-      _selectedInput(input, null),
+      localIo,
+      other,
+      fromInput: fromInput,
     );
+    check();
+    if (contract.initiatedByInput != fromInput) throw invalidContract;
+    final recipient = _recipient(other, contract);
     contract.checkEndpoints(
-      endpoint,
-      _selectedInput(input, contract.input.owner),
+      fromInput ? recipient : local,
+      fromInput ? local : recipient,
     );
     return contract;
   }
 
   Future<void> proposeConnection(
     LinkContract contract,
-    ContractEnd input,
+    ContractEnd other,
   ) async {
-    final signer = _contractSigner(external: contract.external);
-    final token = _token;
-    final url = target?.url;
-    final signature = await contract.sign(signer, accepting: false);
-    if (token != _token ||
-        target?.url != url ||
-        contract.output.instance != federationSummary?.keyHash ||
-        contract.input != _selectedInput(input, contract.input.owner)) {
+    final (signer, check) = _contractSession(other);
+    if (contract.proposer.instance != federationSummary!.keyHash ||
+        contract.recipient != _recipient(other, contract)) {
       throw invalidContract;
     }
-    await _api.proposeConnection(token, contract.payload, signature);
+    final signature = await contract.sign(signer, accepting: false);
+    check();
+    await _api.proposeConnection(_token, contract.payload, signature);
   }
 
   Future<void> acceptConnection(Connection link) async {
-    final signer = _contractSigner(external: link.external);
-    final token = _token;
-    final url = target?.url;
+    final contract = link.contract;
+    if (contract == null) throw invalidContract;
+    final (signer, check) = _contractSession(contract.proposer);
     link.verifyProposal(federationSummary!.keyHash, signer.hashPublicKey);
-    final signature = await link.contract!.sign(signer, accepting: true);
-    if (token != _token ||
-        target?.url != url ||
-        link.external && !federationEnabled) {
-      throw invalidContract;
-    }
-    await _api.acceptConnection(token, link.uuid, signature);
+    final signature = await contract.sign(signer, accepting: true);
+    check();
+    await _api.acceptConnection(_token, link.uuid, signature);
   }
 
-  Future<void> sendConnection(Connection link) =>
-      _api.sendConnection(_token, link.uuid);
+  Future<void> sendConnection(Connection link) async {
+    final token = _token;
+    final contract = link.contract;
+    if (!link.canSend || contract == null || !federationEnabled) {
+      throw invalidContract;
+    }
+    final local = link.pending ? contract.proposer : contract.recipient;
+    final peer = link.pending ? contract.recipient : contract.proposer;
+    if (local.instance != federationSummary!.keyHash ||
+        !trustedInstances.any((p) => p.keyHash == peer.instance)) {
+      throw invalidContract;
+    }
+    await _api.sendConnection(token, link.uuid);
+  }
 
   Future<void> removeConnection(Connection link) => link.contract != null
       ? _api.deleteConnection(_token, link.uuid)

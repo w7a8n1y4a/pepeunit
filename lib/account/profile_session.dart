@@ -123,6 +123,28 @@ mixin _ProfileSession on _SessionState {
   String _problem(String host, Object error) =>
       '$host: ${describeFailure('$error', vault.language)}';
 
+  // Registration and restored sessions already read the current user. Fill
+  // only a missing avatar, keeping local settings and any edits made meanwhile.
+  Future<void> _loadTargetIcons(
+    InstanceRecord current,
+    DirectoryUser? user,
+    bool Function() active,
+  ) async {
+    final avatar = vault.iconPng == null ? user?.iconUuid : null;
+    final token = current.token;
+    await _loadPortraitIcon(current.url, active, avatar: avatar);
+    if (avatar == null ||
+        !active() ||
+        !identical(current, target) ||
+        current.token != token ||
+        current.userUuid != user?.uuid ||
+        vault.iconPng != null) {
+      return;
+    }
+    final bytes = cachedIcon(avatar);
+    if (bytes != null && pngSize(bytes) != null) await setIcon(bytes);
+  }
+
   Future<void> _restoreProfile(
     _ProfileSync profile,
     InstanceRecord record,

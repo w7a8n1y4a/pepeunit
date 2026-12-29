@@ -78,7 +78,8 @@ mixin _NoticeSession on _SessionState, _PeerDirectory {
         'unread' => false,
         _ => null,
       },
-      types: types,
+      // Older 1.7 servers may reject new type names even for an unfiltered list.
+      types: types.length == noticeTypes.length ? null : types,
     );
   }
 

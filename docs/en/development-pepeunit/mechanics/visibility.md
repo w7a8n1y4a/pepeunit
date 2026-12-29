@@ -60,8 +60,11 @@ Anna has a sensor with a `temperature` output. Boris wants to use its readings a
 
 On server 1.7, Boris can find the sensor and its IO direction. Search results do not expose measurement history, sensor secrets, or permission to send commands to the sensor.
 
-1. Anna selects the output, specifies the controller input, and signs the proposal.
-2. Boris checks both endpoints and accepts it.
-3. New messages arrive at that input.
+| Where the Units are | Who proposes | Who approves |
+| --- | --- | --- |
+| On one instance | Anna selects her output and the input on Boris’s controller | Boris |
+| On different instances with mutual trust | Anna can send the same proposal. Boris can also start from his input, find Anna’s sensor through federation and select `temperature` | The other Unit’s owner on their instance |
+
+If Boris signs first, he only needs a session on the controller’s instance to send the proposal. Anna reviews and signs it on the sensor’s instance. In either case, new readings flow from Anna’s sensor to the input on Boris’s controller.
 
 Each owner keeps access to their own Unit's history. Either side can stop delivery from [Links](/user/links).

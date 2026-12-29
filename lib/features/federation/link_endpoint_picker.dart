@@ -23,13 +23,8 @@ typedef LinkEndpoint = ({
 });
 
 class LinkInstancePicker extends StatefulWidget {
-  const LinkInstancePicker({
-    required this.input,
-    required this.onSelect,
-    super.key,
-  });
+  const LinkInstancePicker({required this.onSelect, super.key});
 
-  final bool input;
   final ValueChanged<PeerHead> onSelect;
 
   @override
@@ -58,56 +53,31 @@ class _LinkInstancePickerState extends State<LinkInstancePicker> {
           value: _search,
           onChanged: (value) => setState(() => _search = value),
         ),
-        if (!widget.input)
-          Text(
-            t(
-              'Выберите инстанс, на котором вы вошли по ключу и владеете выходом.',
-              'Choose an instance where you signed in with your key and own the output.',
-            ),
-            style: const TextStyle(color: workspaceSecondary),
-          ),
         if (peers.isEmpty)
           Text(
             _search.trim().isEmpty
                 ? t('Нет доверенных инстансов.', 'No trusted instances.')
                 : t('Инстансы не найдены.', 'No instances found.'),
           ),
-        for (final peer in peers) _peer(model, peer, t),
+        for (final peer in peers) _peer(peer),
       ],
     );
   }
 
-  Widget _peer(
-    AppModel model,
-    PeerHead peer,
-    String Function(String, String) t,
-  ) {
-    final enabled = widget.input || model.outputSession(peer) != null;
+  Widget _peer(PeerHead peer) {
     final label = peer.portrait?.name;
+    final subtitle = [
+      if (label != null && label.isNotEmpty) label,
+      if (!peer.local) shortFingerprint(peer.keyHash),
+    ].join(' · ');
     return ListTile(
       key: ValueKey('link-peer:${peer.uuid}'),
       contentPadding: const EdgeInsets.symmetric(horizontal: 6),
       leading: const Icon(Icons.dns_outlined, size: 20),
       title: Text(peer.label),
-      subtitle: Text(
-        [
-          if (label != null && label.isNotEmpty) label,
-          if (!peer.local) shortFingerprint(peer.keyHash),
-          if (!enabled)
-            peer.local
-                ? t('Нет адреса для входа', 'No sign-in address')
-                : t(
-                    'Нужна сессия на этом инстансе с включённой федерацией',
-                    'Sign in on this instance with federation enabled',
-                  ),
-        ].join(' · '),
-      ),
-      enabled: enabled,
-      trailing: Icon(
-        enabled ? Icons.chevron_right : Icons.lock_outline,
-        size: 18,
-      ),
-      onTap: enabled ? () => widget.onSelect(peer) : null,
+      subtitle: subtitle.isEmpty ? null : Text(subtitle),
+      trailing: const Icon(Icons.chevron_right, size: 18),
+      onTap: () => widget.onSelect(peer),
     );
   }
 }
@@ -158,7 +128,7 @@ class _LinkEndpointPickerState extends State<LinkEndpointPicker>
     final peer = widget.peer;
     final unit = _unit;
     if (unit != null) {
-      if (peer != null && widget.input) {
+      if (peer != null) {
         final page = await model.peerTopics(peer.uuid, unit.uuid);
         if (page.topics.isNotEmpty && !isFingerprint(page.owner)) {
           throw invalidContract;
@@ -185,7 +155,7 @@ class _LinkEndpointPickerState extends State<LinkEndpointPicker>
       };
     }
     final query = _search.trim();
-    if (peer != null && widget.input) {
+    if (peer != null) {
       final result = await model.peerUnits(peer.uuid, query, offset);
       return () {
         _count = result.count;
@@ -200,21 +170,14 @@ class _LinkEndpointPickerState extends State<LinkEndpointPicker>
         ];
       };
     }
-    final page = peer == null
-        ? await model.listUnits(
-            offset: offset,
-            limit: model.peerSearchLimit,
-            query: UnitQuery()
-              ..text = query
-              ..owner = _mine ? 'mine' : 'all',
-            ioTypes: [_direction],
-          )
-        : await model.outputUnits(
-            peer,
-            search: query,
-            offset: offset,
-            limit: model.peerSearchLimit,
-          );
+    final page = await model.listUnits(
+      offset: offset,
+      limit: model.peerSearchLimit,
+      query: UnitQuery()
+        ..text = query
+        ..owner = _mine ? 'mine' : 'all',
+      ioTypes: [_direction],
+    );
     return () {
       _count = page.count;
       _units = [
@@ -245,7 +208,7 @@ class _LinkEndpointPickerState extends State<LinkEndpointPicker>
       _topics = unit == null ? const [] : _matching(unit.ios);
       failure = null;
     });
-    if (unit == null || _pagedTopics || widget.peer != null && widget.input) {
+    if (unit == null || _pagedTopics || widget.peer != null) {
       _previous.clear();
       retune();
     }

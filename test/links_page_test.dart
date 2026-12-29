@@ -84,6 +84,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(tester.getTopRight(remove).dx, lessThan(width));
+        expect(
+          tester.getTopLeft(find.text('Активна').first).dx,
+          tester.getTopLeft(find.text('Ожидает подписи')).dx,
+        );
         expect(tester.getCenter(filters).dy, tester.getCenter(next).dy);
         expect(tester.getCenter(refresh).dy, tester.getCenter(next).dy);
         if (width >= 390) {

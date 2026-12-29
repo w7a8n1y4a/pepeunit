@@ -7,6 +7,8 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/alerts/notice.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
@@ -17,6 +19,7 @@ import 'package:pepeunit_client/features/alerts/alerts_chrome.dart';
 import 'package:pepeunit_client/features/alerts/alerts_page.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
+import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/main.dart';
 
 import 'support/local_account.dart';
@@ -51,10 +54,112 @@ void main() {
       'InstanceDailyState',
       'InstanceResourceLimit',
       'FederationKeyMismatch',
+      'FederationPending',
       ...noticeTypesForRole('Admin').skip(1),
       'RebootInstance',
     ]);
     expect(noticeTypesForRole(null), noticeTypesForRole('User'));
+  });
+
+  test('unfiltered requests omit new type names on older servers', () async {
+    const type = 'FederationPending';
+    final requests = <Uri>[];
+    final client = MockClient((request) async {
+      requests.add(request.url);
+      return http.Response('{"notifications":[],"total_count":0}', 200);
+    });
+    final model = AppModel(store: MemoryVaultStore(), client: client);
+    addTearDown(model.dispose);
+    await model.load();
+    useLocalAccount(model.vault);
+    final target = InstanceRecord(
+      url: devInstanceUrl,
+      token: 't',
+      role: 'Owner',
+      active: true,
+    );
+    model.vault.instances.add(target);
+    for (final version in ['1.6.0', '1.7.0']) {
+      model.portraits[target.url] = InstancePortrait(
+        url: target.url,
+        version: version,
+      );
+      await model.listNotices(offset: 0, limit: 10);
+      expect(
+        requests.last.queryParametersAll['type'] ?? [],
+        isNot(contains(type)),
+      );
+      expect(model.noticeQuery.types.contains(type), version == '1.7.0');
+    }
+    expect(requests.last.queryParameters, isNot(contains('type')));
+    for (final role in ['Admin', 'User']) {
+      target.role = role;
+      expect(model.toggleNoticeType(type), isFalse);
+      await model.listNotices(offset: 0, limit: 10);
+      expect(model.noticeQuery.types, isNot(contains(type)));
+      expect(
+        requests.last.queryParametersAll['type'] ?? [],
+        isNot(contains(type)),
+      );
+    }
+
+    target.role = 'Owner';
+    model.noticeQuery
+      ..tuned = true
+      ..types.clear();
+    expect((await model.listNotices(offset: 0, limit: 10)).items, isEmpty);
+    expect(requests, hasLength(4));
+    expect(model.toggleNoticeType(type), isTrue);
+    await model.listNotices(offset: 0, limit: 10);
+    expect(requests.last.queryParametersAll['type'], [type]);
+  });
+
+  testWidgets('a newly detected instance is an owner notice without actions', (
+    tester,
+  ) async {
+    const type = 'FederationPending';
+    const summary = 'A new instance is awaiting approval';
+    const table = '| Instance | example.test |';
+    final frame = jsonEncode({
+      'uuid': 'new-instance',
+      'type': type,
+      'small_text': summary,
+      'table_text': table,
+    });
+    final notice = SseBuffer().add('data: $frame\n\n').single;
+    final api = _NoticeApi(notice: notice);
+    final model = await _signedIn(api);
+    addTearDown(model.dispose);
+    model.target!.role = 'Owner';
+    model.portraits[devInstanceUrl] = const InstancePortrait(
+      url: devInstanceUrl,
+      version: '1.7.0',
+    );
+    final platform = tester.binding.platformDispatcher;
+    platform.defaultRouteNameTestValue = '/alerts';
+    addTearDown(platform.clearDefaultRouteNameTestValue);
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+    expect(api.requests.last.types, isNull);
+    expect(model.noticeQuery.accepts(notice), isTrue);
+    expect(find.text('Обнаружен новый инстанс'), findsOneWidget);
+    expect(find.text(summary), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('notice:new-instance')));
+    await tester.pumpAndSettle();
+    expect(api.marked, ['new-instance']);
+    expect(find.text(table), findsOneWidget);
+    expect(find.text('Проверить инстанс'), findsNothing);
+    expect(find.text('Открыть связи'), findsNothing);
+    await model.setLanguage('en');
+    await tester.pumpAndSettle();
+    expect(find.text('New instance detected'), findsOneWidget);
+    expect(find.text(table), findsOneWidget);
+    expect(model.toggleNoticeType(type), isTrue);
+    await tester.pumpAndSettle();
+    expect(api.requests.last.types, isNot(contains(type)));
+    expect(model.noticeQuery.accepts(notice), isFalse);
   });
 
   test(

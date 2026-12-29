@@ -23,13 +23,15 @@ mixin _AccountsApi on _ApiTransport {
     return _object(response)['token']! as String;
   }
 
-  Future<({String role, String uuid})> user(String token, String uuid) async {
-    final response = await _send('GET', '/users/$uuid', token: token);
-    final json = _object(response);
-    return (
-      role: json['role'] as String? ?? 'User',
-      uuid: json['uuid']! as String,
-    );
+  Future<DirectoryUser> user(String token, String uuid) async {
+    final user = await readDirectoryUser(token, uuid);
+    if (user.uuid != uuid) {
+      throw ApiException.local(
+        'Инстанс вернул профиль другого пользователя.',
+        'The instance returned a different user profile.',
+      );
+    }
+    return user;
   }
 
   Future<String> verificationLink(String token) async {

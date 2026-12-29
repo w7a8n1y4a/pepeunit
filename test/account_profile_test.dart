@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pepeunit_client/account/alerts.dart';
 import 'package:pepeunit_client/account/icon_file.dart';
 import 'package:pepeunit_client/account/identity.dart';
@@ -135,6 +137,102 @@ void main() {
     expect(restored.alerts.telegram, isTrue);
     expect(restored.alerts.time, AlertPrefs.defaultTime);
   });
+
+  test('registration and saved sessions fill only a missing avatar', () async {
+    const origin = 'http://192.0.2.1:8080';
+    final png = _png(192, 192);
+    final store = MemoryVaultStore()..vault.timeZone = '180';
+    final requests = <http.Request>[];
+    final token = 'h.${base64Url.encode(utf8.encode('{"uuid":"user"}'))}.s';
+    var registered = false;
+    AppModel client() => AppModel(
+      store: store,
+      hostedUrl: () async => origin,
+      iconDisk: () async => null,
+      client: MockClient((request) async {
+        requests.add(request);
+        final path = request.url.path;
+        if (path == '$apiV1Path/users') registered = true;
+        if (path == '$apiV1Path/auth/challenge' && !registered) {
+          return http.Response('{"error_code":933100}', 422);
+        }
+        if (path == '$apiV1Path/icons/avatar') {
+          return http.Response.bytes(png, 200);
+        }
+        final data = switch (path) {
+          '$apiV1Path/auth/challenge' => {'challenge': 'challenge'},
+          '$apiV1Path/auth/token' => {'token': token},
+          '$apiV1Path/users/user' => {
+            'uuid': 'user',
+            'role': 'Owner',
+            'icon_uuid': 'avatar',
+            'language': 'en',
+            'time_zone': 0,
+            'login': 'remote',
+          },
+          instancePath => {'version': '1.7.0', 'image_bin': 'AQID'},
+          '$apiV1Path/peers' => {'peers': [], 'total_count': 0},
+          _ => <String, Object?>{},
+        };
+        return http.Response(jsonEncode(data), 200);
+      }),
+    );
+    await http.runWithClient(() async {
+      for (final first in [true, false]) {
+        requests.clear();
+        store.vault.iconPng = null;
+        final model = client();
+        addTearDown(model.dispose);
+        await model.load();
+        if (first) await model.adoptIdentity(Identity.generate());
+        expect(model.networkFailure, isNull);
+        expect(model.target?.ownsInstance, isTrue);
+        expect(model.vault.iconPng, base64.encode(png));
+        expect(store.vault.iconPng, model.vault.iconPng);
+        expect(store.vault.login, isEmpty);
+        expect(store.vault.language, 'ru');
+        expect(store.vault.timeZone, '180');
+        final paths = requests.map((r) => r.url.path);
+        expect(paths.contains('$apiV1Path/users'), first);
+        expect(paths.where((p) => p == '$apiV1Path/users/user'), hasLength(1));
+        expect(paths, isNot(contains('$apiV1Path/notifications/settings')));
+        final icon = requests.singleWhere(
+          (r) => r.url.path == '$apiV1Path/icons/avatar',
+        );
+        expect(icon.url.origin, origin);
+        expect(icon.headers['x-auth-token'], token);
+      }
+    }, () => MockClient((_) async => http.Response('', 403)));
+  });
+
+  for (final signOut in [false, true]) {
+    final action = signOut ? 'sign-out' : 'a local edit';
+    test('a late avatar download is ignored after $action', () async {
+      final api = _PendingAvatarApi();
+      final store = MemoryVaultStore();
+      final model = AppModel(
+        store: store,
+        hostedUrl: () async => null,
+        iconDisk: () async => null,
+        api: (_) => api,
+      );
+      addTearDown(model.dispose);
+      await model.load();
+      await model.adoptIdentity(Identity.generate());
+      final selecting = model.selectTarget(_favorite);
+      await api.started.future.timeout(const Duration(seconds: 5));
+      final local = _png(192, 192);
+      if (signOut) {
+        await model.signOut();
+      } else {
+        await model.setIcon(local);
+      }
+      api.download.complete(_png(64, 64));
+      await selecting;
+      expect(model.vault.iconPng, signOut ? isNull : base64.encode(local));
+      expect(store.vault.iconPng, model.vault.iconPng);
+    });
+  }
 
   test('profile send hits the favorite once, then waits a minute', () async {
     final api = _ProfileApi();
@@ -1202,9 +1300,8 @@ class _ProfileApi extends PepeunitApi {
   }
 
   @override
-  Future<({String role, String uuid})> user(String token, String uuid) async {
-    return (role: 'User', uuid: uuid);
-  }
+  Future<DirectoryUser> user(String token, String uuid) async =>
+      DirectoryUser.fromJson({'role': 'User', 'uuid': uuid});
 
   @override
   Future<void> updateLogin(
@@ -1258,6 +1355,21 @@ class _ProfileApi extends PepeunitApi {
   ) async {
     alerts.add(patch);
     if (alertsError case final error?) throw error;
+  }
+}
+
+class _PendingAvatarApi extends _LoginProfileApi {
+  final started = Completer<void>();
+  final download = Completer<Uint8List>();
+
+  @override
+  Future<DirectoryUser> user(String token, String uuid) async =>
+      DirectoryUser.fromJson({'uuid': uuid, 'icon_uuid': 'avatar'});
+
+  @override
+  Future<Uint8List> icon(String token, String uuid) {
+    started.complete();
+    return download.future;
   }
 }
 

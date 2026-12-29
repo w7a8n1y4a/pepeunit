@@ -127,16 +127,14 @@ class NetworkDirectoryTable extends StatelessWidget {
                             spacing: 4,
                             children: [
                               title,
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [detail, status],
+                              WorkspaceTableDetails(
+                                detail: detail,
+                                status: status,
                               ),
                             ],
                           ),
                         ),
-                        if (open != null) _arrow,
+                        if (open != null) _arrow else const SizedBox(width: 18),
                       ],
                     ),
                   ),

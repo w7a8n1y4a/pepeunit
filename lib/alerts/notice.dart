@@ -7,6 +7,7 @@ const noticeTypes = <String>[
   'InstanceDailyState',
   'InstanceResourceLimit',
   'FederationKeyMismatch',
+  'FederationPending',
   'UnitDailySummary',
   'DataPipeAlert',
   'FederationLink',
@@ -22,7 +23,7 @@ const noticeTypes = <String>[
   'RebootInstance',
 ];
 
-/// Commands an Admin starts. Owner passes the same check on the backend.
+/// Notifications available to both administrators and the owner.
 const _staffTypes = <String>{
   'InstanceDailyState',
   'IntegrationTests',
@@ -35,14 +36,15 @@ const _staffTypes = <String>{
 const _ownerTypes = <String>{
   'InstanceResourceLimit',
   'FederationKeyMismatch',
+  'FederationPending',
   'RebootInstance',
 };
 
 /// Types this role can receive.
 ///
 /// A plain user gets summaries, data-pipe alerts, firmware failures and their
-/// own repository updates. Admin adds the instance commands. Owner adds reboot
-/// and resource limits.
+/// own repository updates. Admin adds the instance commands. Owner adds
+/// peer trust notices, reboot and resource limits.
 List<String> noticeTypesForRole(String? role, {bool federation = true}) {
   final staff = role == 'Admin' || role == 'Owner';
   final owner = role == 'Owner';
@@ -52,6 +54,7 @@ List<String> noticeTypesForRole(String? role, {bool federation = true}) {
           !const {
             'FederationLink',
             'FederationKeyMismatch',
+            'FederationPending',
             'ExportAccount',
             'ImportAccount',
           }.contains(type))

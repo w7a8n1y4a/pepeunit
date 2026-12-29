@@ -11,6 +11,7 @@ import 'package:pepeunit_client/features/federation/federation_directory.dart';
 import 'package:pepeunit_client/features/federation/peer_page.dart';
 import 'package:pepeunit_client/features/federation/peer_search.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
+import 'package:pepeunit_client/features/network/network_instances_table.dart';
 import 'package:pepeunit_client/features/network/network_search_page.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
@@ -73,13 +74,17 @@ Widget _directory(FederationFixture fixture) {
   );
 }
 
+Future<void> _loadFont() async {
+  final font = FontLoader('OpenGost Type B')
+    ..addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf'));
+  await font.load();
+}
+
 void main() {
   testWidgets(
     'moderation uses regular OpenGost for addresses and table headings',
     (tester) async {
-      final font = FontLoader('OpenGost Type B')
-        ..addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf'));
-      await font.load();
+      await _loadFont();
       final fixture = FederationFixture(role: 'Admin');
       final peer = _peer('neighbor', 'Trust', 10);
       fixture.model.vault.language = 'ru';
@@ -118,6 +123,85 @@ void main() {
           expect(paragraph.didExceedMaxLines, isFalse, reason: label);
         }
         expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'compact peer columns stay aligned across counts and missing fields',
+    (tester) async {
+      await _loadFont();
+      final fixture = FederationFixture(role: 'Admin');
+      PeerHead peer(int count, String version) {
+        final url = 'https://site-$count.example';
+        return PeerHead(
+          uuid: '$count',
+          url: url,
+          trust: 'Trust',
+          collectionStatus: count == 1 ? 'Error' : 'Success',
+          portrait: InstancePortrait(
+            url: url,
+            version: version,
+            repos: count,
+            units: count,
+            datapipe: version.isEmpty ? null : true,
+          ),
+        );
+      }
+
+      final rows = [
+        NetworkInstanceRow.fromPeer(peer(1, '1.7.0')),
+        NetworkInstanceRow.fromPeer(peer(123456, '1.12.10')),
+        NetworkInstanceRow.fromPeer(peer(23, '')),
+        for (var i = 2; i < 16; i++)
+          NetworkInstanceRow.fromPeer(peer(i, '1.7.1')),
+      ];
+      Finder field(int id, Pattern text) => find.descendant(
+        of: _key('peer:$id'),
+        matching: find.textContaining(text),
+      );
+      double x(int id, Pattern text) => tester.getTopLeft(field(id, text)).dx;
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      for (final language in ['ru', 'en']) {
+        final ru = language == 'ru';
+        await tester.pumpWidget(
+          AppScope(
+            model: fixture.model,
+            child: MaterialApp(
+              theme: ThemeData(fontFamily: 'OpenGost Type B'),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: NetworkInstancesTable(
+                    language: language,
+                    rows: rows,
+                    order: const NetworkInstanceOrder.federation(),
+                    onSort: (_) {},
+                    federation: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        for (final width in [294.0, 320.0, 390.0, 580.0]) {
+          await tester.binding.setSurfaceSize(Size(width, 800));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(_key('network-horizontal-scrollbar'), findsNothing);
+          expect(x(1, '1.7.0'), x(123456, '1.12.10'));
+          final enabled = RegExp(r'^T$');
+          expect(x(1, enabled), x(123456, enabled));
+          for (final prefix in [ru ? 'Репо' : 'Repos', ru ? 'Апп' : 'Units']) {
+            for (final count in [23, 123456]) {
+              expect(x(count, prefix), x(1, prefix));
+            }
+            expect(
+              tester.getCenter(field(123456, prefix)).dy,
+              tester.getCenter(field(123456, '1.12.10')).dy,
+              reason: '$prefix at $width',
+            );
+          }
+        }
       }
     },
   );
@@ -447,7 +531,8 @@ void main() {
   ) async {
     final fixture = FederationFixture();
     final slow = Completer<Object?>();
-    fixture.replies['POST /federation/$peerId/search-units'] = (_) => slow.future;
+    fixture.replies['POST /federation/$peerId/search-units'] = (_) =>
+        slow.future;
     await tester.pumpWidget(fixture.screen(const PeerPage(uuid: peerId)));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Units'));

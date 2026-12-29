@@ -346,8 +346,13 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
               _Column.users: 60 * scale,
             }
           : {for (final column in columns) column: width(column)};
-      Widget rowAt(int index) =>
-          _row(peers[index], widths, stacked ? null : rowHeight);
+      final itemHeight = stacked ? null : rowHeight;
+      Widget rowAt(int index) => _row(
+        peers[index],
+        widths,
+        itemHeight,
+        shortUnits: tableWidth < 360 * scale,
+      );
       Widget table = SizedBox(
         width: tableWidth,
         child: DefaultTextStyle.merge(
@@ -384,7 +389,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
                     controller: _vertical,
                     primary: false,
                     padding: EdgeInsets.zero,
-                    itemExtent: rowHeight,
+                    itemExtent: itemHeight,
                     itemCount: peers.length,
                     itemBuilder: (context, index) => rowAt(index),
                   ),
@@ -525,8 +530,9 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   Widget _row(
     NetworkInstanceRow row,
     Map<_Column, double> widths,
-    double? height,
-  ) {
+    double? height, {
+    required bool shortUnits,
+  }) {
     final stacked = height == null;
     final language = widget.language;
     final peer = row.peer;
@@ -669,7 +675,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
             onTap: open,
             excludeFromSemantics: true,
             child: stacked
-                ? _stackedRow(values, row, cell, widths[_Column.domain]! < 146)
+                ? _stackedRow(values, row, cell, shortUnits)
                 : values,
           ),
         ),
@@ -687,17 +693,19 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     Widget primary,
     NetworkInstanceRow row,
     Widget Function(_Column) cell,
-    bool narrow,
+    bool shortUnits,
   ) {
     String t(String ru, String en) => localized(widget.language, ru, en);
-    final units = narrow ? t('Апп.', 'Units') : t('Аппараты', 'Units');
-    final details = [
-      if (row.available != null) cell(_Column.up),
-      if (row.version != null) cell(_Column.version),
-      if (row.data.flags.isNotEmpty) cell(_Column.flags),
-      if (row.data.repositories case final count?)
-        Text("${t('Репо', 'Repos')} $count"),
-      if (row.data.devices case final count?) Text('$units $count'),
+    Widget? count(String label, num? value) =>
+        value == null ? null : Text('$label $value');
+    final units = shortUnits ? t('Апп.', 'Units') : t('Аппараты', 'Units');
+    // Reserve each column's share even if a peer omitted its value.
+    final details = <(int, Widget?)>[
+      (16, row.available == null ? null : cell(_Column.up)),
+      (13, row.version == null ? null : cell(_Column.version)),
+      (17, row.data.flags.isEmpty ? null : cell(_Column.flags)),
+      (shortUnits ? 28 : 24, count(t('Репо', 'Repos'), row.data.repositories)),
+      (shortUnits ? 26 : 30, count(units, row.data.devices)),
     ];
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -706,16 +714,25 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
         spacing: 6,
         children: [
           primary,
-          if (details.isNotEmpty)
+          if (details.any((entry) => entry.$2 != null))
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: DefaultTextStyle.merge(
-                style: const TextStyle(fontSize: 14, color: workspaceSecondary),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  alignment: WrapAlignment.spaceBetween,
-                  children: details,
+                style: const TextStyle(
+                  fontSize: 14,
+                  letterSpacing: 0,
+                  color: workspaceSecondary,
+                ),
+                child: Row(
+                  spacing: 3,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (flex, child) in details)
+                      Expanded(
+                        flex: flex,
+                        child: child ?? const SizedBox.shrink(),
+                      ),
+                  ],
                 ),
               ),
             ),

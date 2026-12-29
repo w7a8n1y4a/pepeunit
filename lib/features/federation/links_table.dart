@@ -76,14 +76,12 @@ class LinksTable extends StatelessWidget {
                       spacing: 8,
                       children: [
                         Expanded(
-                          child: Wrap(
-                            spacing: 12,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [type, status],
+                          child: WorkspaceTableDetails(
+                            detail: type,
+                            status: status,
                           ),
                         ),
-                        actions,
+                        SizedBox(width: actionWidth, child: actions),
                       ],
                     ),
                   ],

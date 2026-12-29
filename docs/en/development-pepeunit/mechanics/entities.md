@@ -68,6 +68,10 @@ Authorization uses the agent type from the token and checks the role for a `User
 | `Peer.uuid` and `instance_key_hash` | Use the local peer UUID for REST requests to your server. Use the fingerprint to verify server identity |
 | `proposal_uuid` | Connects both sides of one signed proposal. Its lifecycle uses `Pending`, `Active`, and `Deleted` |
 
-A signed link can have just one local endpoint. The instance fingerprint and remote IO UUID identify the other side.
+For an external link, each instance stores its own local endpoint. The contract identifies each endpoint by instance and owner fingerprints, Unit UUID and IO UUID.
+
+- `direction` in a signed link record identifies the current owner’s side, `Input` or `Output`.
+- `"initiator":"Input"` in `payload` means the input owner signed first. An omitted `initiator` means the output owner signed first.
+- Messages always flow from `Output` to `Input`.
 
 A `Deleted` link is hidden. Redelivery of an old proposal must not activate it again.

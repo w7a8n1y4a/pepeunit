@@ -105,16 +105,49 @@ The results of [background operations](/development-pepeunit/mechanics/operation
 ## Links and signatures
 
 - For two of your own Units on the same instance, call `POST /io-links/validate` followed by `POST /io-links`.
-- For links that require signatures, start with a proposal.
+- On one instance, the output owner proposes a link to another owner. Across instances, either endpoint owner can propose. Each owner calls their own instance with its user JWT.
 - Use `GET /federation/links` to list your connections and proposals.
+
+### Preparing the contract
+
+Choose one of two request shapes for `POST /federation/links/prepare`. The local UUID identifies a `UnitIO` topic on your Unit.
+
+| Proposer | Request body fields | Fields in the returned `payload` string |
+| --- | --- | --- |
+| Output owner | `output_uuid` and the `input` object | `proposal_uuid`, `output` and `input`. The `initiator` field is absent |
+| Input owner, external links only | `input_uuid` and the `output` object | The same three fields plus `"initiator":"Input"` |
+
+This example requests a remote output from a local input. Replace the sample UUIDs and key fingerprints.
+
+```json
+{
+  "input_uuid": "97371761-a316-4dae-a0a5-e376152ef14f",
+  "output": {
+    "instance_key_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "unit_uuid": "f27e4443-3102-4c87-8ccf-376d145e977b",
+    "unit_io_uuid": "4b36af68-1a76-4f06-91f9-2b98728874d9",
+    "owner_key_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+}
+```
+
+The `output` and `input` objects share the same format. Take `instance_key_hash` from the trusted peer’s card. Call `POST /federation/{uuid}/list-unit-io` for the selected `unit_uuid` and use the returned `owner_key_hash` and topic UUID. This works without a public peer address or a session on the peer.
+
+### Signing and accepting
+
+Check the proposer, owners, instances and both topics. Both owners sign the original UTF-8 bytes of the `payload` string with ML-DSA-87. Serializing the JSON again may change those bytes. Encode the signature in Base64.
 
 | Step | Method | Data |
 | --- | --- | --- |
-| Prepare | `POST /federation/links/prepare` | Keep the exact `payload` string. Check both owners, endpoint IDs, and direction before signing |
-| Propose | `POST /federation/links` | The output owner submits `payload` and `signature`. Serializing the JSON again may change the signed bytes |
-| Accept | `POST /federation/links/{uuid}/accept` | The input owner signs the same `payload` string and submits their own `signature` |
-| Redeliver | `POST /federation/links/{uuid}/send` | Resend an existing proposal or acceptance after connectivity returns |
+| Propose | `POST /federation/links` | The proposer submits `payload` and `signature` |
+| Accept | `POST /federation/links/{uuid}/accept` | The other owner verifies the proposer’s signature and sends their own `signature` |
+| Redeliver | `POST /federation/links/{uuid}/send` | External links only. The proposer can resend a `Pending` proposal. The accepting owner can resend confirmation for an `Active` link |
 | Delete | `DELETE /federation/links/{uuid}` | Use the local record UUID. A deleted signed link stops carrying data |
+
+Use the local link `uuid` in the request path. To verify a proposal from `GET /federation/links`, select the key and signature for the proposing side. The key fingerprint must match that side’s `owner_key_hash` in `payload`.
+
+- Output proposal — `output_public_key` and `output_signature`.
+- Input proposal — `input_public_key` and `input_signature`.
 
 The [Links screen](/user/links) shows both endpoints and the status. [Federation](/development-pepeunit/mechanics/federation) explains how proposals travel between servers.
 

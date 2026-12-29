@@ -1650,8 +1650,8 @@ class _DirectoryApi extends PepeunitApi {
   final String role;
 
   @override
-  Future<({String role, String uuid})> user(String token, String uuid) async =>
-      (role: role, uuid: uuid);
+  Future<DirectoryUser> user(String token, String uuid) async =>
+      DirectoryUser.fromJson({'role': role, 'uuid': uuid});
 
   final VoidCallback? onTests;
 
@@ -1789,8 +1789,8 @@ class _QuietApi extends _DirectoryApi {
   }) => peers(offset: offset, limit: limit ?? 100);
 
   @override
-  Future<({String role, String uuid})> user(String token, String uuid) async {
-    return (role: 'Owner', uuid: uuid);
+  Future<DirectoryUser> user(String token, String uuid) async {
+    return DirectoryUser.fromJson({'role': 'Owner', 'uuid': uuid});
   }
 }
 
@@ -1819,7 +1819,7 @@ class _SessionApi extends PepeunitApi {
   }
 
   @override
-  Future<({String role, String uuid})> user(String token, String uuid) async {
-    return (role: 'User', uuid: uuid);
+  Future<DirectoryUser> user(String token, String uuid) async {
+    return DirectoryUser.fromJson({'role': 'User', 'uuid': uuid});
   }
 }

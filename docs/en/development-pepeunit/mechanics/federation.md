@@ -79,6 +79,21 @@ The three RPCs are defined in `federation.proto`. Other names refer to commands 
 
 A direct session lives in process memory. The `Peer` record, trust decision, and stored details survive a restart. A known peer can therefore appear temporarily disconnected.
 
+### Negotiating an external link
+
+The client searches for a remote Unit and its topics through the current instance. Only a session on the current instance is needed. The proposer selects their output or input, reviews `payload` and signs it. The other owner accepts on their instance. Trusted instances without a direct connection can communicate through a gateway.
+
+The `stage` field in `NegotiateUnitIOLink` determines which fields the message carries. Each proposal has a matching acceptance stage.
+
+| Proposer | Proposal | Acceptance |
+| --- | --- | --- |
+| Output owner | `Proposal` with `output_declaration` and `contract` | `Contract` with `proposal_uuid`, `input_signature` and `input_public_key` |
+| Input owner | `InputProposal` with `input_declaration` and `contract` | `OutputContract` with `proposal_uuid`, `output_signature`, `output_public_key` and `output_declaration` |
+
+For `InputProposal`, the `contract.payload` string includes `"initiator":"Input"`. The output owner’s server checks the input declaration against its own output. On acceptance it returns the output declaration for the input side to verify. `Proposal` keeps the original `payload` format without `initiator`.
+
+The servers verify the source, owner key fingerprints, signatures over the same `payload` string and the selected topics. Acceptance refers to an existing `proposal_uuid`. Redelivering an acceptance cannot restore a deleted link. Data always flows from `Output` to `Input`.
+
 ## Troubleshooting
 
 1. Check whether each server is `Global` or `Local`. For a public address, verify HTTPS and HTTP/2 at the outer and inner proxy. A local instance initiates the connection to its gateway.

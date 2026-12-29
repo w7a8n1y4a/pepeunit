@@ -4,18 +4,16 @@ import 'package:flutter/foundation.dart';
 
 import '../account/identity.dart';
 import '../api/pepeunit_api.dart';
+import 'directory_user.dart';
 import 'test_env_stub.dart' if (dart.library.io) 'test_env_io.dart';
 
 class InstanceSession {
-  const InstanceSession({
-    required this.token,
-    required this.uuid,
-    required this.role,
-  });
+  const InstanceSession({required this.token, required this.user});
 
   final String token;
-  final String uuid;
-  final String role;
+  final DirectoryUser user;
+  String get uuid => user.uuid;
+  String get role => user.role;
 }
 
 /// Registers the key on the instance when it is not there yet, then signs
@@ -36,7 +34,7 @@ Future<InstanceSession> openSession(PepeunitApi api, Identity identity) async {
   final token = await api.auth(challenge, signature);
   final uuid = jwtUuid(token);
   final user = await api.user(token, uuid);
-  return InstanceSession(token: token, uuid: uuid, role: user.role);
+  return InstanceSession(token: token, user: user);
 }
 
 Future<String> _challenge(PepeunitApi api, Identity identity) async {

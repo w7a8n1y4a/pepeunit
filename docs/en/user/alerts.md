@@ -31,6 +31,7 @@ The client searches older pages as needed. Open the message itself to inspect de
 | --- | --- |
 | Firmware update failed | Select `Open device` and check the tag, release asset and [logs](/user/unit/manage#control-unit) |
 | You received a link proposal | Choose `Open links`, [verify the contract](/user/links#signatures-and-proposals) and decide whether to sign |
+| New instance detected | Only the owner receives this notice. Open `Moderation` on your instance card. Find the peer by its short fingerprint and verify the full fingerprint with its owner before deciding whether to trust it |
 | A peer key changed | The owner can choose `Review instance`. Verify the new fingerprint with the peer owner |
 | Account export completed | Select `Copy key`. The clipboard receives only the 64 characters needed for [import](/user/account#account-transfer) |
 | Account import failed | Open the notification to see a table of repository names and failure reasons |

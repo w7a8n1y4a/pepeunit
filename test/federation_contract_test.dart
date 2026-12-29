@@ -33,6 +33,14 @@ void main() {
         '{',
         'null',
         '[]',
+        for (final initiator in ['Output', 'input', '', null, 1])
+          jsonEncode({...fields, 'initiator': initiator}),
+        jsonEncode({...fields, 'initiator': 'Input', 'extra': true}),
+        jsonEncode({
+          ...fields,
+          'initiator': 'Input',
+          'input': {...destination.toJson(), 'instance_key_hash': localKey},
+        }),
         jsonEncode({...fields, 'extra': true}),
         jsonEncode({...fields, 'proposal_uuid': 0}),
         jsonEncode({

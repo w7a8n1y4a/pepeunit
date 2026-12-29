@@ -209,6 +209,39 @@ class WorkspaceStatus extends StatelessWidget {
   );
 }
 
+/// The status starts in the same column for every row of a compact table.
+class WorkspaceTableDetails extends StatelessWidget {
+  const WorkspaceTableDetails({
+    required this.detail,
+    required this.status,
+    super.key,
+  });
+
+  final Widget detail;
+  final Widget status;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      if (bounds.maxWidth < 216 * workspaceLabelScale(context)) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 4,
+          children: [detail, status],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Expanded(child: detail),
+          Expanded(child: status),
+        ],
+      );
+    },
+  );
+}
+
 class WorkspaceStatusText extends StatelessWidget {
   const WorkspaceStatusText({
     required this.label,

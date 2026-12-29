@@ -16,7 +16,8 @@ Version 1.7 removes the `Permissions` section. Requests to `/api/v1/permissions`
 ## What a link allows
 
 - On one instance, the creator of both Units can [link an output to an input](/user/unit/io#links) directly.
-- If the creators or instances differ, the output creator signs a proposal and the input creator countersigns it.
+- On one instance, a link between different owners starts with a proposal signed by the output owner. The input owner accepts with a second signature.
+- Across instances, either endpoint owner can start. Proposing requires a session only on the instance that hosts your Unit. Federation lets you select someone else’s input or output, including on a trusted instance without a public address. The remote Unit’s owner approves on their instance.
 
 The link allows messages to travel along that route. The creators retain control of their Units and access to their secrets.
 
@@ -53,4 +54,4 @@ The resource creator can grant the agent read access. Other actions depend on [v
 3. **Check the path.** On a 1.7 server, `POST /permissions` returns `404`. Set up a [link](/user/links) for message delivery. Signing in again cannot restore the removed method.
 4. **For an external link, check both conditions.**
    - Trust between instances allows the servers to communicate.
-   - Input owner approval permits data transfer in the specified direction.
+   - Both signatures authorize delivery from the specified output to the specified input. On acceptance, the client verifies the proposer’s signature and key fingerprint. The server checks ownership of the local topic and verifies the owners’ signatures.
