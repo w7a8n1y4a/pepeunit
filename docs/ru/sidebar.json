@@ -164,6 +164,7 @@
     "collapsed": true,
     "items": [
       { "text": "Монетизация для держателей инстансов", "link": "/roadmap/monetisation" },
+      { "text": "Таблицы монетизации", "link": "/roadmap/monetisation-tables" },
       { "text": "Систем дизайн", "link": "/roadmap/system-design" },
       { "text": "Прошивка из клиента", "link": "/roadmap/client-upload" },
       { "text": "MCP агентная система", "link": "/roadmap/mcp-agent-system" },
