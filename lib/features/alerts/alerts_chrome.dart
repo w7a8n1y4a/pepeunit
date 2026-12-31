@@ -61,6 +61,12 @@ String noticeTypeLabel(String language, String type) => switch (type) {
   ),
   'ExportAccount' => localized(language, 'Экспорт аккаунта', 'Account export'),
   'ImportAccount' => localized(language, 'Импорт аккаунта', 'Account import'),
+  'Calibration' => localized(language, 'Калибровка', 'Calibration'),
+  'OwnerAnnouncement' => localized(
+    language,
+    'Сообщение владельца',
+    'Owner announcement',
+  ),
   'IntegrationTests' => localized(
     language,
     'Интеграционные тесты',

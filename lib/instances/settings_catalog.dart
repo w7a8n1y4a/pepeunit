@@ -1,3 +1,4 @@
+import '../billing/amounts.dart';
 import '../locale/languages.dart';
 
 class SettingField {
@@ -23,6 +24,10 @@ class SettingField {
   final bool nullable;
   final String? hint;
 
+  SizeUnit get _unit => key == 'pu_instance_network_monthly_traffic_limit'
+      ? SizeUnit.gib
+      : SizeUnit.mib;
+
   String label([String language = 'en']) {
     if (titles.isNotEmpty) return phrase(language, titles);
     return key.replaceFirst(RegExp(r'^pu_'), '').replaceAll('_', ' ');
@@ -33,6 +38,64 @@ class SettingField {
     if (min != null && max != null) return '$min..$max';
     return null;
   }
+
+  String inputText(Object? stored) {
+    final raw = '${stored ?? ''}';
+    if (key == instanceNetworkInterfacesSetting && raw.isEmpty) return 'auto';
+    if (kind == _int64 && raw.isNotEmpty) {
+      return _unit.format(BigInt.parse(raw));
+    }
+    return raw;
+  }
+
+  Object? parseInput(String text, {Object? stored}) {
+    if (key == instanceNetworkInterfacesSetting) {
+      if (text.trim().toLowerCase() == 'auto') return '';
+      return text.split(',').map((s) => s.trim()).join(',');
+    }
+    if (kind == _int64) {
+      // Preserve every byte when a rounded legacy limit is left unchanged.
+      final bytes =
+          stored != null &&
+              text.trim().replaceAll(',', '.') == inputText(stored)
+          ? BigInt.parse('$stored')
+          : _unit.parse(text);
+      if (bytes == null || bytes < BigInt.one || bytes > _int64Max) return null;
+      return bytes;
+    }
+    return parseSetting(this, text);
+  }
+
+  String? inputIssue(String text, String language, {Object? stored}) {
+    if (kind != _int64) return settingIssue(this, text, language);
+    if (parseInput(text, stored: stored) != null) return null;
+    if (_unit == SizeUnit.gib) {
+      return localized(
+        language,
+        'Укажите положительный лимит меньше 8 589 934 592 ГиБ.',
+        'Enter a positive limit below 8,589,934,592 GiB.',
+      );
+    }
+    return localized(
+      language,
+      'Укажите положительный лимит меньше 8 796 093 022 208 МиБ.',
+      'Enter a positive limit below 8,796,093,022,208 MiB.',
+    );
+  }
+
+  String? inputHelp(String language) => switch (key) {
+    registrationFlag => localized(
+      language,
+      'Существующие аккаунты сохраняют доступ.',
+      'Existing accounts can still sign in.',
+    ),
+    instanceNetworkInterfacesSetting => localized(
+      language,
+      'Пример: eth0,eth1',
+      'Example: eth0,eth1',
+    ),
+    _ => rangeHint(),
+  };
 }
 
 class SettingCategory {
@@ -71,6 +134,7 @@ const _text = 'text';
 const _int64MaxText = '9223372036854775807';
 final _int64Max = BigInt.parse(_int64MaxText);
 const instanceNetworkInterfacesSetting = 'pu_instance_network_interfaces';
+const registrationFlag = 'pu_ff_registration_enable';
 
 SettingField _flag(String key, String ru, String en) =>
     SettingField(key, kind: _bool, titles: {'ru': ru, 'en': en});
@@ -105,12 +169,8 @@ SettingField _real(
   titles: {'ru': ru, 'en': en},
 );
 
-SettingField _resourceLimit(String key, String ru, String en) => SettingField(
-  key,
-  kind: _int64,
-  titles: {'ru': ru, 'en': en},
-  hint: '1..$_int64MaxText',
-);
+SettingField _resourceLimit(String key, String ru, String en) =>
+    SettingField(key, kind: _int64, titles: {'ru': ru, 'en': en});
 
 SettingField _line(
   String key, {
@@ -143,6 +203,11 @@ final settingCategories = <SettingCategory>[
     titles: {'ru': 'Флаги', 'en': 'Flags'},
     icon: 'assets/icons/status/flag.svg',
     fields: [
+      _flag(
+        registrationFlag,
+        'Регистрация новых аккаунтов',
+        'New account registration',
+      ),
       _flag('pu_ff_federation_enable', 'Федерация', 'Federation'),
       _real(
         'pu_instance_grpc_timeout',
@@ -216,23 +281,23 @@ final settingCategories = <SettingCategory>[
     fields: [
       _resourceLimit(
         'pu_instance_pg_size_limit',
-        'PostgreSQL (Б)',
-        'PostgreSQL (B)',
+        'PostgreSQL (МиБ)',
+        'PostgreSQL (MiB)',
       ),
       _resourceLimit(
         'pu_instance_cc_size_limit',
-        'ClickHouse (Б)',
-        'ClickHouse (B)',
+        'ClickHouse (МиБ)',
+        'ClickHouse (MiB)',
       ),
       _resourceLimit(
         'pu_instance_network_speed_limit',
-        'Лимит скорости (Б/с)',
-        'Bandwidth limit (B/s)',
+        'Лимит скорости (МиБ/с)',
+        'Bandwidth limit (MiB/s)',
       ),
       _resourceLimit(
         'pu_instance_network_monthly_traffic_limit',
-        'Месячный трафик (Б)',
-        'Monthly traffic (B)',
+        'Месячный трафик (ГиБ)',
+        'Monthly traffic (GiB)',
       ),
       _whole(
         'pu_instance_network_traffic_reset_day',
@@ -245,7 +310,7 @@ final settingCategories = <SettingCategory>[
         instanceNetworkInterfacesSetting,
         ru: 'Сетевые интерфейсы',
         en: 'Network interfaces',
-        hint: 'eth0,eth1',
+        hint: 'auto',
       ),
     ],
   ),

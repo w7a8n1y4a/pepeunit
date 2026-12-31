@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app_model.dart';
 import '../../dashboards/dashboard_control_values.dart';
 import '../../instances/network_view.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../units/pipe.dart';
 import '../../units/unit.dart';
@@ -461,7 +462,7 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker>
     child: LayoutBuilder(
       builder: (context, bounds) {
         const gap = 6.0;
-        final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        final textScale = layoutTextScalerOf(context).scale(16) / 16;
         final preferredWidth = 200.0 * textScale.clamp(1, 2);
         final columns = ((bounds.maxWidth + gap) / (preferredWidth + gap))
             .floor()

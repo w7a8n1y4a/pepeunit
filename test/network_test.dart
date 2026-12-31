@@ -604,7 +604,11 @@ void main() {
         for (final field in category.fields) field.key,
     ];
     expect(keys.toSet().length, keys.length);
-    expect(keys.length, 66);
+    expect(keys.length, 67);
+    expect(
+      settingCategory('instance-flags')!.fields.map((field) => field.key),
+      contains(registrationFlag),
+    );
     expect(
       keys,
       containsAll([

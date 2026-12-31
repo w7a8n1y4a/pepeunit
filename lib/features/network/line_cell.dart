@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/link.dart';
 
+import '../../locale/fonts.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../hive/marks.dart';
@@ -103,7 +104,7 @@ class _MetricsCellState extends State<MetricsCell> {
         final style = TextStyle(
           color: const Color(0xFFFFFFFF),
           decoration: TextDecoration.none,
-          fontFamily: 'OpenGost Type B',
+          fontFamily: uiFontOf(context),
           fontSize: side * 0.072,
           height: 1.15,
         );
@@ -326,9 +327,8 @@ class _SummaryTextAction extends StatelessWidget {
       textAlign: TextAlign.center,
       style: style.copyWith(color: color, decoration: TextDecoration.none),
     );
-    // OpenGost Type B: capital А is 1000 units high in a 1700-unit em.
     // WidgetSpan applies the surrounding text scale to the icon as well.
-    final capHeight = style.fontSize! * 1000 / 1700;
+    final capHeight = style.fontSize! * fontCapHeight(style.fontFamily);
     return Semantics(
       link: link,
       button: !link,

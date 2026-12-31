@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../locale/fonts.dart';
 import '../hive/hex_scene.dart';
 import 'secret_visibility.dart';
 import 'workspace/workspace_page.dart';
@@ -252,7 +253,7 @@ class _LineInputState extends State<LineInput>
                 style: TextStyle(
                   color: widget.color,
                   decoration: TextDecoration.none,
-                  fontFamily: 'OpenGost Type B',
+                  fontFamily: uiFontOf(context),
                   fontSize: min(max(10.0, side * 0.055), side * 0.064),
                   height: 1.15,
                 ),
@@ -398,7 +399,7 @@ class _LineInputState extends State<LineInput>
     final leading = widget.leading;
     final hintStyle = TextStyle(
       color: leading == null ? hexMuted : const Color(0x00000000),
-      fontFamily: 'OpenGost Type B',
+      fontFamily: uiFontOf(context),
       fontSize: font,
       height: 1,
       decoration: TextDecoration.none,
@@ -433,13 +434,13 @@ class _LineInputState extends State<LineInput>
         scrollPhysics: physics,
         style: TextStyle(
           color: const Color(0xFFFFFFFF),
-          fontFamily: 'OpenGost Type B',
+          fontFamily: uiFontOf(context),
           fontSize: type,
           decoration: TextDecoration.none,
           height: 1,
         ),
         strutStyle: StrutStyle(
-          fontFamily: 'OpenGost Type B',
+          fontFamily: uiFontOf(context),
           fontSize: type,
           height: 1,
           leading: 0,

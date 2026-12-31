@@ -6,6 +6,7 @@ import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../navigation/browser_tab.dart';
 import '../../navigation/pick.dart';
@@ -191,7 +192,7 @@ class _RepositoryTable extends StatelessWidget {
           builder: (context, constraints) {
             final wide =
                 constraints.maxWidth >=
-                680 * MediaQuery.textScalerOf(context).scale(14) / 14;
+                680 * layoutTextScalerOf(context).scale(14) / 14;
             Widget line(List<Widget> cells) => Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(

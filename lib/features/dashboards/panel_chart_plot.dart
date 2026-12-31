@@ -303,7 +303,7 @@ class _NumericChartState extends State<_NumericChart> {
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final scaler = MediaQuery.textScalerOf(context);
+              final scaler = layoutTextScalerOf(context);
               final table = widget.statisticsTable && labels.isNotEmpty;
               final side =
                   data.mode == _PlotMode.line &&

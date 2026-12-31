@@ -47,12 +47,18 @@ mixin _AccountsApi on _ApiTransport {
     String login, {
     String? language,
     int? timeZone,
+    String? font,
   }) async {
     await _send(
       'PATCH',
       '/users/$userUuid',
       token: token,
-      body: {'login': login, 'language': ?language, 'time_zone': ?timeZone},
+      body: {
+        'login': login,
+        'language': ?language,
+        'time_zone': ?timeZone,
+        'font': ?font,
+      },
     );
   }
 

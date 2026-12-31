@@ -10,6 +10,7 @@ import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../hive/hint.dart';
 import '../../instances/network_view.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../code/code_view.dart';
 import '../line_input.dart';
@@ -35,7 +36,7 @@ class _AlertsPageState extends State<AlertsPage> {
   var _ticket = 0;
   String? _failure;
   String? _listFailure;
-  (String?, String?, String, int)? _source;
+  (String?, String?, String, int, bool, bool, bool)? _source;
   final _reads = <String, Object>{};
   Object? _bulkRead;
   String? _detailFailure;
@@ -62,6 +63,9 @@ class _AlertsPageState extends State<AlertsPage> {
       model.target?.token,
       model.vault.language,
       model.noticeRevision,
+      model.dataPipeEnabled,
+      model.federationDisabled,
+      model.billingSupported,
     );
     final old = _source;
     if (source == old) return;
@@ -233,10 +237,7 @@ class _AlertsPageState extends State<AlertsPage> {
                     'Notification type',
                   ),
                   choices: [
-                    for (final type in noticeTypesForRole(
-                      role,
-                      federation: model.federationApiAvailable,
-                    ))
+                    for (final type in model.availableNoticeTypes(role))
                       (
                         label: noticeTypeLabel(language, type),
                         selected: query.types.contains(type),
@@ -396,13 +397,19 @@ class _AlertsPageState extends State<AlertsPage> {
                     ),
                   if (text.isNotEmpty)
                     WorkspaceSelection(
-                      Text(text, style: codeMono(13), softWrap: true),
+                      Text(
+                        text,
+                        textScaler: codeTextScalerOf(context),
+                        style: codeTextStyle(context, 13),
+                        softWrap: true,
+                      ),
                     ),
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,
                     children: [
                       if (notice.type == 'FederationKeyMismatch' &&
+                          !model.federationDisabled &&
                           model.target?.ownsInstance == true &&
                           GoRouter.maybeOf(context) != null)
                         CatalogButton(
@@ -471,7 +478,8 @@ class _AlertsPageState extends State<AlertsPage> {
     );
   }
 
-  String _detailTitle(String language, Notice notice) => notice.hasLog
+  String _detailTitle(String language, Notice notice) =>
+      notice.hasLog && notice.type == 'IntegrationTests'
       ? localized(language, 'Результаты тестов', 'Test results')
       : noticeTypeLabel(language, notice.type);
 
@@ -503,7 +511,10 @@ class _AlertsPageState extends State<AlertsPage> {
   }
 
   String _noticeText(Notice notice) {
-    if (notice.hasLog) return notice.bigText;
+    if (notice.hasLog ||
+        (notice.type == 'OwnerAnnouncement' && notice.bigText.isNotEmpty)) {
+      return notice.bigText;
+    }
     if (notice.exportKey case final key?
         when notice.bigText.trim().isNotEmpty) {
       return key;

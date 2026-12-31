@@ -95,7 +95,6 @@ class _Missing extends StatelessWidget {
             : label,
         style: TextStyle(
           color: hexMuted,
-          fontFamily: _bodyFamily,
           fontSize: font * 0.9,
           decoration: TextDecoration.none,
         ),

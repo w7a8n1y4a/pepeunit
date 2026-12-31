@@ -5,32 +5,24 @@ import 'package:flutter/rendering.dart' show ViewportOffset;
 import 'package:flutter/services.dart' show TextInputFormatter;
 
 import '../../hive/hex_scene.dart';
+import '../../locale/fonts.dart';
 import '../line_selection.dart';
 import '../workspace/workspace_selection.dart';
 import 'code_highlight.dart';
 import 'editor_text_field.dart';
 
-/// Monospace for code and logs. OpenGost has no mono face.
-const codeMonoFamily = 'JetBrains Mono';
-
-TextStyle codeMono(double fontSize, {Color color = const Color(0xFFFFFFFF)}) {
+TextStyle codeTextStyle(
+  BuildContext context,
+  double fontSize, {
+  Color color = const Color(0xFFFFFFFF),
+}) {
   return TextStyle(
     color: color,
-    fontFamily: codeMonoFamily,
+    fontFamily: codeFontOf(context),
     fontSize: fontSize,
+    letterSpacing: 0,
     height: 1.35,
     decoration: TextDecoration.none,
-  );
-}
-
-/// Every row of code takes the same height, wrapped or not, so the line
-/// numbers stay level with the text.
-StrutStyle codeStrut(double fontSize) {
-  return StrutStyle(
-    fontFamily: codeMonoFamily,
-    fontSize: fontSize,
-    height: 1.35,
-    forceStrutHeight: true,
   );
 }
 
@@ -48,7 +40,8 @@ const codeBarRoom = 14.0;
 class CodeLayout {
   CodeLayout._({
     required this.text,
-    required this.fontSize,
+    required this.style,
+    required this.strut,
     required this.width,
     required this.scaler,
     required this.lines,
@@ -67,56 +60,61 @@ class CodeLayout {
     required double fontSize,
     required double width,
   }) {
-    final scaler = MediaQuery.textScalerOf(context);
+    final scaler = codeTextScalerOf(context);
+    final style = codeTextStyle(context, fontSize);
     final last = _last;
     if (last != null &&
-        last.fontSize == fontSize &&
+        last.style == style &&
         last.width == width &&
         last.scaler == scaler &&
         last.text == text) {
       return last;
     }
-    return _last = _measure(text, fontSize, width, scaler);
+    return _last = _measure(text, style, width, scaler);
   }
 
   static CodeLayout _measure(
     String text,
-    double fontSize,
+    TextStyle style,
     double width,
     TextScaler scaler,
   ) {
-    final style = codeMono(fontSize);
-    final strut = codeStrut(fontSize);
-    TextPainter painter(String line) => TextPainter(
-      text: TextSpan(text: line, style: style),
+    final strut = StrutStyle.fromTextStyle(style, forceStrutHeight: true);
+    final mono =
+        style.fontFamily == 'JetBrains Mono' || style.fontFamily == 'Fira Code';
+    // Reserve enough room for the widest digit in a proportional face.
+    final painter = TextPainter(
+      text: TextSpan(
+        text: mono ? '0' : '0\n1\n2\n3\n4\n5\n6\n7\n8\n9',
+        style: style,
+      ),
       textDirection: TextDirection.ltr,
       textScaler: scaler,
       strutStyle: strut,
-    );
-    final sample = painter('0')..layout();
-    final lineHeight = sample.preferredLineHeight;
-    final cell = sample.width;
-    sample.dispose();
+    )..layout();
+    final lineHeight = painter.preferredLineHeight;
+    final cell = painter.width;
     final lines = text.split('\n');
-    final gutterWidth = cell * lines.length.toString().length + fontSize;
+    final gutterWidth = cell * lines.length.toString().length + style.fontSize!;
     final available = max(1.0, width - gutterWidth - _caretRoom);
-    final columns = max(1, (available / cell).floor());
+    final columns = mono ? (available / cell).floor() : 0;
     final heights = <double>[];
     for (final line in lines) {
       // Plain ASCII in a monospace face wraps by count. Anything else is
       // measured, because a fallback glyph has its own width.
-      if (line.length <= columns && _plain(line)) {
+      if (line.isEmpty || (line.length <= columns && _plain(line))) {
         heights.add(lineHeight);
         continue;
       }
-      final probe = painter(line.isEmpty ? ' ' : line)
-        ..layout(maxWidth: available);
-      heights.add(max(lineHeight, probe.height));
-      probe.dispose();
+      painter.text = TextSpan(text: line, style: style);
+      painter.layout(maxWidth: available);
+      heights.add(max(lineHeight, painter.height));
     }
+    painter.dispose();
     return CodeLayout._(
       text: text,
-      fontSize: fontSize,
+      style: style,
+      strut: strut,
       width: width,
       scaler: scaler,
       lines: lines,
@@ -134,7 +132,9 @@ class CodeLayout {
   }
 
   final String text;
-  final double fontSize;
+  final TextStyle style;
+  final StrutStyle strut;
+  double get fontSize => style.fontSize!;
   final double width;
   final TextScaler scaler;
   final List<String> lines;
@@ -211,8 +211,10 @@ Widget _number(int line, CodeLayout layout, {Color ink = hexMuted}) {
           padding: EdgeInsets.only(right: layout.fontSize * 0.7),
           child: Text(
             '$line',
-            strutStyle: codeStrut(layout.fontSize),
-            style: codeMono(layout.fontSize, color: ink),
+            textScaler: layout.scaler,
+            softWrap: false,
+            strutStyle: layout.strut,
+            style: layout.style.copyWith(color: ink),
           ),
         ),
       ),
@@ -261,8 +263,7 @@ class _CodeViewState extends State<CodeView> {
   @override
   Widget build(BuildContext context) {
     final layout = widget.layout;
-    final style = codeMono(layout.fontSize);
-    final strut = codeStrut(layout.fontSize);
+    final style = layout.style;
     return CodeScrollbar(
       controller: _scroll,
       child: WorkspaceSelection(
@@ -286,7 +287,8 @@ class _CodeViewState extends State<CodeView> {
                           ? const [TextSpan(text: LineSelection.blankLine)]
                           : codeLineSpans(_tokens[index], style),
                     ),
-                    strutStyle: strut,
+                    textScaler: layout.scaler,
+                    strutStyle: layout.strut,
                   ),
                 ),
               ),
@@ -351,8 +353,6 @@ class _CodeEditorState extends State<CodeEditor> {
   @override
   Widget build(BuildContext context) {
     final layout = widget.layout;
-    final style = codeMono(layout.fontSize);
-    final strut = codeStrut(layout.fontSize);
     return Material(
       type: MaterialType.transparency,
       child: LayoutBuilder(
@@ -375,25 +375,29 @@ class _CodeEditorState extends State<CodeEditor> {
                     constraints: BoxConstraints(
                       minHeight: constraints.maxHeight,
                     ),
-                    child: EditorTextField(
-                      key: widget.fieldKey,
-                      onKeyEvent: widget.onKeyEvent,
-                      inputFormatters: widget.inputFormatters,
-                      controller: widget.controller,
-                      maxLines: null,
-                      readOnly: widget.readOnly,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      style: style,
-                      strutStyle: strut,
-                      textAlignVertical: TextAlignVertical.top,
-                      cursorColor: const Color(0xFFFFFFFF),
-                      decoration: const InputDecoration(
-                        border: InputBorder.none,
-                        isCollapsed: true,
-                        contentPadding: EdgeInsets.zero,
+                    child: MediaQuery(
+                      data: MediaQuery.of(context)
+                          .copyWith(textScaler: layout.scaler),
+                      child: EditorTextField(
+                        key: widget.fieldKey,
+                        onKeyEvent: widget.onKeyEvent,
+                        inputFormatters: widget.inputFormatters,
+                        controller: widget.controller,
+                        maxLines: null,
+                        readOnly: widget.readOnly,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        style: layout.style,
+                        strutStyle: layout.strut,
+                        textAlignVertical: TextAlignVertical.top,
+                        cursorColor: const Color(0xFFFFFFFF),
+                        decoration: const InputDecoration(
+                          border: InputBorder.none,
+                          isCollapsed: true,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                        onChanged: (_) => widget.onChanged(),
                       ),
-                      onChanged: (_) => widget.onChanged(),
                     ),
                   ),
                 ),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../dashboards/dashboard_shortcut.dart';
 import '../desktop/shortcut.dart';
 import '../instances/instance.dart';
+import '../locale/fonts.dart';
 import '../locale/languages.dart';
 import '../locale/time_zones.dart';
 import 'alerts.dart';
@@ -19,6 +20,7 @@ class Vault {
     this.language = 'ru',
     this.docsLanguage,
     this.timeZone = '0',
+    this.font = defaultFont,
     this.libraryRaw = false,
     this.controlShortcut,
     Map<String, List<DashboardShortcutBinding>>? dashboardShortcuts,
@@ -45,6 +47,7 @@ class Vault {
   /// [language].
   String? docsLanguage;
   String timeZone;
+  String font;
 
   /// Library texts open as source, not rendered.
   bool libraryRaw;
@@ -103,6 +106,7 @@ class Vault {
       language: language,
       docsLanguage: docsLanguage,
       timeZone: timeZone,
+      font: font,
       libraryRaw: libraryRaw,
       controlShortcut: controlShortcut,
       dashboardShortcuts: Map.of(dashboardShortcuts),
@@ -125,6 +129,7 @@ class Vault {
       'language': language,
       'docsLanguage': docsLanguage,
       'timeZone': timeZone,
+      'font': font,
       'libraryRaw': libraryRaw,
       'controlShortcut': controlShortcut,
       if (dashboardShortcuts.isNotEmpty)
@@ -153,6 +158,10 @@ class Vault {
       language: _language(json['language'] as String?),
       docsLanguage: _docsLanguage(json['docsLanguage'] as String?),
       timeZone: _timeZone(json['timeZone'] as String?),
+      font: switch (json['font']) {
+        String value => fontCode(value),
+        _ => defaultFont,
+      },
       libraryRaw: json['libraryRaw'] == true,
       controlShortcut: switch (json['controlShortcut']) {
         String value => normalizeShortcut(value),

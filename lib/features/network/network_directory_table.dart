@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
+import '../../locale/fonts.dart';
 import '../../navigation/browser_tab.dart';
 import '../workspace/workspace_page.dart';
 import 'network_row_avatar.dart';
@@ -42,7 +43,7 @@ class NetworkDirectoryTable extends StatelessWidget {
         builder: (context, bounds) {
           final wide =
               bounds.maxWidth >=
-              560 * MediaQuery.textScalerOf(context).scale(14) / 14;
+              560 * layoutTextScalerOf(context).scale(14) / 14;
           final (name, detail, status) = headings;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

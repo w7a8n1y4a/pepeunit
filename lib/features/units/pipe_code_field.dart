@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart';
 
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../navigation/escape.dart';
 import '../../units/pipe_language.dart';
@@ -256,8 +257,7 @@ class PipeCodeFieldState extends State<PipeCodeField> {
     }
   }
 
-  double get _itemHeight =>
-      12 + MediaQuery.textScalerOf(context).scale(14) * 2.8;
+  double get _itemHeight => 12 + codeTextScalerOf(context).scale(14) * 2.8;
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent || !widget.controller.value.composing.isCollapsed) {
@@ -426,9 +426,11 @@ class PipeCodeFieldState extends State<PipeCodeField> {
                     Expanded(
                       child: Text(
                         item.label,
+                        textScaler: codeTextScalerOf(context),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: codeMono(
+                        style: codeTextStyle(
+                          context,
                           13,
                           color: selected ? unitPipeColor : Colors.white,
                         ),

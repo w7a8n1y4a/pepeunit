@@ -333,8 +333,7 @@ void main() {
     font.addFont(rootBundle.load('assets/fonts/OpenGostTypeB-Regular.ttf'));
     await font.load();
     final api = _SettingsApi();
-    final bytes = base64Decode(losslessWebpAvatar);
-    final files = MemoryKeyFilePort()..nextPick = bytes;
+    final files = MemoryKeyFilePort()..nextPick = base64Decode(wideJpegAvatar);
     final model = AppModel(
       store: MemoryVaultStore(),
       files: files,
@@ -455,7 +454,19 @@ void main() {
     }
 
     await tester.tap(avatar);
+    await waitForAvatarCrop(tester);
+    expect(api.uploadedIcon, isNull);
+    await tester.tap(avatarCropApply);
     await waitForAvatar(tester, () => api.uploadedIcon != null);
+    expect(avatarCropFrame, findsNothing);
+    expect(iconProblem(api.uploadedIcon!), isNull);
+    expect(model.iconOf(devInstanceUrl), api.uploadedIcon);
+
+    final cropped = api.uploadedIcon;
+    files.nextPick = base64Decode(losslessWebpAvatar);
+    await tester.tap(avatar);
+    await waitForAvatar(tester, () => !identical(api.uploadedIcon, cropped));
+    expect(avatarCropFrame, findsNothing);
     expect(iconProblem(api.uploadedIcon!), isNull);
     expect(model.iconOf(devInstanceUrl), api.uploadedIcon);
     expect(model.portraitOf(devInstanceUrl)?.iconUuid, 'instance-avatar');
@@ -512,6 +523,7 @@ void main() {
       const ValueKey(('setting-pu_instance_user_max_count', '10')),
     );
     expect(field, findsOneWidget);
+    expect(find.text('Регистрация новых аккаунтов'), findsNothing);
     await tester.ensureVisible(field);
     expect(tester.widget<TextFormField>(field).initialValue, '10');
 
@@ -545,7 +557,7 @@ void main() {
     );
     final basic = find.byKey(const ValueKey('instance-setting-datapipe-basic'));
     expect(basic, findsNothing);
-    expect(find.text('Базовые'), findsOneWidget);
+    expect(find.text('Базовые'), findsNothing);
     expect(find.text('DataPipe Вкл ?'), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
 
@@ -553,6 +565,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.lastPatch, {'pu_ff_datapipe_enable': true});
     expect(basic, findsOneWidget);
+    expect(find.text('Базовые'), findsWidgets);
     expect(find.byType(TextFormField), findsWidgets);
   });
 }

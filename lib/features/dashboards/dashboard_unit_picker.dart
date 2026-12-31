@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../dashboards/dashboard_values.dart';
 import '../../hive/hex_scene.dart' show modalFillOpacity;
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../workspace/workspace_page.dart';
 
@@ -145,9 +146,12 @@ class _DashboardValuePickerState extends State<DashboardValuePicker> {
                           return ListTile(
                             title: Text(
                               _label(target),
+                              textScaler: _units
+                                  ? null
+                                  : codeTextScalerOf(context),
                               style: _units
                                   ? null
-                                  : const TextStyle(fontFamily: 'monospace'),
+                                  : TextStyle(fontFamily: codeFontOf(context)),
                             ),
                             trailing: target == widget.selected
                                 ? const Icon(Icons.check)

@@ -38,7 +38,10 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
     super.didChangeDependencies();
     final model = AppScope.of(context);
     final target = model.target;
-    final session = target != null && model.canReadInstanceOverview(target.url)
+    final session =
+        target != null &&
+            !model.federationDisabled &&
+            model.canReadInstanceOverview(target.url)
         ? (target.url, target.userUuid, model.federationApiAvailable)
         : null;
     if (_dashboardSession != session) {
@@ -130,7 +133,10 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
     final language = model.vault.language;
     final target = model.target;
     final profileFailure = model.targetProfileFailure;
-    final federation = model.federationApiAvailable && model.signedIn;
+    final federation =
+        model.federationApiAvailable &&
+        model.signedIn &&
+        !model.federationDisabled;
     String t(String ru, String en) => localized(language, ru, en);
     return FutureBuilder(
       future: _dashboard,
@@ -163,7 +169,9 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
                 ? null
                 : () => _refresh(model),
           ),
-          if (model.signedIn && target?.managesPeers == true)
+          if (model.signedIn &&
+              !model.federationDisabled &&
+              target?.managesPeers == true)
             CatalogButton(
               label: t('Модерация', 'Moderation'),
               icon: Icons.admin_panel_settings_outlined,

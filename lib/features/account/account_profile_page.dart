@@ -16,9 +16,11 @@ import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../instances/instance.dart';
 import '../../locale/failure.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../../navigation/sections.dart';
+import '../billing/balance.dart';
 import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
@@ -34,6 +36,7 @@ import 'profile_preferences.dart';
 enum ProfileSection {
   overview('Обзор', 'Overview', Icons.dashboard_outlined),
   identity('Настройки', 'Settings', Icons.manage_accounts_outlined),
+  balance('Баланс', 'Balance', Icons.account_balance_wallet_outlined),
   sync('Обмен профилем', 'Profile sync', Icons.sync),
   transfer(
     'Перенос аккаунта',
@@ -72,7 +75,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
   ({_ProfileAction action, String text, bool ok, String? detail})? _feedback;
   String? _avatarProblem;
   Timer? _cooldown;
-  (String?, String, String, AlertPrefs)? _preferences;
+  (String?, String, String, String, AlertPrefs)? _preferences;
 
   bool get _loginDirty => _login.text != _savedLogin;
   bool get _busy => _pending != null;
@@ -125,6 +128,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
       model.target?.url,
       model.vault.language,
       model.vault.timeZone,
+      model.vault.font,
       model.vault.alerts,
     );
     if (preferences != _preferences ||
@@ -158,18 +162,22 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
     final png = iconBytes(model.vault.iconPng);
     final target = model.target;
     final host = target == null ? null : instanceHost(target.url);
+    final section = _section == ProfileSection.balance && !model.balanceVisible
+        ? ProfileSection.overview
+        : _section;
     final navigation = DetailTabs<ProfileSection>(
       label: localized(language, 'Раздел профиля', 'Profile section'),
-      value: _section,
+      value: section,
       tabs: [
         for (final section in ProfileSection.values)
-          DetailTab(
-            value: section,
-            label: section.label(language),
-            hint: 'profile-tab-${section.name}',
-            icon: section.icon,
-            accent: section == _section ? peopleColor : null,
-          ),
+          if (section != ProfileSection.balance || model.balanceVisible)
+            DetailTab(
+              value: section,
+              label: section.label(language),
+              hint: 'profile-tab-${section.name}',
+              icon: section.icon,
+              accent: section == _section ? peopleColor : null,
+            ),
       ],
       onChanged: _select,
     );
@@ -214,13 +222,21 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                 padding: const EdgeInsets.all(14),
                 child: feedback,
               ),
-            if (compact && _section == ProfileSection.overview)
+            if (compact && section == ProfileSection.overview)
               _avatar(language, png, key),
             if (host != null &&
-                (_section == ProfileSection.sync ||
-                    _section == ProfileSection.transfer))
+                (section == ProfileSection.balance ||
+                    section == ProfileSection.sync ||
+                    section == ProfileSection.transfer))
               _instanceHeader(language, host),
-            switch (_section) {
+            switch (section) {
+              ProfileSection.balance => BalancePanel(
+                key: ValueKey((
+                  target?.url,
+                  target?.userUuid,
+                  model.billingEnabled,
+                )),
+              ),
               ProfileSection.overview => ProfileOverview(
                 key: ValueKey((
                   target?.url,
@@ -354,9 +370,10 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
             if (fingerprint != null)
               SelectableText(
                 fingerprint,
-                style: const TextStyle(
+                textScaler: codeTextScalerOf(context),
+                style: TextStyle(
                   color: workspaceSecondary,
-                  fontFamily: 'JetBrains Mono',
+                  fontFamily: codeFontOf(context),
                   fontSize: 12,
                 ),
               ),
@@ -451,8 +468,8 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
         'Loading your profile from $host…',
       ),
       _ when model.legacyProfile => text(
-        'На $host отправятся логин и уведомления. В версии 1.6 язык и часовой пояс остаются на устройстве.',
-        'Your login and notifications will sync to $host. With version 1.6, language and time zone stay on this device.',
+        'На $host отправятся логин и уведомления. В версии 1.6 язык, часовой пояс и шрифт остаются на устройстве.',
+        'Your login and notifications will sync to $host. With version 1.6, language, time zone and font stay on this device.',
       ),
       _ => text(
         'Настройки сохранятся на устройстве и на $host.',
@@ -584,8 +601,8 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
         if (model.legacyProfile)
           Text(
             text(
-              'В версии 1.6 передаются логин, аватар и настройки уведомлений. Язык и часовой пояс остаются на устройстве.',
-              'Version 1.6 syncs your login, avatar and notifications. Language and time zone stay on this device.',
+              'В версии 1.6 передаются логин, аватар и настройки уведомлений. Язык, часовой пояс и шрифт остаются на устройстве.',
+              'Version 1.6 syncs your login, avatar and notifications. Language, time zone and font stay on this device.',
             ),
             style: const TextStyle(color: workspaceSecondary),
           ),
@@ -756,18 +773,24 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
   Future<void> _changeAvatar(Future<Uint8List?> Function() getBytes) async {
     final model = AppScope.of(context);
     final identity = model.vault.publicKey;
+    bool current() => mounted && identity == model.vault.publicKey;
     await _run(_ProfileAction.avatar, () async {
       setState(() => _avatarProblem = null);
       final Uint8List? png;
       try {
-        png = await loadAvatar(getBytes);
+        png = await editAvatar(
+          context,
+          model.vault.language,
+          getBytes,
+          current: current,
+        );
       } on LocalFailure catch (error) {
-        if (mounted && identity == model.vault.publicKey) {
+        if (current()) {
           setState(() => _avatarProblem = '$error');
         }
         return;
       }
-      if (!mounted || png == null || identity != model.vault.publicKey) return;
+      if (png == null || !current()) return;
       await model.setIcon(png);
     });
   }

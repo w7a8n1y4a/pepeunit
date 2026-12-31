@@ -193,6 +193,12 @@ const screenTree = <ScreenNode>[
     need: ScreenNeed.signedIn,
   ),
   ScreenNode.cell(
+    '/people#profile-font',
+    'Шрифт интерфейса',
+    'Interface font',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode.cell(
     '/people#profile-shortcut',
     'Сочетание для открытия аппаратов',
     'Shortcut to open Units',

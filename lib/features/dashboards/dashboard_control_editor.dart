@@ -10,6 +10,7 @@ import '../../dashboards/dashboard_control_values.dart';
 import '../../dashboards/dashboard_shortcut.dart';
 import '../../hive/hex_scene.dart' show errorColor;
 import '../../locale/failure.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../units/unit.dart';
 import '../code/editor_text_field.dart';

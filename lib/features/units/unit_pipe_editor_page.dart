@@ -9,6 +9,7 @@ import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../hive/hint.dart';
 import '../../locale/failure.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../units/pipe.dart';
 import '../../units/pipe_language.dart';
@@ -270,7 +271,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
   Widget _assistance(String language) => LayoutBuilder(
     builder: (_, box) {
       String t(String ru, String en) => localized(language, ru, en);
-      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final scale = layoutTextScalerOf(context).scale(14) / 14;
       final compact = box.maxWidth < 570 * scale;
       Widget action(
         String label,
@@ -362,7 +363,7 @@ class _PipeEditorState extends State<_PipeEditor> with CodePanelState {
 
   Widget _toolbar(String language, {bool iconOnly = false}) => LayoutBuilder(
     builder: (context, constraints) {
-      final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+      final scale = layoutTextScalerOf(context).scale(16) / 16;
       final showIcons = iconOnly || constraints.maxWidth >= 380 * scale;
       final compact = iconOnly || constraints.maxWidth < 300 * scale;
       return Wrap(

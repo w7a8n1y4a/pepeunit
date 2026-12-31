@@ -17,6 +17,7 @@ import '../../hive/marks.dart';
 import '../../instances/link.dart';
 import '../../library/article_find.dart';
 import '../../library/markdown.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../code/code_highlight.dart';
 import '../code/code_syntax.dart';
@@ -527,4 +528,3 @@ const _bodyInk = Color(0xFFF5F5F8);
 
 /// A quote is quieter than running text, but still readable on the mosaic.
 const _quoteInk = Color(0xFFCFCFD6);
-const _bodyFamily = 'OpenGost Type B';

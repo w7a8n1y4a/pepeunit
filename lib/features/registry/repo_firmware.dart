@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../registry/repo.dart';
 import '../workspace/workspace_page.dart';
@@ -67,7 +68,7 @@ class RepoFirmware extends StatelessWidget {
                 const Color(0xFFC5B3FF),
                 manifest.type,
               );
-              final scale = MediaQuery.textScalerOf(context).scale(22) / 22;
+              final scale = layoutTextScalerOf(context).scale(22) / 22;
               if (bounds.maxWidth < 460 * scale) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

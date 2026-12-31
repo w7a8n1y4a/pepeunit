@@ -10,6 +10,7 @@ import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../navigation/back.dart';
 import '../../navigation/escape.dart';
+import '../billing/owner_actions.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
@@ -75,6 +76,17 @@ class _MemberPageState extends State<MemberPage> {
           ),
         if (user != null)
           _details(model, language, user, title, embedded: onBack != null),
+        if (user != null &&
+            model.target?.ownsInstance == true &&
+            model.billingEnabled)
+          OwnerAction(
+            key: ValueKey((
+              model.target?.url,
+              model.target?.userUuid,
+              user.uuid,
+            )),
+            userUuid: user.uuid,
+          ),
       ],
     );
     return onBack == null

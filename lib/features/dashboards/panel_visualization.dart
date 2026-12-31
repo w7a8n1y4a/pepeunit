@@ -9,8 +9,9 @@ import '../../dashboards/dashboard.dart';
 import '../../dashboards/dashboard_chart_transforms.dart';
 import '../../dashboards/dashboard_units.dart';
 import '../../dashboards/dashboard_values.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
-import '../code/code_view.dart' show codeMono;
+import '../code/code_view.dart' show codeTextStyle;
 import '../units/unit_panels.dart' show logLevelColor;
 import '../workspace/workspace_page.dart';
 import 'dashboard_image.dart';
@@ -564,7 +565,7 @@ class _LatestValues extends StatelessWidget {
         if (caption.isEmpty) return value;
         return LayoutBuilder(
           builder: (context, constraints) {
-            final scaler = MediaQuery.textScalerOf(context);
+            final scaler = layoutTextScalerOf(context);
             if (constraints.maxWidth < scaler.scale(180) ||
                 constraints.maxHeight < scaler.scale(94)) {
               return Tooltip(message: caption, child: value);
@@ -715,9 +716,10 @@ class _DashboardValueText extends StatelessWidget {
     final structured = dashboardStructuredText(value);
     return Text(
       structured ?? plain,
+      textScaler: structured == null ? null : codeTextScalerOf(context),
       style: structured == null
           ? const TextStyle(fontSize: _chartLabelSize)
-          : codeMono(_chartAxisSize),
+          : codeTextStyle(context, _chartAxisSize),
     );
   }
 }
@@ -806,7 +808,7 @@ class _HistoryListState extends State<_HistoryList> {
         final columns =
             table &&
             (showTime || showSource) &&
-            constraints.maxWidth >= MediaQuery.textScalerOf(context).scale(340);
+            constraints.maxWidth >= layoutTextScalerOf(context).scale(340);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

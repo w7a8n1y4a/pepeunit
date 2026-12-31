@@ -308,7 +308,7 @@ void main() {
       license: 'AGPL-3.0',
       telegram: true,
       telegramBot: botUrl,
-      federation: false,
+      federation: true,
       testsStatus: 'Success',
       testsPercent: 95,
     );
@@ -379,7 +379,7 @@ void main() {
       tester.getRect(flags).top,
       greaterThan(tester.getRect(statistics).bottom),
     );
-    expect(find.bySemanticsLabel('Федерация: Выключено'), findsOneWidget);
+    expect(find.bySemanticsLabel('Федерация: Включено'), findsOneWidget);
     for (final (id, label, value) in [
       ('tests', 'Интеграционные тесты', '95%'),
       ('ping', 'Пинг', '25 мс'),
@@ -402,6 +402,16 @@ void main() {
     );
     expect(find.widgetWithText(WorkspaceStatusText, 'Успешно'), findsOneWidget);
     expect(find.byType(WorkspaceStatus), findsNothing);
+    model.portraits[devInstanceUrl] = model.portraits[devInstanceUrl]!.copyWith(
+      federation: false,
+    );
+    model.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Федерация: Выключено'), findsOneWidget);
+    for (final id in ['ping', 'poll-successes', 'poll-status']) {
+      expect(find.byKey(ValueKey('instance-overview-$id')), findsNothing);
+    }
+    expect(find.text('Интеграционные тесты'), findsOneWidget);
     expect(resourceReads, 1);
     final charts = tester.widget<InstanceOverviewCharts>(
       find.byType(InstanceOverviewCharts),

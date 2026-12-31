@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../account/avatar_image.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
+import '../../billing/settings.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../instances/instance.dart';
@@ -13,9 +14,11 @@ import '../../instances/network_view.dart';
 import '../../instances/overview_resources.dart';
 import '../../instances/portrait.dart';
 import '../../instances/settings_catalog.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../navigation/back.dart';
+import '../billing/owner_actions.dart';
 import '../workspace/app_shell.dart';
 import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
@@ -23,6 +26,7 @@ import '../workspace/detail_layout.dart';
 import '../workspace/instance_statistics_strip.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
+import 'calibration_command.dart';
 import 'instance_dashboard.dart';
 import 'instance_operations.dart';
 import 'instance_overview_charts.dart';
@@ -65,6 +69,11 @@ class _InstancePageState extends State<InstancePage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final model = AppScope.of(context);
+    if (model.federationDisabled &&
+        (_section == InstanceSection.moderation.id ||
+            _section == InstanceSection.peerModeration.id)) {
+      _section = InstanceSection.overview.id;
+    }
     final session = (
       model.target?.url,
       model.target?.userUuid,
@@ -152,8 +161,12 @@ class _InstancePageState extends State<InstancePage> {
     final current = url.isNotEmpty && target?.url == url;
     final signedIn = current && target?.signedIn == true;
     final owner = signedIn && target?.ownsInstance == true;
+    final billingSupported =
+        signedIn &&
+        (model.billingSupported ||
+            (owner && model.targetSettings?.containsKey(billingFlag) == true));
     final staff = target?.signedIn == true && target?.managesPeers == true;
-    final peer = model.peers[url];
+    final peer = model.federationDisabled ? null : model.peers[url];
     final canModeratePeer =
         !model.federationApiAvailable &&
         widget.initialSection == InstanceSection.peerModeration.id &&
@@ -172,7 +185,7 @@ class _InstancePageState extends State<InstancePage> {
               profileFailure == null;
     final showTelegram =
         signedIn && model.vault.hasKey && portrait?.telegram == true;
-    final federation = model.portraitOf(target?.url ?? '')?.federation != false;
+    final federation = !model.federationDisabled;
     final (
       :menu,
       :active,
@@ -184,6 +197,9 @@ class _InstancePageState extends State<InstancePage> {
       owner: owner,
       staff: current && staff,
       canModeratePeer: canModeratePeer,
+      federationDisabled: model.federationDisabled,
+      billingSupported: billingSupported,
+      dataPipeEnabled: model.dataPipeEnabled,
     );
     final session = (target?.url, target?.userUuid);
     final dashboard =
@@ -212,6 +228,12 @@ class _InstancePageState extends State<InstancePage> {
       ),
       InstanceSection.dashboard when dashboard => monitoring(),
       InstanceSection.commands => InstanceOperations(key: ValueKey(session)),
+      InstanceSection.calibration => CalibrationCommand(
+        key: ValueKey((session, target?.role)),
+      ),
+      InstanceSection.announcements => OwnerAnnouncements(
+        key: ValueKey(session),
+      ),
       InstanceSection.moderation => InstancePeersPage(key: ValueKey(session)),
       InstanceSection.peerModeration => _moderation(
         language,
@@ -223,6 +245,7 @@ class _InstancePageState extends State<InstancePage> {
         language,
         settingsCategory!,
         session,
+        billingSupported: billingSupported,
       ),
     };
     final image = url.isEmpty
@@ -557,16 +580,29 @@ class _InstancePageState extends State<InstancePage> {
   Widget _settingsPanel(
     String language,
     String active,
-    (String?, String?) session,
-  ) {
+    (String?, String?) session, {
+    required bool billingSupported,
+  }) {
+    final settings = AppScope.of(context).targetSettings;
+    final roots = [
+      if (billingSupported) 'resource-limits',
+      ...ownerSettingSections,
+    ];
+    final groupId = _rootCategory(active, roots);
+    final selected = settingCategory(active);
+    if (settings != null &&
+        selected != null &&
+        !settingSectionOpen(selected, settings) &&
+        groupId != null) {
+      active = groupId;
+    }
     final content = InstanceSettingsContent(
       key: ValueKey(session),
       categoryId: active,
+      onCalibration: () => _select(InstanceSection.calibration.id),
     );
-    final groupId = _rootCategory(active);
     if (groupId == null) return content;
     final group = settingCategory(groupId)!;
-    final settings = AppScope.of(context).targetSettings;
     final subcategories = [
       for (final id in group.links)
         if (settingCategory(id) case final category?)
@@ -588,7 +624,7 @@ class _InstancePageState extends State<InstancePage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final id in ownerSettingSections)
+                  for (final id in roots)
                     if (settingCategory(id) case final category?)
                       _categoryButton(
                         category,
@@ -626,8 +662,10 @@ class _InstancePageState extends State<InstancePage> {
     required bool selected,
   }) => CatalogButton(
     key: ValueKey('instance-setting-${category.id}'),
-    label: phrase(language, category.titles),
-    hint: 'instance-sections',
+    label: category.id == 'resource-limits'
+        ? localized(language, 'Лимиты и монетизация', 'Limits and billing')
+        : phrase(language, category.titles),
+    hint: category.id == 'resource-limits' ? 'limits' : 'instance-sections',
     selected: selected,
     onPressed: () => _select(category.id),
   );
@@ -736,8 +774,8 @@ class _InstancePageState extends State<InstancePage> {
         child: Text(
           localized(
             language,
-            'Сделайте инстанс избранным, чтобы войти и загрузить его данные. Если вы здесь впервые, инстанс зарегистрирует ваш публичный ключ.',
-            'Make this instance your favorite to sign in and load its details. On your first visit, the instance will register your public key.',
+            'Сделайте инстанс избранным, чтобы войти и загрузить его данные. Первый вход возможен, если открыта регистрация.',
+            'Make this instance your favorite to sign in and load its details. First-time sign-in requires open registration.',
           ),
         ),
       );
@@ -757,8 +795,17 @@ class _InstancePageState extends State<InstancePage> {
           connectionsPercent: portrait?.connectionsPercent,
           users: portrait?.users,
         ),
+        if (portrait?.registration == false &&
+            model.vault.recordFor(url)?.signedIn != true)
+          Text(
+            localized(
+              language,
+              'На этом инстансе регистрация закрыта. Войти можно с ключом существующего аккаунта.',
+              'Registration is closed on this instance. You can sign in with an existing account key.',
+            ),
+          ),
         if (model.federationSummary case final summary?
-            when url == model.target?.url)
+            when url == model.target?.url && !model.federationDisabled)
           DetailSection(
             title: localized(language, 'Федерация', 'Federation'),
             child: Column(
@@ -785,7 +832,12 @@ class _InstancePageState extends State<InstancePage> {
               child: flags,
             ),
           ),
-        _overviewChecks(language, portrait, peer),
+        _overviewChecks(
+          language,
+          portrait,
+          peer,
+          showPolling: !model.federationDisabled,
+        ),
         if (portrait != null &&
             (portrait.email.isNotEmpty || portrait.telegramContact.isNotEmpty))
           DetailSection(
@@ -834,8 +886,9 @@ class _InstancePageState extends State<InstancePage> {
   Widget _overviewChecks(
     String language,
     InstancePortrait? portrait,
-    PeerHead? peer,
-  ) {
+    PeerHead? peer, {
+    required bool showPolling,
+  }) {
     final testStatus = portrait?.testsStatus;
     final testPercent = portrait?.testsPercent;
     final ping = peer?.lastPing;
@@ -861,42 +914,44 @@ class _InstancePageState extends State<InstancePage> {
           ],
         ),
       ),
-      _overviewCheck(
-        'ping',
-        t('Пинг', 'Ping'),
-        _checkValue(ping == null ? '—' : '${ping.round()} ${t('мс', 'ms')}'),
-      ),
-      _overviewCheck(
-        'poll-successes',
-        t('Успешные опросы подряд', 'Consecutive successful polls'),
-        _checkValue(peer?.consecutiveSuccessCount.toString() ?? '—'),
-      ),
-      _overviewCheck(
-        'poll-status',
-        t('Статус опроса', 'Polling status'),
-        pollingStatus == null
-            ? _checkValue('—')
-            : WorkspaceStatusText(
-                label: switch (pollingStatus) {
-                  'Success' => t('Успешно', 'Succeeded'),
-                  'Timeout' => t('Время ожидания истекло', 'Timed out'),
-                  'Blocking' => trustLabel(language, pollingStatus),
-                  'Error' => t('Ошибка', 'Error'),
-                  _ => pollingStatus,
-                },
-                tone: switch (pollingStatus) {
-                  'Timeout' => WorkspaceStatusTone.warning,
-                  'Blocking' => WorkspaceStatusTone.error,
-                  _ => WorkspaceStatusTone.fromResult(pollingStatus),
-                },
-              ),
-      ),
+      if (showPolling) ...[
+        _overviewCheck(
+          'ping',
+          t('Пинг', 'Ping'),
+          _checkValue(ping == null ? '—' : '${ping.round()} ${t('мс', 'ms')}'),
+        ),
+        _overviewCheck(
+          'poll-successes',
+          t('Успешные опросы подряд', 'Consecutive successful polls'),
+          _checkValue(peer?.consecutiveSuccessCount.toString() ?? '—'),
+        ),
+        _overviewCheck(
+          'poll-status',
+          t('Статус опроса', 'Polling status'),
+          pollingStatus == null
+              ? _checkValue('—')
+              : WorkspaceStatusText(
+                  label: switch (pollingStatus) {
+                    'Success' => t('Успешно', 'Succeeded'),
+                    'Timeout' => t('Время ожидания истекло', 'Timed out'),
+                    'Blocking' => trustLabel(language, pollingStatus),
+                    'Error' => t('Ошибка', 'Error'),
+                    _ => pollingStatus,
+                  },
+                  tone: switch (pollingStatus) {
+                    'Timeout' => WorkspaceStatusTone.warning,
+                    'Blocking' => WorkspaceStatusTone.error,
+                    _ => WorkspaceStatusTone.fromResult(pollingStatus),
+                  },
+                ),
+        ),
+      ],
     ];
 
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = 14.0;
-        final scaler = MediaQuery.textScalerOf(context);
+        final scaler = layoutTextScalerOf(context);
         final width = constraints.maxWidth;
         final columns = width >= scaler.scale(680)
             ? 4
@@ -953,6 +1008,11 @@ class _InstancePageState extends State<InstancePage> {
       ('DataPipe', portrait.datapipe),
       (localized(language, 'Федерация', 'Federation'), portrait.federation),
       ('Telegram', portrait.telegram),
+      (localized(language, 'Биллинг', 'Billing'), portrait.billing),
+      (
+        localized(language, 'Регистрация', 'Registration'),
+        portrait.registration,
+      ),
     ];
     if (!features.any((item) => item.$2 != null)) return null;
     return Column(
@@ -997,6 +1057,25 @@ class _InstancePageState extends State<InstancePage> {
                 ),
           ],
         ),
+        if (portrait.billing == false)
+          Text(localized(language, 'Бесплатно', 'Free'))
+        else if (portrait.billing == true) ...[
+          Text(
+            localized(
+              language,
+              'Ставки последнего часа',
+              'Last completed hour',
+            ),
+          ),
+          if (portrait.messagePrice case final value?)
+            Text(
+              '${localized(language, "3 600 сообщений", "3,600 messages")} · ${value.amount}',
+            ),
+          if (portrait.storagePrice case final value?)
+            Text(
+              '${localized(language, "1 ГБ в час", "1 GB / hour")} · ${value.amount}',
+            ),
+        ],
       ],
     );
   }
@@ -1175,7 +1254,7 @@ class _InstancePageState extends State<InstancePage> {
         session?.signedIn == true &&
         session?.ownsInstance == true;
     await _run('avatar', () async {
-      final png = await loadAvatar(read);
+      final png = await editAvatar(context, language, read, current: current);
       if (png == null || !current()) return;
       await model.setInstanceIcon(png);
       if (current()) _showAvatarSaved(language);
@@ -1190,8 +1269,17 @@ class _InstancePageState extends State<InstancePage> {
 
   Future<void> _telegram(AppModel model) async {
     final url = widget.url;
+    final user = model.target?.userUuid;
     await _run('telegram', () async {
       final link = await model.verificationLink(url);
+      if (!mounted ||
+          widget.url != url ||
+          model.target?.url != url ||
+          model.target?.userUuid != user ||
+          !model.signedIn ||
+          model.portraitOf(url)?.telegram != true) {
+        return;
+      }
       await model.openExternal(Uri.parse(link));
     });
   }
@@ -1289,8 +1377,8 @@ class _InstanceScrollbar extends StatelessWidget {
   );
 }
 
-String? _rootCategory(String active) {
-  for (final id in ownerSettingSections) {
+String? _rootCategory(String active, List<String> roots) {
+  for (final id in roots) {
     if (id == active || settingCategory(id)?.links.contains(active) == true) {
       return id;
     }

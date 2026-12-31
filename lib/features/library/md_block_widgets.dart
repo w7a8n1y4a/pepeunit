@@ -281,7 +281,6 @@ class _AdmonitionState extends State<_Admonition> {
       name,
       style: TextStyle(
         color: widget.color,
-        fontFamily: _bodyFamily,
         fontSize: font * 0.95,
         decoration: TextDecoration.none,
       ),

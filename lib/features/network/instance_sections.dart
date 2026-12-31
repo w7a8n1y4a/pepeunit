@@ -23,7 +23,19 @@ enum InstanceSection {
     'Moderation',
     'actions/admin.svg',
   ),
-  settings('settings', 'Настройки', 'Settings', 'actions/settings.svg');
+  announcements(
+    'announcements',
+    'Оповещения',
+    'Announcements',
+    'sections/notifications.svg',
+  ),
+  settings('settings', 'Настройки', 'Settings', 'actions/settings.svg'),
+  calibration(
+    'calibration',
+    'Калибровка',
+    'Calibration',
+    'objects/calibration.svg',
+  );
 
   const InstanceSection(this.id, this._ru, this._en, this._icon);
 
@@ -55,6 +67,9 @@ InstanceSectionSelection selectInstanceSection(
   required bool owner,
   required bool staff,
   required bool canModeratePeer,
+  bool federationDisabled = false,
+  bool billingSupported = false,
+  bool dataPipeEnabled = true,
 }) {
   final available = [
     InstanceSection.overview,
@@ -62,10 +77,13 @@ InstanceSectionSelection selectInstanceSection(
     if (staff) ...[
       InstanceSection.commands,
       InstanceSection.dashboard,
-      InstanceSection.moderation,
+      if (!federationDisabled) InstanceSection.moderation,
     ],
-    if (canModeratePeer) InstanceSection.peerModeration,
+    if (canModeratePeer && !federationDisabled) InstanceSection.peerModeration,
+    if (owner && billingSupported) InstanceSection.announcements,
     if (owner) InstanceSection.settings,
+    if (signedIn && staff && billingSupported && dataPipeEnabled)
+      InstanceSection.calibration,
   ];
   final settings = available.contains(InstanceSection.settings);
   final category = settings
@@ -75,7 +93,7 @@ InstanceSectionSelection selectInstanceSection(
   final sectionId = switch (requested) {
     'icon' => InstanceSection.overview.id,
     'settings' when !settings => InstanceSection.commands.id,
-    _ when history || category == 'resource-limits' =>
+    _ when history || (!billingSupported && category == 'resource-limits') =>
       InstanceSection.dashboard.id,
     _ when category != null => InstanceSection.settings.id,
     _ => requested,

@@ -5,6 +5,7 @@ import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../federation/contract.dart';
 import '../../federation/directory.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
@@ -34,6 +35,7 @@ class LinksPage extends StatelessWidget {
         model.target?.userUuid,
         identityHashCode(model.target?.token),
         model.federationApiAvailable,
+        model.federationDisabled,
         topic,
         status,
       )),
@@ -346,7 +348,8 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
         for (final (view, label) in [
           (_View.all, _t('Все', 'All')),
           (_View.internal, _t('Внутренние', 'Internal')),
-          (_View.external, _t('Внешние', 'External')),
+          if (!AppScope.of(context).federationDisabled)
+            (_View.external, _t('Внешние', 'External')),
           (_View.pending, _t('Предложения', 'Proposals')),
         ])
           CatalogButton(
@@ -412,7 +415,7 @@ class _LinksState extends State<_Links> with PagedSearch<_Links> {
     );
     return LayoutBuilder(
       builder: (context, bounds) {
-        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        final scale = layoutTextScalerOf(context).scale(16) / 16;
         return CatalogToolbar(
           search: search,
           controls: controls(bounds.maxWidth < 720 * scale),

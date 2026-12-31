@@ -746,7 +746,7 @@ class _Gauges extends StatelessWidget {
               ),
             ],
             if (height >= 114 && (circular || series.length == 1))
-              DefaultTextStyle(
+              DefaultTextStyle.merge(
                 style: const TextStyle(
                   fontSize: _chartAxisSize,
                   color: workspaceSecondary,
@@ -901,7 +901,7 @@ class _PieChart extends StatelessWidget {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final scaler = MediaQuery.textScalerOf(context);
+        final scaler = layoutTextScalerOf(context);
         if (constraints.maxWidth >= scaler.scale(240) &&
             constraints.maxWidth / constraints.maxHeight >= 1.15) {
           return Row(

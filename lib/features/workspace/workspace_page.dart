@@ -7,6 +7,7 @@ import '../../hive/bevel.dart';
 import '../../hive/grain.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../navigation/escape.dart';
 import 'workspace_selection.dart';
@@ -28,10 +29,7 @@ const workspaceTableTitle = TextStyle(
 
 /// Keep room for larger labels without shrinking the touch targets.
 double workspaceLabelScale(BuildContext context) =>
-    (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(
-      1.0,
-      double.infinity,
-    );
+    (layoutTextScalerOf(context).scale(16) / 16).clamp(1.0, double.infinity);
 
 void forwardWorkspaceWheel(
   ScrollController controller,

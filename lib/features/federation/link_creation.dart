@@ -158,7 +158,7 @@ class _UnitConnectionState extends State<UnitConnection> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
-          if (preview == null && _model.federationApiAvailable) _modes(),
+          if (preview == null && _model.federationEnabled) _modes(),
           if (_external && !_model.federationEnabled)
             Text(
               _t(

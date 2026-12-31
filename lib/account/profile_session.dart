@@ -17,6 +17,7 @@ class _ProfileSync {
     : login = vault.login,
       language = vault.language,
       timeZone = vault.timeZone,
+      font = vault.font,
       icon = vault.iconPng,
       alerts = vault.alerts;
 
@@ -24,11 +25,13 @@ class _ProfileSync {
   final String login;
   final String language;
   final String timeZone;
+  final String font;
   final String? icon;
   final AlertPrefs alerts;
   bool started = false;
   bool languageEdited = false;
   bool timeZoneEdited = false;
+  bool fontEdited = false;
 }
 
 mixin _ProfileSession on _SessionState {
@@ -91,6 +94,15 @@ mixin _ProfileSession on _SessionState {
     if (vault.timeZone == stored) return Future<void>.value();
     _profileSync?.timeZoneEdited = true;
     vault.timeZone = stored;
+    return _commit();
+  }
+
+  Future<void> setFont(String code) {
+    if (!appFonts.containsKey(code) || vault.font == code) {
+      return Future<void>.value();
+    }
+    _profileSync?.fontEdited = true;
+    vault.font = code;
     return _commit();
   }
 
@@ -249,6 +261,9 @@ mixin _ProfileSession on _SessionState {
             timeZone: !legacy && minutes != null && knownTimeZone(minutes)
                 ? minutes
                 : null,
+            font: !legacy && appFonts.containsKey(profile.font)
+                ? profile.font
+                : null,
           ),
         ),
         run(
@@ -334,6 +349,10 @@ mixin _ProfileSession on _SessionState {
       if (user.timeZone case final minutes?
           when !profile.timeZoneEdited && vault.timeZone == profile.timeZone) {
         vault.timeZone = minutes.toString();
+      }
+      if (user.font case final font?
+          when !profile.fontEdited && vault.font == profile.font) {
+        vault.font = font;
       }
       final savedPng = png;
       if (savedPng != null && vault.iconPng == profile.icon) {

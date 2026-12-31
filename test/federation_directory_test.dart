@@ -246,6 +246,25 @@ void main() {
       'peer:blocked',
     ]);
     final large = _key('peer:large');
+    void checkStatusColors() {
+      final favorite = find.descendant(
+        of: _key('open:${fixture.model.target!.url}'),
+        matching: find.text('Favorite'),
+      );
+      final trusted = find.descendant(
+        of: large,
+        matching: find.text('Trusted'),
+      );
+      final accent = Theme.of(tester.element(favorite)).colorScheme.primary;
+      expect(tester.widget<Text>(favorite).style?.color, accent);
+      expect(
+        tester.widget<Text>(trusted).style?.color,
+        WorkspaceStatusTone.success.color,
+      );
+      expect(accent, isNot(WorkspaceStatusTone.success.color));
+    }
+
+    checkStatusColors();
     expect(tester.getSize(large).height, closeTo(44, 1));
     for (final value in ['123', '45', '67', '1.7.9', 'Yes']) {
       expect(
@@ -264,6 +283,7 @@ void main() {
     expect(find.textContaining('04.04.2026'), findsNothing);
     await tester.binding.setSurfaceSize(const Size(320, 800));
     await tester.pumpAndSettle();
+    checkStatusColors();
     expect(_key('network-horizontal-scrollbar'), findsNothing);
     expect(_key('network-column:trust'), findsOneWidget);
     expect(_key('network-column:users'), findsOneWidget);

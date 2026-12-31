@@ -56,6 +56,9 @@ class _UnitPipeDataPageState extends State<UnitPipeDataPage>
   int scopeOf(UnitPipeDataPage widget) => widget.scope;
 
   @override
+  bool canLoad(AppModel model) => model.signedIn && model.dataPipeEnabled;
+
+  @override
   void didUpdateWidget(UnitPipeDataPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.uuid != oldWidget.uuid ||

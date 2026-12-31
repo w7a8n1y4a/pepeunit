@@ -6,6 +6,7 @@ import '../../app_scope.dart';
 import '../../federation/directory.dart';
 import '../../instances/dashboard.dart';
 import '../../instances/portrait.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../network/network_chrome.dart';
 import '../network/network_directory_table.dart';
@@ -113,7 +114,7 @@ Widget federationCounts(
   );
   return LayoutBuilder(
     builder: (context, bounds) {
-      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final scale = layoutTextScalerOf(context).scale(14) / 14;
       if (bounds.maxWidth < 740 * scale) {
         return Column(
           spacing: 12,

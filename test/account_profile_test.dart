@@ -26,6 +26,7 @@ import 'package:pepeunit_client/features/file_drop.dart';
 import 'package:pepeunit_client/instances/directory_user.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
+import 'package:pepeunit_client/locale/fonts.dart';
 import 'package:pepeunit_client/locale/languages.dart';
 import 'package:pepeunit_client/locale/time_zones.dart';
 import 'package:pepeunit_client/features/workspace/workspace_select.dart';
@@ -114,6 +115,18 @@ void main() {
     expect(Vault.fresh().timeZone, '0');
   });
 
+  test('stored fonts survive reload and invalid codes fall back to Type B', () {
+    expect(Vault.fresh().font, 'gost_type_b');
+    expect(Vault.fromJson({}).font, defaultFont);
+    for (final value in [null, '', true, 4, 'missing']) {
+      expect(Vault.fromJson({'font': value}).font, defaultFont);
+    }
+    for (final code in appFonts.keys) {
+      final vault = Vault(font: code);
+      expect(Vault.decode(vault.copy().encode()).font, code);
+    }
+  });
+
   test('alert time stays HH:MM and round-trips with the account', () {
     expect(canonicalAlertTime('16:00'), '16:00');
     expect(canonicalAlertTime('16:00:00'), isNull);
@@ -141,7 +154,9 @@ void main() {
   test('registration and saved sessions fill only a missing avatar', () async {
     const origin = 'http://192.0.2.1:8080';
     final png = _png(192, 192);
-    final store = MemoryVaultStore()..vault.timeZone = '180';
+    final store = MemoryVaultStore()
+      ..vault.timeZone = '180'
+      ..vault.font = 'fira_code';
     final requests = <http.Request>[];
     final token = 'h.${base64Url.encode(utf8.encode('{"uuid":"user"}'))}.s';
     var registered = false;
@@ -168,6 +183,7 @@ void main() {
             'icon_uuid': 'avatar',
             'language': 'en',
             'time_zone': 0,
+            'font': 'inter',
             'login': 'remote',
           },
           instancePath => {'version': '1.7.0', 'image_bin': 'AQID'},
@@ -192,6 +208,7 @@ void main() {
         expect(store.vault.login, isEmpty);
         expect(store.vault.language, 'ru');
         expect(store.vault.timeZone, '180');
+        expect(store.vault.font, 'fira_code');
         final paths = requests.map((r) => r.url.path);
         expect(paths.contains('$apiV1Path/users'), first);
         expect(paths.where((p) => p == '$apiV1Path/users/user'), hasLength(1));
@@ -254,6 +271,8 @@ void main() {
     expect((await store.read()).language, 'en');
     expect(api.preferences, isEmpty);
     await model.setTimeZone(-570);
+    await model.setFont('open_sans');
+    await model.setFont('unsupported');
     model.vault.iconPng = base64.encode(Uint8List.fromList(const [1, 2, 3]));
     model.vault.alerts = const AlertPrefs(scheduled: false, time: '07:30');
     model.vault.instances.add(
@@ -268,7 +287,11 @@ void main() {
     expect(report.reached, 1);
     expect(origins, ['https://unit.pepeunit.com']);
     expect(api.logins, ['pepe']);
-    expect(api.preferences.single, (language: 'en', timeZone: -570));
+    expect(api.preferences.single, (
+      language: 'en',
+      timeZone: -570,
+      font: 'open_sans',
+    ));
     expect(api.icons, [3]);
     expect(api.alerts.single, {
       'is_scheduled_alert_enable': false,
@@ -319,6 +342,7 @@ void main() {
     final sentAt = model.vault.profileSentAt;
     await model.setLanguage('en');
     await model.setTimeZone(345);
+    await model.setFont('inter');
     await model.setAlertTime('05:15');
     await model.setTelegramAlerts(false);
     await model.setDataPipeAlerts(false);
@@ -328,10 +352,15 @@ void main() {
     expect(saved.login, 'pepe');
     expect(saved.language, 'en');
     expect(saved.timeZone, '345');
+    expect(saved.font, 'inter');
     expect(saved.alerts.time, '05:15');
     expect(saved.profileSentAt, sentAt);
     expect(api.icons, hasLength(1));
-    expect(api.preferences.last, (language: 'en', timeZone: 345));
+    expect(api.preferences.last, (
+      language: 'en',
+      timeZone: 345,
+      font: 'inter',
+    ));
     expect(
       api.alerts.last,
       const AlertPrefs(
@@ -343,7 +372,11 @@ void main() {
     );
     await model.setTimeZone(-570);
     expect((await model.saveProfileSettings('pepe')).reached, 1);
-    expect(api.preferences.last, (language: 'en', timeZone: -570));
+    expect(api.preferences.last, (
+      language: 'en',
+      timeZone: -570,
+      font: 'inter',
+    ));
     expect((await model.saveProfileSettings('')).reached, 1);
     expect(api.logins.last, '');
     expect(origins.toSet(), {originOf(_favorite)});
@@ -381,16 +414,22 @@ void main() {
     await model.setLogin('local');
     await model.setLanguage('en');
     await model.setTimeZone(345);
+    await model.setFont('roboto');
     expect((await model.broadcast()).reached, 1);
     expect(api.logins.single, 'local');
-    expect(api.preferences.single, (language: null, timeZone: null));
+    expect(api.preferences.single, (
+      language: null,
+      timeZone: null,
+      font: null,
+    ));
     expect((await model.saveProfileSettings('new-login')).reached, 1);
     expect(api.logins.last, 'new-login');
-    expect(api.preferences.last, (language: null, timeZone: null));
+    expect(api.preferences.last, (language: null, timeZone: null, font: null));
     expect((await model.recall()).reached, 1);
     expect(model.vault.login, 'kept');
     expect(model.vault.language, 'en');
     expect(model.vault.timeZone, '345');
+    expect(model.vault.font, 'roboto');
   });
 
   test('profile send uses the values chosen before sign-in started', () async {
@@ -406,18 +445,25 @@ void main() {
     await model.setLogin('first');
     await model.setLanguage('en');
     await model.setTimeZone(345);
+    await model.setFont('gost_type_a');
     final sending = model.broadcast();
     await api.challengeStarted.future.timeout(const Duration(seconds: 5));
     await model.setLogin('edited');
     await model.setLanguage('ru');
     await model.setTimeZone(180);
+    await model.setFont('lato');
     api.challengeBarrier!.complete();
     expect((await sending).reached, 1);
     expect(api.logins.single, 'first');
-    expect(api.preferences.single, (language: 'en', timeZone: 345));
+    expect(api.preferences.single, (
+      language: 'en',
+      timeZone: 345,
+      font: 'gost_type_a',
+    ));
     expect(model.vault.login, 'edited');
     expect(model.vault.language, 'ru');
     expect(model.vault.timeZone, '180');
+    expect(model.vault.font, 'lato');
   });
 
   test('profile pull keeps local values for missing fields', () async {
@@ -433,6 +479,7 @@ void main() {
     model.vault.login = 'local';
     model.vault.docsLanguage = 'ru';
     await model.setTimeZone(345);
+    await model.setFont('inter');
     api.remoteLogin = null;
     model.vault.alerts = const AlertPrefs(scheduled: true, time: '16:00');
     model.vault.instances.add(
@@ -444,11 +491,13 @@ void main() {
     expect(model.vault.login, 'local');
     expect(model.vault.language, 'ru');
     expect(model.vault.timeZone, '345');
+    expect(model.vault.font, 'inter');
 
     final png = _png(64, 64);
     api.remoteLogin = 'remote';
     api.remoteLanguage = 'en';
     api.remoteTimeZone = 0;
+    api.remoteFont = 'open_sans';
     api.remoteIcon = png;
     api.remoteAlerts = {
       'is_scheduled_alert_enable': false,
@@ -469,6 +518,7 @@ void main() {
     expect((await store.read()).alerts.time, '09:15');
     expect((await store.read()).language, 'en');
     expect((await store.read()).timeZone, '0');
+    expect((await store.read()).font, 'open_sans');
     expect((await store.read()).docsLanguage, 'ru');
 
     model.vault.instances.clear();
@@ -548,6 +598,7 @@ void main() {
       ..remoteLogin = 'stored-profile'
       ..remoteLanguage = 'en'
       ..remoteTimeZone = 765
+      ..remoteFont = 'fira_code'
       ..challengeBarrier = Completer<void>();
     final model = AppModel(
       store: MemoryVaultStore(),
@@ -571,6 +622,7 @@ void main() {
     expect(model.vault.login, 'stored-profile');
     expect(model.vault.language, 'en');
     expect(model.vault.timeZone, '765');
+    expect(model.vault.font, 'fira_code');
     expect(model.signedIn, isTrue);
     expect(model.profileLoadFailure, isNull);
   });
@@ -669,6 +721,7 @@ void main() {
         ..remoteLogin = 'loaded'
         ..remoteLanguage = automatic ? 'en' : 'ru'
         ..remoteTimeZone = -570
+        ..remoteFont = 'lato'
         ..profileBarrier = Completer<void>();
       final store = MemoryVaultStore();
       final model = AppModel(
@@ -682,9 +735,11 @@ void main() {
       final manual = automatic ? null : model.recall();
       await api.profileStarted.future.timeout(const Duration(seconds: 5));
       await model.setLanguage('en');
+      await model.setFont('inter');
       if (automatic) {
         await model.setLanguage('ru');
         await model.setTimeZone(765);
+        await model.setFont(defaultFont);
       }
       api.profileBarrier!.complete();
       if (manual != null) {
@@ -696,6 +751,7 @@ void main() {
       expect(saved.login, 'loaded');
       expect(saved.language, automatic ? 'ru' : 'en');
       expect(saved.timeZone, automatic ? '765' : '-570');
+      expect(saved.font, automatic ? defaultFont : 'inter');
     });
   }
 
@@ -722,6 +778,34 @@ void main() {
     expect(model.vault.timeZone, '0');
   });
 
+  test(
+    'a delayed font from an old key cannot replace the current profile',
+    () async {
+      final old = _LoginProfileApi()
+        ..remoteFont = 'inter'
+        ..profileBarrier = Completer<void>();
+      final current = _LoginProfileApi()..remoteFont = 'open_sans';
+      final store = MemoryVaultStore();
+      var api = old;
+      final model = AppModel(
+        store: store,
+        api: (_) => api,
+        hostedUrl: () async => _favorite,
+      );
+      addTearDown(model.dispose);
+      await model.load();
+      await model.adoptIdentity(Identity.generate(), loadProfile: true);
+      await old.profileStarted.future.timeout(const Duration(seconds: 5));
+      api = current;
+      await model.adoptIdentity(Identity.generate(), loadProfile: true);
+      await _waitForProfile(model);
+      expect(model.vault.font, 'open_sans');
+      old.profileBarrier!.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect((await store.read()).font, 'open_sans');
+    },
+  );
+
   for (final signOut in [true, false]) {
     test('a late profile cannot overwrite the vault after '
         '${signOut ? 'sign-out' : 'switching instances'}', () async {
@@ -729,6 +813,7 @@ void main() {
         ..remoteLogin = 'old-profile'
         ..remoteLanguage = 'en'
         ..remoteTimeZone = 330
+        ..remoteFont = 'roboto'
         ..remoteIcon = _png(192, 192)
         ..remoteAlerts = {'scheduled_notification_time': '09:15'}
         ..profileBarrier = Completer<void>();
@@ -757,11 +842,59 @@ void main() {
       expect(saved.login, signOut ? '' : 'active-profile');
       expect(saved.language, 'ru');
       expect(saved.timeZone, '0');
+      expect(saved.font, defaultFont);
       expect(saved.iconPng, isNull);
       expect(saved.alerts.toJson(), const AlertPrefs().toJson());
       expect(saved.target?.url, signOut ? _favorite : _other);
       expect(saved.hasKey, !signOut);
       if (signOut) expect(saved.target?.signedIn, isFalse);
+    });
+  }
+
+  for (final (language, width) in [('ru', 350.0), ('en', 1120.0)]) {
+    testWidgets('font selector previews and persists a choice in $language', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 850);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = MemoryVaultStore();
+      final model = AppModel(store: store)..vault.language = language;
+      addTearDown(model.dispose);
+      await tester.pumpWidget(
+        AppScope(
+          model: model,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(child: ProfileApplication()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final preview = find.byKey(const ValueKey('profile-font-preview'));
+      expect(
+        tester.widget<Text>(preview).style?.fontFamily,
+        fontFamily(defaultFont),
+      );
+      final field = find.widgetWithText(
+        WorkspaceSelect<String>,
+        fontFamily(defaultFont),
+      );
+      final selector = tester.widget<WorkspaceSelect<String>>(field);
+      expect(
+        selector.label,
+        language == 'ru' ? 'Шрифт интерфейса' : 'Interface font',
+      );
+      expect(selector.options.map((option) => option.value), appFonts.keys);
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fira Code'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(preview).style?.fontFamily, 'Fira Code');
+      expect((await store.read()).font, 'fira_code');
+      expect(tester.takeException(), isNull);
     });
   }
 
@@ -967,7 +1100,10 @@ void main() {
       await select(hour, '17');
       expect((await store.read()).alerts.time, '17:00');
 
-      await select(find.byType(WorkspaceSelect<String>), 'English');
+      await select(
+        find.widgetWithText(WorkspaceSelect<String>, 'Русский'),
+        'English',
+      );
       expect((await store.read()).language, 'en');
       expect(tester.widget<WorkspaceSelect<int>>(zone).value, 60);
       expect(find.text('Lagos +1').hitTestable(), findsOneWidget);
@@ -977,35 +1113,57 @@ void main() {
       await tapVisible(avatar);
       expect(find.textContaining('Cannot open the image.'), findsOneWidget);
 
-      files.nextPick = _png(384, 192);
+      final tooSmall = find.textContaining('Choose an image at least 192');
+      files.nextPick = _png(192, 191);
       await tapVisible(avatar);
-      expect(find.textContaining('Choose a square image'), findsOneWidget);
+      expect(tooSmall, findsOneWidget);
+      expect(avatarCropFrame, findsNothing);
       expect(model.vault.iconPng, isNull);
 
-      final png = _png(384, 384);
-      files.nextPick = png;
+      files.nextPick = base64Decode(jpegAvatar);
       await tester.tap(avatar);
       await waitForAvatar(tester, () => model.vault.iconPng != null);
+      expect(avatarCropFrame, findsNothing);
       expect(iconProblem(base64Decode(model.vault.iconPng!)), isNull);
-      expect(find.textContaining('Choose a square image'), findsNothing);
+      expect(tooSmall, findsNothing);
       final firstAvatar = model.vault.iconPng;
-      final drop = find.ancestor(of: avatar, matching: find.byType(FileDrop));
-      tester
-          .widget<FileDrop>(drop)
-          .onDrop(
-            DropDoneDetails(
-              files: [
-                DropItemFile.fromData(
-                  base64Decode(losslessWebpAvatar),
-                  name: 'avatar.webp',
-                ),
-              ],
-              localPosition: Offset.zero,
-              globalPosition: Offset.zero,
-            ),
-          );
+
+      files.nextPick = _png(384, 384);
+      await tester.tap(avatar);
+      await waitForAvatarCrop(tester);
+      expect(model.vault.iconPng, firstAvatar);
+      await tester.tap(avatarCropCancel);
+      await tester.pumpAndSettle();
+      expect(avatarCropFrame, findsNothing);
+      expect((await store.read()).iconPng, firstAvatar);
+
+      void dropAvatar(Uint8List bytes, String name) {
+        final drop = find.ancestor(of: avatar, matching: find.byType(FileDrop));
+        tester
+            .widget<FileDrop>(drop)
+            .onDrop(
+              DropDoneDetails(
+                files: [DropItemFile.fromData(bytes, name: name)],
+                localPosition: Offset.zero,
+                globalPosition: Offset.zero,
+              ),
+            );
+      }
+
+      dropAvatar(_png(191, 300), 'small.png');
+      await tester.pumpAndSettle();
+      expect(tooSmall, findsOneWidget);
+      expect(avatarCropFrame, findsNothing);
+      expect(model.vault.iconPng, firstAvatar);
+
+      dropAvatar(base64Decode(wideWebpAvatar), 'wide.webp');
+      await waitForAvatarCrop(tester);
+      expect(model.vault.iconPng, firstAvatar);
+      await tester.tap(avatarCropApply);
       await waitForAvatar(tester, () => model.vault.iconPng != firstAvatar);
-      expect(iconProblem(base64Decode(model.vault.iconPng!)), isNull);
+      expect(avatarCropFrame, findsNothing);
+      expect(tooSmall, findsNothing);
+      expect(iconProblem(base64Decode((await store.read()).iconPng!)), isNull);
       expect(
         find.descendant(of: avatar, matching: find.byType(Image)),
         findsOneWidget,
@@ -1062,13 +1220,29 @@ void main() {
 
       await saveSettings();
       expect(api.logins, ['saved-login']);
-      expect(api.preferences.single, (language: 'ru', timeZone: 0));
+      expect(api.preferences.single, (
+        language: 'ru',
+        timeZone: 0,
+        font: defaultFont,
+      ));
       expect(api.alerts.single, const AlertPrefs().toPatch());
       expect(
         find.text('Настройки сохранены на устройстве и на unit.pepeunit.com.'),
         findsOneWidget,
       );
       expect(tester.widget<CatalogButton>(save).onPressed, isNull);
+      final font = find.widgetWithText(
+        WorkspaceSelect<String>,
+        fontFamily(defaultFont),
+      );
+      await tester.ensureVisible(font);
+      await tester.pumpAndSettle();
+      await tester.tap(font);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lato'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CatalogButton>(save).onPressed, isNotNull);
+      expect(api.preferences, hasLength(1));
       final toggle = find.widgetWithText(WorkspaceSwitch, 'DataPipe');
       await tester.ensureVisible(toggle);
       await tester.pumpAndSettle();
@@ -1087,6 +1261,7 @@ void main() {
       api.alertsError = null;
       await saveSettings();
       expect(api.alerts.last['is_data_pipe_alert_enable'], isFalse);
+      expect(api.preferences.last.font, 'lato');
       expect(api.logins, hasLength(3));
       expect(api.icons, isEmpty);
       await _profileTab(tester, 'Обмен профилем');
@@ -1099,6 +1274,7 @@ void main() {
       api.remoteLogin = 'remote-login';
       api.remoteLanguage = 'en';
       api.remoteTimeZone = 345;
+      api.remoteFont = 'gost_type_a';
       await tester.tap(pull);
       await tester.pumpAndSettle();
       expect(
@@ -1107,6 +1283,7 @@ void main() {
       );
       await _profileTab(tester, 'Settings');
       expect(find.text('Kathmandu +5:45'), findsOneWidget);
+      expect(find.text('OpenGost Type A'), findsOneWidget);
       expect(tester.widget<TextField>(login).controller!.text, 'remote-login');
       expect(model.vault.login, 'remote-login');
       expect(tester.takeException(), isNull);
@@ -1275,13 +1452,14 @@ class _ProfileApi extends PepeunitApi {
   _ProfileApi() : super('https://example.test');
 
   final logins = <String>[];
-  final preferences = <({String? language, int? timeZone})>[];
+  final preferences = <({String? language, int? timeZone, String? font})>[];
   final icons = <int>[];
   final alerts = <Map<String, Object?>>[];
   Object? alertsError;
   String? remoteLogin = 'kept';
   String? remoteLanguage;
   int? remoteTimeZone;
+  String? remoteFont;
   Uint8List? remoteIcon;
   Map<String, Object?> remoteAlerts = {
     'is_scheduled_alert_enable': true,
@@ -1310,9 +1488,10 @@ class _ProfileApi extends PepeunitApi {
     String login, {
     String? language,
     int? timeZone,
+    String? font,
   }) async {
     logins.add(login);
-    preferences.add((language: language, timeZone: timeZone));
+    preferences.add((language: language, timeZone: timeZone, font: font));
   }
 
   @override
@@ -1335,6 +1514,7 @@ class _ProfileApi extends PepeunitApi {
       login: remoteLogin,
       language: remoteLanguage,
       timeZone: remoteTimeZone,
+      font: remoteFont,
       iconUuid: remoteIcon == null ? null : 'icon-remote',
     );
   }

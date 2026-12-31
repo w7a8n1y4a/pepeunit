@@ -32,6 +32,16 @@ String workspaceSectionPath(String id) => switch (id) {
   _ => '/$id',
 };
 
+// The router and restored navigation stacks must agree after a flag changes.
+bool instanceRouteDisabled(AppModel model, Uri uri) =>
+    switch (uri.pathSegments) {
+      ['dashboards', ...] ||
+      ['units', 'pipe', _, 'data'] ||
+      ['units', _, 'io', _, 'pipe', ...] => !model.dataPipeEnabled,
+      ['peers', 'track'] || ['peers', 'view', _] => model.federationDisabled,
+      _ => false,
+    };
+
 class WorkspaceFullscreen extends InheritedWidget {
   const WorkspaceFullscreen({
     required this.active,
@@ -166,8 +176,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     final uri = _topUri;
     if (uri.path.isEmpty) return false;
     if (!model.vault.hasKey) return !guestPaths.contains(uri.path);
-    return !model.dataPipeEnabled &&
-        uri.pathSegments.firstOrNull == 'dashboards';
+    return instanceRouteDisabled(model, uri);
   }
 
   void _onRouteChanged() {
@@ -502,7 +511,9 @@ class _WorkspaceSidebar extends StatelessWidget {
                           item.id != 'library' &&
                           (item.id != 'dashboards' || model.dataPipeEnabled))
                         _NavButton(
-                          title: item.title(language),
+                          title: item.id == 'peers' && model.federationDisabled
+                              ? localized(language, 'Инстансы', 'Instances')
+                              : item.title(language),
                           hint: 'shell-section',
                           leading: _SvgIcon(item.icon),
                           accent: item.color,

@@ -6,6 +6,7 @@ import '../../dashboards/dashboard.dart';
 import '../../dashboards/dashboard_values.dart';
 import '../../hive/hex_scene.dart';
 import '../../instances/overview_resources.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../dashboards/monitoring_panels.dart';
 import '../dashboards/panel_visualization.dart';
@@ -183,7 +184,7 @@ class InstanceOverviewCharts extends StatelessWidget {
 
   Widget _withMeasurements(Widget graph, Widget table) => LayoutBuilder(
     builder: (context, constraints) {
-      if (constraints.maxWidth < MediaQuery.textScalerOf(context).scale(680)) {
+      if (constraints.maxWidth < layoutTextScalerOf(context).scale(680)) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 16,

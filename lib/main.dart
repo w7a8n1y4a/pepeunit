@@ -65,6 +65,7 @@ import 'hive/scroll_behavior.dart';
 import 'instances/instance.dart';
 import 'instances/network_view.dart' show guestPaths;
 import 'library/library.dart';
+import 'locale/fonts.dart';
 import 'locale/languages.dart';
 import 'registry/registry_view.dart';
 import 'registry/repo.dart';
@@ -84,6 +85,7 @@ Future<void> main() async {
   GoRouter.optionURLReflectsImperativeAPIs = true;
   usePathUrlStrategy();
   WidgetsFlutterBinding.ensureInitialized();
+  registerFontLicenses();
   if (!kIsWeb) {
     runApp(
       const Directionality(
@@ -147,8 +149,6 @@ class _BootFailure extends StatelessWidget {
   }
 }
 
-const _appFont = 'OpenGost Type B';
-
 const pepeunitTooltipTheme = TooltipThemeData(
   decoration: ShapeDecoration(
     color: hexFill,
@@ -158,7 +158,11 @@ const pepeunitTooltipTheme = TooltipThemeData(
     ),
   ),
   padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-  textStyle: TextStyle(color: Colors.white, fontSize: 16, fontFamily: _appFont),
+  textStyle: TextStyle(
+    color: Colors.white,
+    fontSize: 16,
+    fontFamily: defaultFontFamily,
+  ),
 );
 
 class PepeunitApp extends StatefulWidget {
@@ -196,7 +200,9 @@ class _PepeunitAppState extends State<PepeunitApp> {
   late final GoRouter _router = GoRouter(
     redirect: (context, state) {
       if (guestPaths.contains(state.uri.path)) return null;
-      return AppScope.of(context).vault.hasKey ? null : '/people';
+      final model = AppScope.of(context);
+      if (!model.vault.hasKey) return '/people';
+      return instanceRouteDisabled(model, state.uri) ? '/peers/search' : null;
     },
     routes: [
       GoRoute(path: '/', redirect: (_, _) => workspaceSectionPath('peers')),
@@ -708,10 +714,8 @@ class _PepeunitAppState extends State<PepeunitApp> {
       ),
       GoRoute(
         path: '/dashboards',
-        redirect: (context, state) {
-          if (!AppScope.of(context).dataPipeEnabled) return '/';
-          return state.uri.path == '/dashboards' ? '/dashboards/search' : null;
-        },
+        redirect: (_, state) =>
+            state.uri.path == '/dashboards' ? '/dashboards/search' : null,
         builder: (context, state) => const DashboardsMenuPage(),
         routes: [
           GoRoute(
@@ -845,16 +849,29 @@ class _PepeunitAppState extends State<PepeunitApp> {
     );
   }
 
+  String? _family;
+  late Widget _client;
+
   @override
   Widget build(BuildContext context) {
+    final family = fontFamily(AppScope.of(context).vault.font);
+    if (_family != family) {
+      _family = family;
+      _client = ClientFont(family: family, child: _materialApp(family));
+    }
+    return _client;
+  }
+
+  Widget _materialApp(String family) {
     return MaterialApp.router(
+      themeAnimationDuration: Duration.zero,
       title: 'Pepeunit',
       debugShowCheckedModeBanner: false,
       scrollBehavior: const UniformScrollBehavior(),
       theme: ThemeData(
         brightness: Brightness.dark,
         splashFactory: InkRipple.splashFactory,
-        fontFamily: _appFont,
+        fontFamily: family,
         // Material reads these from the platform: a compact density on the
         // desktop, tap targets that shrink there, the text geometry of the
         // system font. One fixed value each keeps the screens the same.
@@ -888,7 +905,11 @@ class _PepeunitAppState extends State<PepeunitApp> {
           selectionHandleColor: Color(0xFF78D1EF),
         ),
         dividerTheme: const DividerThemeData(color: workspaceBorder),
-        tooltipTheme: pepeunitTooltipTheme,
+        tooltipTheme: pepeunitTooltipTheme.copyWith(
+          textStyle: pepeunitTooltipTheme.textStyle!.copyWith(
+            fontFamily: family,
+          ),
+        ),
         inputDecorationTheme: const InputDecorationTheme(
           filled: false,
           isDense: true,

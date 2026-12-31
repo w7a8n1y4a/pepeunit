@@ -65,8 +65,12 @@ void main() {
   testWidgets('a direct unit page lets only its creator replace the avatar', (
     tester,
   ) async {
-    final (original, replacement) = (await tester.runAsync(
-      () async => (await _png(Colors.blue), await _png(Colors.green)),
+    final (original, replacement, small) = (await tester.runAsync(
+      () async => (
+        await _png(Colors.blue),
+        await _png(Colors.green),
+        await _png(Colors.red, height: 191),
+      ),
     ))!;
     const origin = 'https://instance.example';
     const root = '/api/v1';
@@ -76,9 +80,10 @@ void main() {
       status,
       headers: {'content-type': 'application/json'},
     );
+    final files = MemoryKeyFilePort()..nextPick = small;
     final model = AppModel(
       store: MemoryVaultStore(),
-      files: MemoryKeyFilePort()..nextPick = replacement,
+      files: files,
       iconDisk: () async => null,
       client: MockClient((request) async {
         switch ((request.method, request.url.path)) {
@@ -147,12 +152,32 @@ void main() {
         (tester.widget<Image>(photo).image as MemoryImage).bytes;
     expect(tester.widget<UnitAvatar>(editor).unit.iconUuid, 'old-icon');
     expect(tester.getSize(picker), const Size.square(192));
-    expect(find.text('Квадратный PNG, JPEG или WebP'), findsOneWidget);
+    final formats = find.textContaining('PNG, JPEG или WebP от 192');
+    expect(formats, findsOneWidget);
     expect(shownBytes(), original);
 
     await tester.ensureVisible(picker);
     await tester.tap(picker);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('высотой от 192'), findsOneWidget);
+    expect(avatarCropFrame, findsNothing);
+    expect(uploaded, isFalse);
+    expect(shownBytes(), original);
+
+    files.nextPick = base64Decode(widePngAvatar);
+    await tester.tap(picker);
+    await waitForAvatarCrop(tester);
+    expect(uploaded, isFalse);
+    await tester.tap(avatarCropCancel);
+    await tester.pumpAndSettle();
+    expect(avatarCropFrame, findsNothing);
+    expect(uploaded, isFalse);
+    expect(shownBytes(), original);
+
+    files.nextPick = replacement;
+    await tester.tap(picker);
     await waitForAvatar(tester, () => uploaded);
+    expect(avatarCropFrame, findsNothing);
     expect(uploaded, isTrue);
     expect(tester.widget<UnitAvatar>(editor).unit.iconUuid, 'new-icon');
     expect(shownBytes(), replacement);
@@ -161,7 +186,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<UnitAvatar>(editor).editable, isFalse);
     expect(picker, findsNothing);
-    expect(find.text('Квадратный PNG, JPEG или WebP'), findsNothing);
+    expect(formats, findsNothing);
     expect(shownBytes(), original);
     expect(tester.takeException(), isNull);
   });
@@ -286,12 +311,12 @@ void main() {
   }
 }
 
-Future<Uint8List> _png(Color color) async {
+Future<Uint8List> _png(Color color, {int height = 192}) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
   canvas.drawColor(color, BlendMode.src);
   final picture = recorder.endRecording();
-  final image = await picture.toImage(192, 192);
+  final image = await picture.toImage(192, height);
   final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();
   picture.dispose();

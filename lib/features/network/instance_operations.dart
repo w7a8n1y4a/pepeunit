@@ -30,11 +30,10 @@ class _InstanceOperationsState extends State<InstanceOperations> {
     final signedIn = target?.signedIn == true;
     final owner = signedIn && target?.ownsInstance == true;
     final staff = signedIn && target?.managesPeers == true;
-    final portrait = model.portraitOf(target?.url ?? '');
     final permitted = operationActions(
       owner: owner,
       staff: staff,
-      federation: portrait?.federation != false,
+      federation: !model.federationDisabled,
     );
     final commands = [
       (

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import '../../hive/bevel.dart';
 import '../../hive/grain.dart';
+import '../../locale/fonts.dart';
 import '../../hive/hex_scene.dart';
 import '../../library/library.dart';
 import '../../locale/languages.dart';
@@ -74,6 +75,7 @@ class _TipModalState extends State<TipModal> {
   /// scrolls and builds its blocks lazily, so it cannot tell; this is a
   /// measure of the plain words with room for the gaps between paragraphs.
   double _textHeight(String source, double font, double width) {
+    final scaler = MediaQuery.textScalerOf(context);
     var plain = source.replaceFirst(RegExp(r'^\s*#[^\n]*\n'), '');
     plain = plain
         .replaceAllMapped(RegExp(r'\[([^\]]*)\]\([^)]*\)'), (m) => m[1]!)
@@ -81,15 +83,18 @@ class _TipModalState extends State<TipModal> {
     final painter = TextPainter(
       text: TextSpan(
         text: plain.trim(),
-        style: TextStyle(fontFamily: 'OpenGost Type B', fontSize: font),
+        style: TextStyle(fontFamily: uiFontOf(context), fontSize: font),
       ),
       textDirection: TextDirection.ltr,
+      textScaler: scaler,
     )..layout(maxWidth: max(font * 4, width));
     final paragraphs = RegExp(r'\n\s*\n').allMatches(plain.trim()).length;
     final lines = painter.computeLineMetrics().length;
     painter.dispose();
     // The view sets the text with a line height of 1.5.
-    return lines * font * 1.5 + paragraphs * font * 0.9 + font * 1.8;
+    return lines * scaler.scale(font) * 1.5 +
+        paragraphs * font * 0.9 +
+        font * 1.8;
   }
 
   @override
@@ -156,7 +161,7 @@ class _TipModalState extends State<TipModal> {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: const Color(0xFFFFFFFF),
-                                      fontFamily: 'OpenGost Type B',
+                                      fontFamily: uiFontOf(context),
                                       fontSize: font * 1.55,
                                       decoration: TextDecoration.none,
                                     ),

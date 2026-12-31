@@ -88,7 +88,7 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
   Timer? _timer;
   _EntityKind? _kind;
   Future<List<_Results>>? _search;
-  (String?, String?, int, bool)? _session;
+  (String?, String?, int, bool, bool)? _session;
   var _offset = 0;
   var _pending = false;
 
@@ -102,6 +102,7 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
       target?.token,
       model.pageLimit,
       model.dataPipeEnabled,
+      model.federationDisabled,
     );
     if (_session == next) return;
     _session = next;
@@ -469,15 +470,17 @@ IconData _kindIcon(_EntityKind kind) => switch (kind) {
 _Results _instanceResults(AppModel model, String query, int offset, int limit) {
   final terms = query.toLowerCase().split(RegExp(r'\s+'));
   final hits = [
-    for (final peer in model.directoryPeers(query))
-      _hit(
-        peer.label,
-        '/peers/view/${peer.uuid}',
-        detail: peer.keyHash,
-        image: () => peer.image,
-      ),
+    if (!model.federationDisabled)
+      for (final peer in model.directoryPeers(query))
+        _hit(
+          peer.label,
+          '/peers/view/${peer.uuid}',
+          detail: peer.keyHash,
+          image: () => peer.image,
+        ),
     for (final url in model.visibleInstances(searched: false))
       if ((!model.federationApiAvailable ||
+              model.federationDisabled ||
               url == model.target?.url ||
               !model.peers.containsKey(url)) &&
           terms.every(url.toLowerCase().contains))

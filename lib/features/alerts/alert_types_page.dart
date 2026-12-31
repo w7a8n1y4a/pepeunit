@@ -21,10 +21,7 @@ class AlertTypesPage extends StatelessWidget {
     final color = alertsColor;
     final role = model.target?.role;
     model.alignNoticeTypes(role);
-    final types = noticeTypesForRole(
-      role,
-      federation: model.federationApiAvailable,
-    );
+    final types = model.availableNoticeTypes(role);
     final wide = hexWide(MediaQuery.sizeOf(context));
     final frame = hexFrame(
       count: types.length,

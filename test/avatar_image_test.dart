@@ -10,75 +10,232 @@ import 'package:pepeunit_client/locale/failure.dart';
 
 import 'support/avatar.dart';
 
+Future<ui.Rect?> _unexpectedCrop(ui.Image image) async =>
+    fail('Crop requested for ${image.width} × ${image.height}');
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   for (final (format, source) in [
-    ('PNG', _smallPng),
-    ('JPEG', _jpeg),
-    ('WebP lossy', _lossy),
+    ('PNG', pngAvatar),
+    ('JPEG', jpegAvatar),
+    ('WebP lossy', lossyWebpAvatar),
     ('WebP lossless', losslessWebpAvatar),
-    ('WebP extended with alpha', _transparent),
+    ('WebP extended with alpha', transparentWebpAvatar),
   ]) {
-    test('a square $format scales up to a complete PNG', () async {
-      final result = (await loadAvatar(() async => base64Decode(source)))!;
-      expect(iconProblem(result), isNull);
-      final pixels = await _rgba(result);
-      expect(pixels.length, iconSide * iconSide * 4);
-      if (source == _transparent) {
-        expect(pixels[3], 0);
-      } else {
-        expect(pixels.first, greaterThan(150));
-      }
-      expect(pixels[pixels.length - 2], greaterThan(150));
-      expect(pixels.last, 255);
-    });
+    test(
+      '192 × 192 $format becomes a PNG without opening the cropper',
+      () async {
+        final bytes = base64Decode(source);
+        final result = (await loadAvatar(
+          () async => bytes,
+          selectCrop: _unexpectedCrop,
+        ))!;
+        if (source == pngAvatar) expect(result, same(bytes));
+        expect(iconProblem(result), isNull);
+        final pixels = await _rgba(result);
+        if (source == transparentWebpAvatar) {
+          expect(pixels[3], 0);
+        } else {
+          expect(pixels.first, greaterThan(150));
+        }
+        expect(pixels[pixels.length - 2], greaterThan(150));
+        expect(pixels.last, 255);
+      },
+    );
   }
 
-  test('a large source scales down before applying the upload limit', () async {
-    final bytes = await _largePng();
-    expect(bytes.length, greaterThan(iconMaxBytes));
-    final result = (await loadAvatar(() async => bytes))!;
-    expect(iconProblem(result), isNull);
-    final pixels = await _rgba(result);
+  for (final (format, source) in [
+    ('PNG', widePngAvatar),
+    ('JPEG', wideJpegAvatar),
+    ('WebP', wideWebpAvatar),
+  ]) {
+    test(
+      'a wide $format uses the selected square in original pixels',
+      () async {
+        final bytes = base64Decode(source);
+        for (final left in [0.0, 64.0]) {
+          late ui.Image borrowed;
+          final result = await loadAvatar(
+            () async => bytes,
+            selectCrop: (image) async {
+              borrowed = image;
+              expect((image.width, image.height), (256, 192));
+              expect(image.debugDisposed, isFalse);
+              return ui.Rect.fromLTWH(left, 0, 192, 192);
+            },
+          );
+          expect(borrowed.debugDisposed, isTrue);
+          expect(iconProblem(result!), isNull);
+          final pixels = await _rgba(result);
+          final middle = (iconSide * (iconSide ~/ 2) + iconSide ~/ 2) * 4;
+          expect(pixels[middle + (left == 0 ? 0 : 2)], greaterThan(150));
+        }
+      },
+    );
+  }
+
+  test(
+    'an 8192-pixel-wide source keeps transparency at the right edge',
+    () async {
+      const width = 8192;
+      final pixels = Uint8List(width * iconSide * 4);
+      pixels.setAll(pixels.length - 4, [0, 0, 255, 255]);
+      final result = await loadAvatar(
+        () => _rawPng(width, iconSide, pixels),
+        selectCrop: (image) async => const ui.Rect.fromLTWH(8000, 0, 192, 192),
+      );
+      final cropped = await _rgba(result!);
+      expect(cropped[3], 0);
+      expect(cropped.sublist(cropped.length - 4), [0, 0, 255, 255]);
+    },
+  );
+
+  test('a rotated JPEG uses the decoded portrait coordinates', () async {
+    final jpeg = base64Decode(wideJpegAvatar);
+    final rotated = Uint8List.fromList([
+      ...jpeg.take(2),
+      // APP1 EXIF orientation 6, rotated 90 degrees clockwise.
+      0xff, 0xe1, 0, 34, ...ascii.encode('Exif\x00\x00II'),
+      42, 0, 8, 0, 0, 0, 1, 0, 18, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+      ...jpeg.skip(2),
+    ]);
+    final result = await loadAvatar(
+      () async => rotated,
+      selectCrop: (image) async {
+        expect((image.width, image.height), (192, 256));
+        return const ui.Rect.fromLTWH(0, 64, 192, 192);
+      },
+    );
+    final pixels = await _rgba(result!);
     expect(pixels.first, greaterThan(150));
-    expect(pixels[pixels.length - 2], greaterThan(150));
-    expect(await loadAvatar(() async => result), same(result));
+    expect(pixels[iconSide * (iconSide ~/ 2) * 4 + 2], greaterThan(150));
   });
 
-  test('rectangular files are rejected with a square-image hint', () async {
-    for (final source in [_widePng, _wideJpeg, _wideWebp]) {
-      await expectLater(
-        loadAvatar(() async => base64Decode(source)),
-        throwsA(
-          isA<LocalFailure>()
-              .having((error) => error.en, 'English', contains('square'))
-              .having((error) => error.ru, 'Russian', contains('квадратное')),
+  test(
+    'a larger square is cropped and resized before checking PNG size',
+    () async {
+      final bytes = await _noisePng(512);
+      expect(bytes.length, greaterThan(iconMaxBytes));
+      final result = await loadAvatar(
+        () async => bytes,
+        selectCrop: (image) async {
+          expect((image.width, image.height), (512, 512));
+          return const ui.Rect.fromLTWH(256, 256, 256, 256);
+        },
+      );
+      expect(iconProblem(result!), isNull);
+      final pixels = await _rgba(result);
+      expect(pixels[2], greaterThan(150));
+      expect(pixels[pixels.length - 2], greaterThan(150));
+    },
+  );
+
+  test('a converted PNG over 128 KiB cannot be uploaded', () async {
+    final bytes = await _noisePng(iconSide, alpha: true);
+    expect(bytes.length, greaterThan(iconMaxBytes));
+    await expectLater(
+      loadAvatar(() async => bytes, selectCrop: _unexpectedCrop),
+      throwsA(
+        isA<LocalFailure>().having(
+          (error) => error.en,
+          'English',
+          contains('128 KiB'),
         ),
-      );
-    }
+      ),
+    );
   });
 
-  test('size limits and broken input are handled before upload', () async {
-    final large = base64Decode(_smallPng);
-    ByteData.sublistView(large)
-      ..setUint32(16, 100000)
-      ..setUint32(20, 100000);
-    for (final bytes in [large, Uint8List(avatarMaxBytes + 1)]) {
-      await expectLater(loadAvatar(() async => bytes), throwsA(avatarTooLarge));
-    }
-    for (final bytes in [
-      Uint8List(0),
-      Uint8List(40),
-      base64Decode(_smallPng).sublist(0, 30),
-    ]) {
-      await expectLater(
-        loadAvatar(() async => bytes),
-        throwsA(isA<LocalFailure>()),
-      );
-    }
-    expect(await loadAvatar(() async => null), isNull);
+  test('cancelling either step returns null and releases the image', () async {
+    expect(
+      await loadAvatar(() async => null, selectCrop: _unexpectedCrop),
+      isNull,
+    );
+    late ui.Image borrowed;
+    final result = await loadAvatar(
+      () async => base64Decode(widePngAvatar),
+      selectCrop: (image) async {
+        borrowed = image;
+        return null;
+      },
+    );
+    expect(result, isNull);
+    expect(borrowed.debugDisposed, isTrue);
   });
+
+  test(
+    'a crop must be a finite square of at least 192 pixels inside the image',
+    () async {
+      for (final crop in [
+        const ui.Rect.fromLTWH(0, 0, 191, 191),
+        const ui.Rect.fromLTWH(0, 0, 193, 192),
+        const ui.Rect.fromLTWH(-1, 0, 192, 192),
+        const ui.Rect.fromLTWH(0, -1, 192, 192),
+        const ui.Rect.fromLTWH(65, 0, 192, 192),
+        const ui.Rect.fromLTWH(0, 1, 192, 192),
+        const ui.Rect.fromLTWH(double.nan, 0, 192, 192),
+        const ui.Rect.fromLTWH(0, 0, double.infinity, double.infinity),
+      ]) {
+        late ui.Image borrowed;
+        await expectLater(
+          loadAvatar(
+            () async => base64Decode(widePngAvatar),
+            selectCrop: (image) async {
+              borrowed = image;
+              return crop;
+            },
+          ),
+          throwsA(isA<LocalFailure>()),
+        );
+        expect(borrowed.debugDisposed, isTrue);
+      }
+    },
+  );
+
+  test(
+    'rejects undersized, oversized and corrupt sources before cropping',
+    () async {
+      Uint8List dimensions(int width, int height) {
+        final bytes = base64Decode(pngAvatar);
+        ByteData.sublistView(bytes)
+          ..setUint32(16, width)
+          ..setUint32(20, height);
+        return bytes;
+      }
+
+      for (final bytes in [dimensions(191, 300), dimensions(300, 191)]) {
+        await expectLater(
+          loadAvatar(() async => bytes, selectCrop: _unexpectedCrop),
+          throwsA(
+            isA<LocalFailure>()
+                .having((error) => error.en, 'English', contains('192'))
+                .having((error) => error.ru, 'Russian', contains('192')),
+          ),
+        );
+      }
+      for (final bytes in [
+        dimensions(8193, 192),
+        dimensions(192, 8193),
+        dimensions(4097, 4096),
+        Uint8List(avatarMaxBytes + 1),
+      ]) {
+        await expectLater(
+          loadAvatar(() async => bytes, selectCrop: _unexpectedCrop),
+          throwsA(avatarTooLarge),
+        );
+      }
+      for (final bytes in [
+        Uint8List(0),
+        Uint8List(40),
+        base64Decode(pngAvatar).sublist(0, 30),
+      ]) {
+        await expectLater(
+          loadAvatar(() async => bytes, selectCrop: _unexpectedCrop),
+          throwsA(isA<LocalFailure>()),
+        );
+      }
+    },
+  );
 }
 
 Future<Uint8List> _rgba(Uint8List png) async {
@@ -94,68 +251,48 @@ Future<Uint8List> _rgba(Uint8List png) async {
   }
 }
 
-Future<Uint8List> _largePng() async {
-  const side = 512;
+Future<Uint8List> _noisePng(int side, {bool alpha = false}) async {
   final pixels = Uint8List(side * side * 4);
   final random = Random(31);
   for (var i = 0; i < pixels.length; i += 4) {
-    final left = i ~/ 4 % side < side ~/ 2;
-    pixels[i] = left ? 235 : random.nextInt(128);
-    pixels[i + 1] = random.nextInt(128);
-    pixels[i + 2] = left ? random.nextInt(128) : 235;
-    pixels[i + 3] = 255;
+    if (alpha) {
+      final channels = List.generate(4, (_) => random.nextInt(256));
+      final largest = channels.indexOf(channels.reduce(max));
+      pixels[i + 3] = channels[largest];
+      channels[largest] = channels[3];
+      pixels.setRange(i, i + 3, channels);
+    } else {
+      final left = i ~/ 4 % side < side ~/ 2;
+      pixels[i] = left ? 235 : random.nextInt(128);
+      pixels[i + 1] = random.nextInt(128);
+      pixels[i + 2] = left ? random.nextInt(128) : 235;
+      pixels[i + 3] = 255;
+    }
   }
+  return _rawPng(side, side, pixels);
+}
+
+Future<Uint8List> _rawPng(int width, int height, Uint8List pixels) async {
   final buffer = await ui.ImmutableBuffer.fromUint8List(pixels);
-  final descriptor = ui.ImageDescriptor.raw(
-    buffer,
-    width: side,
-    height: side,
-    pixelFormat: ui.PixelFormat.rgba8888,
-  );
-  final codec = await descriptor.instantiateCodec();
-  final image = (await codec.getNextFrame()).image;
+  ui.ImageDescriptor? descriptor;
+  ui.Codec? codec;
+  ui.Image? image;
   try {
+    descriptor = ui.ImageDescriptor.raw(
+      buffer,
+      width: width,
+      height: height,
+      pixelFormat: ui.PixelFormat.rgba8888,
+    );
+    codec = await descriptor.instantiateCodec();
+    image = (await codec.getNextFrame()).image;
     return Uint8List.sublistView(
       (await image.toByteData(format: ui.ImageByteFormat.png))!,
     );
   } finally {
-    image.dispose();
-    codec.dispose();
-    descriptor.dispose();
+    image?.dispose();
+    codec?.dispose();
+    descriptor?.dispose();
     buffer.dispose();
   }
 }
-
-// Red and blue test patches, 12 × 12 pixels or 12 × 8 for rectangular cases.
-const _jpeg =
-    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQEBAQEBAQEBAQECAgMCAgICAgQDAwIDBQ'
-    'QFBQUEBAQFBgcGBQUHBgQEBgkGBwgICAgIBQYJCgkICgcICAj/2wBDAQEBAQICAgQCAgQI'
-    'BQQFCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA'
-    'j/wAARCAAMAAwDAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAABAn/xAAXEAEAAwAA'
-    'AAAAAAAAAAAAAAAAAgMz/8QAFgEBAQEAAAAAAAAAAAAAAAAACgQJ/8QAHREAAQMFAQAAAA'
-    'AAAAAAAAAAAAU3tAMECAmDhP/aAAwDAQACEQMRAD8AnXbnJHhE6CZ2j1TXDakwq95ZtuDI'
-    'EBzjLc5D94ROgmdo9UYxtSYVe8s23BkCA5z/2Q==';
-const _lossy =
-    'UklGRlwAAABXRUJQVlA4IFAAAACwAwCdASoMAAwAAAAGJagCdLcA/QClAfgBWgH8AygD9A'
-    'AW7WXUQAD+/m7QR4EtEbP38A0AMNO+5/+qJv/32d43Kyc+V2dfBday7Y//ycIAAA==';
-const _transparent =
-    'UklGRoYAAABXRUJQVlA4WAoAAAAQAAAACwAACwAAQUxQSBMAAAABDzD/ERFCIJAg5G8z3g'
-    'gR/Y9cAFZQOCBMAAAAEAMAnQEqDAAMAACACCWoAnS6AfgBRgKoA/gGUAfoAEH4AP76xD//'
-    'OY/CLXFv+Mk0z8ItcW//jJP/zv/quED398gaH6rhA9/73/AAAA==';
-const _wideJpeg =
-    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQ'
-    'gKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQ'
-    'CwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB'
-    'D/wAARCAAIAAwDAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAwf/xAAXEAEAAwAA'
-    'AAAAAAAAAAAAAAAAAQIy/8QAFwEAAwEAAAAAAAAAAAAAAAAAAwcICf/EABwRAAEEAwEAAA'
-    'AAAAAAAAAAAAAEBzazAgOCg//aAAwDAQACEQMRAD8Akd8yG2soS915j7fGBL/K7WGqwz3P'
-    '/9k=';
-const _wideWebp =
-    'UklGRlAAAABXRUJQVlA4IEQAAABwAgCdASoMAAgAAgA0JagCdLcAZgBkgH6ABB+AAP7uf3'
-    'H/uNUpn/gjj/01KUz827/5Nv/Vi1Tw/8e9Pf9rFqnh/tKAAA==';
-const _widePng =
-    'iVBORw0KGgoAAAANSUhEUgAAAAwAAAAIAQMAAAD3KoyyAAAABlBMVEXNLTURbMsur6FXAA'
-    'AADklEQVQI12Ng/sCADQEAV4QHmV58kLQAAAAASUVORK5CYII=';
-const _smallPng =
-    'iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMAQMAAABsu86kAAAABlBMVEXNLTURbMsur6FXAA'
-    'AADklEQVQI12Ng/sBACAEAx54LZcKtzh0AAAAASUVORK5CYII=';

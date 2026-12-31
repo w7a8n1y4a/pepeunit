@@ -82,6 +82,13 @@ flutter:
     - assets/icons/services/
     - assets/icons/status/
     - assets/measurement/ucum-registry.json
+    - assets/fonts/LICENSE.OpenGost.txt
+    - assets/fonts/LICENSE.JetBrainsMono.txt
+    - assets/fonts/LICENSE.FiraCode.txt
+    - assets/fonts/LICENSE.Lato.txt
+    - assets/fonts/LICENSE.OpenSans.txt
+    - assets/fonts/LICENSE.Roboto.txt
+    - assets/fonts/LICENSE.Inter.txt
     - tooltip/ru/
     - tooltip/en/
     - docs/ru/sidebar.json
@@ -138,6 +145,26 @@ flutter:
     - family: OpenGost Type B
       fonts:
         - asset: assets/fonts/OpenGostTypeB-Regular.ttf
+    - family: OpenGost Type A
+      fonts:
+        - asset: assets/fonts/OpenGostTypeA-Regular.ttf
+    - family: Fira Code
+      fonts:
+        - asset: assets/fonts/FiraCode.ttf
+    - family: Lato
+      fonts:
+        - asset: assets/fonts/Lato.ttf
+        - asset: assets/fonts/Lato-Bold.ttf
+          weight: 700
+    - family: Open Sans
+      fonts:
+        - asset: assets/fonts/OpenSans.ttf
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto.ttf
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
     - family: JetBrains Mono
       fonts:
         - asset: assets/fonts/JetBrainsMono-Regular.ttf

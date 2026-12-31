@@ -15,12 +15,21 @@ mixin _PeerDirectory on _SessionState {
 
   bool get canSeeBlockedPeers => signedIn && target!.managesPeers;
 
+  // The server still supports local links and the 1.7 API when federation is off.
+  bool get federationDisabled =>
+      portraitOf(target?.url ?? '')?.federation == false ||
+      (federationApiAvailable && federationSummary?.enabled == false);
+
   /// Known instance URLs visible to the current session.
   List<String> visibleInstances({bool searched = true}) {
     if (!vault.hasKey && !signedIn) return const [];
     final known = <String>{
       ...defaultInstanceUrls,
-      ...discovered,
+      if (!federationDisabled)
+        ...discovered
+      else
+        for (final record in vault.instances)
+          if (record.signedIn) record.url,
       ...vault.pinned,
       if (target != null) target!.url,
     };
@@ -252,6 +261,7 @@ mixin _PeerDirectory on _SessionState {
 
   bool get canTrackPeer =>
       signedIn &&
+      !federationDisabled &&
       (federationApiAvailable
           ? target?.managesPeers == true
           : target?.ownsInstance == true);

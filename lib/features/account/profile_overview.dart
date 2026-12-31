@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../instances/instance.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../locale/time_zones.dart';
@@ -157,12 +158,13 @@ class _ProfileOverviewState extends State<ProfileOverview> {
                         result?.repos,
                         const Color(0xFFC19AFF),
                       ),
-                      (
-                        'dashboards',
-                        t('Панели', 'Dashboards'),
-                        online ? model.dashboardTotal : null,
-                        const Color(0xFF8FCAFF),
-                      ),
+                      if (model.dataPipeEnabled)
+                        (
+                          'dashboards',
+                          t('Панели', 'Dashboards'),
+                          online ? model.dashboardTotal : null,
+                          const Color(0xFF8FCAFF),
+                        ),
                     ])
                       StatisticsTile(
                         id: id,
@@ -213,8 +215,7 @@ class _IdentitySummary extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, bounds) {
           final inline =
-              bounds.maxWidth >=
-              MediaQuery.textScalerOf(context).scale(17) * 24;
+              bounds.maxWidth >= layoutTextScalerOf(context).scale(17) * 24;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
@@ -241,6 +242,7 @@ class _IdentitySummary extends StatelessWidget {
                           .nativeName,
                     ),
                     (Icons.schedule, zoneLabel(vault.timeZone, language)),
+                    (Icons.text_fields, fontFamily(vault.font)),
                   ])
                     Row(
                       mainAxisSize: MainAxisSize.min,
@@ -268,8 +270,9 @@ class _IdentitySummary extends StatelessWidget {
                           ),
                           SelectableText(
                             hash,
-                            style: const TextStyle(
-                              fontFamily: 'JetBrains Mono',
+                            textScaler: codeTextScalerOf(context),
+                            style: TextStyle(
+                              fontFamily: codeFontOf(context),
                               fontSize: 12,
                             ),
                           ),

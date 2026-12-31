@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../locale/fonts.dart';
 import '../hive/hex_scene.dart';
 import '../hive/hint.dart';
 import '../hive/marks.dart';
@@ -158,7 +159,7 @@ class OrderWindow extends StatelessWidget {
       builder: (context, constraints) {
         final side = constraints.maxWidth;
         final style = TextStyle(
-          fontFamily: 'OpenGost Type B',
+          fontFamily: uiFontOf(context),
           fontSize: cellFont(side),
           decoration: TextDecoration.none,
           height: 1.05,

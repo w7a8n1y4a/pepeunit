@@ -6,9 +6,13 @@ import 'package:http/http.dart' as http;
 
 import 'account/alerts.dart';
 import 'alerts/notice.dart';
+import 'billing/account.dart';
+import 'billing/calculator.dart';
+import 'billing/calibration.dart';
 import 'account/icon_file.dart';
 import 'account/identity.dart';
 import 'account/key_file_port.dart';
+import 'account/key_mark.dart';
 import 'account/login_name.dart';
 import 'account/vault.dart';
 import 'account/vault_store.dart';
@@ -37,6 +41,7 @@ import 'instances/resources.dart';
 import 'instances/session.dart';
 import 'library/updates.dart';
 import 'locale/failure.dart';
+import 'locale/fonts.dart';
 import 'locale/languages.dart';
 import 'locale/time_zones.dart';
 import 'registry/registry_view.dart';
@@ -50,6 +55,7 @@ import 'units/unit_view.dart';
 part 'account/profile_session.dart';
 part 'account/transfer.dart';
 part 'alerts/notice_session.dart';
+part 'billing/session.dart';
 part 'dashboards/dashboard_session.dart';
 part 'federation/peer_directory.dart';
 part 'federation/session.dart';
@@ -64,6 +70,7 @@ typedef PickItem = ({String id, String label});
 class AppModel extends _SessionState
     with
         _ProfileSession,
+        _BillingSession,
         _MemberSession,
         _RepositorySession,
         _UnitSession,
@@ -279,6 +286,15 @@ class AppModel extends _SessionState
       final token = _token;
       final portrait = await _fetchPortrait(current.url, token);
       if (!active()) return;
+      final cached = targetSettings;
+      if (cached != null &&
+          current.ownsInstance &&
+          portrait.flagsDifferFrom(cached)) {
+        // An owner may have changed a flag from another session.
+        final latest = await client.settings(token);
+        if (!active()) return;
+        if (identical(cached, targetSettings)) targetSettings = latest;
+      }
       final effective = targetSettings == null
           ? portrait
           : portrait.applySettings(targetSettings!);
@@ -610,6 +626,16 @@ abstract class _SessionState extends ChangeNotifier {
 
   InstancePortrait? portraitOf(String url) =>
       portraits[url] ?? peers[url]?.portrait;
+
+  bool get billingSupported =>
+      signedIn && portraitOf(target!.url)?.billing != null;
+
+  bool get billingEnabled =>
+      signedIn && portraitOf(target!.url)?.billing == true;
+
+  bool get balanceVisible =>
+      billingEnabled ||
+      (billingSupported && portraitOf(target!.url)!.isBillingInitialized);
 
   bool get dataPipeEnabled => portraitOf(target?.url ?? '')?.datapipe != false;
 

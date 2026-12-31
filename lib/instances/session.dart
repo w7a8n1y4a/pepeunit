@@ -46,7 +46,7 @@ Future<String> _challenge(PepeunitApi api, Identity identity) async {
   try {
     await api.register(identity.publicKeyBase64);
   } on ApiException catch (error) {
-    if (error.status >= 500) rethrow;
+    if (error.status >= 500 || error.registrationClosed) rethrow;
   }
   return api.challenge(identity.hashPublicKey);
 }

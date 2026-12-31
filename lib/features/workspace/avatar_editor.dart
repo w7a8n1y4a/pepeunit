@@ -9,7 +9,25 @@ import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../locale/languages.dart';
 import '../file_drop.dart';
+import 'avatar_crop.dart';
 import 'workspace_page.dart';
+
+Future<Uint8List?> editAvatar(
+  BuildContext context,
+  String language,
+  Future<Uint8List?> Function() read, {
+  required bool Function() current,
+}) => loadAvatar(
+  read,
+  selectCrop: (image) async {
+    if (!context.mounted ||
+        !current() ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return null;
+    }
+    return showAvatarCrop(context, image, language);
+  },
+);
 
 class AvatarEditor extends StatefulWidget {
   const AvatarEditor({

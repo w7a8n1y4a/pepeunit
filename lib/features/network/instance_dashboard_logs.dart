@@ -6,6 +6,7 @@ import '../../app_scope.dart';
 import '../../hive/hex_scene.dart' show modalFillOpacity;
 import '../../hive/hint.dart';
 import '../../instances/dashboard.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../code/code_modal.dart';
 import '../dashboards/dashboard_editor_chrome.dart';
@@ -555,13 +556,6 @@ class _ConsoleRow extends StatelessWidget {
     this.traceback,
   });
 
-  static const _mono = TextStyle(fontFamily: 'JetBrains Mono', fontSize: 12);
-  static const _muted = TextStyle(
-    fontFamily: 'JetBrains Mono',
-    fontSize: 12,
-    color: workspaceSecondary,
-  );
-
   final String message;
   final String? prefix;
   final String? detail;
@@ -569,43 +563,50 @@ class _ConsoleRow extends StatelessWidget {
   final String traceLabel;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
-      children: [
-        Expanded(
-          child: Text.rich(
-            TextSpan(
-              style: _mono,
-              children: [
-                if (prefix case final text?)
-                  TextSpan(text: '$text  ', style: _muted),
-                TextSpan(text: message),
-              ],
+  Widget build(BuildContext context) {
+    final style = TextStyle(fontFamily: codeFontOf(context), fontSize: 12);
+    final scaler = codeTextScalerOf(context);
+    final muted = style.copyWith(color: workspaceSecondary);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: style,
+                children: [
+                  if (prefix case final text?)
+                    TextSpan(text: '$text  ', style: muted),
+                  TextSpan(text: message),
+                ],
+              ),
+              textScaler: scaler,
             ),
           ),
-        ),
-        if (detail case final count?) Text(count, style: _muted),
-        if (traceback case final trace? when trace.isNotEmpty)
-          IconButton(
-            icon: const Icon(
-              Icons.segment,
-              color: workspaceSecondary,
-              size: 16,
+          if (detail case final count?)
+            Text(count, style: muted, textScaler: scaler),
+          if (traceback case final trace? when trace.isNotEmpty)
+            IconButton(
+              icon: const Icon(
+                Icons.segment,
+                color: workspaceSecondary,
+                size: 16,
+              ),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 26, height: 20),
+              tooltip: traceLabel,
+              onPressed: () => showCodeText(
+                context,
+                title: traceLabel,
+                color: workspaceSecondary,
+                text: trace,
+              ),
             ),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints.tightFor(width: 26, height: 20),
-            tooltip: traceLabel,
-            onPressed: () => showCodeText(
-              context,
-              title: traceLabel,
-              color: workspaceSecondary,
-              text: trace,
-            ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

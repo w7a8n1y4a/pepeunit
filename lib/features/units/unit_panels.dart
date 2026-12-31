@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../api/pepeunit_api.dart';
 import '../../app_scope.dart';
 import '../../hive/hex_scene.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../registry/repo.dart';
 import '../../units/code_format.dart';
@@ -104,20 +105,18 @@ class _UnitLogPanelState extends State<UnitLogPanel> with CodePanelState {
                 final log = _logs[index];
                 return Text.rich(
                   TextSpan(
-                    style: codeMono(codeFont),
+                    style: codeTextStyle(context, codeFont),
                     children: [
                       TextSpan(
                         text: log.level.toUpperCase(),
-                        style: codeMono(
-                          codeFont,
-                          color: logLevelColor(log.level),
-                        ),
+                        style: TextStyle(color: logLevelColor(log.level)),
                       ),
                       TextSpan(
                         text: ' - ${shortStamp(log.created)} - ${log.text}',
                       ),
                     ],
                   ),
+                  textScaler: codeTextScalerOf(context),
                 );
               },
             ),

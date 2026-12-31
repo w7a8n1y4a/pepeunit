@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
 import '../../app_scope.dart';
+import '../../billing/amounts.dart';
 import '../../federation/directory.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
@@ -49,6 +50,8 @@ enum _Column {
   trust(108, 132, ('Доверие', 'Trust')),
   up(66, 78, ('Доступен', 'Is Up'), shortLabels: ('Онлайн', 'Is Up')),
   flags(64, 64, ('Флаги', 'Flags')),
+  messages(136, 152, ('3600 сооб. · ETH', '3600 msgs · ETH')),
+  storage(120, 152, ('1 ГБ в час · ETH', '1 GB / hour · ETH')),
   users(66, 122, ('Пользователи', 'Users'), shortLabels: ('Люди', 'Users')),
   version(66, 78, ('Версия', 'Version')),
   repositories(
@@ -121,6 +124,8 @@ const _flagNames = [
   ('pu_ff_datapipe_enable', 'DataPipe', 'DataPipe'),
   ('pu_ff_federation_enable', 'Федерация', 'Federation'),
   ('pu_ff_telegram_bot_enable', 'Телеграм бот', 'Telegram Bot'),
+  ('pu_ff_billing_enable', 'Биллинг', 'Billing'),
+  ('pu_ff_registration_enable', 'Регистрация', 'Registration'),
 ];
 
 class NetworkInstanceRow {
@@ -196,6 +201,10 @@ class NetworkInstanceOrder {
       _Column.lastChecked => _compare(left.lastCheckedAt, right.lastCheckedAt),
       _Column.firstSeen => _compare(left.firstSeenAt, right.firstSeenAt),
       _Column.flags => 0,
+      _Column.messages || _Column.storage => _compare(
+        _price(left, _column),
+        _price(right, _column),
+      ),
     };
     if (order != 0) return order;
     if (_column == _Column.trust) {
@@ -219,6 +228,11 @@ class NetworkInstanceOrder {
         : compare(left, right);
     return (ascending ?? _ascending) ? order : -order;
   }
+}
+
+PublishedRate? _price(PublicDashboardPeer peer, _Column column) {
+  if (peer.billing == false) return PublishedRate.zero;
+  return column == _Column.messages ? peer.messagePrice : peer.storagePrice;
 }
 
 class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
@@ -292,11 +306,21 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     builder: (context, constraints) {
       final language = widget.language;
       final peers = widget.rows;
-      final columns = widget.federation
+      final baseColumns = widget.federation
           ? _federationColumns
           : widget.addressesOnly
           ? _addressColumns
           : _dashboardColumns;
+      final showPrices = peers.any((row) => row.data.billing == true);
+      final columns = <_Column>[
+        for (final column in baseColumns) ...[
+          column,
+          if (column == _Column.flags && showPrices) ...[
+            _Column.messages,
+            _Column.storage,
+          ],
+        ],
+      ];
       final adaptive = widget.federation || widget.addressesOnly;
       final scrollRows = peers.length > _visibleRows;
       final gutter = scrollRows ? _verticalGutter : 0.0;
@@ -477,7 +501,9 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
           child: Text(
             visible,
             textAlign: TextAlign.start,
-            maxLines: column == _Column.users ? 1 : 2,
+            maxLines: column == _Column.users || column == _Column.messages
+                ? 1
+                : 2,
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -501,6 +527,15 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
           language,
           'Сначала по доверию, затем по убыванию числа пользователей',
           'By trust, then by user count, highest first',
+        ),
+        child: content,
+      );
+    } else if (column == _Column.messages) {
+      content = Tooltip(
+        message: localized(
+          language,
+          'Цена 3 600 локальных сообщений с учётом нагрузки за последний полный час, ETH',
+          'Price of 3,600 local messages including the last full hour’s load multiplier, ETH',
         ),
         child: content,
       );
@@ -622,6 +657,15 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
       );
     }
 
+    Widget priceCell(_Column column) {
+      if (data.billing == false) {
+        return value(t('Бесплатно', 'Free'), color: addColor);
+      }
+      final rate = _price(data, column);
+      if (rate == null) return value(null);
+      return Tooltip(message: rate.amount, child: value(rate.eth));
+    }
+
     Widget cell(_Column column) => switch (column) {
       _Column.domain =>
         widget.federation
@@ -640,10 +684,13 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
             : t('Адрес клиента', 'Saved address'),
         color: trust != null
             ? trustStatusTone(trust).color
+            : selected
+            ? Theme.of(context).colorScheme.primary
             : workspaceSecondary,
       ),
       _Column.up => availability(),
       _Column.flags => _flags(data.flags, language),
+      _Column.messages || _Column.storage => priceCell(column),
       _Column.users => value(data.users),
       _Column.version => value(row.version),
       _Column.repositories => value(data.repositories),
@@ -714,6 +761,26 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
         spacing: 6,
         children: [
           primary,
+          if (row.data.billing != null)
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                if (row.data.billing == false)
+                  Text(
+                    t('Бесплатно', 'Free'),
+                    style: const TextStyle(color: addColor),
+                  )
+                else ...[
+                  Text(
+                    '${t("3 600 сообщений", "3,600 messages")} · ${row.data.messagePrice?.amount ?? "—"}',
+                  ),
+                  Text(
+                    '${t("1 ГБ в час", "1 GB / hour")} · ${row.data.storagePrice?.amount ?? "—"}',
+                  ),
+                ],
+              ],
+            ),
           if (details.any((entry) => entry.$2 != null))
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -745,7 +812,10 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     final slotWidth = MediaQuery.textScalerOf(context).scale(12);
     final entries = [
       for (final (key, ru, en) in _flagNames)
-        (label: localized(language, ru, en), value: flags[key]),
+        if (key != 'pu_ff_billing_enable' &&
+                key != 'pu_ff_registration_enable' ||
+            flags.containsKey(key))
+          (label: localized(language, ru, en), value: flags[key]),
     ];
     final description = entries
         .map((entry) {
@@ -763,30 +833,34 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
       child: Semantics(
         label: description,
         excludeSemantics: true,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 2,
-          children: [
-            for (final entry in entries)
-              SizedBox(
-                width: slotWidth,
-                child: Text(
-                  switch (entry.value) {
-                    true => 'T',
-                    false => 'F',
-                    null => '—',
-                  },
-                  textAlign: TextAlign.start,
-                  style: TextStyle(
-                    color: switch (entry.value) {
-                      true => addColor,
-                      false => errorColor,
-                      null => workspaceSecondary,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 2,
+            children: [
+              for (final entry in entries)
+                SizedBox(
+                  width: slotWidth,
+                  child: Text(
+                    switch (entry.value) {
+                      true => 'T',
+                      false => 'F',
+                      null => '—',
                     },
+                    textAlign: TextAlign.start,
+                    style: TextStyle(
+                      color: switch (entry.value) {
+                        true => addColor,
+                        false => errorColor,
+                        null => workspaceSecondary,
+                      },
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

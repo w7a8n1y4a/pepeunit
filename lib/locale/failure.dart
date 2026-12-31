@@ -141,7 +141,10 @@ String describeFailure(String raw, String language, {Map<int, String>? names}) {
 }
 
 String? _catalogLine(int? code, String language, Map<int, String>? names) {
-  final name = code == null ? null : (names ?? ErrorCatalog._names)[code];
+  final name = code == null
+      ? null
+      : (names ?? ErrorCatalog._names)[code] ??
+            (code == 933113 ? 'REGISTRATION_CLOSED' : null);
   return name == null ? null : _codeLine(name, language);
 }
 

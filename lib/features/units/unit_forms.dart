@@ -509,10 +509,14 @@ class _UnitAvatarState extends State<UnitAvatar> {
       _failure = null;
     });
     try {
-      final png = await loadAvatar(getBytes);
-      if (png == null || !current() || !widget.editable || !widget.enabled) {
-        return;
-      }
+      bool editable() => current() && widget.editable && widget.enabled;
+      final png = await editAvatar(
+        context,
+        model.vault.language,
+        getBytes,
+        current: editable,
+      );
+      if (png == null || !editable()) return;
       await model.uploadEntityIcon(uuid, 'Unit', png);
       if (!current()) return;
       final updated = await model.readUnit(uuid);

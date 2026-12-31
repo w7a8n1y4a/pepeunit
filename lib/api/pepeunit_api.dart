@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 import '../alerts/notice.dart';
+import '../billing/account.dart';
+import '../billing/calculator.dart';
+import '../billing/calibration.dart';
 import '../dashboards/dashboard.dart';
 import '../federation/contract.dart';
 import '../federation/directory.dart';
@@ -22,6 +25,7 @@ import '../units/unit.dart';
 import '../units/unit_overview.dart';
 
 part 'accounts_api.dart';
+part 'billing_api.dart';
 part 'dashboards_api.dart';
 part 'federation_api.dart';
 part 'icons_api.dart';
@@ -54,6 +58,7 @@ class ApiException implements Exception {
       (status == 404 || status == 405) && backendErrorCode(body) == null;
 
   bool get missingUser => backendErrorCode(body) == _userNotFound;
+  bool get registrationClosed => backendErrorCode(body) == 933113;
 
   /// `HTTP <status> <body>`, which `describeFailure` turns into a message by
   /// the backend code in the body. A local failure is its own text.
@@ -71,6 +76,7 @@ class PepeunitApi extends _ApiTransport
         _InstanceApi,
         _PeersApi,
         _AccountsApi,
+        _BillingApi,
         _NotificationsApi,
         _RepositoriesApi,
         _UnitsApi,

@@ -7,6 +7,7 @@ import '../../federation/contract.dart';
 import '../../federation/directory.dart';
 import '../../hive/hint.dart';
 import '../../instances/portrait.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../navigation/browser_tab.dart';
 import '../units/units_chrome.dart';
@@ -30,7 +31,7 @@ class LinksTable extends StatelessWidget {
     final model = AppScope.of(context);
     final language = model.vault.language;
     String t(String ru, String en) => localized(language, ru, en);
-    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final scale = layoutTextScalerOf(context).scale(16) / 16;
     final actionWidth = rows.any((l) => l.canSend && model.federationEnabled)
         ? 144.0
         : rows.any((l) => l.contract != null)

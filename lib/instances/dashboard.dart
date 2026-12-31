@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../billing/amounts.dart';
 import '../dashboards/dashboard.dart';
 import 'portrait.dart';
 
@@ -50,10 +51,14 @@ class PublicDashboardPeer {
        users = portrait?.users,
        devices = portrait?.units,
        repositories = portrait?.repos,
+       messagePrice = portrait?.messagePrice,
+       storagePrice = portrait?.storagePrice,
        flags = {
          'pu_ff_datapipe_enable': ?portrait?.datapipe,
          'pu_ff_federation_enable': ?portrait?.federation,
          'pu_ff_telegram_bot_enable': ?portrait?.telegram,
+         'pu_ff_billing_enable': ?portrait?.billing,
+         'pu_ff_registration_enable': ?portrait?.registration,
        };
 
   PublicDashboardPeer.fromJson(Map<String, Object?> json)
@@ -67,6 +72,8 @@ class PublicDashboardPeer {
       users = json['user_count'] as num?,
       devices = json['unit_count'] as num?,
       repositories = json['repo_count'] as num?,
+      messagePrice = PublishedRate.parse(json['billing_message_price_wei']),
+      storagePrice = PublishedRate.parse(json['billing_storage_price_wei']),
       flags = (json['flags'] as Map?)?.cast<String, bool>() ?? const {};
 
   final String url;
@@ -78,6 +85,9 @@ class PublicDashboardPeer {
   final num? devices;
   final num? repositories;
   final Map<String, bool> flags;
+  final PublishedRate? messagePrice;
+  final PublishedRate? storagePrice;
+  bool? get billing => flags['pu_ff_billing_enable'];
 }
 
 class NetworkVersionDay {

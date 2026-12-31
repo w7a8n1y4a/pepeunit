@@ -227,7 +227,6 @@ class _Blocks {
 
   TextStyle get body => TextStyle(
     color: _bodyInk,
-    fontFamily: _bodyFamily,
     fontSize: font,
     height: 1.55,
     decoration: TextDecoration.none,

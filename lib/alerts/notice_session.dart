@@ -18,12 +18,27 @@ mixin _NoticeSession on _SessionState, _PeerDirectory {
   final Set<String> _noticeSeen = {};
   int _noticeRetrySeconds = 3;
 
-  List<String> _availableNoticeTypes(String? role) =>
-      noticeTypesForRole(role, federation: federationApiAvailable);
+  List<String> availableNoticeTypes(String? role) =>
+      noticeTypesForRole(
+            role,
+            billing: billingSupported,
+            federation: federationApiAvailable,
+          )
+          .where(
+            (type) => switch (type) {
+              'Calibration' || 'DataPipeAlert' => dataPipeEnabled,
+              'ScanAllPeers' ||
+              'ScanPeer' ||
+              'FederationKeyMismatch' ||
+              'FederationPending' => !federationDisabled,
+              _ => true,
+            },
+          )
+          .toList();
 
   /// Keeps every type the role can receive selected until the user toggles one.
   void alignNoticeTypes(String? role) =>
-      _alignNoticeTypes(_availableNoticeTypes(role));
+      _alignNoticeTypes(availableNoticeTypes(role));
 
   void _alignNoticeTypes(List<String> available) {
     if (noticeQuery.tuned) {
@@ -46,7 +61,7 @@ mixin _NoticeSession on _SessionState, _PeerDirectory {
   }
 
   bool toggleNoticeType(String type) {
-    final available = _availableNoticeTypes(target?.role);
+    final available = availableNoticeTypes(target?.role);
     if (!available.contains(type)) return false;
     _alignNoticeTypes(available);
     noticeQuery.tuned = true;
@@ -63,12 +78,14 @@ mixin _NoticeSession on _SessionState, _PeerDirectory {
     required int limit,
   }) {
     final current = _signedTarget();
-    final available = _availableNoticeTypes(current.role);
+    final available = availableNoticeTypes(current.role);
     _alignNoticeTypes(available);
     final types = available.where(noticeQuery.types.contains).toList();
     if (types.isEmpty) {
       return Future.value((count: 0, items: const <Notice>[]));
     }
+    final totalTypes =
+        noticeTypes.length - (billingSupported ? 0 : billingNoticeTypes.length);
     return _clientFor(current.url).notices(
       token: current.token!,
       offset: offset,
@@ -79,7 +96,7 @@ mixin _NoticeSession on _SessionState, _PeerDirectory {
         _ => null,
       },
       // Older 1.7 servers may reject new type names even for an unfiltered list.
-      types: types.length == noticeTypes.length ? null : types,
+      types: types.length == totalTypes ? null : types,
     );
   }
 
@@ -107,10 +124,7 @@ mixin _NoticeSession on _SessionState, _PeerDirectory {
     notices = page;
     if (offset == 0 &&
         noticeQuery.read == 'unread' &&
-        noticeQuery.showsAll(
-          current.role,
-          federation: federationApiAvailable,
-        )) {
+        noticeQuery.showsAll(availableNoticeTypes(current.role))) {
       unreadCount = page.count;
     }
     notifyListeners();

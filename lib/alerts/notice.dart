@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import '../instances/network_view.dart';
 
+const billingNoticeTypes = {'OwnerAnnouncement', 'Calibration'};
+
 /// Wire names of `NotificationType`, in the settings menu order.
 const noticeTypes = <String>[
   'InstanceDailyState',
@@ -21,6 +23,7 @@ const noticeTypes = <String>[
   'UpdateRepo',
   'UpdateAllUnitsFirmware',
   'RebootInstance',
+  ...billingNoticeTypes,
 ];
 
 /// Notifications available to both administrators and the owner.
@@ -38,6 +41,7 @@ const _ownerTypes = <String>{
   'FederationKeyMismatch',
   'FederationPending',
   'RebootInstance',
+  'Calibration',
 };
 
 /// Types this role can receive.
@@ -45,23 +49,28 @@ const _ownerTypes = <String>{
 /// A plain user gets summaries, data-pipe alerts, firmware failures and their
 /// own repository updates. Admin adds the instance commands. Owner adds
 /// peer trust notices, reboot and resource limits.
-List<String> noticeTypesForRole(String? role, {bool federation = true}) {
+List<String> noticeTypesForRole(
+  String? role, {
+  bool federation = true,
+  bool billing = false,
+}) {
   final staff = role == 'Admin' || role == 'Owner';
   final owner = role == 'Owner';
   return [
     for (final type in noticeTypes)
-      if (federation ||
-          !const {
-            'FederationLink',
-            'FederationKeyMismatch',
-            'FederationPending',
-            'ExportAccount',
-            'ImportAccount',
-          }.contains(type))
-        if ((!_staffTypes.contains(type) && !_ownerTypes.contains(type)) ||
-            (staff && _staffTypes.contains(type)) ||
-            (owner && _ownerTypes.contains(type)))
-          type,
+      if (billing || !billingNoticeTypes.contains(type))
+        if (federation ||
+            !const {
+              'FederationLink',
+              'FederationKeyMismatch',
+              'FederationPending',
+              'ExportAccount',
+              'ImportAccount',
+            }.contains(type))
+          if ((!_staffTypes.contains(type) && !_ownerTypes.contains(type)) ||
+              (staff && _staffTypes.contains(type)) ||
+              (owner && _ownerTypes.contains(type)))
+            type,
   ];
 }
 
@@ -77,8 +86,7 @@ class NoticeQuery {
   final Set<String> types = {};
   var tuned = false;
 
-  bool showsAll(String? role, {bool federation = true}) {
-    final available = noticeTypesForRole(role, federation: federation);
+  bool showsAll(List<String> available) {
     if (available.isEmpty) return types.isEmpty;
     return available.every(types.contains);
   }
@@ -120,7 +128,9 @@ class Notice {
 
   final String bigText;
 
-  bool get hasLog => type == 'IntegrationTests' && bigText.trim().isNotEmpty;
+  bool get hasLog =>
+      (type == 'IntegrationTests' || type == 'Calibration') &&
+      bigText.trim().isNotEmpty;
 
   bool get isPendingLink =>
       type == 'FederationLink' && (linkStatus ?? smallText) == 'Pending';

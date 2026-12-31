@@ -8,6 +8,10 @@
 const errorTexts = <String, Map<String, String>>{'ru': _ru, 'en': _en};
 
 const _ru = <String, String>{
+  'REGISTRATION_CLOSED': 'Регистрация на инстансе закрыта. Войдите с существующим ключом или выберите другой инстанс.',
+  'BILLING_PAUSED': 'Обработка UnitIO приостановлена. Проверьте остаток средств и суточный лимит в разделе «Баланс».',
+  'USER_ETHEREUM_ADDRESS_INVALID': 'Укажите действительный адрес Ethereum.',
+  'USER_ETHEREUM_ALREADY_BOUND': 'У кошелька или аккаунта уже есть привязка.',
   'ACCOUNT_MIGRATION_ALREADY_RUNNING':
       'Для аккаунта уже идёт экспорт или импорт. Дождитесь завершения.',
   'INSTANCE_MIGRATION_LIMIT_EXCEEDED':
@@ -15,7 +19,8 @@ const _ru = <String, String>{
   'ACCOUNT_ARCHIVE_INVALID': 'Проверьте файл архива и ключ из уведомления.',
   'ACCOUNT_ARCHIVE_TOO_LARGE':
       'Архив аккаунта или распакованные данные превышают 10 МиБ.',
-  'ACCOUNT_ARCHIVE_UNAVAILABLE': 'Не удалось отправить ключ экспорта в личные уведомления.',
+  'ACCOUNT_ARCHIVE_UNAVAILABLE':
+      'Не удалось отправить ключ экспорта в личные уведомления.',
   'UNIT_ENV_OVERRIDE_INVALID':
       'Нужен полный .env с целевого инстанса для этой версии аппарата.',
   // Access
@@ -70,7 +75,8 @@ const _ru = <String, String>{
 
   // Cipher
   'CIPHER_CONTENT_TOO_LONG': 'Текст для шифрования длиннее допустимого.',
-  'CIPHER_ENV_JSON_INVALID': 'Не удалось прочитать сохранённое окружение аппарата.',
+  'CIPHER_ENV_JSON_INVALID':
+      'Не удалось прочитать сохранённое окружение аппарата.',
 
   // Dashboard
   'DASHBOARD_NOT_FOUND': 'Дашборд не найден.',
@@ -179,8 +185,7 @@ const _ru = <String, String>{
   'GIT_REPO_COMMIT_WITHOUT_TAG':
       'У этого коммита нет тега. Выберите коммит с тегом.',
   'GIT_REPO_COMMIT_NOT_FOUND': 'Такого коммита в репозитории нет.',
-  'GIT_REPO_ENV_UNRESOLVED':
-      'В .env не заполнены обязательные переменные.',
+  'GIT_REPO_ENV_UNRESOLVED': 'В .env не заполнены обязательные переменные.',
   'GIT_REPO_BRANCH_NOT_FOUND': 'Такой ветки в репозитории нет.',
   'GIT_REPO_COMMIT_NOT_IN_BRANCH': 'Этого коммита нет в выбранной ветке.',
   'GIT_REPO_TAG_NO_PLATFORMS':
@@ -370,6 +375,7 @@ const _ru = <String, String>{
       'Логин должен быть от 4 до 20 символов: латинские буквы, цифры и _ - .',
   'USER_LANGUAGE_INVALID': 'Выберите русский или английский язык интерфейса.',
   'USER_TIME_ZONE_INVALID': 'Выберите часовой пояс из списка в профиле.',
+  'USER_FONT_INVALID': 'Выберите шрифт из списка в профиле.',
   'USER_TELEGRAM_ALREADY_LINKED': 'Этот Telegram уже привязан к аккаунту.',
   'USER_PUBLIC_KEY_NOT_UNIQUE':
       'Пользователь с таким ключом уже есть. Войдите вместо регистрации.',
@@ -382,6 +388,10 @@ const _ru = <String, String>{
 };
 
 const _en = <String, String>{
+  'REGISTRATION_CLOSED': 'Registration is closed. Sign in with an existing key or choose another instance.',
+  'BILLING_PAUSED': 'UnitIO processing is paused. Check your funds and daily limit under Balance.',
+  'USER_ETHEREUM_ADDRESS_INVALID': 'Enter a valid Ethereum address.',
+  'USER_ETHEREUM_ALREADY_BOUND': 'The wallet or account is already linked.',
   'ACCOUNT_MIGRATION_ALREADY_RUNNING':
       'An account export or import is already running. Wait for it to finish.',
   'INSTANCE_MIGRATION_LIMIT_EXCEEDED':
@@ -390,7 +400,8 @@ const _en = <String, String>{
       'Check the archive file and the key from the notification.',
   'ACCOUNT_ARCHIVE_TOO_LARGE':
       'The account archive or its unpacked data exceeds 10 MiB.',
-  'ACCOUNT_ARCHIVE_UNAVAILABLE': 'The export key could not be sent to your private notifications.',
+  'ACCOUNT_ARCHIVE_UNAVAILABLE':
+      'The export key could not be sent to your private notifications.',
   'UNIT_ENV_OVERRIDE_INVALID': 'Choose the full .env file from the target instance for this unit version.',
   // Access
   'ACCESS_TOKEN_EXPIRED':
@@ -452,8 +463,7 @@ const _en = <String, String>{
 
   // Cipher
   'CIPHER_CONTENT_TOO_LONG': 'The text to encrypt is longer than allowed.',
-  'CIPHER_ENV_JSON_INVALID':
-      'Could not read the saved unit environment.',
+  'CIPHER_ENV_JSON_INVALID': 'Could not read the saved unit environment.',
 
   // Dashboard
   'DASHBOARD_NOT_FOUND': 'Dashboard not found.',
@@ -572,8 +582,7 @@ const _en = <String, String>{
   'GIT_REPO_COMMIT_WITHOUT_TAG':
       'This commit has no tag. Choose a commit with a tag.',
   'GIT_REPO_COMMIT_NOT_FOUND': 'There is no such commit in the repository.',
-  'GIT_REPO_ENV_UNRESOLVED':
-      'Required variables are missing from .env.',
+  'GIT_REPO_ENV_UNRESOLVED': 'Required variables are missing from .env.',
   'GIT_REPO_BRANCH_NOT_FOUND': 'There is no such branch in the repository.',
   'GIT_REPO_COMMIT_NOT_IN_BRANCH': 'This commit is not in the chosen branch.',
   'GIT_REPO_TAG_NO_PLATFORMS':
@@ -772,6 +781,7 @@ const _en = <String, String>{
       'The login must be 4 to 20 characters: Latin letters, digits and _ - .',
   'USER_LANGUAGE_INVALID': 'Choose Russian or English for the interface.',
   'USER_TIME_ZONE_INVALID': 'Choose a time zone from the list in your profile.',
+  'USER_FONT_INVALID': 'Choose a font from the list in your profile.',
   'USER_TELEGRAM_ALREADY_LINKED':
       'This Telegram is already linked to an account.',
   'USER_PUBLIC_KEY_NOT_UNIQUE':

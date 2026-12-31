@@ -6,6 +6,7 @@ import '../../desktop/shortcut.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../locale/failure.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../locale/time_zones.dart';
 import '../workspace/workspace_input.dart';
@@ -83,24 +84,28 @@ class ProfileNotifications extends StatelessWidget {
             ],
           ),
         ),
-        const Divider(height: 1, color: workspaceBorder),
-        _switch(
-          language,
-          'profile-data-pipe',
-          'DataPipe',
-          'DataPipe',
-          prefs.dataPipe,
-          enabled ? model.setDataPipeAlerts : null,
-        ),
-        const Divider(height: 1, color: workspaceBorder),
-        _switch(
-          language,
-          'profile-telegram',
-          'Дублировать в Telegram',
-          'Send a copy to Telegram',
-          prefs.telegram,
-          enabled ? model.setTelegramAlerts : null,
-        ),
+        if (model.dataPipeEnabled) ...[
+          const Divider(height: 1, color: workspaceBorder),
+          _switch(
+            language,
+            'profile-data-pipe',
+            'DataPipe',
+            'DataPipe',
+            prefs.dataPipe,
+            enabled ? model.setDataPipeAlerts : null,
+          ),
+        ],
+        if (model.portraitOf(model.target?.url ?? '')?.telegram != false) ...[
+          const Divider(height: 1, color: workspaceBorder),
+          _switch(
+            language,
+            'profile-telegram',
+            'Дублировать в Telegram',
+            'Send a copy to Telegram',
+            prefs.telegram,
+            enabled ? model.setTelegramAlerts : null,
+          ),
+        ],
       ],
     );
   }
@@ -142,12 +147,14 @@ class ProfileApplication extends StatelessWidget {
     final model = AppScope.of(context);
     final language = model.vault.language;
     final zone = zoneMinutes(model.vault.timeZone);
+    final font = fontCode(model.vault.font);
     final languageTitle = localized(
       language,
       'Язык интерфейса',
       'Interface language',
     );
     final timeTitle = localized(language, 'Часовой пояс', 'Time zone');
+    final fontTitle = localized(language, 'Шрифт интерфейса', 'Interface font');
     return _PreferencePanel(
       title: localized(language, 'Приложение', 'Application'),
       children: [
@@ -174,6 +181,24 @@ class ProfileApplication extends StatelessWidget {
               (option.minutes, option.label(language)),
           ],
           onChanged: enabled ? model.setTimeZone : null,
+        ),
+        const SizedBox(height: 4),
+        Text(fontTitle),
+        _select(
+          hint: 'profile-font',
+          label: fontTitle,
+          value: font,
+          items: [for (final item in appFonts.entries) (item.key, item.value)],
+          onChanged: enabled ? model.setFont : null,
+        ),
+        Text(
+          localized(
+            language,
+            'Пример · Аа Бб Яя · Aa Bb Zz · 0123456789',
+            'Sample · Aa Bb Zz · Аа Бб Яя · 0123456789',
+          ),
+          key: const ValueKey('profile-font-preview'),
+          style: TextStyle(fontFamily: fontFamily(font), fontSize: 18),
         ),
         if (isNativeDesktop) ...[
           const SizedBox(height: 4),

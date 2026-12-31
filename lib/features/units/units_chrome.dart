@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../locale/fonts.dart';
 import '../../hive/hex_scene.dart';
 import '../../locale/languages.dart';
 import '../../navigation/sections.dart';
@@ -176,7 +177,7 @@ class UnitWindow extends StatelessWidget implements WorkspaceFieldContent {
       builder: (context, constraints) {
         final side = constraints.maxWidth;
         final style = TextStyle(
-          fontFamily: 'OpenGost Type B',
+          fontFamily: uiFontOf(context),
           fontSize: cellFont(side),
           decoration: TextDecoration.none,
           height: 1.05,
@@ -249,6 +250,7 @@ class ChoiceWords extends StatelessWidget implements WorkspaceFieldContent {
         final labels = [for (final choice in choices) choice.label];
         final font = center
             ? _centeredEnumFont(
+                family: uiFontOf(context),
                 ceiling: cellFont(side) * fontScale,
                 line: line,
                 band: side * _centeredBand,
@@ -283,6 +285,7 @@ const _centeredLine = 0.64;
 const _centeredBand = 0.52;
 
 double _centeredEnumFont({
+  required String family,
   required double ceiling,
   required double line,
   required double band,
@@ -294,6 +297,7 @@ double _centeredEnumFont({
   }
   bool fits(double font) {
     final height = slantedEnumHeight(
+      family: family,
       labels: labels,
       fontSize: font,
       maxWidth: line,

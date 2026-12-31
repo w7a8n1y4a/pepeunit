@@ -49,9 +49,9 @@ class _CodeBlockState extends State<_CodeBlock> {
       block.code,
       codeLanguageOfFence(block.language),
     );
-    final style = codeMono(font);
-    final strut = codeStrut(font);
-    final gutter = font * 0.62 * '${tokens.length}'.length + font * 1.2;
+    final style = codeTextStyle(context, font);
+    final scaler = codeTextScalerOf(context);
+    final strut = StrutStyle.fromTextStyle(style, forceStrutHeight: true);
     final extent = font * 1.8;
     return _Plate(
       border: widget.accent.withValues(alpha: 0.55),
@@ -70,7 +70,11 @@ class _CodeBlockState extends State<_CodeBlock> {
                   child: SelectionContainer.disabled(
                     child: Text(
                       block.language.isEmpty ? 'text' : block.language,
-                      style: codeMono(font * 0.9, color: widget.accent),
+                      textScaler: scaler,
+                      style: style.copyWith(
+                        fontSize: font * 0.9,
+                        color: widget.accent,
+                      ),
                     ),
                   ),
                 ),
@@ -121,20 +125,19 @@ class _CodeBlockState extends State<_CodeBlock> {
                   // widget per line: every row has the height of the strut,
                   // so they stay level.
                   SelectionContainer.disabled(
-                    child: SizedBox(
-                      width: gutter,
-                      child: Align(
-                        alignment: Alignment.topRight,
-                        child: Padding(
-                          padding: EdgeInsets.only(right: font * 0.7),
-                          child: Text(
-                            [for (var i = 0; i < tokens.length; i++) '${i + 1}']
-                                .join('\n'),
-                            textAlign: TextAlign.right,
-                            strutStyle: strut,
-                            style: codeMono(font, color: hexMuted),
-                          ),
-                        ),
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        left: font * 0.5,
+                        right: font * 0.7,
+                      ),
+                      child: Text(
+                        [for (var i = 0; i < tokens.length; i++) '${i + 1}']
+                            .join('\n'),
+                        textAlign: TextAlign.right,
+                        textScaler: scaler,
+                        softWrap: false,
+                        strutStyle: strut,
+                        style: style.copyWith(color: hexMuted),
                       ),
                     ),
                   ),
@@ -152,6 +155,7 @@ class _CodeBlockState extends State<_CodeBlock> {
                         ],
                       ),
                       strutStyle: strut,
+                      textScaler: scaler,
                       softWrap: false,
                     ),
                   ),

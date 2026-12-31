@@ -86,11 +86,15 @@ class _UnitIoPageState extends State<UnitIoPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final target = AppScope.of(context).target;
+    final model = AppScope.of(context);
+    final target = model.target;
     final session = (target?.url, target?.userUuid, target?.signedIn == true);
     if (session != _session) {
       _session = session;
       _reset();
+    }
+    if (_view == _UnitIoView.pipe && !model.dataPipeEnabled) {
+      _view = _UnitIoView.overview;
     }
   }
 
@@ -192,8 +196,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
         ),
       );
     }
-    final datapipe =
-        owned && model.portraitOf(model.target?.url ?? '')?.datapipe != false;
+    final datapipe = owned && model.dataPipeEnabled;
     final access =
         !model.federationApiAvailable && owned && io.visibility == 'Private';
     final send =

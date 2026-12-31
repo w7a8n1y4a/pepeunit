@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../billing/amounts.dart';
 import '../federation/directory.dart' show federationImage;
 import 'instance.dart';
 
@@ -17,6 +18,11 @@ class InstancePortrait {
     this.datapipe,
     this.telegram,
     this.federation,
+    this.billing,
+    this.isBillingInitialized = false,
+    this.registration,
+    this.messagePrice,
+    this.storagePrice,
     this.users,
     this.units,
     this.repos,
@@ -54,6 +60,11 @@ class InstancePortrait {
   final bool? datapipe;
   final bool? telegram;
   final bool? federation;
+  final bool? billing;
+  final bool isBillingInitialized;
+  final bool? registration;
+  final PublishedRate? messagePrice;
+  final PublishedRate? storagePrice;
   final int? users;
   final int? units;
   final int? repos;
@@ -95,6 +106,8 @@ class InstancePortrait {
     bool? datapipe,
     bool? telegram,
     bool? federation,
+    bool? billing,
+    bool? registration,
     String? email,
     String? telegramContact,
     String? telegramBot,
@@ -119,6 +132,12 @@ class InstancePortrait {
       datapipe: datapipe ?? this.datapipe,
       telegram: telegram ?? this.telegram,
       federation: federation ?? this.federation,
+      billing: billing ?? this.billing,
+      isBillingInitialized:
+          isBillingInitialized || this.billing == true || billing == true,
+      registration: registration ?? this.registration,
+      messagePrice: billing == false ? null : messagePrice,
+      storagePrice: billing == false ? null : storagePrice,
       users: users,
       units: units,
       repos: repos,
@@ -145,12 +164,30 @@ class InstancePortrait {
     );
   }
 
+  bool flagsDifferFrom(Map<String, Object?> settings) {
+    final flags = {
+      'pu_ff_datapipe_enable': datapipe,
+      'pu_ff_telegram_bot_enable': telegram,
+      'pu_ff_federation_enable': federation,
+      'pu_ff_billing_enable': billing,
+      'pu_ff_registration_enable': registration,
+    };
+    return flags.entries.any(
+      (entry) =>
+          entry.value != null &&
+          settings.containsKey(entry.key) &&
+          settings[entry.key] != entry.value,
+    );
+  }
+
   InstancePortrait applySettings(Map<String, Object?> settings) {
     return copyWith(
       iconUuid: settings['icon_uuid'] as String? ?? iconUuid,
       datapipe: settings['pu_ff_datapipe_enable'] as bool? ?? datapipe,
       telegram: settings['pu_ff_telegram_bot_enable'] as bool? ?? telegram,
       federation: settings['pu_ff_federation_enable'] as bool? ?? federation,
+      billing: settings['pu_ff_billing_enable'] as bool?,
+      registration: settings['pu_ff_registration_enable'] as bool?,
       email: settings['pu_instance_owner_email'] as String? ?? email,
       telegramContact:
           settings['pu_instance_owner_tg'] as String? ?? telegramContact,
@@ -245,6 +282,13 @@ InstancePortrait portraitFromJson(
     datapipe: flags['pu_ff_datapipe_enable'] as bool?,
     telegram: flags['pu_ff_telegram_bot_enable'] as bool?,
     federation: flags['pu_ff_federation_enable'] as bool?,
+    billing: flags['pu_ff_billing_enable'] as bool?,
+    isBillingInitialized:
+        settings['is_billing_initialized'] == true ||
+        flags['pu_ff_billing_enable'] == true,
+    registration: flags['pu_ff_registration_enable'] as bool?,
+    messagePrice: PublishedRate.parse(settings['billing_message_price_wei']),
+    storagePrice: PublishedRate.parse(settings['billing_storage_price_wei']),
     users: _int(metrics['user_count']),
     units: _int(metrics['unit_count']),
     repos: _int(metrics['repo_count']),

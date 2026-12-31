@@ -11,6 +11,7 @@ import '../../hive/grain.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
 import '../../hive/marks.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../navigation/escape.dart';
 import '../workspace/workspace_page.dart';
@@ -206,7 +207,7 @@ class CodeModal extends StatelessWidget {
         final noteH = font * noteRows;
         final noteStyle = TextStyle(
           color: errorNotice ? Colors.white : noteColor,
-          fontFamily: 'OpenGost Type B',
+          fontFamily: uiFontOf(context),
           fontSize: font,
           decoration: TextDecoration.none,
         );
@@ -250,7 +251,8 @@ class CodeModal extends StatelessWidget {
         final wanted = layout != null
             ? max(layout.total, layout.lineHeight * 4) + 8
             : rows != null
-            ? max(4, rows!) * codeFont * 1.35 + font * 0.4
+            ? max(4, rows!) * codeTextScalerOf(context).scale(codeFont) * 1.35 +
+                  font * 0.4
             : maxH - chrome;
         final bodyH = wanted.clamp(font * 4, maxH - chrome).toDouble();
         final height = fitText
@@ -307,7 +309,7 @@ class CodeModal extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: const Color(0xFFFFFFFF),
-                        fontFamily: 'OpenGost Type B',
+                        fontFamily: uiFontOf(context),
                         fontSize: font * 1.55,
                         decoration: TextDecoration.none,
                       ),
@@ -460,7 +462,7 @@ class CodeWordButton extends StatelessWidget {
             label,
             style: TextStyle(
               color: foreground,
-              fontFamily: 'OpenGost Type B',
+              fontFamily: uiFontOf(context),
               fontSize: font * scale,
               decoration: TextDecoration.none,
             ),
@@ -535,7 +537,12 @@ class CodeChip extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: font * 0.35),
               child: Text(
                 label,
-                style: codeMono(font * 0.95, color: on ? color : hexMuted),
+                textScaler: codeTextScalerOf(context),
+                style: codeTextStyle(
+                  context,
+                  font * 0.95,
+                  color: on ? color : hexMuted,
+                ),
               ),
             ),
           ),

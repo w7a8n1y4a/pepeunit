@@ -44,14 +44,18 @@ void main() {
   });
 
   test('settings and resource links keep their owner pages under the correct section', () {
-    InstanceSectionSelection open(String requested, {bool owner = true}) =>
-        selectInstanceSection(
-          requested,
-          signedIn: true,
-          staff: true,
-          owner: owner,
-          canModeratePeer: false,
-        );
+    InstanceSectionSelection open(
+      String requested, {
+      bool owner = true,
+      bool billingSupported = true,
+    }) => selectInstanceSection(
+      requested,
+      signedIn: true,
+      staff: true,
+      owner: owner,
+      canModeratePeer: false,
+      billingSupported: billingSupported,
+    );
 
     expect(open('settings').settingsCategory, 'instance');
     final settings = open('datapipe-basic');
@@ -62,9 +66,12 @@ void main() {
     expect(resources.resourceHistory, isTrue);
     expect(resources.settingsCategory, isNull);
     final limits = open('resource-limits');
-    expect(limits.active, InstanceSection.dashboard);
+    expect(limits.active, InstanceSection.settings);
     expect(limits.resourceHistory, isFalse);
     expect(limits.settingsCategory, 'resource-limits');
+    final legacy = open('resource-limits', billingSupported: false);
+    expect(legacy.active, InstanceSection.dashboard);
+    expect(legacy.settingsCategory, 'resource-limits');
 
     for (final request in ['datapipe-basic', 'resources', 'resource-limits']) {
       final admin = open(request, owner: false);

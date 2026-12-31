@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../locale/fonts.dart';
 import '../hive/hex_scene.dart';
 import '../hive/hint.dart';
 
@@ -79,6 +80,7 @@ class SlantedChoices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final family = uiFontOf(context);
     final scaler = MediaQuery.textScalerOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -88,9 +90,12 @@ class SlantedChoices extends StatelessWidget {
         );
         final limit = widthCap.isFinite ? widthCap : maxWidth;
         final font = spanLine
-            ? _fontThatFits(limit, scaler)
-            : (pin == null ? fontSize : _fontThatFitsPin(limit, scaler));
+            ? _fontThatFits(limit, scaler, family)
+            : (pin == null
+                  ? fontSize
+                  : _fontThatFitsPin(limit, scaler, family));
         final laid = _layRow(
+          family: family,
           row: choices,
           font: font,
           maxWidth: limit,
@@ -130,10 +135,11 @@ class SlantedChoices extends StatelessWidget {
   }
 
   /// Largest size at or under [fontSize] that stays inside the stroke.
-  double _fontThatFits(double limit, TextScaler scaler) {
+  double _fontThatFits(double limit, TextScaler scaler, String family) {
     if (!limit.isFinite || limit <= 0) return fontSize;
     bool fits(double font) {
       final height = slantedEnumHeight(
+        family: family,
         labels: [for (final choice in choices) choice.label],
         fontSize: font,
         maxWidth: limit,
@@ -160,10 +166,11 @@ class SlantedChoices extends StatelessWidget {
   }
 
   /// Largest size at or under [fontSize] whose pinned word stays centered.
-  double _fontThatFitsPin(double limit, TextScaler scaler) {
+  double _fontThatFitsPin(double limit, TextScaler scaler, String family) {
     if (!limit.isFinite || limit <= 0 || pin == null) return fontSize;
     bool fits(double font) {
       final laid = _layRow(
+        family: family,
         row: choices,
         font: font,
         maxWidth: limit,
@@ -194,6 +201,7 @@ class SlantedChoices extends StatelessWidget {
 /// Height of one enum at [fontSize]. Null when the block is wider than
 /// [maxWidth].
 double? slantedEnumHeight({
+  String family = defaultFontFamily,
   required List<String> labels,
   required double fontSize,
   required double maxWidth,
@@ -202,6 +210,7 @@ double? slantedEnumHeight({
   bool span = false,
 }) {
   final laid = _layRow(
+    family: family,
     row: [
       for (final label in labels)
         SlantedChoice(label: label, selected: false, onTap: _unusedTap),
@@ -239,6 +248,7 @@ class _LaidRow {
 }
 
 _LaidRow? _layRow({
+  required String family,
   required List<SlantedChoice> row,
   required double font,
   required double maxWidth,
@@ -250,13 +260,13 @@ _LaidRow? _layRow({
   final words = <_Word>[];
   for (final choice in row) {
     if (choice.label.isEmpty) continue;
-    final style = _choiceStyle(choice, font);
+    final style = _choiceStyle(choice, font, family);
     final measured = _measureWord(choice.label, style, scaler);
     if (measured == null) continue;
     words.add(_Word(choice, style, measured));
   }
   if (words.isEmpty) return null;
-  final cap = _capitalHeight(font, scaler);
+  final cap = _capitalHeight(font, scaler, family);
   var layout = placeSlantedRow(
     words: [for (final word in words) word.ink],
     maxWidth: maxWidth,
@@ -359,11 +369,14 @@ _WordShape _shapeOf({
   final baseline = measured.pivotInText.dy;
   final left = measured.pivotInText.dx + measured.ink.alongStart;
   final right = measured.pivotInText.dx + measured.ink.alongEnd;
+  final gost = word.style.fontFamily == defaultFontFamily;
+  final rise = gost ? _inkRise(word.choice.label) * em : measured.ink.ascent;
+  final fall = gost ? _inkFall(word.choice.label) * em : measured.ink.descent;
   final ink = Rect.fromLTRB(
     left,
-    baseline - _inkRise(word.choice.label) * em,
+    baseline - rise,
     right,
-    baseline + _inkFall(word.choice.label) * em,
+    baseline + fall,
   ).inflate(em * 0.05);
   return _WordShape(box: box, local: matrix, ink: ink);
 }
@@ -511,10 +524,10 @@ class _RenderInkGate extends RenderProxyBox {
   }
 }
 
-TextStyle _choiceStyle(SlantedChoice choice, double fontSize) {
+TextStyle _choiceStyle(SlantedChoice choice, double fontSize, String family) {
   return TextStyle(
     color: choice.selected ? const Color(0xFFFFFFFF) : hexMuted,
-    fontFamily: 'OpenGost Type B',
+    fontFamily: family,
     fontSize: fontSize,
     height: 1,
     decoration: TextDecoration.none,
@@ -531,9 +544,9 @@ TextPainter _painterFor(String label, TextStyle style, TextScaler scaler) {
   )..layout();
 }
 
-double _capitalHeight(double fontSize, TextScaler scaler) {
+double _capitalHeight(double fontSize, TextScaler scaler, String family) {
   final style = TextStyle(
-    fontFamily: 'OpenGost Type B',
+    fontFamily: family,
     fontSize: fontSize,
     height: 1,
     decoration: TextDecoration.none,

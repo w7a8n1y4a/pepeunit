@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../app_model.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../navigation/browser_tab.dart';
 import '../../units/unit.dart';
@@ -80,7 +81,7 @@ class UnitsOverview extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, bounds) {
         const gap = 8.0;
-        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final scale = layoutTextScalerOf(context).scale(14) / 14;
         final columns = bounds.maxWidth >= 560 * scale
             ? cards.length
             : bounds.maxWidth >= 255 * scale
@@ -187,7 +188,7 @@ class UnitResults extends StatelessWidget {
           builder: (context, bounds) {
             final wide =
                 bounds.maxWidth >=
-                690 * MediaQuery.textScalerOf(context).scale(14) / 14;
+                690 * layoutTextScalerOf(context).scale(14) / 14;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

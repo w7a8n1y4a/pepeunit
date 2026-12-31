@@ -12,7 +12,6 @@ import 'library_theme.dart';
 /// Text of the search panels, sized by the panel font.
 TextStyle searchStyle(double size, Color color, {double? height}) => TextStyle(
   color: color,
-  fontFamily: 'OpenGost Type B',
   fontSize: size,
   height: height,
   decoration: TextDecoration.none,

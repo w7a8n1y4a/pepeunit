@@ -112,52 +112,55 @@ class _PayloadFieldState extends State<_PayloadField> {
             ],
             onChanged: widget.enabled ? _setHex : null,
           ),
-        EditorTextField(
-          controller: _text,
-          enabled: widget.enabled,
-          minLines: 1,
-          maxLines: 5,
-          autocorrect: false,
-          enableSuggestions: false,
-          smartDashesType: SmartDashesType.disabled,
-          smartQuotesType: SmartQuotesType.disabled,
-          style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 15),
-          inputFormatters: [
-            LengthLimitingTextInputFormatter(
-              dashboardControlMaxPayloadBytes * 3,
+        withCodeTextScale(
+          context,
+          EditorTextField(
+            controller: _text,
+            enabled: widget.enabled,
+            minLines: 1,
+            maxLines: 5,
+            autocorrect: false,
+            enableSuggestions: false,
+            smartDashesType: SmartDashesType.disabled,
+            smartQuotesType: SmartQuotesType.disabled,
+            style: TextStyle(fontFamily: codeFontOf(context), fontSize: 15),
+            inputFormatters: [
+              LengthLimitingTextInputFormatter(
+                dashboardControlMaxPayloadBytes * 3,
+              ),
+            ],
+            decoration: _controlFieldDecoration(
+              label,
+              hint: raw && row.hex ? 'BE EF' : null,
+              error: _edited && row.wirePayload(widget.codec) == null
+                  ? switch (widget.codec) {
+                      'raw' when row.hex => _t(
+                        'Введите пары шестнадцатеричных цифр и проверьте длину.',
+                        'Enter pairs of hexadecimal digits and check the length.',
+                      ),
+                      'raw' => _t(
+                        'Проверьте формат Base64 и длину.',
+                        'Check the Base64 format and length.',
+                      ),
+                      'utf8' => _t(
+                        'Сообщение слишком длинное.',
+                        'The message is too long.',
+                      ),
+                      _ => _t(
+                        'Проверьте формат JSON и длину.',
+                        'Check the JSON format and length.',
+                      ),
+                    }
+                  : null,
             ),
-          ],
-          decoration: _controlFieldDecoration(
-            label,
-            hint: raw && row.hex ? 'BE EF' : null,
-            error: _edited && row.wirePayload(widget.codec) == null
-                ? switch (widget.codec) {
-                    'raw' when row.hex => _t(
-                      'Введите пары шестнадцатеричных цифр и проверьте длину.',
-                      'Enter pairs of hexadecimal digits and check the length.',
-                    ),
-                    'raw' => _t(
-                      'Проверьте формат Base64 и длину.',
-                      'Check the Base64 format and length.',
-                    ),
-                    'utf8' => _t(
-                      'Сообщение слишком длинное.',
-                      'The message is too long.',
-                    ),
-                    _ => _t(
-                      'Проверьте формат JSON и длину.',
-                      'Check the JSON format and length.',
-                    ),
-                  }
-                : null,
+            onChanged: (value) {
+              setState(() {
+                row.payload = value;
+                _edited = true;
+              });
+              widget.onChanged();
+            },
           ),
-          onChanged: (value) {
-            setState(() {
-              row.payload = value;
-              _edited = true;
-            });
-            widget.onChanged();
-          },
         ),
       ],
     );

@@ -1,3 +1,4 @@
+import '../locale/fonts.dart';
 import '../locale/languages.dart';
 import '../locale/time_zones.dart';
 
@@ -11,6 +12,7 @@ class DirectoryUser {
     this.iconUuid,
     this.language,
     this.timeZone,
+    this.font,
   });
 
   final String uuid;
@@ -21,12 +23,14 @@ class DirectoryUser {
   final String? iconUuid;
   final String? language;
   final int? timeZone;
+  final String? font;
 
   factory DirectoryUser.fromJson(Map<String, Object?> json) {
     final login = json['login'];
     final icon = json['icon_uuid'];
     final language = json['language'];
     final timeZone = json['time_zone'];
+    final font = json['font'];
     return DirectoryUser(
       uuid: json['uuid'] as String? ?? '',
       role: json['role'] as String? ?? 'User',
@@ -36,6 +40,7 @@ class DirectoryUser {
       iconUuid: icon is String && icon.isNotEmpty ? icon : null,
       language: language is String && knownLanguage(language) ? language : null,
       timeZone: timeZone is int && knownTimeZone(timeZone) ? timeZone : null,
+      font: font is String && appFonts.containsKey(font) ? font : null,
     );
   }
 }

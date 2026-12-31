@@ -8,15 +8,21 @@ import '../../hive/hint.dart';
 import '../../instances/settings_catalog.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
+import '../billing/owner.dart';
 import '../secret_visibility.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 import '../workspace/workspace_switch.dart';
 
 class InstanceSettingsContent extends StatefulWidget {
-  const InstanceSettingsContent({required this.categoryId, super.key});
+  const InstanceSettingsContent({
+    required this.categoryId,
+    this.onCalibration,
+    super.key,
+  });
 
   final String categoryId;
+  final VoidCallback? onCalibration;
 
   @override
   State<InstanceSettingsContent> createState() =>
@@ -81,6 +87,15 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
     final values = _settings;
     final owner = target?.signedIn == true && target?.ownsInstance == true;
     if (!owner || category == null) return const SizedBox.shrink();
+    if (category.id == 'resource-limits' &&
+        values != null &&
+        values.containsKey('pu_ff_billing_enable')) {
+      return OwnerBilling(
+        key: ValueKey((target?.url, target?.userUuid)),
+        settings: values,
+        onCalibration: model.dataPipeEnabled ? widget.onCalibration : null,
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -145,7 +160,8 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
         ],
         for (final id in category.links)
           if (settingCategory(id) case final child?)
-            _category(child, language, values),
+            if (settingSectionOpen(child, values))
+              _category(child, language, values),
       ],
     ],
   );
@@ -189,17 +205,21 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
     final paired = category.id == 'github';
     final ready = settingFieldsReady(category, values);
     final federation = AppScope.of(context).federationApiAvailable;
-    final fields = [
-      for (final field in category.fields)
-        if (field.key == 'pu_instance_retention_days'
-            ? !federation
-            : category.id == 'instance-flags' &&
-                  field.key != 'pu_ff_federation_enable'
-            ? federation
-            : field.key != instanceNetworkInterfacesSetting ||
-                  values.containsKey(field.key))
-          field,
-    ];
+    final fields = category.fields
+        .where(
+          (field) => switch (field.key) {
+            'pu_notification_data_pipe_alert_batch' =>
+              values['pu_ff_datapipe_enable'] != false,
+            'pu_instance_retention_days' => !federation,
+            instanceNetworkInterfacesSetting => values.containsKey(field.key),
+            registrationFlag => values[field.key] is bool,
+            'pu_ff_federation_enable' => true,
+            _ when category.id == 'instance-flags' =>
+              federation && values['pu_ff_federation_enable'] != false,
+            _ => true,
+          },
+        )
+        .toList();
     return WorkspaceSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -342,7 +362,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
   }) {
     final label = field.label(language);
     final current = values[field.key];
-    final server = current == null ? '' : '$current';
+    final server = field.inputText(current);
     final draft = _drafts[field.key];
     final enabled = _pending == null;
     final save = localized(language, 'Сохранить', 'Save');
@@ -356,7 +376,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
             : 'field',
     };
     final VoidCallback? submit =
-        enabled && draft != null && settingIssue(field, draft, language) == null
+        enabled && draft != null && field.inputIssue(draft, language) == null
         ? () => _saveFields(
             paired ? category.fields : [field],
             values,
@@ -393,7 +413,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
       Widget editor(bool hidden, Widget? toggle) => TextFormField(
         key: secret
             ? ValueKey('setting-${field.key}')
-            : ValueKey(('setting-${field.key}', server)),
+            : ValueKey(('setting-${field.key}', '${current ?? ''}')),
         initialValue: draft ?? server,
         enabled: enabled,
         autocorrect: false,
@@ -418,15 +438,15 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
             borderSide: BorderSide(color: errorColor),
           ),
           hintText: field.hint,
-          errorText: draft == null
-              ? null
-              : settingIssue(field, draft, language),
+          errorText: draft == null ? null : field.inputIssue(draft, language),
           errorMaxLines: 3,
         ),
         onChanged: (value) => setState(() {
           if (paired) _clearGitHubCheck();
           _saved = false;
-          if (value.trim() == server.trim()) {
+          if (value.trim() == server.trim() ||
+              (field.key == instanceNetworkInterfacesSetting &&
+                  field.parseInput(value) == current)) {
             _drafts.remove(field.key);
           } else {
             _drafts[field.key] = value;
@@ -464,7 +484,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
         ExcludeSemantics(
           child: Text(label, style: const TextStyle(fontSize: 16)),
         ),
-        if (field.rangeHint() case final range?)
+        if (field.inputHelp(language) case final range?)
           Padding(
             padding: const EdgeInsets.only(top: 3),
             child: Text(
@@ -563,9 +583,9 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
   }) async {
     final patch = <String, Object?>{};
     for (final field in fields) {
-      final raw = _drafts[field.key] ?? '${values[field.key] ?? ''}';
-      if (settingIssue(field, raw, language) != null) return;
-      patch[field.key] = parseSetting(field, raw);
+      final raw = _drafts[field.key] ?? field.inputText(values[field.key]);
+      if (field.inputIssue(raw, language) != null) return;
+      patch[field.key] = field.parseInput(raw);
     }
     if (paired &&
         patch.values.any((value) => value == '') &&

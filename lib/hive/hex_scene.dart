@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../locale/fonts.dart';
 import 'grain.dart';
 import 'hex_motion.dart';
 import 'hint.dart';
@@ -460,9 +461,10 @@ class _HexSceneState extends State<HexScene>
                   child: Text(
                     caption,
                     textAlign: TextAlign.center,
+                    textScaler: codeTextScalerOf(context),
                     style: TextStyle(
                       color: placed.slot.centerColor,
-                      fontFamily: 'JetBrains Mono',
+                      fontFamily: codeFontOf(context),
                       fontSize: placed.radius * 0.13,
                       height: 1,
                       decoration: TextDecoration.none,
@@ -499,7 +501,7 @@ class _HexSceneState extends State<HexScene>
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: placed.slot.centerColor,
-                        fontFamily: 'OpenGost Type B',
+                        fontFamily: uiFontOf(context),
                         fontSize: radius * 0.13 * placed.slot.centerScale,
                         height: 1.15,
                         decoration: TextDecoration.none,
@@ -653,9 +655,17 @@ class _Glyph {
 }
 
 class HexPainter extends CustomPainter {
-  HexPainter(this.slot, {this.ratio = 1}) : super(repaint: cellGrain.ready);
+  HexPainter(
+    this.slot, {
+    this.ratio = 1,
+    this.fontFamily = defaultFontFamily,
+    this.textScaler = TextScaler.noScaling,
+  }) : super(repaint: cellGrain.ready);
 
   final HexSlot slot;
+
+  final String fontFamily;
+  final TextScaler textScaler;
 
   /// Device pixels per logical pixel. The grain is drawn in device pixels.
   final double ratio;
@@ -807,7 +817,7 @@ class HexPainter extends CustomPainter {
     final shown = runes.length >= 25
         ? '${String.fromCharCodes(runes.take(23))}…'
         : text;
-    var fontSize = max(12.0, radius * 0.19);
+    var fontSize = textScaler.scale(max(12.0, radius * 0.19));
     final metric = band.path.computeMetrics().single;
     var glyphs = _glyphs(shown, fontSize, band.centerAt, metric);
     final span = _span(glyphs);
@@ -1059,7 +1069,7 @@ class HexPainter extends CustomPainter {
         style: TextStyle(
           color: color,
           fontSize: fontSize,
-          fontFamily: 'OpenGost Type B',
+          fontFamily: fontFamily,
           height: 1,
         ),
       ),
@@ -1070,7 +1080,9 @@ class HexPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant HexPainter oldDelegate) {
     final previous = oldDelegate.slot;
-    return slot.color != previous.color ||
+    return fontFamily != oldDelegate.fontFamily ||
+        textScaler != oldDelegate.textScaler ||
+        slot.color != previous.color ||
         ratio != oldDelegate.ratio ||
         slot.id != previous.id ||
         !listEquals(slot.rim, previous.rim) ||
@@ -1207,6 +1219,8 @@ class _CellFrameState extends State<_CellFrame> with TickerProviderStateMixin {
                 CustomPaint(
                   painter: HexPainter(
                     widget.slot,
+                    fontFamily: uiFontOf(context),
+                    textScaler: MediaQuery.textScalerOf(context),
                     ratio: MediaQuery.devicePixelRatioOf(context),
                   ),
                 ),
@@ -1312,7 +1326,7 @@ class _UnreadBadge extends StatelessWidget {
                       label,
                       style: TextStyle(
                         color: const Color(0xFFFFFFFF),
-                        fontFamily: 'OpenGost Type B',
+                        fontFamily: uiFontOf(context),
                         fontSize: badge * 0.95,
                         height: 1,
                         decoration: TextDecoration.none,

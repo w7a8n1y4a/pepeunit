@@ -7,6 +7,7 @@ import '../../app_scope.dart';
 import '../../dashboards/dashboard.dart';
 import '../../dashboards/dashboard_values.dart';
 import '../../instances/dashboard.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../dashboards/dashboards_chrome.dart';
 import '../dashboards/monitoring_panels.dart';
@@ -228,7 +229,7 @@ class _InstanceDashboardContentState extends State<InstanceDashboardContent> {
           ? tabs
           : LayoutBuilder(
               builder: (context, constraints) {
-                final minimum = MediaQuery.textScalerOf(context)
+                final minimum = layoutTextScalerOf(context)
                     .scale(widget.owner ? 700 : 500);
                 if (header == null && constraints.maxWidth >= minimum) {
                   return Row(

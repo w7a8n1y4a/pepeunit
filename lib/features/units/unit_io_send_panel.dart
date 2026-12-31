@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import '../../dashboards/dashboard.dart';
 import '../../dashboards/dashboard_control_values.dart';
+import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../units/code_format.dart';
 import '../../units/unit.dart';
@@ -171,40 +172,40 @@ class _UnitIoSendPanelState extends State<UnitIoSendPanel> {
               onChanged: _busy ? null : _setHex,
             ),
           Flexible(
-            child: EditorTextField(
-              controller: _text,
-              enabled: !_busy,
-              minLines: 1,
-              textAlignVertical: TextAlignVertical.top,
-              autocorrect: false,
-              enableSuggestions: false,
-              smartDashesType: SmartDashesType.disabled,
-              smartQuotesType: SmartQuotesType.disabled,
-              onChanged: (_) => _clearResult(),
-              style: const TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontSize: 15,
-              ),
-              decoration: InputDecoration(
-                border: border,
-                enabledBorder: border,
-                disabledBorder: border,
-                focusedBorder: border.copyWith(
-                  borderSide: BorderSide(color: unitIoTone(true)),
+            child: withCodeTextScale(
+              context,
+              EditorTextField(
+                controller: _text,
+                enabled: !_busy,
+                minLines: 1,
+                textAlignVertical: TextAlignVertical.top,
+                autocorrect: false,
+                enableSuggestions: false,
+                smartDashesType: SmartDashesType.disabled,
+                smartQuotesType: SmartQuotesType.disabled,
+                onChanged: (_) => _clearResult(),
+                style: TextStyle(fontFamily: codeFontOf(context), fontSize: 15),
+                decoration: InputDecoration(
+                  border: border,
+                  enabledBorder: border,
+                  disabledBorder: border,
+                  focusedBorder: border.copyWith(
+                    borderSide: BorderSide(color: unitIoTone(true)),
+                  ),
+                  labelText: label,
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  hintText: _codec == 'raw' && _hex ? '00 FF' : null,
+                  errorText: _invalid
+                      ? t(
+                          'Проверьте формат сообщения.',
+                          'Check the message format.',
+                        )
+                      : null,
                 ),
-                labelText: label,
-                floatingLabelBehavior: FloatingLabelBehavior.always,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 12,
-                ),
-                hintText: _codec == 'raw' && _hex ? '00 FF' : null,
-                errorText: _invalid
-                    ? t(
-                        'Проверьте формат сообщения.',
-                        'Check the message format.',
-                      )
-                    : null,
               ),
             ),
           ),
