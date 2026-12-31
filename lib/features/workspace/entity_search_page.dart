@@ -212,8 +212,8 @@ class _EntitySearchPageState extends State<EntitySearchPage> {
                   decoration: InputDecoration(
                     hintText: localized(
                       language,
-                      'Название, адрес или тема',
-                      'Name, address or topic',
+                      'Название, адрес, тема или хэш',
+                      'Name, address, topic or hash',
                     ),
                     prefixIcon: const Icon(Icons.search, size: 20),
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -468,7 +468,6 @@ IconData _kindIcon(_EntityKind kind) => switch (kind) {
 };
 
 _Results _instanceResults(AppModel model, String query, int offset, int limit) {
-  final terms = query.toLowerCase().split(RegExp(r'\s+'));
   final hits = [
     if (!model.federationDisabled)
       for (final peer in model.directoryPeers(query))
@@ -478,21 +477,13 @@ _Results _instanceResults(AppModel model, String query, int offset, int limit) {
           detail: peer.keyHash,
           image: () => peer.image,
         ),
-    for (final url in model.visibleInstances(searched: false))
-      if ((!model.federationApiAvailable ||
-              model.federationDisabled ||
-              url == model.target?.url ||
-              !model.peers.containsKey(url)) &&
-          terms.every(url.toLowerCase().contains))
-        _hit(
-          instanceHost(url),
-          Uri(
-            path: '/peers/instance',
-            queryParameters: {'url': url},
-          ).toString(),
-          detail: originOf(url),
-          image: () => model.iconOf(url),
-        ),
+    for (final url in model.directoryAddresses(query))
+      _hit(
+        instanceHost(url),
+        Uri(path: '/peers/instance', queryParameters: {'url': url}).toString(),
+        detail: originOf(url),
+        image: () => model.iconOf(url),
+      ),
   ];
   return (
     kind: _EntityKind.instances,
@@ -606,7 +597,7 @@ Future<_Results> _remoteResults(
           hits: [
             for (final user in page.users)
               _hit(
-                user.login ?? user.uuid,
+                user.label,
                 Uri(
                   path: '/peers/users/member',
                   queryParameters: {'uuid': user.uuid},

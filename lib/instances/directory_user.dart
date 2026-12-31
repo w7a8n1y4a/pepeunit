@@ -1,3 +1,4 @@
+import '../account/key_mark.dart';
 import '../locale/fonts.dart';
 import '../locale/languages.dart';
 import '../locale/time_zones.dart';
@@ -24,6 +25,8 @@ class DirectoryUser {
   final String? language;
   final int? timeZone;
   final String? font;
+
+  String get label => login ?? keyMarkFromBase64(publicKey) ?? uuid;
 
   factory DirectoryUser.fromJson(Map<String, Object?> json) {
     final login = json['login'];

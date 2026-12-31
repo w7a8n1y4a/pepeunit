@@ -13,6 +13,7 @@ import 'package:pepeunit_client/features/federation/peer_search.dart';
 import 'package:pepeunit_client/features/network/instance_page.dart';
 import 'package:pepeunit_client/features/network/network_instances_table.dart';
 import 'package:pepeunit_client/features/network/network_search_page.dart';
+import 'package:pepeunit_client/features/network/users_page.dart';
 import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/federation/directory.dart';
@@ -81,6 +82,117 @@ Future<void> _loadFont() async {
 }
 
 void main() {
+  testWidgets(
+    'instance search matches the favorite and peers by partial and displayed hashes',
+    (tester) async {
+      final fixture = FederationFixture();
+      final model = fixture.model;
+      final hash = '${'a' * 27}12abcdef34${'b' * 27}';
+      model.federationPeers = [
+        trustedPeer,
+        PeerHead(
+          uuid: 'local',
+          url: '',
+          keyHash: hash,
+          trust: 'Trust',
+          portrait: const InstancePortrait(url: '', name: 'Workshop'),
+        ),
+        PeerHead(
+          uuid: 'hidden',
+          url: 'https://hidden.example',
+          keyHash: hash,
+          trust: 'Blocked',
+        ),
+      ];
+      const favorite = 'open:$devInstanceUrl';
+      const local = 'peer:local';
+      const remote = 'peer:$peerId';
+      await _showPeers(tester, fixture);
+      for (final (language, width) in [('ru', 360.0), ('en', 1440.0)]) {
+        model.vault.language = language;
+        await tester.binding.setSurfaceSize(Size(width, 900));
+        await tester.pumpAndSettle();
+        for (final (query, match) in [
+          (' 1A1A1 ', favorite),
+          (shortFingerprint(localKey), favorite),
+          ('WORKSHOP  abCDef', local),
+          ('aaaaaaa…bbbbbbb', local),
+          ('aAaa…bBbB', local),
+          ('AAAAAA-BBBBBB', local),
+          ('2b2B2b2', remote),
+          ('aaaaaaa…aaaaaaa', ''),
+        ]) {
+          await tester.enterText(_key('network-search'), query);
+          await tester.pumpAndSettle();
+          for (final id in [favorite, local, remote, 'peer:hidden']) {
+            expect(
+              _key(id),
+              id == match ? findsOneWidget : findsNothing,
+              reason: '$language $id $query',
+            );
+          }
+        }
+        expect(tester.takeException(), isNull);
+      }
+      expect(fixture.requests, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'local and trusted user searches pass partial hashes through the text filter',
+    (tester) async {
+      final fixture = FederationFixture();
+      final peerRoute = 'POST /federation/$peerId/search-users';
+      for (final route in ['GET /users', peerRoute]) {
+        fixture.replies[route] = (_) => {
+          'count': 1,
+          'users': [
+            {
+              'uuid': proposalId,
+              'login': 'Alex',
+              'hash_public_key': source.owner,
+            },
+          ],
+        };
+      }
+      await tester.pumpWidget(
+        fixture.screen(
+          const SingleChildScrollView(
+            child: UsersPage(scope: 0, embedded: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(_key('member-search'), ' AbC123 ');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(
+        fixture.requests.last.url.queryParameters['search_string'],
+        'AbC123',
+      );
+      expect(_key('user:$proposalId'), findsOneWidget);
+      await tester.pumpWidget(fixture.screen(const PeerPage(uuid: peerId)));
+      await tester.pumpAndSettle();
+      await tester.click(find.text('Users'));
+      for (final query in [
+        'AbC123',
+        'abcdef-012345',
+        shortFingerprint(source.owner),
+      ]) {
+        await tester.enterText(_key('peer-query'), ' $query ');
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
+        expect(fixture.routes.last, peerRoute);
+        expect(fixture.requests.last.json, {
+          'search_string': query,
+          'offset': 0,
+          'limit': 10,
+        });
+        expect(_key('peer-user:$proposalId'), findsOneWidget);
+      }
+    },
+  );
+
   testWidgets(
     'moderation uses regular OpenGost for addresses and table headings',
     (tester) async {

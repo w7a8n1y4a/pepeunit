@@ -1,1 +1,1 @@
-Filters the found instances by part of the address. The input is applied automatically.
+Enter part of an address, name or key hash. You can paste a short fingerprint from a notification. The list updates automatically.

@@ -21,6 +21,7 @@ import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/network_view.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/main.dart';
+import 'package:pepeunit_client/registry/repo.dart';
 
 import 'support/local_account.dart';
 
@@ -151,6 +152,7 @@ void main() {
     expect(api.marked, ['new-instance']);
     expect(find.text(table), findsOneWidget);
     expect(find.text('Проверить инстанс'), findsNothing);
+    expect(find.text('Открыть инстанс'), findsNothing);
     expect(find.text('Открыть связи'), findsNothing);
     await model.setLanguage('en');
     await tester.pumpAndSettle();
@@ -198,6 +200,110 @@ void main() {
     );
     expect(noticeTypesForRole('Owner'), contains(type));
     expect(noticeTypesForRole('Admin'), isNot(contains(type)));
+  });
+
+  test('a key mismatch keeps a domain supplied by the server only once', () {
+    for (final host in ['other.example', 'other.example:8443']) {
+      final text = '$host · Ключ инстанса изменился';
+      final notice = Notice.fromJson({
+        'type': 'FederationKeyMismatch',
+        'small_text': text,
+        'data': {
+          'url': 'https://$host/api/v1/instance',
+          'instance_key_hash': 'a' * 64,
+        },
+      });
+      expect(noticeSummary('ru', notice), text);
+      expect(noticeSummary('en', notice), text);
+    }
+  });
+
+  test('operation links require an identifier for this operation', () {
+    for (final type in ['ScanPeer', 'UpdateRepo', 'FederationPending']) {
+      final legacy = Notice.fromJson({
+        'type': type,
+        'small_text': 'example.test',
+        'table_text': 'https://example.test/a/b',
+      });
+      expect(legacy.repositoryUuid, isNull);
+      expect(legacy.peerUuid, isNull);
+      final unrelated = Notice.fromJson({
+        'type': type,
+        'data': {
+          'repository_uuid': type == 'UpdateRepo' ? '' : 'repo-1',
+          'peer_uuid': type == 'ScanPeer' ? '' : 'peer-1',
+        },
+      });
+      expect(unrelated.repositoryUuid, isNull);
+      expect(unrelated.peerUuid, isNull);
+    }
+  });
+
+  testWidgets('sync and poll open the matching cards after marking read', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final event = jsonEncode({
+      'uuid': 'sync',
+      'type': 'UpdateRepo',
+      'small_text': 'git.example/a/b · Success',
+      'table_text': 'https://git.example/a/b',
+      'data': {
+        'repository_uuid': 'repo-1',
+        'repository_url': 'https://git.example/a/b',
+      },
+    });
+    final api = _NoticeApi(notice: SseBuffer().add('data: $event\n\n').single);
+    api.rows.add(
+      Notice.fromJson({
+        'uuid': 'poll',
+        'type': 'ScanPeer',
+        'small_text': 'Scan complete',
+        'data': {'peer_uuid': 'peer-1', 'url': '', 'instance_key_hash': ''},
+      }),
+    );
+    final model = await _signedIn(api);
+    addTearDown(model.dispose);
+    model.target!.role = 'Admin';
+    model.portraits[devInstanceUrl] = const InstancePortrait(
+      url: devInstanceUrl,
+      version: '1.7.0',
+    );
+    model.federationPeers = const [
+      PeerHead(uuid: 'peer-1', url: '', trust: 'Pending'),
+    ];
+    final platform = tester.binding.platformDispatcher;
+    platform.defaultRouteNameTestValue = '/alerts';
+    addTearDown(platform.clearDefaultRouteNameTestValue);
+    await tester.pumpWidget(
+      AppScope(model: model, child: const PepeunitApp(background: false)),
+    );
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(AlertsPage)));
+    await tester.tap(find.byKey(const ValueKey('notice:sync')));
+    await tester.pumpAndSettle();
+    expect(find.text('Открыть инстанс'), findsNothing);
+    await tester.tap(find.text('Открыть репозиторий'));
+    await tester.pumpAndSettle();
+    expect(api.repoReads, ['repo-1']);
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Открыть репозиторий'), findsOneWidget);
+
+    tester.view.physicalSize = const Size(1440, 900);
+    await model.setLanguage('en');
+    await tester.pumpAndSettle();
+    expect(find.text('Open repository'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('notice:poll')));
+    await tester.pumpAndSettle();
+    expect(find.text('Open repository'), findsNothing);
+    expect(api.marked, ['sync', 'poll']);
+    await tester.tap(find.text('Open instance'));
+    await tester.pumpAndSettle();
+    expect(find.text('Local · peer-1'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   test(
@@ -369,6 +475,51 @@ void main() {
     expect(find.text('13-13 из 13'), findsOneWidget);
     expect(find.text('needle 122'), findsOneWidget);
     expect(api.requests, hasLength(3));
+  });
+
+  testWidgets('search finds addresses omitted from the alert preview', (
+    tester,
+  ) async {
+    final api = _NoticeApi()
+      ..rows = [
+        for (final (type, detail) in [
+          ('ScanPeer', 'remote.example:8443'),
+          ('UpdateRepo', 'https://git.example/group/project.git'),
+          ('UpdateAllRepos', 'https://git.example/team/sensor.git'),
+          ('ScanAllPeers', 'peer.example'),
+          ('FederationPending', 'abcde01…3426fba'),
+        ])
+          Notice(
+            uuid: type,
+            created: '',
+            type: type,
+            smallText: 'Preview',
+            tableText: '| $detail |',
+            isRead: false,
+          ),
+      ];
+    final model = await _signedIn(api);
+    addTearDown(model.dispose);
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: const MaterialApp(home: AlertsPage(scope: searchScaleTick)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final (query, type) in [
+      ('REMOTE.EXAMPLE:8443', 'ScanPeer'),
+      ('group/project.git', 'UpdateRepo'),
+      ('team/sensor', 'UpdateAllRepos'),
+      ('peer.example', 'ScanAllPeers'),
+      ('3426FBA', 'FederationPending'),
+    ]) {
+      await tester.enterText(find.byType(TextField), query);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.text('Preview'), findsOneWidget);
+      expect(find.byKey(ValueKey('notice:$type')), findsOneWidget);
+    }
   });
 
   testWidgets('a slow refresh cannot restore a notice marked read', (
@@ -846,6 +997,16 @@ class _NoticeApi extends PepeunitApi {
   final requests =
       <({int offset, int limit, bool? isRead, List<String>? types})>[];
   final marked = <String>[];
+  final repoReads = <String>[];
+
+  @override
+  Future<RegistryRepo> readRepo(String token, String uuid) async {
+    repoReads.add(uuid);
+    return RegistryRepo.fromJson({
+      'uuid': uuid,
+      'repository_url': 'https://git.example/a/b',
+    });
+  }
 
   @override
   Future<({int count, List<Notice> items})> notices({

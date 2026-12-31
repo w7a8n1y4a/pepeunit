@@ -113,6 +113,8 @@ class Notice {
     this.bigText = '',
     this.unit,
     this.peer,
+    this.repositoryUuid,
+    this.peerUuid,
     this.linkStatus,
   });
 
@@ -124,6 +126,8 @@ class Notice {
   final bool isRead;
   final ({String uuid, String name})? unit;
   final ({String url, String keyHash})? peer;
+  final String? repositoryUuid;
+  final String? peerUuid;
   final String? linkStatus;
 
   final String bigText;
@@ -159,6 +163,8 @@ class Notice {
       bigText: bigText,
       unit: unit,
       peer: peer,
+      repositoryUuid: repositoryUuid,
+      peerUuid: peerUuid,
       linkStatus: linkStatus,
       isRead: isRead ?? this.isRead,
     );
@@ -172,6 +178,18 @@ class Notice {
       smallText: json['small_text'] as String? ?? '',
       tableText: json['table_text'] as String? ?? '',
       bigText: json['big_text'] as String? ?? '',
+      repositoryUuid: switch (json['data']) {
+        {'repository_uuid': final String uuid}
+            when json['type'] == 'UpdateRepo' && uuid.trim().isNotEmpty =>
+          uuid,
+        _ => null,
+      },
+      peerUuid: switch (json['data']) {
+        {'peer_uuid': final String uuid}
+            when json['type'] == 'ScanPeer' && uuid.trim().isNotEmpty =>
+          uuid,
+        _ => null,
+      },
       peer: switch (json['data']) {
         {'url': final String url, 'instance_key_hash': final String hash}
             when json['type'] == 'FederationKeyMismatch' =>

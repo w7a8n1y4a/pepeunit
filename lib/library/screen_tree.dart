@@ -545,6 +545,17 @@ const screenTree = <ScreenNode>[
     'Открыть аппарат',
     'Open device',
   ),
+  ScreenNode.cell(
+    '/alerts#notification-repository',
+    'Открыть репозиторий',
+    'Open repository',
+  ),
+  ScreenNode.cell(
+    '/alerts#federation-peer',
+    'Открыть инстанс',
+    'Open instance',
+    need: ScreenNeed.staff,
+  ),
   ScreenNode.cell('/alerts#notification-links', 'Связи', 'Links'),
   ScreenNode.cell(
     '/alerts#review-instance',

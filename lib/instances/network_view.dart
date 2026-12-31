@@ -1,5 +1,6 @@
+import '../account/key_mark.dart';
+import '../federation/directory.dart';
 import '../hive/hex_order.dart';
-import 'instance.dart';
 import 'portrait.dart';
 
 export '../api/page_reads.dart' show collectPages;
@@ -44,8 +45,40 @@ bool menuSectionEnabled(
   return hasKey && (id == 'peers' || (hasTarget && signedIn));
 }
 
+class InstanceSearch {
+  InstanceSearch(this.text)
+    : _terms = text.trim().toLowerCase().split(RegExp(r'\s+'));
+
+  final String text;
+  final List<String> _terms;
+
+  bool matchesPeer(PeerHead peer) => matches(
+    peer.url,
+    label: peer.label,
+    name: peer.portrait?.name,
+    keyHash: peer.keyHash,
+  );
+
+  bool matches(String url, {String? label, String? name, String? keyHash}) {
+    if (_terms.first.isEmpty) return true;
+    final hash = keyHash?.toLowerCase() ?? '';
+    final fields = [url, ?label, ?name, hash].join(' ').toLowerCase();
+    return _terms.every(
+      (term) =>
+          fields.contains(term) ||
+          (term.contains('…') && shortFingerprint(hash).contains(term)) ||
+          (term.contains('-') &&
+              isFingerprint(hash) &&
+              shortKeyHash(hash) == term),
+    );
+  }
+}
+
 class NetworkQuery {
-  String text = '';
+  var _search = InstanceSearch('');
+
+  String get text => _search.text;
+  set text(String value) => _search = InstanceSearch(value);
 
   /// Blocked peers stay hidden until the user turns that status on.
   final Set<String> trust = {
@@ -53,17 +86,14 @@ class NetworkQuery {
       if (status != 'Blocking') status,
   };
 
-  bool matches(String url, String? trustStatus) {
-    final needle = text.trim().toLowerCase();
-    if (needle.isNotEmpty) {
-      final host = instanceHost(url).toLowerCase();
-      if (!host.contains(needle) && !url.toLowerCase().contains(needle)) {
-        return false;
-      }
-    }
-    if (trustStatus == null) return trust.contains('Trust');
-    return trust.contains(trustStatus);
-  }
+  bool matches(
+    String url,
+    String? trustStatus, {
+    String? name,
+    String? keyHash,
+  }) =>
+      trust.contains(trustStatus ?? 'Trust') &&
+      _search.matches(url, name: name, keyHash: keyHash);
 
   void toggleTrust(String status) {
     if (!trustStatuses.contains(status)) return;

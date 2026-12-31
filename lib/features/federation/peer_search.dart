@@ -154,8 +154,8 @@ class _PeerSearchState extends State<PeerSearch> with PagedSearch<PeerSearch> {
               fieldKey: const ValueKey('peer-query'),
               label: widget.users
                   ? t(
-                      'Логин, UUID или отпечаток',
-                      'Login, UUID or key fingerprint',
+                      'Логин, UUID или часть хэша',
+                      'Username, UUID or part of a hash',
                     )
                   : _byIo
                   ? t('UUID топика или ссылка', 'Topic UUID or link')

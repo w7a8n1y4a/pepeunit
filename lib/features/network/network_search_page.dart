@@ -66,15 +66,16 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
     AppModel model,
     List<PublicDashboardPeer> report,
   ) {
+    final addresses = _dashboardUrl == null
+        ? model.directoryAddresses(model.query.text)
+        : model.visibleInstances();
     final rows = <String, PublicDashboardPeer>{
-      for (final url in model.visibleInstances(searched: _dashboardUrl != null))
-        if (_dashboardUrl != null ||
-            url.toLowerCase().contains(model.query.text.trim().toLowerCase()))
-          url: PublicDashboardPeer.fromDirectory(
-            url,
-            peer: model.peers[url],
-            portrait: model.portraitOf(url),
-          ),
+      for (final url in addresses)
+        url: PublicDashboardPeer.fromDirectory(
+          url,
+          peer: model.peers[url],
+          portrait: model.portraitOf(url),
+        ),
     };
     for (final row in report) {
       final String url;
@@ -83,9 +84,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
       } on Exception {
         continue;
       }
-      final trust = model.peers[url]?.trust;
-      if ((trust != 'Blocking' || model.canSeeBlockedPeers) &&
-          model.query.matches(url, trust)) {
+      if (model.matchesNetworkQuery(url)) {
         rows[url] = row;
       }
     }
@@ -233,7 +232,7 @@ class _NetworkSearchPageState extends State<NetworkSearchPage> {
                   language: language,
                   title: t('Инстансы', 'Instances'),
                   search: CatalogSearchField(
-                    label: t('Поиск по адресу', 'Search by address'),
+                    label: instanceSearchLabel(language),
                     value: model.query.text,
                     fieldKey: const ValueKey('network-search'),
                     onChanged: model.setSearch,

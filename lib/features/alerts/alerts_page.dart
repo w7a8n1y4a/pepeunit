@@ -408,6 +408,43 @@ class _AlertsPageState extends State<AlertsPage> {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
+                      if (notice.repositoryUuid case final uuid?
+                          when GoRouter.maybeOf(context) != null)
+                        CatalogButton(
+                          label: localized(
+                            language,
+                            'Открыть репозиторий',
+                            'Open repository',
+                          ),
+                          hint: 'notification-repository',
+                          icon: Icons.folder_outlined,
+                          onPressed: () => context.push(
+                            '/registry/repo/${Uri.encodeComponent(uuid)}',
+                          ),
+                        ),
+                      if (notice.peerUuid case final uuid?
+                          when model.federationApiAvailable &&
+                              !model.federationDisabled &&
+                              model.target?.managesPeers == true &&
+                              GoRouter.maybeOf(context) != null)
+                        CatalogButton(
+                          label: localized(
+                            language,
+                            'Открыть инстанс',
+                            'Open instance',
+                          ),
+                          hint: 'federation-peer',
+                          icon: Icons.dns_outlined,
+                          onPressed: () {
+                            if (model.peerById(uuid) == null &&
+                                !model.moderationBusy) {
+                              unawaited(model.refreshFederation());
+                            }
+                            context.push(
+                              '/peers/view/${Uri.encodeComponent(uuid)}',
+                            );
+                          },
+                        ),
                       if (notice.type == 'FederationKeyMismatch' &&
                           !model.federationDisabled &&
                           model.target?.ownsInstance == true &&
@@ -786,5 +823,14 @@ class _NoticeSearch {
       notice.type.toLowerCase().contains(query) ||
       noticeSummary(language, notice).toLowerCase().contains(query) ||
       notice.smallText.toLowerCase().contains(query) ||
+      (const {
+            'ScanPeer',
+            'ScanAllPeers',
+            'FederationPending',
+            'FederationKeyMismatch',
+            'UpdateRepo',
+            'UpdateAllRepos',
+          }.contains(notice.type) &&
+          notice.tableText.toLowerCase().contains(query)) ||
       (notice.unit?.name.toLowerCase().contains(query) ?? false);
 }

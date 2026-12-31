@@ -35,10 +35,37 @@ mixin _PeerDirectory on _SessionState {
     };
     return [
       for (final url in known)
-        if (_peerVisible(url) &&
-            (!searched || query.matches(url, peers[url]?.trust)))
-          url,
+        if (searched ? matchesNetworkQuery(url) : _peerVisible(url)) url,
     ]..sort();
+  }
+
+  String? _instanceHash(String url) =>
+      url == target?.url && federationApiAvailable
+      ? federationSummary?.keyHash
+      : peers[url]?.keyHash;
+
+  bool matchesNetworkQuery(String url) =>
+      _peerVisible(url) &&
+      query.matches(
+        url,
+        peers[url]?.trust,
+        name: portraitOf(url)?.name,
+        keyHash: _instanceHash(url),
+      );
+
+  /// Saved addresses and the current instance supplement the peer directory.
+  Iterable<String> directoryAddresses(String text) {
+    final search = InstanceSearch(text);
+    final showPeers = !federationApiAvailable || federationDisabled;
+    return visibleInstances(searched: false).where(
+      (url) =>
+          (showPeers || url == target?.url || !peers.containsKey(url)) &&
+          search.matches(
+            url,
+            name: portraitOf(url)?.name,
+            keyHash: _instanceHash(url),
+          ),
+    );
   }
 
   bool _peerVisible(String url) =>

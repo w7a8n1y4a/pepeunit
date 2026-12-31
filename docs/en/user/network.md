@@ -50,7 +50,7 @@ You can filter peers by trust status in search. Only instance admins and owners 
 
 In 1.7 the summary separates the current instance's statistics from the totals for the network of trusted instances.
 
-Enter part of an address, name or fingerprint in the list. If a saved address disappears after filtering, reset the status to `All`.
+Enter part of an instance address, name or key hash. Any part of the hash works, even a few characters from the middle. You can also paste a short fingerprint from a notification, such as `1234567…abcdef0`. Letter case does not matter. If a saved address disappears after filtering, reset the status to `All`.
 
 ### Sorting
 
@@ -68,7 +68,7 @@ Open a peer's row. In `Overview`, check its `Global` or `Local` type, version, k
 
 When federation is enabled, trusted peers offer `Users` and `Units` tabs.
 
-- Search for a user by login, UUID or fingerprint. Select a user to list their Units.
+- Search for a user by username, UUID or part of their public key hash. The peer handles the search. If it has not been updated to support partial hashes, paste the full hash. Select a user to list their Units.
 - Search for a Unit by name, UUID or link and narrow the results by repository URL. Use the topic UUID search if you know a topic.
 
 The Unit owner retains access to detailed values and secrets.
@@ -101,7 +101,7 @@ Instances running 1.6 use the earlier peer list. Searching for Units through tru
 
 ## Users
 
-`Instance users` opens login search and user cards with their roles and statuses. The instance portrait and menu stay on the left on wide screens.
+In `Instance users`, enter a username or part of a public key hash. You can also paste a short fingerprint from a user card, such as `123456-abcdef`. The list shows each user's role and status.
 
 - The `Owner` can use `Grant admin` or `Revoke admin` to change the `Admin` role.
 - An `Admin` or the `Owner` can select `Block` or `Unblock`.

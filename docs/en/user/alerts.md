@@ -25,16 +25,20 @@ The default view shows unread messages. Opening a message keeps it expanded even
 
 Search respects the selected status and types. Enter a Unit name, a message type such as `UpdateRepo` or part of the summary.
 
-The client searches older pages as needed. Open the message itself to inspect detailed tables and full logs.
+The client searches older pages as needed. For peer and repository sync alerts, search also matches addresses in the details table, even if they do not fit in the preview.
 
 | What happened | What to check |
 | --- | --- |
 | Firmware update failed | Select `Open device` and check the tag, release asset and [logs](/user/unit/manage#control-unit) |
 | You received a link proposal | Choose `Open links`, [verify the contract](/user/links#signatures-and-proposals) and decide whether to sign |
-| New instance detected | Only the owner receives this notice. Open `Moderation` on your instance card. Find the peer by its short fingerprint and verify the full fingerprint with its owner before deciding whether to trust it |
+| An instance did not respond to a scan | Select `Open instance`. If the peer has no public address, the alert shows its fingerprint. You can paste it into the search field on the `Federation` page |
+| A repository failed to sync | Expand the alert to see the repository URL and the reason for the failure. Select `Open repository` to view its details |
+| New instance detected | Only the owner receives this notice. Open `Moderation` on your instance card. Find the peer by domain or part of its hash and verify the full fingerprint with its owner before deciding whether to trust it |
 | A peer key changed | The owner can choose `Review instance`. Verify the new fingerprint with the peer owner |
 | Account export completed | Select `Copy key`. The clipboard receives only the 64 characters needed for [import](/user/account#account-transfer) |
 | Account import failed | Open the notification to see a table of repository names and failure reasons |
+
+When you scan all instances or sync all repositories, the report lists the total number of failures and up to ten affected instances or repositories.
 
 ## Settings
 

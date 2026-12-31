@@ -1,1 +1,1 @@
-Search by login, UUID or public key fingerprint. Select a user to see their units.
+Search by username, UUID or part of a public key hash. Select a user to see their units.

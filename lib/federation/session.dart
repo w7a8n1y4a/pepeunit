@@ -9,19 +9,13 @@ extension FederationSession on AppModel {
 
   /// Searches only cached cards, including Local instances without a URL.
   Iterable<PeerHead> directoryPeers(String query, {bool moderation = false}) {
-    final terms = query.toLowerCase().split(RegExp(r'\s+'));
+    final search = InstanceSearch(query);
     return federationPeers.where((peer) {
       if (!signedIn || peer.blocked && !canSeeBlockedPeers) return false;
       if (!moderation && !peer.local && instanceSite(peer.url) == null) {
         return false;
       }
-      final text = [
-        peer.url,
-        peer.label,
-        peer.keyHash,
-        ?peer.portrait?.name,
-      ].join(' ').toLowerCase();
-      return terms.every(text.contains);
+      return search.matchesPeer(peer);
     });
   }
 

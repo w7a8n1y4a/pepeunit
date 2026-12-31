@@ -154,18 +154,13 @@ class _FederationDirectoryState extends State<FederationDirectory> {
     final model = AppScope.of(context);
     final language = model.vault.language;
     String t(String ru, String en) => localized(language, ru, en);
-    final search = _text.trim().toLowerCase();
     final known = model
-        .directoryPeers(search, moderation: widget.moderation)
+        .directoryPeers(_text, moderation: widget.moderation)
         .where((peer) => _trust == null || peer.trust == _trust);
     final rows = <NetworkInstanceRow>[];
     if (!widget.moderation && _trust == null) {
-      for (final url in model.visibleInstances(searched: false)) {
+      for (final url in model.directoryAddresses(_text)) {
         final current = url == model.target?.url;
-        if ((!current && model.peers.containsKey(url)) ||
-            !url.toLowerCase().contains(search)) {
-          continue;
-        }
         rows.add(
           NetworkInstanceRow.address(
             url,
@@ -208,7 +203,7 @@ class _FederationDirectoryState extends State<FederationDirectory> {
             )
           : null,
       search: CatalogSearchField(
-        label: t('Адрес или отпечаток', 'Address or fingerprint'),
+        label: instanceSearchLabel(language),
         fieldKey: ValueKey(
           widget.moderation ? 'instance-peers-search' : 'network-search',
         ),

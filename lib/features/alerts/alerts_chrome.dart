@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../alerts/notice.dart';
+import '../../instances/instance.dart';
 import '../../locale/languages.dart';
 import '../../navigation/sections.dart';
 
@@ -99,10 +100,7 @@ String noticeTypeLabel(String language, String type) => switch (type) {
 
 String noticeSummary(String language, Notice notice) =>
     switch ((notice.type, notice.smallText)) {
-      ('FederationKeyMismatch', _) => [
-        ?notice.peer?.url,
-        if (notice.smallText.isNotEmpty) notice.smallText,
-      ].join(' · '),
+      ('FederationKeyMismatch', _) => _keyMismatchSummary(notice),
       ('FederationLink', 'Pending') when notice.linkStatus == null => localized(
         language,
         'Ожидает подписи',
@@ -115,6 +113,15 @@ String noticeSummary(String language, Notice notice) =>
       ),
       _ => notice.smallText,
     };
+
+String _keyMismatchSummary(Notice notice) {
+  final text = notice.smallText;
+  final url = notice.peer?.url ?? '';
+  if (url.isEmpty) return text;
+  final host = instanceSite(url)?.authority ?? url;
+  if (text == host || text.startsWith('$host ·')) return text;
+  return text.isEmpty ? url : '$url · $text';
+}
 
 String noticeIcon(String type) {
   switch (type) {

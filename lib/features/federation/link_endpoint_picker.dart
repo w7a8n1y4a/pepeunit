@@ -8,6 +8,7 @@ import '../../instances/portrait.dart';
 import '../../locale/languages.dart';
 import '../../units/unit.dart';
 import '../../units/unit_view.dart';
+import '../network/network_chrome.dart';
 import '../paged_search.dart';
 import '../units/units_chrome.dart';
 import '../workspace/catalog_page.dart';
@@ -39,7 +40,7 @@ class _LinkInstancePickerState extends State<LinkInstancePicker> {
     final model = AppScope.of(context);
     String t(String ru, String en) => localized(model.vault.language, ru, en);
     final peers = model
-        .directoryPeers(_search.trim())
+        .directoryPeers(_search)
         .where(
           (p) => p.trusted && p.keyHash != model.federationSummary?.keyHash,
         );
@@ -49,7 +50,7 @@ class _LinkInstancePickerState extends State<LinkInstancePicker> {
       children: [
         CatalogSearchField(
           fieldKey: const ValueKey('link-instance-search'),
-          label: t('Инстанс или отпечаток', 'Instance or fingerprint'),
+          label: instanceSearchLabel(model.vault.language),
           value: _search,
           onChanged: (value) => setState(() => _search = value),
         ),

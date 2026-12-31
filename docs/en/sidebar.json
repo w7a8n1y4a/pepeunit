@@ -163,8 +163,6 @@
     "text": "Roadmap",
     "collapsed": true,
     "items": [
-      { "text": "Monetization for instance holders", "link": "/roadmap/monetisation" },
-      { "text": "Billing tables", "link": "/roadmap/monetisation-tables" },
       { "text": "System design", "link": "/roadmap/system-design" },
       { "text": "Upload built into the client", "link": "/roadmap/client-upload" },
       { "text": "MCP agent system", "link": "/roadmap/mcp-agent-system" },

@@ -17,6 +17,12 @@ import '../workspace/workspace_page.dart';
 
 Color get networkColor => sectionById('peers')!.color;
 
+String instanceSearchLabel(String language) => localized(
+  language,
+  'Адрес, имя или часть хэша',
+  'Address, name or part of a hash',
+);
+
 String integrationTestStatusLabel(String language, String status) =>
     switch (status) {
       'Running' => localized(language, 'В процессе', 'Running'),

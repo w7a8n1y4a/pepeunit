@@ -46,6 +46,9 @@ The server creates each daily summary only if at least one relevant error occurr
 - The server writes new notifications in the recipient's profile language (`language` is `ru` or `en` and defaults to `en`).
 - Existing messages keep their original text when the user changes languages.
 - For `FederationLink` notifications, read `data.status` (`Pending` or `Active`) in both the notification list and the SSE stream.
+- Use `data.repository_uuid` to open the repository from an `UpdateRepo` notification. The URL in `data.repository_url` excludes credentials.
+- In `ScanPeer`, `data.peer_uuid` identifies the peer. The `data.url` field is empty for a peer without a public address. The `data.instance_key_hash` field may be empty before key verification.
+- Older scan and synchronization notifications may omit `data`.
 
 ### Notification settings
 

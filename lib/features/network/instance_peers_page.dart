@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app_scope.dart';
 import '../../instances/instance.dart';
+import '../../instances/network_view.dart';
 import '../../instances/portrait.dart';
 import '../../locale/languages.dart';
 import '../federation/federation_directory.dart';
@@ -42,10 +43,10 @@ class _InstancePeersPageState extends State<InstancePeersPage> {
     final canAdd = model.canTrackPeer;
     final knownPeers = model.moderationPeers;
     final title = localized(language, 'Модерация инстансов', 'Peer moderation');
-    final search = _text.trim().toLowerCase();
+    final search = InstanceSearch(_text);
     final peers = knownPeers.where((peer) {
       return (_trust == null || peer.trust == _trust) &&
-          peer.url.toLowerCase().contains(search);
+          search.matchesPeer(peer);
     }).toList()..sort((first, second) => first.url.compareTo(second.url));
     final last = peers.isEmpty ? 0 : (peers.length - 1) ~/ catalogPageSize;
     final offset = _offset.clamp(0, last * catalogPageSize);
@@ -116,11 +117,7 @@ class _InstancePeersPageState extends State<InstancePeersPage> {
                     'No peers match these filters.',
                   ),
             search: CatalogSearchField(
-              label: localized(
-                language,
-                'Поиск по адресу',
-                'Search by address',
-              ),
+              label: instanceSearchLabel(language),
               value: _text,
               fieldKey: const ValueKey('instance-peers-search'),
               onChanged: (value) => setState(() {

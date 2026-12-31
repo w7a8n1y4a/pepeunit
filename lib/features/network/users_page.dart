@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../account/key_mark.dart';
 import '../../app_model.dart';
 import '../../app_scope.dart';
 import '../../instances/directory_user.dart';
@@ -75,7 +74,11 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
           ? () => givePick(context, null)
           : () => popOrHome(context),
       search: CatalogSearchField(
-        label: localized(language, 'Поиск по логину', 'Search by username'),
+        label: localized(
+          language,
+          'Логин или часть хэша',
+          'Username or part of a hash',
+        ),
         value: query.text,
         fieldKey: const ValueKey('member-search'),
         onChanged: (text) {
@@ -152,7 +155,7 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
           for (final user in users)
             CatalogCard(
               key: ValueKey('user:${user.uuid}'),
-              title: _login(user),
+              title: user.label,
               detail: roleLabel(language, user.role),
               detailColor: memberRoleTone(user.role).color,
               status: user.status == 'Blocked'
@@ -192,7 +195,7 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
     final own = uuid == model.target?.userUuid;
     return (
       key: 'user:$uuid',
-      title: _login(user),
+      title: user.label,
       image: model.cachedIcon(user.iconUuid),
       location: own ? null : _location(uuid),
       open: own ? null : () => _open(uuid),
@@ -204,9 +207,6 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
           : WorkspaceStatusTone.success,
     );
   }
-
-  String _login(DirectoryUser user) =>
-      user.login ?? keyMarkFromBase64(user.publicKey) ?? user.uuid;
 
   String _location(String uuid) =>
       '/peers/users/member?uuid=${Uri.encodeQueryComponent(uuid)}';
