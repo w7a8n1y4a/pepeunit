@@ -1,13 +1,13 @@
 # unit.yml
 
-Place `unit.yml` at the root of the Git repository. It defines the Unit environment and MQTT topic contract. Pepeunit 1.7.0 validates the selected tag's manifest when a Unit is created or its version changes.
+Place `unit.yml` at the root of the Git repository. It defines the Unit environment and MQTT topic contract. Pepeunit 1.8.0 validates the selected tag's manifest when a Unit is created or its version changes.
 
 - The maximum file size is **1 MiB**.
 - Use one YAML document with the keys in this reference.
 - Quote strings that resemble numbers, dates or booleans.
 
 :::info Compatibility with 1.6
-Server 1.7 keeps the V1 format. The contract, server and program versions are independent. Even firmware tagged `v2.0.0` declares `contract_version: v1`.
+Server 1.8 keeps the V1 format. The contract, server and program versions are independent. Even firmware tagged `v2.0.0` declares `contract_version: v1`.
 
 When reading older tags, the server ignores `search.execution_type` set to `compiled` or `interpreted`. Remove this field before uploading a manifest for validation.
 :::
@@ -53,7 +53,7 @@ In the program, use `SAMPLE_INTERVAL` to set the sampling period. After installa
 
 Section | What it defines
 -- | --
-`contract_version` | The manifest format and dictionary version. Use `v1` for Pepeunit 1.7.0
+`contract_version` | The manifest format and dictionary version. Use `v1` for Pepeunit 1.8.0
 `search` | Required fields `type`, `name`, `platforms`, and `description`. Used for repository search and README generation
 `docs` | Optional `installation`, `algorithm`, `video`, `schema`, `images`, and `models`. See [README generation](/developer/files/struct-readme)
 `env` | Custom environment variable declarations

@@ -52,7 +52,7 @@ Search matches the repository URL and the `search` fields in an available versio
 | `Delete` | Only the creator, and only if the `Repo` has no `Unit` |
 
 :::tip
-In 1.7, an instance administrator or owner can enable **Block unit creation** for a project. This disables the creation button.
+Starting with 1.7, an instance administrator or owner can enable **Block unit creation** for a project. This disables the creation button.
 
 Choose a different repository or contact the administrator.
 :::

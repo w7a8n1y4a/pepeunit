@@ -46,13 +46,28 @@ After signing in, you can see both public and private repositories in the list.
 | --- | --- |
 | `type`, `topic_name` | Direction and manifest name |
 | `visibility_level` (1.6) | [Visibility](/development-pepeunit/mechanics/visibility) |
-| `is_rewritable_input` | In 1.7 allows the Unit to write to its own custom input over REST |
+| `is_rewritable_input` | In 1.8 allows the Unit to write to its own custom input over REST |
 | `last_message_error` | Latest MQTT processing error |
 | `is_data_pipe_active` | Enables sample collection by the [pipeline](/user/datapipe/datapipe) |
 
+## Usage and charges
+
+Records belong to a user UUID on one instance. The same public key on two instances has two independent accounts. The [cost calculation](/development-pepeunit/mechanics/billing) uses data from two stores.
+
+| Storage | Purpose |
+| --- | --- |
+| ClickHouse · `unit_io_resources_aggregation` and `unit_io_storage_hours` | Message counters and hourly storage snapshots per UnitIO |
+| ClickHouse · `instance_resources_samples` | Load samples used to compute the multiplier and estimate costs |
+| PostgreSQL · `billing_schedule`, `billing_rate_hours` | Next billable hour, daily top-up date, rate parameters and minute multipliers |
+| PostgreSQL · `billing_user_hours` | Usage, cost before caps, effective daily limit and debits from each balance |
+| PostgreSQL · `users` | Current wallet binding, bonus balance, spending cap and permission to use the main balance |
+| PostgreSQL · `billing_eth_cursors`, `billing_eth_deposits`, `billing_eth_wallet_history` | Scan position, finalized transfers and the periods when previous addresses were active |
+
+The main balance is the sum of deposits credited to this user minus all main-balance debits. Changing a wallet preserves the history. See [how the server credits ETH](/development-pepeunit/mechanics/api#how-the-server-credits-eth).
+
 ## Peer
 
-In 1.7 a new peer starts as `New`. At `Pending`, the owner verifies the key fingerprint. `Trust` allows data exchange and `Blocked` blocks the peer. See [federation](/development-pepeunit/mechanics/federation).
+In 1.8 a new peer starts as `New`. At `Pending`, the owner verifies the key fingerprint. `Trust` allows data exchange and `Blocked` blocks the peer. See [federation](/development-pepeunit/mechanics/federation).
 
 ## Agents and entities
 

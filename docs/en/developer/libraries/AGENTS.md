@@ -1,10 +1,10 @@
 # AGENTS.md — Build a Unit SDK
 
-- Target Pepeunit 1.7.0 over REST and MQTT. Implement contract version V1 (`contract_version: v1` in `unit.yml`).
+- Target Pepeunit 1.8.0 over REST and MQTT. Implement contract version V1 (`contract_version: v1` in `unit.yml`).
 - Expose client start and stop, input handlers by name, and output publication.
 - Notify the app of configuration changes and errors. Use platform adapters for restart, installation, and system metrics.
 
-Server 1.7 keeps the V1 contract and Unit file formats from 1.6. Check the contract version separately from the program tag and SDK version.
+Server 1.8 keeps the V1 contract and Unit file formats from 1.6. Check the contract version separately from the program tag and SDK version.
 
 For links between instances, keep using the Unit's own MQTT broker. The instances handle gRPC delivery.
 
@@ -20,7 +20,7 @@ For links between instances, keep using the Unit's own MQTT broker. The instance
 | Release asset delivery on `Update` | [Installation files](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/en/developer/files/struct-archive-update.md) |
 | Build commands for an ESP32 or ESP8266 test project | [`AGENTS.md` in the `esp_idf_builder` repository](https://git.pepemoss.com/pepe/pepeunit/env/esp_idf_builder/-/blob/master/AGENTS.md) |
 
-- Check REST against `/docs` or `/api/v1/openapi.json` on a Pepeunit 1.7.0 instance.
+- Check REST against `/docs` or `/api/v1/openapi.json` on a Pepeunit 1.8.0 instance.
 - On microcontrollers, implement `dictionary.yml` rules in code if needed. Parse the runtime `.env` and `io_topics.yml`. Document tighter platform limits.
 
 ## REST and storage
@@ -40,19 +40,19 @@ For links between instances, keep using the Unit's own MQTT broker. The instance
 | `GET /units/{uuid}/storage`, `PUT /units/{uuid}/storage` | Read the JSON string. Replace it with `{"state":"…"}`. A write returns `204`. An empty string clears storage. `pu_instance_cipher_max_length` limits characters |
 | `GET /unit-io?output_uuid=…`, `GET /units?unit_io_uuids=…` | Find `unit_ios` by your output UUID, then `units` by their input UUIDs. Honor `limit` and `offset` |
 
-### Unit access in 1.7
+### Unit access in 1.8
 
-- In 1.7 avoid probing `GET /api/v1`. That route was removed.
+- In 1.8 avoid probing `GET /api/v1`. That route was removed.
 - The `/instance`, `/error-codes` and icon endpoints require an account JWT.
 - Check Unit access by requesting its topic map or selected version.
 - Filtering by the Unit's output UUID returns accessible linked local inputs.
-  - With a Unit token on 1.7, expect `uuid`, `type`, `topic_name`, `unit_uuid` and `creator_uuid` in each `unit_ios` entry.
+  - With a Unit token on 1.8, expect `uuid`, `type`, `topic_name`, `unit_uuid` and `creator_uuid` in each `unit_ios` entry.
   - Accept missing state, errors and DataPipe settings.
   - For `selected-link` use the input UUID from the agreed link.
 
 ### Reading the environment
 
-- Always download the device environment format. In 1.7 `text/x-dotenv` serves the creator's template.
+- Always download the device environment format. In 1.8 `text/x-dotenv` serves the creator's template.
 - Avoid probing `/env` for connectivity because a request with the Unit token can consume a one-time migration file.
 - Store `.env` alongside the app or in the controller's persistent storage.
 - Split `NAME=value` at the first `=`. Preserve numbers, booleans, and `null`.
@@ -93,7 +93,7 @@ For links between instances, keep using the Unit's own MQTT broker. The instance
 3. On broker, token, or session changes, reconnect and restore subscriptions.
 4. On failure, keep the last working configuration and report the error.
 
-#### Moving to another instance in 1.7
+#### Moving to another instance in 1.8
 
 The creator uploads the new instance's complete `.env` for the same tag to the old instance. The first environment request with the Unit token consumes the file.
 
@@ -175,4 +175,4 @@ Use the same logging conventions in [the Unit](https://git.pepemoss.com/pepe/pep
 - Check that interrupted downloads and installs preserve a working program. After updating, check the tag in `state`.
 - Check an empty string, `"123"`, a number, `null`, nested JSON, an apostrophe and a backslash in the file. Compare the character limit with the actual UTF-8 byte count.
 - Move a test Unit between instances. Check the new UUID, absence of publications to old addresses, restart after migration and network loss during one-time file delivery.
-- If the SDK supports both server versions, repeat shared V1 checks on 1.6 and 1.7. Record the versions, platform and outcome of each scenario.
+- Repeat the shared V1 checks for each supported server version (1.6, 1.7, 1.8). Record the versions, platform and outcome of each scenario.

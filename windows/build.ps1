@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^[vV]?\d+\.\d+\.\d+$')]
-    [string]$ClientVersion = '1.7.0',
+    [string]$ClientVersion = '1.8.0',
     [ValidateRange(1, 65535)]
     [int]$BuildNumber = 1,
     [string]$InstanceUrl = ''

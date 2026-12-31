@@ -37,8 +37,14 @@ The client searches older pages as needed. For peer and repository sync alerts, 
 | A peer key changed | The owner can choose `Review instance`. Verify the new fingerprint with the peer owner |
 | Account export completed | Select `Copy key`. The clipboard receives only the 64 characters needed for [import](/user/account#account-transfer) |
 | Account import failed | Open the notification to see a table of repository names and failure reasons |
+| `Owner announcement` (`OwnerAnnouncement`) | Check the instance domain and expand the full message. If the owner announces a price change, review your [balance and daily limit](/user/account#balance) |
+| `Calibration` | The owner receives the test result. Open `Calibration` on the instance card for the detailed report |
 
 When you scan all instances or sync all repositories, the report lists the total number of failures and up to ten affected instances or repositories.
+
+### Notifying users
+
+On 1.8, the owner can open `Announcements` on the instance card, enter up to 4,096 characters and review the preview. Select `Send to everyone` and confirm. All active users receive the message even if billing is off. For example, announce the calibration schedule or a pricing change. Check actual debits and deposits in [transactions](/user/account#spending-and-transactions).
 
 ## Settings
 
@@ -62,7 +68,7 @@ The server skips each summary if there were no relevant errors in the last 24 ho
 
 ## Message language
 
-On version 1.7, the instance uses the language saved in your profile for new notifications and bot messages. If you have not saved a language, the server uses English.
+On versions 1.7 and 1.8, the instance uses the language saved in your profile for new notifications and bot messages. If you have not saved a language, the server uses English.
 
 Choose a language under `Account` → `Settings` → `Application` and select `Save`.
 

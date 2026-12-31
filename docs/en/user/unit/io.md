@@ -4,7 +4,7 @@ A UnitIO is an `Input` or `Output` of a Unit.
 
 The server creates them from the `input` and `output` sections of the [manifest](/developer/files/struct-unit-yml) and the standard declarations in the dictionary. Each topic has a type, codec, and QoS.
 
-Open `Units` → the Unit card → `Inputs and outputs` and select a topic. In version 1.7 you can only see a [summary](/development-pepeunit/mechanics/visibility) for another user's topics.
+Open `Units` → the Unit card → `Inputs and outputs` and select a topic. In versions 1.7 and 1.8 you can only see a [summary](/development-pepeunit/mechanics/visibility) for another user's topics.
 
 | Section | What it shows or does |
 | --- | --- |
@@ -18,6 +18,8 @@ Open `Units` → the Unit card → `Inputs and outputs` and select a topic. In v
 | `Access` (1.6) | Grants on a private topic. The creator manages them |
 
 The card shows the topic name and direction. In 1.6 it also shows visibility. Use `Refresh` in the header to reload it.
+
+If sending a command returns `BILLING_PAUSED` (code `495126`), check the topic creator’s [available funds and daily limit](/user/account#if-unitio-processing-pauses). Instance calibration also pauses processing.
 
 ## Commands
 
@@ -50,10 +52,12 @@ If a latest value is visible but the history has no record, check the saved poli
 - ClickHouse keeps up to 90 days of history.
 - For the current window, the server calculates averages over the elapsed part of the hour.
 
+The [storage calculation](/development-pepeunit/mechanics/billing) uses the total size of saved values at hour end. Even if storage growth is zero, previously saved data still occupies space.
+
 ## Settings
 
 - In 1.6, `Visibility` follows the limits of the parent Unit. [Visibility rules](/development-pepeunit/mechanics/visibility#unit-and-unitio).
-- In 1.7, **Allow overwriting the input** lets the Unit itself send values to its own custom input over REST. The change is saved immediately.
+- In 1.7 and 1.8, **Allow overwriting the input** lets the Unit itself send values to its own custom input over REST. The change is saved immediately.
 
 To forward messages between devices, [create a link](/user/links).
 
@@ -92,12 +96,12 @@ To refresh the map after the Unit's topics change, send the standard `io_topics_
 
 ### Finding an existing link
 
-- On 1.7 instances, open **Links** from the main menu to see existing links.
+- On instances running 1.7 or 1.8, open **Links** from the main menu to see existing links.
 - On 1.6 instances, open **Links** on the input or output card. There the link creator or the input creator can remove the link from either side.
 
 ## Access
 
-In 1.7, a [link](/development-pepeunit/mechanics/permission#what-a-link-allows) allows messages to pass between topics. The creator retains control over the settings.
+In 1.7 and 1.8, a [link](/development-pepeunit/mechanics/permission#what-a-link-allows) allows messages to pass between topics. The creator retains control over the settings.
 
 - On 1.6 instances, in `Access`, select `Grant access` and choose a user or a unit.
 - To revoke access, open the relevant card under `Granted access` and confirm.

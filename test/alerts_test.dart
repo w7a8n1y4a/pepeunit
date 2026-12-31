@@ -80,7 +80,7 @@ void main() {
       active: true,
     );
     model.vault.instances.add(target);
-    for (final version in ['1.6.0', '1.7.0']) {
+    for (final version in ['1.6.0', '1.7.0', '1.8.0']) {
       model.portraits[target.url] = InstancePortrait(
         url: target.url,
         version: version,
@@ -90,7 +90,7 @@ void main() {
         requests.last.queryParametersAll['type'] ?? [],
         isNot(contains(type)),
       );
-      expect(model.noticeQuery.types.contains(type), version == '1.7.0');
+      expect(model.noticeQuery.types.contains(type), version != '1.6.0');
     }
     expect(requests.last.queryParameters, isNot(contains('type')));
     for (final role in ['Admin', 'User']) {
@@ -108,8 +108,9 @@ void main() {
     model.noticeQuery
       ..tuned = true
       ..types.clear();
+    final beforeEmptyFilter = requests.length;
     expect((await model.listNotices(offset: 0, limit: 10)).items, isEmpty);
-    expect(requests, hasLength(4));
+    expect(requests, hasLength(beforeEmptyFilter));
     expect(model.toggleNoticeType(type), isTrue);
     await model.listNotices(offset: 0, limit: 10);
     expect(requests.last.queryParametersAll['type'], [type]);

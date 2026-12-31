@@ -6,7 +6,7 @@ The Pepeunit client uses the [Backend REST API](/deployment/dependencies/backend
 
 ## Frontend service
 
-The `frontend` container serves the Flutter web build on port 80 inside Docker. The client supports servers 1.6.x and 1.7.x.
+The `frontend` container serves the Flutter web build on port 80 inside Docker. The client supports servers 1.6.x, 1.7.x and 1.8.x. [Billing](/deployment/instance-settings#limits-and-billing) requires a server that supports the 1.8 billing API.
 
 - To start from source, run `flutter run` in `pepeunit`.
 - Native builds for Linux, macOS, Windows, Android, and iOS use the same screens. App links are in `About`.
@@ -17,7 +17,7 @@ On the web, the container generates `instance-config.json` from [`INSTANCE_URL`]
 
 1. Before sign-in, users can access the account, documentation and About. The other navigation items and instance selector remain visible but disabled.
 2. After loading a key, users choose a favorite or use the configured address.
-3. The client establishes a session first. In 1.7 it then requests `/api/v1/instance`, error codes and icons with the user token.
+3. The client establishes a session first. In versions 1.7 and 1.8 it then requests `/api/v1/instance`, error codes and icons with the user token.
 
 ### Updating the web client
 

@@ -280,7 +280,7 @@ void main() {
   );
 
   test(
-    '1.7 sign-in starts alerts and reads only the local directory',
+    '1.8 sign-in starts alerts and reads only the local directory',
     () async {
       final requests = <http.Request>[];
       final model = AppModel(
@@ -291,7 +291,7 @@ void main() {
             requests.add(request);
             final body = switch (request.url.path) {
               '/api/v1/instance' => {
-                'version': '1.7.0',
+                'version': '1.8.0',
                 'feature_flags': {'pu_ff_federation_enable': true},
               },
               '/api/v1/notifications' => {

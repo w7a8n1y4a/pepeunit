@@ -6,6 +6,8 @@ The server reads environment variables at startup.
 - For a source checkout, use the server's `.env_example` as a template.
 - See [instance settings](/deployment/instance-settings) for flags and limits.
 
+For [billing](/deployment/instance-settings#limits-and-billing), the owner sets the price, bonus, recipient address and RPC URLs in the app or through REST. PostgreSQL stores these values. When billing is enabled, allow outbound connections from the Backend to the selected Ethereum Mainnet nodes.
+
 ## Owner file format
 
 In Compose, the generator reads `.env.local` first and falls back to `.env.global`. The matching `.example` file defines supported keys.

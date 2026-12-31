@@ -4,7 +4,7 @@
 
 - See the [repository map](/development-pepeunit/maps) for sources and mirrors.
 - The Client and Server each list development commands in `make help`.
-- The current 1.7 API contract is in the [API reference](/development-pepeunit/mechanics/api).
+- The current 1.8.0 API contract is in the [API reference](/development-pepeunit/mechanics/api).
 
 ## Development environment
 
@@ -73,7 +73,7 @@ To select a different port when running the executable directly, use `bin/pepeun
 | Database migration | `make migration-create NAME=example DB=postgres`. Use `postgres`, `clickhouse`, or `both`. SQL migrations live in `migrations/` |
 
 - Use `make migration-upgrade` to update the test database schema.
-- This client supports servers 1.6.x and 1.7.x. Check the `backendCompatible` window in `lib/api/backend_version.dart` when changing REST behavior.
+- This client supports servers 1.6.x, 1.7.x and 1.8.x. Check the `backendCompatible` window in `lib/api/backend_version.dart` when changing REST behavior.
 
 ## TBD
 

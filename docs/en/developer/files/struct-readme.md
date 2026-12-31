@@ -24,7 +24,7 @@ Describe what the Unit does, how to install it, and how to verify the first run 
 
 ## Language and review
 
-- In 1.7 send a user JWT in `x-auth-token` for both requests.
+- In 1.8 send a user JWT in `x-auth-token` for both requests.
 - The generator returns UTF-8 `text/markdown`.
 - Section and table headings use the user's language saved on the instance, defaulting to English. Text from `unit.yml` stays in the author's language.
 

@@ -11,6 +11,8 @@ The MQTT processor and DataPipe run in the Rust `backend` process. The processor
 
 For an external link the server sends the message over [federation](/development-pepeunit/mechanics/federation#grpc). The receiving instance requires an active link. It rejects expired messages and messages for a deleted link.
 
+When [billing is enabled](/development-pepeunit/mechanics/billing), the server checks the source IO creator’s access before processing a message and checks each local input creator’s access before forwarding. If delivery stops, check the [balance and daily limit](/user/account#balance) on both sides. During [calibration](/deployment/instance-settings#calibration), only test UnitIO traffic is processed.
+
 ## Configuration
 
 ### Writes and shutdown

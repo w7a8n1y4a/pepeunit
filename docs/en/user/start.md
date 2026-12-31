@@ -1,6 +1,6 @@
 # Getting started
 
-Open Pepeunit in a browser at the instance address. Find installers in About. This client release supports server versions 1.6.x and 1.7.x.
+Open Pepeunit in a browser at the instance address. Find installers in About. This client release supports server versions 1.6.x, 1.7.x and 1.8.x.
 
 ## Account
 
@@ -25,7 +25,9 @@ Matching logins across instances do not establish identity. Compare the public k
 
 When you sign in again, the client uses the saved favorite. On first use, the web app may take the address from `INSTANCE_URL`.
 
-When you use this key on an instance for the first time, the client registers an [account](/user/account) with your public key, then requests instance details.
+When you use a key on an instance for the first time, the client registers an [account](/user/account) with your public key if registration is open. If registration is closed, load the key of an existing account or choose another instance.
+
+Starting with 1.8, the owner can enable charges for message processing and storage. Before starting your Units, compare [rates and daily bonuses](/user/network#limits-and-billing). Check your daily limit under [Account → Balance](/user/account#balance). By default, you spend only bonus funds.
 
 ## Sections
 

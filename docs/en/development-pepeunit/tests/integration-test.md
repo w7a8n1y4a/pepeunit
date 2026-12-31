@@ -1,6 +1,6 @@
 # Integration and API E2E tests
 
-In server 1.7, Rust integration tests exercise storage and providers. API E2E tests exercise a running instance over REST and MQTT. Both are under `src/tests` in `pepeunit_server`.
+In server 1.8, Rust integration tests exercise storage and providers. API E2E tests exercise a running instance over REST and MQTT. Both are under `src/tests` in `pepeunit_server`.
 
 ## Running from the console
 
@@ -55,6 +55,19 @@ The instance `Owner` starts API E2E from the Tests action. The suite runs in the
 | --- | --- |
 | `src/tests/integration` | PostgreSQL, Redis, ClickHouse, Git revisions, environment generation, DataPipe writes, metrics, Telegram, and test launcher |
 | `src/tests/api_e2e` | Registration and sign-in, Repos and Units, release assets and versions, MQTT and IO contracts, DataPipe, permissions, peer polling, and operations |
+
+### Billing and calibration
+
+Integration tests in `src/tests/integration/backend_storage/billing.rs` check that the server settles each hour once and applies a single spending cap across both balances. The tests in `ethereum.rs` check deposit attribution before and after a wallet change.
+
+Use a disposable instance for end-to-end checks. The first command covers owner actions, registration, balances and wallet proof replay. The second runs calibration with actual MQTT delivery and DataPipe writes. A normal run skips calibration unless explicitly selected.
+
+```bash
+bash tests/run-isolated.sh api-e2e --case billing_
+bash tests/run-isolated.sh api-e2e --case calibration
+```
+
+Use the same pricing settings when comparing [cost formulas](/development-pepeunit/mechanics/billing) with [API responses](/development-pepeunit/mechanics/api#billing).
 
 ## Integration test variables
 

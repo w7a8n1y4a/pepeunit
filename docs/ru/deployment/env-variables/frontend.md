@@ -15,7 +15,7 @@ INSTANCE_URL=https://unit.example.com
 Укажите имя и тег опубликованного образа в `FRONTEND_IMAGE` и передайте файл при запуске контейнера.
 
 ```sh
-FRONTEND_IMAGE=w7a8n1y4a/pepeunit-client:1.7.0
+FRONTEND_IMAGE=w7a8n1y4a/pepeunit-client:1.8.0
 docker run --env-file frontend.env -p 127.0.0.1:8080:80 "$FRONTEND_IMAGE"
 ```
 

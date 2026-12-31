@@ -131,7 +131,7 @@ class _Instance {
     );
     model.portraits[_url] = InstancePortrait(
       url: _url,
-      version: '1.7.0',
+      version: '1.8.0',
       billing: supported ? false : null,
     );
     return model;
@@ -767,7 +767,7 @@ void main() {
       final model = _Instance().model(role: 'User', language: language);
       final ru = language == 'ru';
       model.portraits[_url] = portraitFromJson({
-        'version': '1.7.0',
+        'version': '1.8.0',
         'feature_flags': {billingFlag: true},
         'settings': {
           'billing_message_price_wei': '12345678900',

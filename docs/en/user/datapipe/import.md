@@ -54,7 +54,7 @@ The `state` is an already aggregated number.
 
 - Both window boundaries fall on whole minutes.
 - The end minus the start equals `time_window_size`. The distance between successive window ends is a multiple of that size.
-- The difference between `create_datetime` and the window end must be less than the instance's shortest window, which is 60 seconds in 1.6 and 1.7.
+- The difference between `create_datetime` and the window end must be less than the instance's shortest window, which is 60 seconds in 1.6–1.8.
 
 The example uses 60-second windows.
 

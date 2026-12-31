@@ -11,6 +11,8 @@
 
 Сервер из `pepeunit_server` реализует REST, MQTT, операции с Git, обработку телеметрии и Telegram Bot.
 
+Сервер также [учитывает сообщения и хранение](/development-pepeunit/mechanics/billing). При включённом биллинге фоновые задачи рассчитывают ставки, закрывают расчётные часы и проверяют [пополнения в Ethereum](/deployment/instance-settings#приём-eth). Отдельный контейнер для оплаты не нужен.
+
 | Задача | Как выполнить |
 | --- | --- |
 | Открыть документацию | Swagger на `/docs`, схема на `/api/v1/openapi.json`. [REST API](/development-pepeunit/mechanics/api) |

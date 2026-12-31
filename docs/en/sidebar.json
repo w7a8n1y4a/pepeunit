@@ -38,6 +38,7 @@
     "collapsed": false,
     "items": [
       { "text": "Instance settings", "link": "/deployment/instance-settings" },
+      { "text": "Billing and cost formulas", "link": "/development-pepeunit/mechanics/billing" },
       {
         "text": "Dependencies",
         "collapsed": true,
@@ -130,7 +131,7 @@
     "collapsed": true,
     "items": [
       { "text": "Repository map", "link": "/development-pepeunit/maps" },
-      { "text": "REST API 1.7", "link": "/development-pepeunit/mechanics/api" },
+      { "text": "REST API 1.8.0", "link": "/development-pepeunit/mechanics/api" },
       {
         "text": "Mechanics",
         "collapsed": true,

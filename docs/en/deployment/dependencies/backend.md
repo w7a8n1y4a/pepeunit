@@ -11,6 +11,8 @@ An instance uses the Rust server, [PostgreSQL](/deployment/dependencies/postgres
 
 The server from `pepeunit_server` implements REST, MQTT, Git operations, telemetry processing, and the Telegram bot.
 
+The server also [meters messaging and storage](/development-pepeunit/mechanics/billing). With billing enabled, background tasks calculate rates, settle hourly charges and verify [Ethereum deposits](/deployment/instance-settings#receiving-eth). Billing runs in the existing Backend container.
+
 | Task | How to check |
 | --- | --- |
 | Open documentation | Swagger at `/docs`, schema at `/api/v1/openapi.json`. [REST API](/development-pepeunit/mechanics/api) |

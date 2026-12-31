@@ -1,6 +1,6 @@
 # Unit and UnitIO visibility
 
-## Visibility in 1.7
+## Visibility in 1.7–1.8
 
 After sign-in you can see summaries of other users’ Units and topics on their cards and in search results.
 
@@ -11,7 +11,7 @@ After sign-in you can see summaries of other users’ Units and topics on their 
 
 The creator and the Unit itself can read Unit state and topic values.
 
-Version 1.7 omits the `visibility_level` setting. See [creator rights and links](/development-pepeunit/mechanics/permission).
+Versions 1.7 and 1.8 omit the `visibility_level` setting. See [creator rights and links](/development-pepeunit/mechanics/permission).
 
 ## Visibility in 1.6
 
@@ -51,14 +51,14 @@ Creators manage their Units and IOs.
 
 To forward messages between Units, [link an output to an input](/user/unit/io#links).
 
-- In 1.7 the server checks ownership when a user writes directly via REST.
+- In 1.7 and 1.8 the server checks ownership when a user writes directly via REST.
 - A Unit can write to its own custom input with a `Unit` token when `is_rewritable_input` is enabled.
 
 ## Example with two owners
 
 Anna has a sensor with a `temperature` output. Boris wants to use its readings at the input of his controller.
 
-On server 1.7, Boris can find the sensor and its IO direction. Search results do not expose measurement history, sensor secrets, or permission to send commands to the sensor.
+On server 1.8, Boris can find the sensor and its IO direction. Search results do not expose measurement history, sensor secrets, or permission to send commands to the sensor.
 
 | Where the Units are | Who proposes | Who approves |
 | --- | --- | --- |

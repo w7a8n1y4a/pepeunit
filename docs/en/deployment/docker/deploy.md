@@ -133,7 +133,7 @@ curl -fsS "$ORIGIN/api/v1/openapi.json" -o /dev/null
 curl -sS -o /dev/null -w '%{http_code}\n' "$ORIGIN/api/v1/instance"
 ```
 
-- Expect `pepeunit 1.7.0` for the supplied image, a successful Nginx check and an accessible schema.
+- Expect `pepeunit 1.8.0` for the supplied image, a successful Nginx check and an accessible schema.
 - The last request uses no token and should return `403`.
 - Open `/` and `/docs` in your browser. The route `GET /api/v1` returns `404`.
 
@@ -179,3 +179,5 @@ Reload the web page or reopen the app to pick up the new role, then open [instan
 Docker access controls who can assign `Owner` on a Compose deployment. When [running from source](/deployment/dependencies/backend#starting-from-the-console), run `./bin/pepeunit set-owner USER_UUID` in the `pepeunit_server` directory using that instance's environment.
 
 After sign-in, open the instance card and owner settings. Create your first [backup](/deployment/docker/backup-update) and copy it to separate storage.
+
+New instances have open registration and billing off. The owner can close registration under [Flags](/deployment/instance-settings#flags). To charge for usage, configure [limits and rates](/deployment/instance-settings#limits-and-billing) and choose a maintenance window for calibration.

@@ -32,7 +32,9 @@ tar -tf backups/ARCHIVE.tar
 sha256sum backups/ARCHIVE.tar
 ```
 
-For a 1.7 backup, check for `postgres.backup`, `clickhouse.zip`, `.env`, the owner settings file and `identity.pem`.
+For a 1.7 or 1.8 backup, check for `postgres.backup`, `clickhouse.zip`, `.env`, the owner settings file and `identity.pem`.
+
+On a paid instance, keep both databases from the same archive together. PostgreSQL holds rates, wallet bindings, deposits, charges and the Ethereum scan position. ClickHouse stores samples and usage for unsettled hours. The archive does not contain the recipient wallet’s private key.
 
 Protect the archive like a private key. Test a restore to verify that the data can be read.
 
@@ -40,7 +42,7 @@ Protect the archive like a private key. Test a restore to verify that the data c
 
 Use the Compose files and image versions recorded with the backup. Substitute the archive name for `ARCHIVE.tar`.
 
-Restore only a trusted archive you have checked. On a test machine isolate outbound access to other instances, devices and Telegram. Two live copies of the same installation would share the same identity.
+Restore only a trusted archive you have checked. On a test machine isolate outbound access to other instances, devices, Telegram and Ethereum RPC nodes. Two live copies of the same installation would share the same identity.
 
 :::danger
 `restore` replaces and validates the settings files and instance key, stops the stack, recreates volumes in the active Compose configuration, and restores the databases. Back up the current installation first. Test restores in a separate Docker environment so fixed container names cannot overlap the live installation.
@@ -50,7 +52,7 @@ Restore only a trusted archive you have checked. On a test machine isolate outbo
 
 | Archive state | Action |
 | --- | --- |
-| 1.7 backup | Check for `identity.pem`. If missing, the restore stops before taking services offline |
+| 1.7 or 1.8 backup | Check for `identity.pem`. If missing, the restore stops before taking services offline |
 | Legacy `federation_data` volume included | The script extracts the key from the volume backup |
 | The old backup omits a key that was in use | Place the original `identity.pem` next to `backup.sh` |
 | 1.6 instance that never had a key | Restore 1.6 first and follow the upgrade steps below |
@@ -72,9 +74,11 @@ Once volume replacement begins, there is no automatic data rollback.
 
 If the restore fails, inspect `docker compose ps -a` and `docker compose logs --tail=100 postgres clickhouse`. Keep the original archive and any remaining `backups/pre-restore.*` files.
 
-After restoring, check the version and instance fingerprint, sign-in, repository access, Unit state and DataPipe history.
+After restoring, check the version and instance fingerprint, sign-in, repository access, Unit state and DataPipe history. If billing is enabled, verify the recipient address and recent deposits and charges. Wallet changes and charges after the backup are missing from the archive.
 
 ## Update
+
+To upgrade from 1.7 to 1.8.0, save the deployment revision, image tags, settings and `identity.pem`, then [take a backup](#creating-a-backup). Allow space for a second copy of `unit_io_resources_aggregation` during the ClickHouse migration. Continue with [upgrade preparation](#prepare-the-upgrade).
 
 ### Prepare on 1.6
 
@@ -106,11 +110,11 @@ If rows appear, inspect the peer list and resolve duplicate addresses before sta
 To return to 1.6, use the old images, settings and a verified backup. The reverse migration cannot restore prior trust and removes external links.
 :::
 
-### Prepare 1.7
+### Prepare the upgrade
 
-1. Update `pepeunit_deploy` to a verified revision for 1.7 and preserve local changes.
+1. Update `pepeunit_deploy` to a verified revision for 1.8.0 and preserve local changes.
 2. Compare your settings with the corresponding `.example`, add [federation parameters](/deployment/env-variables/backend#federation) and configure the [external proxy](/deployment/nginx#nginx-reverse-proxy) for gRPC over HTTP/2.
-3. Check that the Backend and Frontend both use compatible 1.7 versions.
+3. Check the `pepeunit-server:1.8.0` and `pepeunit-client:1.8.0` image tags in the resulting Compose configuration, including local overrides.
 
 Keep the old `.env`, project name and any `federation_data` volume.
 
@@ -142,10 +146,11 @@ docker compose logs --tail=100 backend
 docker compose exec -T backend /app/bin/pepeunit --version
 ```
 
-The Backend applies PostgreSQL migrations automatically. Restarting Nginx, Prometheus and Alloy makes them reload configuration.
+The Backend applies PostgreSQL and ClickHouse migrations automatically. In 1.8.0, the `2026_12_30_19_04_billing` migrations add metering and billing across both databases. The PostgreSQL migration `2026_12_31_09_17_billing_wallet_history` records the periods when previous wallet addresses were linked. Restarting Nginx, Prometheus and Alloy makes them reload configuration.
 
-In 1.7, previously trusted peers return to `New` and their poll results are cleared. Blocks remain in place.
+When upgrading from 1.6, the 1.7 federation migration returns previously trusted peers to `New` and clears poll results. Blocks remain in place. An instance already on 1.7 skips this migration.
 
 1. Check [API access and sign-in](/deployment/docker/deploy#starting), existing internal links and new device messages.
 2. After key exchange, verify fingerprints with peer owners and confirm trust.
 3. Check [federation](/development-pepeunit/mechanics/federation#grpc) and create a fresh backup including `identity.pem`.
+4. When the billing migrations first run, billing defaults to off and registration to open. Check [flags](/deployment/instance-settings#flags) and [billing prerequisites](/deployment/instance-settings#limits-and-billing) before starting calibration.

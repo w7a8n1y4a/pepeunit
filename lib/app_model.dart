@@ -587,7 +587,7 @@ abstract class _SessionState extends ChangeNotifier {
   bool get federationApiAvailable {
     final current = target;
     return current != null &&
-        portraits[current.url]?.version.startsWith('1.7.') == true;
+        backendUsesFederationApi(portraits[current.url]?.version);
   }
 
   final Map<String, InstancePortrait> portraits = {};

@@ -10,13 +10,13 @@ If the instance is missing, select `Add instance` and enter its address, for exa
 
 The favorite instance is the one the app works with. It holds your account, `Unit`, `Repo`, and `Dashboard`.
 
-A web deployment can set the initial address with `INSTANCE_URL`. The card shows the server version. This client works with 1.6.x and 1.7.x.
+A web deployment can set the initial address with `INSTANCE_URL`. The card shows the server version. This client works with 1.6.x, 1.7.x and 1.8.x.
 
 The button above your account in the menu shows the favorite instance's address and opens its card. If you haven't chosen one yet, `Choose instance` opens the search.
 
 1. Open `Federation` and search by address. The card shows the version and trust status when available
 2. Select the instance's row to open its card. The favorite instance's domain is green
-3. Select `Make favorite`. The client signs in to the instance and loads its details. If you have no account there, the client registers one with your public key
+3. Select `Make favorite`. The client signs in to the instance and loads its details. First-time sign-in with a new key requires open registration. If it is closed, use the key of an existing account
 
 `Make favorite` and `Remove from favorites` appear next to the instance name. Use the latter to clear the instance choice.
 
@@ -42,13 +42,17 @@ You can filter peers by trust status in search. Only instance admins and owners 
 | `Copy address` | Copies the instance address for adding it elsewhere |
 | `Telegram Bot` | The favorite instance’s header button for linking [notifications](/user/alerts#settings) |
 | `Instance users` | Searchable rows with avatars, roles and account status |
-| `Settings` | Configuration groups available to the [Owner](/development-pepeunit/mechanics/roles#owner) |
 | `Commands` | Operations available to administrators and owners |
+| `Dashboard` | Admins and the owner can check server health. The owner also has access to logs and limits |
 | `Moderation` | The favorite instance’s server-side peer list. Available to [Admin](/development-pepeunit/mechanics/roles#admin) and `Owner` |
+| `Announcements` | The owner can send a message to all active users |
+| `Settings` | Configuration groups available to the [Owner](/development-pepeunit/mechanics/roles#owner) |
+| `Limits and billing` | The owner can edit billing settings and resource limits and compare costs in the calculator |
+| `Calibration` | When DataPipe is enabled, admins and the owner can view reports. The owner can start a test |
 
 ## Searching the network
 
-In 1.7 the summary separates the current instance's statistics from the totals for the network of trusted instances.
+In 1.7 and 1.8 the summary separates the current instance's statistics from the totals for the network of trusted instances.
 
 Enter part of an instance address, name or key hash. Any part of the hash works, even a few characters from the middle. You can also paste a short fingerprint from a notification, such as `1234567…abcdef0`. Letter case does not matter. If a saved address disappears after filtering, reset the status to `All`.
 
@@ -81,7 +85,7 @@ It opens with all statuses selected. Trusted peers are green, waiting peers yell
 
 ### Adding a peer and verifying trust
 
-In 1.7, `Add instance` under `Moderation` adds a peer on the server with the status `New`. After the key exchange, the status changes to `Waiting`.
+In 1.7 and 1.8, `Add instance` under `Moderation` adds a peer on the server with the status `New`. After the key exchange, the status changes to `Waiting`.
 
 Before confirming trust, the owner verifies the key fingerprint with the other instance’s owner. [How polling works](/development-pepeunit/mechanics/federation#how-an-instance-polls-peers).
 
@@ -97,7 +101,7 @@ Before confirming trust, the owner verifies the key fingerprint with the other i
 - To block a peer, select a reason. After unblocking, confirm trust again.
 - Deleting a peer can remove dependent external links.
 
-Instances running 1.6 use the earlier peer list. Searching for Units through trusted instances and signing external links require 1.7.
+Instances running 1.6 use the earlier peer list. Searching for Units through trusted instances and signing external links became available in 1.7.
 
 ## Users
 
@@ -105,6 +109,7 @@ In `Instance users`, enter a username or part of a public key hash. You can also
 
 - The `Owner` can use `Grant admin` or `Revoke admin` to change the `Admin` role.
 - An `Admin` or the `Owner` can select `Block` or `Unblock`.
+- When billing is enabled, the owner can open a user card and enter a positive amount under `User bonus`. Select `Grant bonus`, check the user ID and amount, then confirm. This one-time credit adds to the bonus balance. The user's daily limit stays the same.
 
 See [Roles](/development-pepeunit/mechanics/roles).
 
@@ -117,11 +122,21 @@ Open the favorite instance and choose a section on the left. On a phone, use the
 
 ### Limits and billing
 
-On instances that support billing, owners can open `Limits and billing` just after `Settings`. Set rates, the daily bonus and resource limits here. Compare current and proposed costs in the calculator before saving.
+Use the federation table to compare instances. On a phone, look below each domain. On a wide screen, select a column header to sort instances by rate or bonus.
 
-Compare the price of 3,600 local messages, the cost of storing 1 GB for one hour and the daily bonus in the federation table. At 00:00 UTC the instance tops up each bonus balance to the listed amount if the balance is lower. Older instances may omit the bonus.
+| Column | Meaning |
+| --- | --- |
+| `3,600 messages` | Price of 3,600 local messages. A cross-instance message counts twice |
+| `1 GB for 1 hour` | Price of storing 1,000,000,000 bytes at the end of the hour |
+| `Daily bonus` | Amount the server tops up the bonus balance to at 00:00 UTC. Higher balances stay intact |
 
-Select Gwei or ETH in account settings. The ≈ symbol marks rounded amounts. Hover over a rate or press and hold it to see the full amount in ETH. Estimate your own spending under [account balance](/user/account#balance).
+Rates reflect the last completed billing hour and depend on load. `Free` means billing is off. A dash means the data is unavailable. The bonus column is hidden when none of the listed instances publishes a bonus. The rate columns are also hidden when all instances have billing off.
+
+Select Gwei or ETH in account settings. The ≈ symbol marks rounded amounts. Hover over a rate or press and hold it to see the exact published amount in ETH. Try your own usage in the [account calculator](/user/account#cost-calculator).
+
+On instances with billing support, owners can open `Limits and billing` just after `Settings`. Set the price, daily bonus, deposit settings and resource limits here. The owner's calculator compares saved and proposed settings at constant load, excluding personal spending limits. Before calibration, use [Announcements](/user/alerts#notifying-users) to warn users that ordinary UnitIO processing will pause during the test.
+
+See [instance settings](/deployment/instance-settings) and [billing formulas](/development-pepeunit/mechanics/billing).
 
 ### Monitoring
 

@@ -1,10 +1,10 @@
 # Access to Units and UnitIOs
 
-## Access in 1.7
+## Access in 1.7–1.8
 
 The server checks the token type, role and resource ownership on each request.
 
-Version 1.7 removes the `Permissions` section. Requests to `/api/v1/permissions` return `404`.
+Version 1.7 removed the `Permissions` section. Requests to `/api/v1/permissions` return `404`.
 
 | Caller | Access |
 | --- | --- |
@@ -45,13 +45,13 @@ The resource creator can grant the agent read access. Other actions depend on [v
 - Tap an entry to revoke access. Recipients can also remove their own grants.
 - For `DELETE /permissions`, pass `agent_uuid` and `resource_uuid` in the query string.
 
-## Diagnosing a denial in 1.7
+## Diagnosing a denial in 1.7–1.8
 
 1. **Identify the token.** The app supplies the current user's JWT. Firmware uses a token for one specific Unit. When switching instances, sign in to the destination.
 2. **Check ownership.** Compare `creator_uuid` with the current user's UUID on the same instance.
    - Finding a Unit in search lets you select it for a link.
    - Reading its environment or changing DataPipe requires rights to the Unit.
-3. **Check the path.** On a 1.7 server, `POST /permissions` returns `404`. Set up a [link](/user/links) for message delivery. Signing in again cannot restore the removed method.
+3. **Check the path.** On a 1.8 server, `POST /permissions` returns `404`. Set up a [link](/user/links) for message delivery. Signing in again cannot restore the removed method.
 4. **For an external link, check both conditions.**
    - Trust between instances allows the servers to communicate.
    - Both signatures authorize delivery from the specified output to the specified input. On acceptance, the client verifies the proposer’s signature and key fingerprint. The server checks ownership of the local topic and verifies the owners’ signatures.

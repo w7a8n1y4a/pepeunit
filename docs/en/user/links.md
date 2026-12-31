@@ -4,11 +4,13 @@ A link forwards new messages from one Unit's output to another Unit's input. For
 
 Both devices keep using their own [topics](/user/unit/io). The server forwards the messages.
 
-| Where the endpoints are | What to do in 1.7 |
+| Where the endpoints are | What to do in 1.7 and 1.8 |
 | --- | --- |
 | You own both Units on one instance | Create an internal link |
 | Another user owns the input on the same instance | Sign a proposal and wait for the input owner to sign |
 | The Units are on different instances | Check mutual trust and sign at both ends, even if you own both Units |
+
+On an instance with billing enabled, each owner accounts for their end of a link. For example, one successful local message between two of your Units counts twice, once at the output and once at the input. Across instances, each event has a weight of 2. In the [cost calculator](/user/account#cost-calculator), enter each instance’s counts before doubling.
 
 ## Internal link
 
@@ -30,7 +32,7 @@ For incompatible types, choose another pair or change the declarations in the [m
 
 ## External link
 
-Both instances need version 1.7, federation enabled and [mutual trust](/user/network#instance-federation).
+Both instances need version 1.7 or 1.8, federation enabled and [mutual trust](/user/network#instance-federation).
 
 To propose a link, you only need a session on the instance that hosts your Unit. Federation lets you find another owner’s input or output. A remote instance without a public address needs a working route through a gateway.
 
@@ -80,6 +82,7 @@ Search the list by device name. Under `Filters`, choose `All`, `Internal`, `Exte
 - If you only see IDs, select `Show device and topic`.
 - You can open `Contract` for a signed link.
 - **Inactive**. Check that federation is enabled and the peer is still trusted. For an active link with no messages, check device connectivity, output publication and the input schema.
+- For an active link, also check [UnitIO availability](/user/account#if-unitio-processing-pauses) at both ends. An input stops receiving messages when its owner runs out of spendable funds or daily allowance.
 
 ### Resending if one side lacks confirmation
 

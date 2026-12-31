@@ -67,7 +67,7 @@ Wait for a report from the running Unit with the new tag.
 2. Use the current MQTT settings on the next connection.
 
 3. If the broker address or token changed, rebuild the connection and wait for the subscriptions.
-4. In 1.7 the Unit may receive a one-time file pointing to a new instance. Request a fresh topic map there.
+4. In 1.8 the Unit may receive a one-time file pointing to a new instance. Request a fresh topic map there.
 5. On failure retain the working configuration and report the error without logging the file.
 
 ## IOTopicsUpdate

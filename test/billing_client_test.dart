@@ -87,7 +87,7 @@ class _Server {
         return http.Response('', 503);
       case '/api/v1/instance':
         return json({
-          'version': '1.7.0',
+          'version': '1.8.0',
           'feature_flags': {billingFlag: settings[billingFlag]},
           'settings': {
             'billing_message_price_wei': '12000000000',
@@ -220,7 +220,7 @@ class _Server {
     );
     model.portraits[_url] = InstancePortrait(
       url: _url,
-      version: '1.7.0',
+      version: '1.8.0',
       billing: settings[billingFlag] as bool,
     );
     model.targetSettings = {...settings};
@@ -377,7 +377,7 @@ void main() {
         final model = server.model(language: language, role: 'User');
         model.portraits[_url] = InstancePortrait(
           url: _url,
-          version: '1.7.0',
+          version: '1.8.0',
           billing: true,
           messagePrice: PublishedRate.parse('10000000000'),
           storagePrice: PublishedRate.parse('100000000000'),

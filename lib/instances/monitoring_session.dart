@@ -14,7 +14,7 @@ mixin _MonitoringSession on _SessionState {
     final portrait = portraitOf(url);
     return !federationApiAvailable &&
         portrait != null &&
-        !portrait.version.startsWith('1.7.');
+        !backendUsesFederationApi(portrait.version);
   }
 
   // The 1.6 overview endpoints are anonymous, including other instances.

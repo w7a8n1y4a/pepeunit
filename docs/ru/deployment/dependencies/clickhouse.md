@@ -11,6 +11,7 @@
 
 - Конфигурация Compose задаёт суточный срок хранения для перечисленных в `disable_system_logs.xml` системных журналов.
 - Срок хранения данных DataPipe определяется политикой каждого IO. [Политики DataPipe](/user/datapipe/datapipe#processing_policy), [документация ClickHouse](https://clickhouse.com/docs/install).
+- Для [расчёта расходов](/development-pepeunit/mechanics/billing) сервер хранит счётчики локальных и внешних сообщений в `unit_io_resources_aggregation` и почасовые снимки объёма данных в `unit_io_storage_hours`. Для обеих таблиц задан TTL 90 дней.
 
 ## Лимиты запросов
 

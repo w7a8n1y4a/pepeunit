@@ -11,6 +11,7 @@ Check CPU architecture and instruction support for the selected ClickHouse tag.
 
 - The Compose configuration sets one-day retention for the system logs listed in `disable_system_logs.xml`.
 - Retention of DataPipe samples depends on the policy of each IO. [DataPipe policies](/user/datapipe/datapipe#processing_policy), [ClickHouse documentation](https://clickhouse.com/docs/install).
+- For [billing](/development-pepeunit/mechanics/billing), the server stores local and cross-instance message counts in `unit_io_resources_aggregation` and hourly storage snapshots in `unit_io_storage_hours`. Both tables have a 90-day TTL.
 
 ## Query limits
 

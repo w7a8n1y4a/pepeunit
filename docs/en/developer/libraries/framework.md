@@ -14,7 +14,7 @@
 | [ESP-IDF](/developer/libraries/esp-idf) | ESP32 family firmware | Flash layout, NVS capacity and room for a second OTA image |
 
 :::info SDK and server versions
-These SDK READMEs target Pepeunit 1.6.0. Server 1.7 uses the same V1 Unit contract.
+These SDK READMEs target Pepeunit 1.6.0. Server 1.8 uses the same V1 Unit contract.
 
 The servers handle communication between instances. The Unit continues to use its own REST API and broker.
 

@@ -1,1 +1,1 @@
-Saves settings on this device. If a favorite instance is selected, it also receives your login and notification preferences. Version 1.7 also receives your language and time zone. If sending fails, choose Save again.
+Saves settings on this device. If a favorite instance is selected, it also receives your login and notification preferences. Versions 1.7 and 1.8 also receive your language and time zone. If sending fails, choose Save again.

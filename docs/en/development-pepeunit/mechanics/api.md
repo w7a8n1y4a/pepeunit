@@ -1,11 +1,11 @@
-# REST API 1.7
+# REST API 1.8.0
 
 The REST base path is `/api/v1`. Paths in the tables below are relative to that base.
 
 - **Interactive API reference.** Open `/docs` on your instance or use [Swagger on the development instance](https://devunit.pepeunit.com/docs).
 - **OpenAPI schema.** Download it with `GET /api/v1/openapi.json`.
 
-Version 1.7 removes the old `/redoc` and `/docs/oauth2-redirect` pages.
+Version 1.7 removed the old `/redoc` and `/docs/oauth2-redirect` pages.
 
 ## Requests
 
@@ -33,10 +33,10 @@ x-auth-token: <JWT>
 
 ### Version and response format
 
-In 1.7, `GET /api/v1` returns `404`. Read the server version from the `version` field in the `GET /instance` response. This response no longer includes `name`, `description`, or `telegram_bot`.
+In 1.8, `GET /api/v1` returns `404`. Read the server version from the `version` field in the `GET /instance` response. This response no longer includes `name`, `description`, or `telegram_bot`.
 
 - Use `Content-Type: application/json` for JSON bodies.
-- Lists with `offset` and `limit` return a named array and the total in `count` or `total_count`.
+- Most lists with `offset` and `limit` return a named array and the total in `count` or `total_count`. Billing history returns an array without a count.
 - `pu_instance_max_pagination_size` caps `limit`.
 - Use the paths as shown in Swagger.
 
@@ -47,7 +47,7 @@ In 1.7, `GET /api/v1` returns `404`. Read the server version from the `version` 
 - `/unit-io`, `/io-links`, `/data-pipes`, and `/unit-logs` cover inputs and outputs, links, telemetry, and logs.
 - Use `/dashboards` for dashboards and `/repos` for repositories.
 
-Version 1.7 removes the `Permissions` section and the `/permissions` route. The server checks [access to each operation](/development-pepeunit/mechanics/permission) based on role, agent type and resource ownership.
+Version 1.7 removed the `Permissions` section and the `/permissions` route. The server checks [access to each operation](/development-pepeunit/mechanics/permission) based on role, agent type and resource ownership.
 
 ### Units, manifests, and firmware
 
@@ -79,6 +79,83 @@ Version 1.7 removes the `Permissions` section and the `/permissions` route. The 
 | `GET /data-pipes/{uuid}/options`, `GET /data-pipes/{uuid}/samples` | Read allowed pipeline modes and stored samples for an IO |
 | `GET /unit-io/{uuid}/resources` | Read usage history for an IO visible to the agent |
 | `GET /instance/resources`, `GET /instance/traffic` | Read resource samples and monthly traffic as `Owner` |
+
+## Billing
+
+Use the JWT for the instance that holds the account. Each server keeps its own balances and limits. The 1.8.0 OpenAPI schema lists the two wallet endpoints under `/billing`. This section covers all routes in that group used by the client.
+
+### Account and history
+
+The client reads `feature_flags.pu_ff_billing_enable` and `settings.is_billing_initialized` from `GET /instance`. The first flag indicates whether billing is active. The second keeps the Balance tab available after billing is disabled. See the [instance profile](/development-pepeunit/mechanics/federation#rates-and-daily-bonus) for rates and the daily bonus.
+
+`GET /billing` returns the current user’s account. Monetary amounts are decimal strings in wei. Parse them as arbitrary-precision integers. Published instance rates can include fractions of a wei.
+
+| Response fields | Meaning |
+| --- | --- |
+| `is_billing_enabled` | Whether billing is currently on. Users can still read balances and history after it is switched off |
+| `bonus_balance_wei`, `main_balance_wei` | Remaining bonus and deposited funds |
+| `daily_bonus_wei` | The level to which the server tops up the bonus at the start of each UTC day |
+| `is_billing_bonus_only` | When `true`, charges cannot use the main balance |
+| `billing_daily_limit_wei`, `spent_today_wei` | Daily spending cap and the total already debited from both balances today |
+| `eth_address`, `eth_bound_at` | Current sender address and when it was linked. Both are `null` before linking |
+| `instance_eth_address` | The instance’s ETH recipient address, if configured |
+
+Send both fields with `PATCH /billing`. This example limits spending to bonuses and sets a daily cap of 240 Gwei.
+
+```json
+{
+  "is_billing_bonus_only": true,
+  "billing_daily_limit_wei": "240000000000"
+}
+```
+
+The limit must contain 1–78 digits with no sign, decimal point or leading zeros. The string `"0"` stops spending. The response contains the updated account. The Gwei or ETH display preference stays on the client.
+
+For both history requests, supply `offset` and `limit`, for example `?offset=0&limit=20`, within the instance page limit. Each response is an array ordered newest first. Advance `offset` by the number of rows received.
+
+| Method | How to reconcile a record |
+| --- | --- |
+| `GET /billing/hours` | Read `weighted_messages` and `stored_bytes` for `hour_utc`. Compare `calculated_wei` with `bonus_debit_wei + main_debit_wei`. The cap in effect at settlement is recorded in `effective_daily_limit_wei` |
+| `GET /billing/deposits` | Check `chain_id`, `tx_hash`, `block_number`, `block_hash`, `from_address`, `to_address` and `amount_wei`. The block timestamp is recorded in `confirmed_at` |
+
+See [Billing and cost formulas](/development-pepeunit/mechanics/billing) for rates and a worked example. In the client, open [Balance](/user/account#balance).
+
+### Link or replace a wallet
+
+1. Send the new address in `eth_address` to `POST /billing/wallet/challenge`. Use a nonzero address with the `0x` prefix and 40 hexadecimal digits. The server checks the checksum for mixed-case addresses.
+2. Read `message` and `expires_at`. Verify the domain, account UUID, public key hash, new address, previous address if replacing one, and `Chain ID: 1`. The message is single-use and expires in five minutes. A new request replaces the previous one.
+3. Sign the exact `message` including line breaks with the **new** wallet using `personal_sign`. Send the same `eth_address` and the `signature` as `0x` followed by 130 hexadecimal digits to `POST /billing/wallet/bind`. The private key stays in the wallet.
+4. Record the returned `eth_address` and `eth_bound_at`. Only one address is active. If the account or wallet binding changes while signing, refresh the account and request a new message.
+
+### How the server credits ETH
+
+The server tracks direct ETH transfers on Ethereum Mainnet to the current instance address. The server checks that the transaction succeeded, the `value` is positive, `to` matches the instance address and `from` differs from it. Transfers from the instance address to itself are skipped. ERC-20 tokens such as USDT and internal contract transfers do not count.
+
+- A background job normally checks about every five minutes. It requires matching responses from at least two RPC nodes and processes up to 32 finalized blocks in sequence per pass. It shortens the wait when catching up and retries later on failure.
+- The scan start time and last processed block are specific to the recipient address and chain. The server commits the deposits and scan position together. A repeated `chain_id` and `tx_hash` pair cannot credit a deposit twice.
+- The sender’s binding at the block timestamp determines the receiving account. The old binding includes `bound_at` and excludes `replaced_at`. A transfer included in a block before replacement stays with the original account even if it finalizes later. A transfer without a matching binding stays unassigned. Linking later does not credit it retroactively.
+
+### Instance management
+
+| Method | Minimum role | Data |
+| --- | --- | --- |
+| `GET /billing/preview` | `Owner` | Returns recent `samples`, per-user hourly usage for the previous UTC day in `hours`, and `is_calibrating`. The client evaluates scenarios locally |
+| `GET /billing/calibration` | `Admin` | Running state, effective `calibrated_ops_per_second`, timestamp `calibrated_at`, and previous `runs` with `steps` |
+| `POST /billing/calibration` | `Owner` | Starts a run with no request body. Use the returned `operation_uuid` to find the run in the history |
+| `POST /billing/bonus` | `Owner` | Send `user_uuid` and a positive integer string in `amount_wei`. This adds to the bonus balance and leaves the user’s cap unchanged |
+| `POST /billing/broadcast` | `Owner` | Send a `message` of 1–4,096 characters after trimming, with no null character. All active users receive an `OwnerAnnouncement` |
+
+Use `GET /instance/settings` and `PATCH /instance/settings` to change pricing. Check the [billing prerequisites](/deployment/instance-settings#limits-and-billing) and [calibration requirements](/deployment/instance-settings#calibration). Calibration temporarily pauses regular UnitIO processing.
+
+### Troubleshooting rejected requests
+
+| Code | What to check |
+| --- | --- |
+| `342100` | Changing preferences, linking a wallet and granting bonuses require enabled billing. Refresh the instance state |
+| `495103` | Check the amount format, instance settings or calibration prerequisites |
+| `495126` | UnitIO sends are paused. Check for a calibration run, the topic creator’s remaining limit and spendable balance |
+| `933114`, `933115` | The address is invalid, already linked or the current binding changed. Refresh the account |
+| `100127`, `100129` | The challenge is invalid or the signature does not match the address. Request and sign a fresh message |
 
 ## Federation lookups
 

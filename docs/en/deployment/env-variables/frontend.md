@@ -15,7 +15,7 @@ INSTANCE_URL=https://unit.example.com
 Set `FRONTEND_IMAGE` to the published image name and tag, then pass the file when starting the container.
 
 ```sh
-FRONTEND_IMAGE=w7a8n1y4a/pepeunit-client:1.7.0
+FRONTEND_IMAGE=w7a8n1y4a/pepeunit-client:1.8.0
 docker run --env-file frontend.env -p 127.0.0.1:8080:80 "$FRONTEND_IMAGE"
 ```
 

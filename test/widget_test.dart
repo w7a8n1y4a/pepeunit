@@ -25,12 +25,18 @@ import 'package:pepeunit_client/main.dart';
 import 'package:pqcrypto/pqcrypto.dart';
 
 void main() {
-  test('backend window is 1.6', () {
+  test('backend window includes 1.6 through 1.8', () {
     expect(backendCompatible('1.6.0'), isTrue);
     expect(backendCompatible('1.6.9'), isTrue);
     expect(backendCompatible('1.5.9'), isFalse);
     expect(backendCompatible('1.7.0'), isTrue);
-    expect(backendCompatible('1.8.0'), isFalse);
+    expect(backendCompatible('1.8.0'), isTrue);
+    expect(backendCompatible('1.8.9'), isTrue);
+    expect(backendCompatible('1.9.0'), isFalse);
+    expect(backendCompatible(clientVersion), isTrue);
+    expect(backendUsesFederationApi('1.6.9'), isFalse);
+    expect(backendUsesFederationApi('1.7.0'), isTrue);
+    expect(backendUsesFederationApi('1.8.0'), isTrue);
   });
 
   test('fresh vault has no target until one is chosen', () {

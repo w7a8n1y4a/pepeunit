@@ -65,7 +65,7 @@ Future<void> _pump(
   );
   model.portraits[devInstanceUrl] = const InstancePortrait(
     url: devInstanceUrl,
-    version: '1.7.0',
+    version: '1.8.0',
     billing: true,
     pagination: 10,
   );

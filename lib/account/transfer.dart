@@ -4,8 +4,8 @@ extension AccountTransfer on AppModel {
   InstanceRecord _migrationTarget() {
     if (!signedIn || !federationApiAvailable) {
       throw const LocalFailure(
-        'Для переноса войдите в аккаунт на инстансе версии 1.7.',
-        'Sign in to a version 1.7 instance to transfer an account.',
+        'Для переноса аккаунта войдите на инстанс версии 1.7 или новее.',
+        'Sign in to an instance running version 1.7 or later to transfer your account.',
       );
     }
     return _signedTarget();

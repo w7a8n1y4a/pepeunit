@@ -4,7 +4,7 @@ Open **Dashboards** after signing in on an instance with [DataPipe](/user/datapi
 
 A dashboard can hold up to 32 tiles with readings, commands, links and notes. One tile can read multiple inputs and outputs.
 
-- **1.7**. Choose I/Os from your own Units. A [link](/user/links) can forward new messages from another user's output to your input. Configure DataPipe on that input to display them.
+- **1.7–1.8**. Choose I/Os from your own Units. A [link](/user/links) can forward new messages from another user's output to your input. Configure DataPipe on that input to display them.
 - **1.6**. You can also use another owner’s source if the device is visible to you and you have access to its I/O.
 
 ## Creating a dashboard

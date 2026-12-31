@@ -16,6 +16,8 @@ You can also select `DataPipe` next to a topic you own in the I/O list or chart 
 
 Configure one topic at a time. After saving, check the topic name and active storage policy.
 
+If billing is enabled, consider [storage costs](/development-pepeunit/mechanics/billing) when choosing a policy. At hour end the server adds up the size of current UnitIO values and retained DataPipe samples. Retention affects the cost even at a constant message rate. DataPipe filters can reduce the number of stored samples, but message counts are recorded before filtering.
+
 ## Choosing a policy
 
 | What you need | What to select | How to check it |
@@ -156,7 +158,7 @@ When slicing UTF-8 text, choose character boundaries so the result remains valid
 | `TimeWindow` | Unexpired records in ClickHouse | `time_window_size` in seconds |
 | `Aggregation` | One aggregate per nonempty window in ClickHouse | `Number` mode, `time_window_size`, and one `aggregation_functions` value from `Avg`, `Min`, `Max`, `Sum` |
 
-Choose a `time_window_size` from the pipeline options. Versions 1.6 and 1.7 support `60, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 14400, 21600, 28800, 43200, 86400` seconds.
+Choose a `time_window_size` from the pipeline options. Versions 1.6–1.8 support `60, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 14400, 21600, 28800, 43200, 86400` seconds.
 
 ## alerts
 
@@ -174,6 +176,8 @@ Set both parameters explicitly.
 Delivery depends on [notification settings](/user/alerts#settings).
 
 ## Troubleshooting missing data or alerts
+
+If multiple topics stop receiving data at the same time, check whether [UnitIO processing has paused](/user/account#if-unitio-processing-pauses).
 
 1. Open the source topic and check that the device publishes fresh data without a [processing error](/user/unit/io#value). Compare the input type to `unit.yml`.
 2. If a value appears on the card but the history is empty, check the processing switch, saved YAML and `active_period` dates. Check the time zone and the period boundaries.

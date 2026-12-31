@@ -1,6 +1,6 @@
 # Instance federation
 
-In 1.7, instances exchange profiles, addresses, and lists of public repositories over gRPC. The `pu_ff_federation_enable` flag in [instance settings](/deployment/instance-settings#flags) controls this exchange. The app reads data over REST after signing in to the selected instance.
+In 1.8, instances exchange profiles, addresses, and lists of public repositories over gRPC. The `pu_ff_federation_enable` flag in [instance settings](/deployment/instance-settings#flags) controls this exchange. The app reads data over REST after signing in to the selected instance.
 
 ## gRPC
 
@@ -37,6 +37,18 @@ Use your favorite instance’s user token for these [REST requests](/development
 | `/peers/addresses` | Known instance addresses |
 | `/peers/repositories` | Public Repo URLs and hosting platforms |
 | `/federation/summary` | User, Unit and IO totals across the local instance and trusted peers. Repository and active link counts for the local instance only |
+
+### Rates and daily bonus
+
+From 1.8, the instance profile includes `pu_ff_registration_enable` for registration and `pu_ff_billing_enable` for billing. When billing is enabled, peers publish three values in wei under `settings`.
+
+| Field | What to compare |
+| --- | --- |
+| `billing_message_price_wei` | Cost of 3,600 weighted messages in the last closed hour |
+| `billing_storage_price_wei` | Cost of one GB of storage for that hour |
+| `billing_daily_bonus_wei` | Current daily bonus top-up level |
+
+Values are decimal strings. A missing rate means the price is unknown. A zero daily bonus means there is no automatic top-up. This publication excludes users’ spending limits, wallet addresses and balances. Each instance [meters its side of a cross-instance delivery](/development-pepeunit/mechanics/billing#unitio-messages).
 
 ## How an instance polls peers
 
@@ -100,3 +112,4 @@ The servers verify the source, owner key fingerprints, signatures over the same 
 2. If Swagger loads but exchange fails, separately check the gRPC path, `grpc_pass`, the clocks on both servers, and supported protocol versions.
 3. On a key mismatch, check which `identity.pem` is mounted after an upgrade or restore. Verify the fingerprint with the owner over a known channel.
 4. If exchange succeeds but data is missing, check `Trust`, the federation flag, and the `Active` status of the [link](/user/links). RPC timeout and UnitIO message lifetime have [separate settings](/deployment/instance-settings).
+5. For an active link, check the creator’s spendable balance on each side. A paused remote input can return `MqttPublishFailed`. Calibration also temporarily suspends normal message processing.

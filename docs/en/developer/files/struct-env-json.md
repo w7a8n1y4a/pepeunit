@@ -44,7 +44,7 @@ Paths are relative to `/api/v1`. Send the JWT in `x-auth-token`.
 
 ### Compatibility with 1.6
 
-In 1.7 the creator edits `KEY=value` lines. When sending to a 1.6 instance the client converts edits to JSON. Both versions use a device-side `.env` file.
+In 1.7 and 1.8 the creator edits `KEY=value` lines. When sending to a 1.6 instance the client converts edits to JSON. All three versions use a device-side `.env` file.
 
 - Without a specific `Accept` header, the creator receives the template as JSON.
 - For `PATCH` with `Content-Type: application/json`, send the JSON object encoded as a string in `env_json_string`.
@@ -84,7 +84,7 @@ Never execute the file as a shell script.
 2. Save the changes. The client checks syntax and the instance checks values against the manifest. A successful `PATCH` returns 204.
 3. Send [EnvUpdate](/developer/mqtt/default-mqtt-command#envupdate) to apply changes to a running device.
 
-## One-time file for moving a Unit in 1.7
+## One-time file for moving a Unit in 1.7 and 1.8
 
 Before moving, verify that the SDK can change addresses and credentials at runtime.
 

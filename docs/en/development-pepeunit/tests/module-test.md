@@ -29,6 +29,8 @@ The suites cover firmware environment, manifest types and errors, MQTT processin
 | External link contracts and server exchange | `federation_links.rs` and `federation.rs` in the same directory |
 | Account import, dashboards, and notification format | `account_migration.rs`, `dashboards.rs`, and `notifications.rs` |
 | Value processing and write buffering | `data_pipe.rs` and `datapipe_writer.rs` |
+| Cost formulas, rounding, debit order and calibration | `billing.rs` |
+| Wallet binding, proof verification, RPC agreement and resuming a block scan | `ethereum.rs` and `ethereum_rpc.rs` |
 
 ### Checking a new case
 

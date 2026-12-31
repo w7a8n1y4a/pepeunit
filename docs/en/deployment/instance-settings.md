@@ -9,7 +9,7 @@
 
 ### In the app
 
-The `Owner` opens `Federation` → the favorite instance → `Settings`. The form shows allowed ranges.
+The `Owner` opens `Federation` → the favorite instance → `Settings`. The form shows allowed ranges. Version 1.8 adds [Limits and billing](#limits-and-billing) and [Calibration](#calibration) next to settings.
 
 A fresh installation uses the defaults from the SQL migrations listed below.
 
@@ -56,6 +56,8 @@ Setting | Default | What it enables
 pu_ff_federation_enable | True | Exchange between instances, including delivery over external links
 pu_ff_datapipe_enable | True | [DataPipe](/deployment/dependencies/datapipe) and its settings in the client
 pu_ff_telegram_bot_enable | False | Telegram Bot. The bot cannot be enabled until the [connection fields](#telegram-bot) are filled in
+pu_ff_registration_enable | True | New account registration under `Settings → Flags`. Existing accounts can still sign in when registration is closed
+pu_ff_billing_enable | False | Hourly charges for messages and storage. The switch is under [Limits and billing](#limits-and-billing)
 
 ### Federation
 
@@ -89,7 +91,7 @@ pu_instance_http_connect_timeout | 15.0 | 1..60 | Connection timeout for outgoin
 pu_instance_http_timeout | 30.0 | 1..120 | Overall timeout for outgoing `HTTP` requests, in seconds
 pu_instance_max_pagination_size | 100 | 1..500 | Maximum number of records on a list page
 pu_instance_max_state_size | 4096 | 4096..65536 | Maximum size in bytes of a stored Unit state during account import
-pu_instance_retention_days | 60 | 1..120 | Legacy parameter. In 1.7 the client hides this setting. See [Federation](#federation) for cleanup rules
+pu_instance_retention_days | 60 | 1..120 | Legacy parameter hidden since version 1.7. See [Federation](#federation) for cleanup rules
 
 ### Users
 
@@ -130,6 +132,90 @@ Fill in both fields or leave both empty. Use the eye icon to show or hide the to
 
 Check token sends the current PAT directly to GitHub. On success, the client shows the account login and the remaining request quota when GitHub provides it. Checking the token does not save changes. Choose Save to apply the new PAT to the instance.
 
+## Limits and billing
+
+Open `Federation` → the favorite instance → `Limits and billing`. Only the `Owner` can set rates and enable charges. To run a free instance, leave `Billing` off. You can already set [resource limits](#resources) and run calibration.
+
+### First setup
+
+1. Under `Instance resources`, check that each database, bandwidth and monthly traffic limit is positive. Choose network interfaces or leave automatic selection on. If you change any values, click `Save settings` and confirm.
+2. Run [calibration](#calibration) during a maintenance window. Return to the billing screen and check the throughput `Q` and measurement date.
+3. Set the base price `P`, bonus target `F`, ETH deposit address and [Ethereum nodes](#receiving-eth). Amounts default to Gwei. Select the unit on the right of a field to convert the value to ETH.
+4. Check the [estimate](#checking-the-rates) and save the rates with billing off. Tell users about the new terms under `Announcements`.
+5. Turn on `Billing`, click `Save settings` and confirm. Changes apply without a restart. If you enable billing at 13:20 UTC, the first billable hour runs from 14:00 to 15:00 UTC. The server charges users after that hour ends.
+
+If the switch is unavailable, check the hint below it. The instance publishes the daily bonus target when billing starts and the rates per 3,600 messages and per GB of storage per hour once a billable hour closes. Check these figures in the [federation table](/user/network).
+
+:::warning
+The server starts checking UnitIO access as soon as you enable billing. On first activation, the daily limit starts at `F` and only bonuses can be spent. With `F = 0`, new accounts have a zero limit. Users need a positive limit and spendable funds to resume message delivery. See [Balance](/user/account#balance) for the steps.
+:::
+
+### Billing settings
+
+| Field in `/api/v1/instance/settings` | Default | Purpose |
+| --- | --- | --- |
+| `pu_billing_resource_price` | `"0"` | Price `P` for 1% of a resource per day at a load multiplier of 1. Must be positive to enable billing |
+| `pu_billing_daily_bonus_credits` | `"0"` | Bonus target `F`. The server tops up each bonus balance to this amount at 00:00 UTC and preserves higher balances |
+| `pu_billing_eth_address` | `null` | Instance deposit address on Ethereum Mainnet |
+| `pu_billing_eth_rpc_urls` | 10 public URLs | Array of up to 32 HTTP or HTTPS URLs, each up to 2,048 bytes. At least two distinct hosts are required to enable billing |
+| `pu_billing_calibrated_ops_per_second` | `null` | Throughput `Q` in UnitIO operations per second. Read only |
+| `pu_billing_calibrated_at` | `null` | Time of the last successful measurement. Read only |
+
+In REST, send `P` and `F` as strings of up to 78 decimal digits in wei, with no sign or leading zeros. 1 Gwei = 10⁹ wei and 1 ETH = 10¹⁸ wei. For example, this `PATCH` sets the price to 2,400 Gwei and the bonus target to 240 Gwei, leaving the switch unchanged.
+
+```json
+{
+  "pu_billing_resource_price": "2400000000000",
+  "pu_billing_daily_bonus_credits": "240000000000"
+}
+```
+
+### Calibration
+
+Enable DataPipe. The test requires MQTT QoS of at least 1, at least one free client slot in addition to the three service clients and limits allowing at least one connection and one message per second. After changing MQTT settings, [restart the server](#applying-changes). Check access to [Linux metrics](/deployment/monitoring#resource-sampling).
+
+Open `Calibration` → `Start calibration` and confirm. The test pauses message delivery through user UnitIOs and uses the saved limits. `Admin` and `Owner` can see the current result and up to 10 runs. Only the `Owner` can start a test.
+
+- The server tests MQTT and DataPipe routes in 5-second stages. Each stage must meet delivery, processing and storage deadlines while CPU, memory and network usage remain at or below 70%.
+- Each message counts as two operations, one output and one input. If the highest passing stage sustained 2,560 messages/s, then `Q = 5,120` operations/s. The next failed stage identifies the bottleneck. If a run fails without a new result, the server keeps the previous `Q`.
+- Expand a stage to compare the target with the number of processed and stored messages. For delays, check MQTT queues, broker-wide drop counters, routing times and DataPipe wait times.
+
+### Checking the rates
+
+After calibration, enter a positive price and open `Cost calculator`. Enter the counts of local and cross-instance messages for one hour and the total data stored at the end of the hour in MiB. The calculator compares the saved and proposed settings at a constant load, excluding personal limits. New interfaces and changes to the start of the monthly period affect the forecast once new measurements arrive.
+
+Under `What the bonus covers`, compare spending the bonus on messages, storage or an even split. When data for the previous UTC day is available, the app estimates user costs again using that day's hourly load. The amount beyond bonuses shows potential spending before personal limits apply. See [formulas and charging rules](/development-pepeunit/mechanics/billing).
+
+### Changing terms
+
+- The server records `P`, `Q` and combined database capacity at the start of each hour for that hour. Changing `F` preserves personal limits.
+- If `P` or the ratio of `P` to combined database capacity rises, `F` falls or a new test produces a lower `Q`, the server switches everyone to `Bonus only`. Users can re-enable spending from the main balance in their profiles.
+- To grant a one-time bonus while billing is on, open `Instance users` → user card → `User bonus`. Check the UUID and confirm a positive amount. The amount increases the bonus balance and leaves the daily limit unchanged.
+- Under `Announcements`, the owner can send up to 4,096 characters to all active accounts, even when billing is off.
+- Turning billing off removes billing restrictions on UnitIO, closes unsettled hours without charging and pauses deposit checks. Balances, addresses and history remain intact. Enabling billing again on the same day does not replenish bonuses already spent.
+
+### Receiving ETH
+
+Enter the public recipient address on Ethereum Mainnet, chain ID 1. Use `0x` followed by 40 hexadecimal digits. The server rejects the zero address and verifies the checksum for mixed-case addresses. The owner keeps the recipient’s private key.
+
+Enter one RPC URL per line. Different ports and paths on the same host count as one source. Check outbound access from the Backend container and support for `eth_chainId`, `eth_getBlockByNumber` with the `finalized` tag, `eth_getTransactionReceipt` and `eth_getBlockReceipts`. Keep URLs containing access keys and backups private.
+
+The server compares replies from two nodes and normally polls about every five minutes. It checks finalized blocks for successful direct ETH transfers to the current instance address. The sender must be [linked to the account](/user/account) at the block timestamp to receive credit. Token transfers, including USDT, receive no credit.
+
+The first scan for an address starts at activation time. Returning to a previous recipient address resumes checks from its saved block. Before changing the instance address, notify users and wait for pending transfers to be credited. For a delayed deposit, check the recipient address, the sender’s wallet binding and the Backend log for `Cannot synchronize Ethereum deposits`.
+
+### REST operations
+
+Paths are relative to `/api/v1`. Send your account JWT in `x-auth-token`.
+
+| Request | Role | Action |
+| --- | --- | --- |
+| `GET /billing/calibration` | Admin, Owner | Current measurement and history |
+| `POST /billing/calibration` | Owner | Start a test |
+| `GET /billing/preview` | Owner | Load samples from the last 10 minutes and hourly data for the previous UTC day |
+| `POST /billing/bonus` | Owner | One-time bonus using `user_uuid` and the string `amount_wei` |
+| `POST /billing/broadcast` | Owner | Send the text in `message` to all active users |
+
 ## Resources
 
 The resource history shows CPU and memory usage for the whole Linux VM or machine.
@@ -153,7 +239,7 @@ The Owner's **Dashboard → Limits** tab shows monthly traffic and current Postg
 | `pu_instance_network_traffic_reset_day` | `1` | First day of the monthly traffic period, from 1 to 31 |
 | `pu_instance_network_interfaces` | Empty | Comma-separated host interface names, for example `eth0,eth1`. Up to 512 characters |
 
-The first four values are positive integers up to `9223372036854775807`. The server uses them to calculate usage and generate [notifications](/user/alerts).
+The first four values in REST are positive integers up to `9223372036854775807`. The same upper bound applies to the sum of the database limits. The app uses MiB for database sizes, MiB/s for bandwidth and GiB for monthly traffic. The server uses these limits for usage metrics, [notifications](/user/alerts) and [billing](/development-pepeunit/mechanics/billing).
 
 The monthly period starts at midnight UTC on the selected day or on the last day of a shorter month. The monthly volume is estimated from sampled minutes. See [monitoring](/deployment/monitoring) for metric sources.
 
@@ -231,7 +317,7 @@ pu_datapipe_mqtt_keepalive | 60 | 1..600 | Period of the connection check with [
 
 All signed-in users can access notifications. The instance controls batch size, text length and stream capacity. Each user can configure summaries, DataPipe alerts and Telegram delivery in their [profile settings](/user/alerts).
 
-Version 1.7 has no global `pu_ff_notification_enable` switch. For a missed notification check personal preferences, the individual pipeline’s conditions and event delivery through `/api/v1/notifications/stream`.
+Version 1.8.0 has no global `pu_ff_notification_enable` switch. For a missed notification check personal preferences, the individual pipeline’s conditions and event delivery through `/api/v1/notifications/stream`.
 
 Setting | Default | Range | Purpose
 -- | -- | -- | --

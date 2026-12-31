@@ -44,4 +44,10 @@ For two garden beds with identical sensors, register the sensor software once an
 - **To manage devices**, create a key or sign in with an existing one. Keep a backup of your private key in a safe place.
 - **To try the platform**, use an existing instance. To run your own server, start with [Compose setup](/deployment/docker/deploy).
 
-**Compatibility.** Client 1.7 supports servers in the 1.6.x and 1.7.x series. Available actions depend on the selected instance, your role, and enabled features. Both servers need 1.7 federation support for links over gRPC.
+## What does it cost to run a Unit?
+
+Each instance owner decides whether to enable billing. Compare the price of 3,600 messages, one GB of storage for an hour and the daily bonus in the [federation table](/user/network). On a metered instance, you can restrict spending to bonuses and set a daily cap. Open [Balance](/user/account#balance) to estimate your usage and check actual charges.
+
+[How charges are calculated](/development-pepeunit/mechanics/billing) · [How to set prices](/deployment/instance-settings#limits-and-billing)
+
+**Compatibility.** Client 1.8.0 supports servers in the 1.6.x, 1.7.x and 1.8.x series. Links over gRPC require federation support on both instances, available since 1.7. Billing is available from 1.8. Actions depend on the selected instance, your role and enabled features.

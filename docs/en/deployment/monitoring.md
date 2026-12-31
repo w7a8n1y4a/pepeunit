@@ -37,6 +37,8 @@ The server samples [instance resources](/deployment/instance-settings#resources)
 
 Select external interfaces in [instance settings](/deployment/instance-settings#resources).
 
+To [calculate the load multiplier](/development-pepeunit/mechanics/billing), the server uses minute samples from ClickHouse and excludes those marked as calibration. For missing samples, check access to Linux counters and the databases. Search Backend logs for `Cannot collect instance resources` and `Cannot close billing hour`. If recording a minute multiplier fails, the server tries to reconstruct it from samples at the end of the hour.
+
 ## Dashboard data sources
 
 - The dashboard reads metrics through `PU_DASHBOARD_PROMETHEUS_URL` and reports when Prometheus data is unavailable.

@@ -1,8 +1,8 @@
 # AGENTS.md — Build a Unit
 
-Build a Unit for Pepeunit 1.7.0 using contract V1.
+Build a Unit for Pepeunit 1.8.0 using contract V1.
 
-Server 1.7 keeps the V1 contract and Unit file formats from 1.6. Check the contract version separately from the program tag and SDK version.
+Server 1.8 keeps the V1 contract and Unit file formats from 1.6. Check the contract version separately from the program tag and SDK version.
 
 For links between instances, keep using the Unit's own MQTT broker. The instances handle gRPC delivery.
 
@@ -30,7 +30,7 @@ For links between instances, keep using the Unit's own MQTT broker. The instance
 
 - Run SDK examples on a dedicated test Unit. The Python and Rust examples replace stored state.
 - On ESP32 check the chip and flash layout. ESP8266 requires a client for its own SDK.
-- The SDK READMEs still target 1.6.0. Verify TLS settings, callback registration and restart behavior on the target platform with 1.7.
+- The SDK READMEs still target 1.6.0. Verify TLS settings, callback registration and restart behavior on the target platform with 1.8.
 - Run the [instance test scenarios](#test-on-an-instance) on the target. Verify subscription recovery and live topic-map and `.env` updates. Pin the tested SDK revision.
 - For SDK or transport changes, follow the SDK `AGENTS.md` in the reference table.
 
@@ -88,7 +88,7 @@ For links between instances, keep using the Unit's own MQTT broker. The instance
   - Open the tagged manifest at `https://git.pepemoss.com/<repository-path>/-/blob/<tag>/unit.yml`.
   - Download with **Open raw** or replace `/blob/` with `/raw/`.
 - Sign in to the instance. For both `/manifests` requests send the user JWT in `x-auth-token`.
-- In 1.7 the saved user language determines README headings.
+- In 1.8 the saved user language determines README headings.
 - Validate in **Tools → Manifest validation** (`/library/tools`).
   - Via API, send `multipart/form-data` field `file` to `POST /api/v1/manifests/validate`. Expect `200` with `[]`.
 - Generate `README.md` from the validated manifest and save at the repository root.
@@ -167,7 +167,7 @@ For links between instances, keep using the Unit's own MQTT broker. The instance
 
 ## Test on an instance
 
-1. **First startup.** Sync the repository and create a Unit on a test Pepeunit 1.7.0 instance.
+1. **First startup.** Sync the repository and create a Unit on a test Pepeunit 1.8.0 instance.
    - Configure its environment, start on target, and check input, output, linked Unit, `state`, and `log`.
 2. **Connection recovery.** Separately interrupt Wi-Fi, cut internet with Wi-Fi up, and restart the broker.
    - After each recovery and a Unit restart, send an input command and check output.

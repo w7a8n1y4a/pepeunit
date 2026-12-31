@@ -71,13 +71,17 @@ On delivery, the server validates the resulting value against the input schema, 
 
 Created links appear on the [input card](/user/unit/io#links). [DataPipe](/user/datapipe/datapipe) applies its filters and storage policy to processed values.
 
-## Sending between Units in 1.7
+## Sending between Units in 1.8
 
 1. In **Links**, connect a test Unit's `temperature_celsius` output to another Unit's `temperature_kelvin` input.
 2. Publish `{"readings":[0,25]}` to your own output.
 3. The receiving input should get 273.15 and 298.15 in kelvins.
 
 The recipient subscribes to its own input using that input's QoS.
+
+**If a message does not arrive**
+
+An `Active` link means that both sides have agreed to it. The server also checks whether UnitIO processing is allowed at each end. Check the [topic creators’ limits](/user/account#balance) and whether calibration is running on either instance. Send a new test value when processing resumes. When estimating usage, account for the [number of deliveries and weight of cross-instance messages](/development-pepeunit/mechanics/billing#unitio-messages).
 
 **Creating a link**
 

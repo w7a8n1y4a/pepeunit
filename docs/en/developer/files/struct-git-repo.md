@@ -27,7 +27,7 @@ Editing the branch tip leaves previously published versions unchanged. Create a 
 
 - In manual mode you can select a tag with a valid manifest on the target branch and install the program yourself. This is useful while developing a Unit before publishing a file.
 - For automatic updates specify a branch and the exact release asset name. A tag can belong to several branches, and a release can contain builds for multiple platforms.
-- - If a 1.7 instance has disabled Unit creation from a repository, another sync leaves that restriction in place.
+- If a 1.8 instance has disabled Unit creation from a repository, another sync leaves that restriction in place.
 - For a private repository also check access to tags and release files.
 
 ### Example repositories

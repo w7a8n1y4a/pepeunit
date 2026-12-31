@@ -10,7 +10,7 @@ A Unit is offline after more than one hour without a state report, counted from 
 
 | Section or action | What it does | Who can use it |
 | --- | --- | --- |
-| `Overview` | Device state, selected firmware, and the latest update. Shows the operation guide and diagram from `unit.yml` when provided | Creator. In 1.7 other users see a [summary](/development-pepeunit/mechanics/visibility) |
+| `Overview` | Device state, selected firmware, and the latest update. Shows the operation guide and diagram from `unit.yml` when provided | Creator. In 1.7 and 1.8 other users see a [summary](/development-pepeunit/mechanics/visibility) |
 | `Repository` | The link below the avatar opens the parent repository | Subject to repository access |
 | `Avatar` | Select or drop a square PNG, JPEG or WebP image. The same limits apply as for the [account avatar](/user/account) | Creator |
 | `Installation` | The guide for the selected version and downloads for the [release asset, environment, and topic map](/developer/files/struct-archive-update) | Creator |

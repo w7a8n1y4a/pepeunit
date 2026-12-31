@@ -14,10 +14,12 @@
 | `UpdateAllUnitsFirmware` | `Admin` | Updates Units with automatic updates enabled |
 | `ScanPeer`, `ScanAllPeers` | `Admin` | Polls one neighbor or trusted [peers](/development-pepeunit/mechanics/federation) |
 | `IntegrationTests` | `Owner` | Runs [API E2E](/development-pepeunit/tests/integration-test) on the configured test instance |
+| `Calibration` | `Owner` | Measures UnitIO throughput. The [report](/deployment/instance-settings#calibration) shows the achieved rate, steps and stop reason |
 | `RebootInstance` | `Owner` | Restarts the server and reports the result after startup |
 
-Global operations are under `Federation` → favorite instance → `Manage instance` → `Commands`.
+Most global operations are under `Federation` → favorite instance → `Manage instance` → `Commands`.
 
+- Start calibration from its own `Calibration` tab. See the [billing API](/development-pepeunit/mechanics/api#billing) for details.
 - Rebooting and running tests require the `Owner` role.
 - Scheduled checks use the same [repository and firmware](/development-pepeunit/mechanics/update-system) workflows.
 
@@ -29,6 +31,7 @@ Global operations are under `Federation` → favorite instance → `Manage insta
 
 | Type | Recipient and contents |
 | --- | --- |
+| `OwnerAnnouncement` | All active users on the instance. The owner provides the announcement text and can send it even when billing is off |
 | `InstanceDailyState` | `Admin` and `Owner`, up to three most frequent server error groups in Loki over the last 24 hours |
 | `UnitDailySummary` | Unit creator, up to ten of their Units with the highest error counts over the last 24 hours |
 | `DataPipeAlert` | Unit creator, match of a [DataPipe rule](/user/datapipe/datapipe#alerts) |
@@ -67,4 +70,4 @@ The initiator can still read results on the [notifications screen](/user/alerts)
 3. Check the status and result row. For an import failure, look for the affected repository, tag, release file, or invalid object. For `IntegrationTests`, open the full [API E2E report](/development-pepeunit/tests/integration-test).
 4. Mark one message as read with `PATCH /notifications/{uuid}/read` or all with `PATCH /notifications/read`. Delivery preferences live at `/notifications/settings`.
 
-In 1.7, notifications are always available. The `pu_ff_telegram_bot_enable` flag controls the bot. Telegram copies also require a linked chat and the recipient's delivery preference.
+In 1.8, notifications are always available. The `pu_ff_telegram_bot_enable` flag controls the bot. Telegram copies also require a linked chat and the recipient's delivery preference.
