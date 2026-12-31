@@ -1,14 +1,30 @@
 # Using an Ethereum wallet with Pepeunit
 
-Open a terminal in a private directory. Both commands use [Cast](https://www.getfoundry.sh/cast/wallet-operations).
+Open a terminal in a private directory. Use [Cast](https://www.getfoundry.sh/cast/wallet-operations) to manage the wallet.
 
 ## Create a wallet
+
+If you need a new password for Cast, this Python 3 command prints 40 random characters in your terminal. Save the password in a password manager.
+
+```bash
+python3 -I -c 'import secrets; print(secrets.token_urlsafe(30))'
+```
+
+Create the wallet and enter the password when Cast prompts you.
 
 ```bash
 cast wallet new . wallet.json
 ```
 
-Choose a password. Cast saves the encrypted file `wallet.json` in the current directory and prints your public `Address`. Back up the file and keep the password separately. Never share either.
+Cast saves the encrypted file `wallet.json` in the current directory and prints your public `Address`. Back up the file and keep the password separately. Never share either.
+
+## Find your wallet address
+
+Run this command in the directory containing `wallet.json` and enter your password. Cast prints your public address starting with `0x`.
+
+```bash
+cast wallet address --keystore ./wallet.json
+```
 
 ## Sign the message
 
@@ -20,6 +36,19 @@ cast wallet sign --keystore ./wallet.json "$(cat)"
 
 Run the command in the same directory. While the terminal waits, select `Copy message` in Pepeunit. Paste all eight lines into the terminal, press `Enter`, then press `Ctrl+D` on an empty line. Enter your password. Paste the entire output line including `0x` into `Wallet signature` and confirm the link.
 
+## Send ETH
+
+Run the command from the directory containing `wallet.json`. Replace `0x...` with the recipient’s full address and `0.001` with the amount in ETH. Keep the `ether` suffix. To fund Pepeunit, send from your linked wallet to the address under `Balance → Deposit`.
+
+**Once you enter the password, Cast sends real ETH on Ethereum Mainnet.** Check the address and amount before running the command. Leave enough ETH for the [network fee](https://ethereum.org/en/developers/docs/gas/).
+
+```bash
+cast send 0x... --value 0.001ether --keystore ./wallet.json \
+  --chain 1 --rpc-url https://ethereum-rpc.publicnode.com
+```
+
+This example uses a public [PublicNode](https://ethereum.publicnode.com/) endpoint. You can substitute your own Mainnet RPC URL. Save the `transactionHash` to check the transfer on [Etherscan](https://etherscan.io/).
+
 ## Instance address
 
-Owners only need the [first command](#create-a-wallet) in a separate directory. In `Limits and billing`, paste the public `Address` into `Instance address on Ethereum Mainnet` and save the settings. Receiving ETH requires no signature.
+Owners only need to [create a wallet](#create-a-wallet) in a separate directory. In `Limits and billing`, paste the public `Address` into `Instance address on Ethereum Mainnet` and save the settings. Receiving ETH requires no signature.
