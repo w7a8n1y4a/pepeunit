@@ -1,28 +1,24 @@
 # Monetization for instance holders
 
-Monetization proposal. Version 1.6 provides [resource usage and limits](/deployment/instance-settings#resources).
-
 ## Main points
 
-1. Enabled and disabled with a flag
-1. Monetization based on cryptocurrencies and the instance's Ethereum wallet
-1. The money goes to the holder of the Instance on which monetization is enabled
-1. 100% unit test coverage for code that handles money
-1. 100% integration test coverage for code that handles money
+1. The Owner can turn billing on or off with `pu_ff_billing_enable`.
+1. Setting `pu_ff_registration_enable` to `false` closes registration. Existing accounts continue to work as usual.
+1. Users pay in ETH through the instance's Ethereum wallet.
+1. Payments go to the holder of the instance where billing is enabled.
+1. Each user has a bonus balance and a main balance.
+1. The goal is 100% coverage of code that handles money with unit, integration and end-to-end tests.
+1. Each instance can measure its capacity through calibration.
 
-## Why is monetization needed at all?
+## Goal
 
-Monetization is the only way that is fair to users to give them access to the limited resources of instances. It should be understood as a publicly known rule by which Unit are disabled when Instances are overloaded.
-
-Users will also be able to bring their Unit back into operation according to publicly known rules. The money from monetization goes to Instance holders, giving them a financial cushion for running their instances.
-
-The more popular an instance is, the harder it is to maintain, and the more funds the person maintaining it needs.
+Monetization gives users access to an instance's limited resources by charging for what they use.
 
 ## Monetization mechanism
 
 ### 1. Owner screen
 
-The instance sets its rates locally. **Limits and billing** puts all settings and the calculator on one screen. Money fields accept ETH or Gwei. The server stores integer wei. 1 ETH = 10⁹ Gwei = 10¹⁸ wei. In this proposal, P replaces the earlier USDT revenue example.
+The instance sets its rates locally. **Limits and billing** puts all settings and the calculator on one screen. Money fields accept ETH or Gwei. The server stores integer wei. 1 ETH = 10⁹ Gwei = 10¹⁸ wei.
 
 | Parameter | Owner setting |
 |---|---|
@@ -138,39 +134,37 @@ The federation directory shows the last complete hour’s rates or “Free”. N
 
 ## User balance
 
-1. Free tokens are credited daily in an amount set by the Instance Owner
-    - A top-up cannot raise the free token balance above the target amount, so free tokens do not accumulate
-1. Paid tokens are topped up using crypto; free tokens are spent first, and paid tokens are spent last
+1. Both balances are denominated in ETH.
+1. The instance calculates charges in wei and keeps extra precision until it rounds the hourly total.
+1. Round to the nearest wei, with exact halves rounded down. For example, 5.01, 5.1 and 5.5 round to 5, while 5.51 and 5.8 round to 6.
+1. Bonus balance
+    - At 00:00 UTC each day, the instance tops up the bonus balance to the target the Owner sets in `instance_settings.pu_billing_daily_bonus_credits`.
+    - The Owner can grant extra credit to individual accounts.
+    - If the balance already exceeds the target, the daily top-up leaves it unchanged. Daily bonuses do not accumulate.
+1. Main balance
+    - Ethereum nodes report transfers from users' wallets to the instance wallet.
+    - The instance records each user's UnitIO charges.
+    - The main balance equals total deposits minus charges paid from that balance.
+    - Users can review both their deposits and their charges.
+1. The instance spends the bonus balance first. If it covers only part of a charge, the instance takes the remainder from the main balance when the user's settings allow it.
+1. Neither balance can go below zero.
+1. When both balances reach zero, the instance stops processing the user's UnitIO messages.
 
 ## Instance Owner
 
-1. Sets hardware limits:
-    - Network bandwidth
-    - The machine's monthly traffic limit
-1. Sets the daily free token allowance for the entire instance
-1. Can grant tokens at their discretion
-1. Sets the instance wallet address
-1. Sets the instance's base price
-    - For example, $200 means that at N% utilization, the Owner expects to receive 200 USDT
-    - There will be no other pricing parameters, to avoid overloading the Owner with settings
-1. Schedules downtime with alerts for users
-1. Can increase the number of Ethereum nodes
-
-## Load moderation
-
-An `Admin` will be able to stop individual Units that overload federation. If a Repo is used to create such Units, an `Admin` will be able to disable that Repo and stop all Units linked to it.
+1. Sends notifications to all users about planned downtime, outages and other events.
+1. Sets [resource limits](/deployment/instance-settings#resources) for the instance.
+1. Sets the daily bonus target in `instance_settings.pu_billing_daily_bonus_credits`.
+1. Can grant extra bonus credit to individual users.
+1. Configures billing in the instance settings.
 
 ## Data storage
 
 - Define a standard rate for data storage, since imports and exports can involve very large amounts of data.
 
-## MessageProcessor changes
-
-- When a user runs out of tokens, message forwarding for their Unit is suspended
-
 ## Wishlist
 
-- A publicly available monetization dashboard on every instance showing how much money came in and how much was spent over a specified period
-- A repo hosting cost metric so users can estimate the cost of hosting a particular repo
-- Expose monetization parameters in /instences/current
-- Rate forecasts for an hour, a week and a month
+- Chart the instance's rates over time.
+- Update monitoring charts to show how resource usage affects billing.
+- Forecast rates for the next hour, week and month.
+- Estimate the cost of hosting each Repo on the instance.
