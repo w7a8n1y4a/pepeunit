@@ -6,6 +6,7 @@
     "items": [
       { "text": "Getting started", "link": "/user/start" },
       { "text": "Account", "link": "/user/account" },
+      { "text": "Ethereum wallet", "link": "/user/ethereum-wallet" },
       { "text": "Federation", "link": "/user/network" },
       { "text": "Links", "link": "/user/links" },
       { "text": "Repositories", "link": "/user/repo" },

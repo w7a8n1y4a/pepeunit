@@ -14,6 +14,7 @@ import '../secret_visibility.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import 'controls.dart';
+import 'wallet_guide.dart';
 
 class WalletPanel extends StatefulWidget {
   const WalletPanel({required this.account, required this.enabled, super.key});
@@ -168,6 +169,8 @@ class _WalletPanelState extends State<WalletPanel> {
                 ),
               ],
             ),
+          if (widget.enabled && !editing)
+            const WalletGuideLink(WalletGuide.create),
           if (widget.enabled &&
               _deposit &&
               wallet != null &&
@@ -222,6 +225,7 @@ class _WalletPanelState extends State<WalletPanel> {
                 _error = null;
               }),
             ),
+            if (_challenge == null) const WalletGuideLink(WalletGuide.create),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: CatalogButton(
@@ -252,6 +256,7 @@ class _WalletPanelState extends State<WalletPanel> {
                       Clipboard.setData(ClipboardData(text: challenge.message)),
                 ),
               ),
+              const WalletGuideLink(WalletGuide.sign),
               SecretVisibility(
                 builder: (hidden, toggle) => BillingField(
                   t('Подпись кошелька', 'Wallet signature'),

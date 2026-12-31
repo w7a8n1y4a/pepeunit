@@ -20,6 +20,7 @@ import 'package:pepeunit_client/features/billing/balance.dart';
 import 'package:pepeunit_client/features/billing/controls.dart';
 import 'package:pepeunit_client/features/billing/owner_actions.dart';
 import 'package:pepeunit_client/features/billing/user_calculator.dart';
+import 'package:pepeunit_client/features/library/library_modal.dart';
 import 'package:pepeunit_client/features/network/instance_settings_content.dart';
 import 'package:pepeunit_client/features/network/calibration_command.dart';
 import 'package:pepeunit_client/features/network/network_instances_table.dart';
@@ -27,6 +28,8 @@ import 'package:pepeunit_client/features/billing/wallet.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
 import 'package:pepeunit_client/instances/settings_catalog.dart';
+import 'package:pepeunit_client/library/library.dart';
+import 'package:pepeunit_client/library/markdown.dart';
 import 'package:pepeunit_client/locale/failure.dart';
 
 const _origin = 'https://billing.example';
@@ -255,6 +258,27 @@ Future<void> _tap(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
   await tester.tap(target);
   await tester.pumpAndSettle();
+}
+
+Future<void> _openWalletGuide(
+  WidgetTester tester,
+  String language,
+  String label, {
+  String? anchor,
+}) async {
+  const path = 'user/ethereum-wallet';
+  final docs = await tester.runAsync(() => Library.instance.docs(language));
+  await _tap(tester, label);
+  final guide = tester.widget<LibraryModal>(find.byType(LibraryModal));
+  expect(guide.path, path);
+  expect(guide.source, docs!.article(path)!.source);
+  expect(guide.anchor, anchor);
+  if (anchor != null) {
+    expect(parseMarkdown(guide.source).headingRows, contains(anchor));
+  }
+  await tester.binding.handlePopRoute();
+  await tester.pumpAndSettle();
+  expect(find.byType(LibraryModal), findsNothing);
 }
 
 Future<void> _tapFirstUnit(WidgetTester tester, String symbol) async {
@@ -1067,6 +1091,41 @@ void main() {
 
   for (final (language, width) in [('ru', 340.0), ('en', 1100.0)]) {
     testWidgets(
+      'owner can read the wallet guide without losing the draft in $language',
+      (tester) async {
+        final server = _Server();
+        await _pump(
+          tester,
+          server.model(language: language),
+          const InstanceSettingsContent(categoryId: 'resource-limits'),
+          width: width,
+        );
+        final ru = language == 'ru';
+        final address = find.descendant(
+          of: find.widgetWithText(
+            BillingField,
+            ru
+                ? 'Адрес инстанса в Ethereum Mainnet'
+                : 'Instance address on Ethereum Mainnet',
+          ),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(address, _wallet);
+        await tester.pumpAndSettle();
+        await _openWalletGuide(
+          tester,
+          language,
+          ru
+              ? 'Как настроить кошелёк инстанса'
+              : 'How to set up the instance wallet',
+          anchor: ru ? 'адрес-инстанса' : 'instance-address',
+        );
+        expect(tester.widget<TextField>(address).controller!.text, _wallet);
+        expect(server.requests.every((r) => r.method == 'GET'), isTrue);
+      },
+    );
+
+    testWidgets(
       'overview shows the full wallet even if statistics fail in $language',
       (tester) async {
         final server = _Server()..linked = true;
@@ -1125,6 +1184,12 @@ void main() {
           tester,
           ru ? 'Запросить текст для подписи' : 'Request message to sign',
         );
+        await _openWalletGuide(
+          tester,
+          language,
+          ru ? 'Как подписать это сообщение' : 'How to sign this message',
+          anchor: ru ? 'подпись-сообщения' : 'sign-the-message',
+        );
         expect(
           find.textContaining(
             'replace my Ethereum deposit wallet ${_wallet.toLowerCase()}',
@@ -1154,6 +1219,8 @@ void main() {
     (tester) async {
       final server = _Server();
       await _pump(tester, server.model(role: 'User'), const BalancePanel());
+      const guide = 'How to create a wallet and sign a message';
+      expect(find.text(guide), findsOneWidget);
       await _tap(tester, 'Link wallet');
       final fields = find.descendant(
         of: find.byType(WalletPanel),
@@ -1161,6 +1228,7 @@ void main() {
       );
       await tester.enterText(fields.first, _wallet);
       await tester.pumpAndSettle();
+      await _openWalletGuide(tester, 'en', guide);
       await _tap(tester, 'Request message to sign');
       expect(find.textContaining('Chain ID: 1'), findsOneWidget);
       expect(tester.widget<TextField>(fields.last).obscureText, isTrue);

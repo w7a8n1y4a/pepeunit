@@ -14,6 +14,7 @@ import '../workspace/workspace_switch.dart';
 import 'calculator.dart';
 import 'controls.dart';
 import 'rpc_endpoints.dart';
+import 'wallet_guide.dart';
 
 class OwnerBilling extends StatefulWidget {
   const OwnerBilling({required this.settings, this.onCalibration, super.key});
@@ -286,6 +287,7 @@ class _OwnerBillingState extends State<OwnerBilling> {
                   _draft.set(billingAddress, address.isEmpty ? null : address);
                 }),
               ),
+              const WalletGuideLink(WalletGuide.instance),
               RpcEndpoints(
                 key: ValueKey((billingRpc, _revision)),
                 initial: (widget.settings[billingRpc] as List).cast<String>(),

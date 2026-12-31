@@ -6,6 +6,7 @@
     "items": [
       { "text": "Начало работы", "link": "/user/start" },
       { "text": "Аккаунт", "link": "/user/account" },
+      { "text": "Кошелёк Ethereum", "link": "/user/ethereum-wallet" },
       { "text": "Федерация", "link": "/user/network" },
       { "text": "Связи", "link": "/user/links" },
       { "text": "Репозитории", "link": "/user/repo" },

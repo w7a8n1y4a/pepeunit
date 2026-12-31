@@ -438,6 +438,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    final docsSections = find.byKey(const ValueKey('docs-sections'));
+    final docsArticle = find.byKey(const ValueKey('docs-article'));
+    final docsOutline = find.byKey(const ValueKey('docs-outline'));
+
+    Future<void> scrollToSection(WidgetTester tester, String title) async {
+      await tester.scrollUntilVisible(
+        find.descendant(of: docsSections, matching: find.text(title)),
+        180,
+        scrollable: find.descendant(
+          of: docsSections,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
     testWidgets(
       'Library: documentation opens its own articles and returns to the main menu',
       (tester) async {
@@ -459,6 +475,7 @@ void main() {
         expect(find.text('Поиск по приложению'), findsNothing);
         expect(find.byType(MdView), findsOneWidget);
         expect(find.text('О проекте Pepeunit'), findsOneWidget);
+        await scrollToSection(tester, 'Конфигурации Nginx');
         expect(find.text('Конфигурации Nginx'), findsOneWidget);
         expect(find.text('Развёртывание'), findsWidgets);
         // The article is always rendered: there is no switch to its source.
@@ -469,6 +486,7 @@ void main() {
         // Groups the file leaves folded are folded.
         expect(find.text('Docker'), findsOneWidget);
         expect(find.text('Установка Docker и Compose'), findsNothing);
+        await scrollToSection(tester, 'Docker');
         await tester.tap(find.text('Docker'));
         await tester.pumpAndSettle();
         expect(find.text('Установка Docker и Compose'), findsOneWidget);
@@ -497,22 +515,6 @@ void main() {
       tester.view.physicalSize = size;
       router.go('/library/docs');
       await settle(tester);
-    }
-
-    final docsSections = find.byKey(const ValueKey('docs-sections'));
-    final docsArticle = find.byKey(const ValueKey('docs-article'));
-    final docsOutline = find.byKey(const ValueKey('docs-outline'));
-
-    Future<void> scrollToSection(WidgetTester tester, String title) async {
-      await tester.scrollUntilVisible(
-        find.descendant(of: docsSections, matching: find.text(title)),
-        180,
-        scrollable: find.descendant(
-          of: docsSections,
-          matching: find.byType(Scrollable),
-        ),
-      );
-      await tester.pumpAndSettle();
     }
 
     testWidgets('Library: the About header uses the bundled project image', (
@@ -843,6 +845,7 @@ void main() {
           GoRouterState.of(tester.element(find.byType(DocsPage)))
               .uri
               .queryParameters['doc'];
+      await scrollToSection(tester, 'Docker');
       await tester.tap(find.text('Docker'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Установка Docker и Compose'));
@@ -923,6 +926,7 @@ void main() {
       await start(tester);
       await tester.tap(find.text('Документация'));
       await settle(tester);
+      await scrollToSection(tester, 'Конфигурации Nginx');
       await tester.tap(find.text('Конфигурации Nginx'));
       await settle(tester);
       final titleMark = find.bySemanticsLabel('Скопировать ссылку на статью');
@@ -1050,6 +1054,7 @@ void main() {
           find.descendant(of: docsSections, matching: find.text(title));
       await tester.tap(section('Unit'));
       await tester.pumpAndSettle();
+      await scrollToSection(tester, 'Running a Unit on a device');
       final device = section('Running a Unit on a device');
       await tester.tap(device);
       await settle(tester);

@@ -196,6 +196,8 @@ Under `What the bonus covers`, compare spending the bonus on messages, storage o
 
 ### Receiving ETH
 
+[Create and verify an instance address on Linux](/user/ethereum-wallet#instance-address)
+
 Enter the public recipient address on Ethereum Mainnet, chain ID 1. Use `0x` followed by 40 hexadecimal digits. The server rejects the zero address and verifies the checksum for mixed-case addresses. The owner keeps the recipient’s private key.
 
 Enter one RPC URL per line. Different ports and paths on the same host count as one source. Check outbound access from the Backend container and support for `eth_chainId`, `eth_getBlockByNumber` with the `finalized` tag, `eth_getTransactionReceipt` and `eth_getBlockReceipts`. Keep URLs containing access keys and backups private.

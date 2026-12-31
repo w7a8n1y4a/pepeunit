@@ -160,6 +160,8 @@ Under `Transactions`, expand a row for details.
 
 #### Ethereum wallet
 
+[Create a wallet on Linux and sign a message](/user/ethereum-wallet) · [Go to signing](/user/ethereum-wallet#sign-the-message)
+
 Find the wallet at the top of `Balance`. Each account can have one active address per instance. An address can be linked to only one account at a time on that instance.
 
 1. Select `Link wallet` or `Change wallet`. Enter the address you will send ETH from and select `Request message to sign`.
