@@ -164,6 +164,18 @@ const _federationScreens = <ScreenNode>[
     need: ScreenNeed.owner,
   ),
   ScreenNode.cell(
+    '/peers/instance#billing',
+    'Лимиты и монетизация',
+    'Limits and billing',
+    need: ScreenNeed.owner,
+  ),
+  ScreenNode.cell(
+    '/peers/instance#calibration',
+    'Калибровка',
+    'Calibration',
+    need: ScreenNeed.staff,
+  ),
+  ScreenNode.cell(
     '/peers/instance#ops',
     'Команды инстанса',
     'Instance commands',

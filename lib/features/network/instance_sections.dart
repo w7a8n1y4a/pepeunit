@@ -30,6 +30,12 @@ enum InstanceSection {
     'sections/notifications.svg',
   ),
   settings('settings', 'Настройки', 'Settings', 'actions/settings.svg'),
+  billing(
+    'billing',
+    'Лимиты и монетизация',
+    'Limits and billing',
+    'objects/wallet.svg',
+  ),
   calibration(
     'calibration',
     'Калибровка',
@@ -48,7 +54,7 @@ enum InstanceSection {
   String get icon => 'assets/icons/$_icon';
 
   String get hint => switch (this) {
-    dashboard || moderation => id,
+    dashboard || moderation || billing || calibration => id,
     peerModeration => 'peer',
     _ => 'instance-sections',
   };
@@ -82,10 +88,14 @@ InstanceSectionSelection selectInstanceSection(
     if (canModeratePeer && !federationDisabled) InstanceSection.peerModeration,
     if (owner && billingSupported) InstanceSection.announcements,
     if (owner) InstanceSection.settings,
+    if (owner && billingSupported) InstanceSection.billing,
     if (signedIn && staff && billingSupported && dataPipeEnabled)
       InstanceSection.calibration,
   ];
   final settings = available.contains(InstanceSection.settings);
+  if (requested == 'resource-limits' && billingSupported) {
+    requested = InstanceSection.billing.id;
+  }
   final category = settings
       ? settingCategory(requested == 'settings' ? 'instance' : requested)?.id
       : null;
@@ -93,7 +103,7 @@ InstanceSectionSelection selectInstanceSection(
   final sectionId = switch (requested) {
     'icon' => InstanceSection.overview.id,
     'settings' when !settings => InstanceSection.commands.id,
-    _ when history || (!billingSupported && category == 'resource-limits') =>
+    _ when history || category == 'resource-limits' =>
       InstanceSection.dashboard.id,
     _ when category != null => InstanceSection.settings.id,
     _ => requested,

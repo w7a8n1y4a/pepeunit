@@ -97,6 +97,24 @@ const screenTree = <ScreenNode>[
     need: ScreenNeed.signedIn,
   ),
   ScreenNode.cell(
+    '/people#profile-tab-balance',
+    'Баланс',
+    'Balance',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode.cell(
+    '/people#wallet-change',
+    'Сменить кошелёк',
+    'Change wallet',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode.cell(
+    '/people#wallet-deposit',
+    'Пополнить',
+    'Deposit',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode.cell(
     '/people#profile-tab-sync',
     'Обмен профилем',
     'Profile sync',
@@ -190,6 +208,12 @@ const screenTree = <ScreenNode>[
     '/people#profile-time-zone',
     'Часовой пояс',
     'Time zone',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode.cell(
+    '/people#profile-billing-unit',
+    'Отображение баланса',
+    'Balance display',
     need: ScreenNeed.signedIn,
   ),
   ScreenNode.cell(

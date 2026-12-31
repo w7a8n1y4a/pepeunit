@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
+import '../../billing/amounts.dart';
 import '../../desktop/desktop_channel.dart';
 import '../../desktop/shortcut.dart';
 import '../../hive/hex_scene.dart';
@@ -154,6 +155,11 @@ class ProfileApplication extends StatelessWidget {
       'Interface language',
     );
     final timeTitle = localized(language, 'Часовой пояс', 'Time zone');
+    final unitTitle = localized(
+      language,
+      'Отображение баланса',
+      'Balance display',
+    );
     final fontTitle = localized(language, 'Шрифт интерфейса', 'Interface font');
     return _PreferencePanel(
       title: localized(language, 'Приложение', 'Application'),
@@ -181,6 +187,15 @@ class ProfileApplication extends StatelessWidget {
               (option.minutes, option.label(language)),
           ],
           onChanged: enabled ? model.setTimeZone : null,
+        ),
+        const SizedBox(height: 4),
+        Text(unitTitle),
+        _select<CurrencyUnit>(
+          hint: 'profile-billing-unit',
+          label: unitTitle,
+          value: model.vault.billingUnit,
+          items: const [(CurrencyUnit.gwei, 'Gwei'), (CurrencyUnit.eth, 'ETH')],
+          onChanged: enabled ? model.setBillingUnit : null,
         ),
         const SizedBox(height: 4),
         Text(fontTitle),

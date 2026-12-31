@@ -320,6 +320,8 @@ class _UnitPageState extends State<UnitPage> {
           if (owned) firmwareUpdate(unit, iconOnly: true),
         ],
         scrollable: false,
+        contentController: _scroll,
+        contentScrollEnabled: !bounded,
         child: DetailViewport(
           controller: _scroll,
           minimumWidth: detailSideMinWidth + _scrollGutter,

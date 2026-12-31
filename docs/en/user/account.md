@@ -85,6 +85,7 @@ Choose whether to receive daily summaries, DataPipe alerts, and copies in Telegr
 
 #### Application
 
+- Set `Balance display` to Gwei (the default) or ETH. This device remembers the unit for balances, prices and calculators across instances. Select the unit next to a field to convert just that input.
 - Choose the interface language and the time zone used for timestamps. The bundled documentation opens in the interface language.
 - On desktop, you can also set a keyboard shortcut to open the unit list.
 
@@ -97,6 +98,26 @@ For example, to receive a summary at 09:00 at UTC+03:00, set it to 06:00 UTC.
 :::
 
 Check the address above the form before saving a new message language.
+
+### Balance
+
+If billing has ever been enabled on your favorite instance, open `Account` → `Balance`. The green card shows how much you can spend until midnight UTC, taking your remaining daily limit and `Bonus only` setting into account. Teal represents your bonus and purple represents your main balance.
+
+Under `Spending`, select 24 hours, 7 days or 30 days. The chart ends at the latest recorded hour. Select a bar to see how much came from each balance for that UTC hour or day. Expand a transaction to see its details and exact amount in the selected unit.
+
+The `Cost calculator` uses the last completed hour’s rates. Add incoming and outgoing messages separately for local and cross-instance traffic. For example, 100 local messages and 20 messages between instances count as 140 weighted messages. Enter the total data still on disk at the end of the hour in MiB.
+
+The daily estimate assumes 24 identical hours. The amount beyond the daily bonus shows the share of the cost the bonus would leave uncovered. Actual charges depend on load, limits and available funds. Changing the example leaves your balance untouched.
+
+#### Ethereum wallet
+
+The profile overview shows the full address linked to the favorite instance below your public key hash. Open `Balance` to manage the wallet above your balance cards.
+
+1. Select `Link wallet` or `Change wallet`. Enter the new address and request a message to sign.
+2. Check the instance, account and wallet addresses. Sign the entire message with the new wallet using `personal_sign`, paste the signature and confirm. Never enter a private key.
+3. After confirmation, select `Deposit` and copy the instance address. Send ETH on Ethereum Mainnet from the linked address. USDT transfers are not credited.
+
+An account has one active address per instance. Your balance and history stay with the account when you change it. The binding at the Ethereum block timestamp determines who receives credit. Wait for a pending transfer to be included in a block before changing wallets.
 
 ### Profile sync
 

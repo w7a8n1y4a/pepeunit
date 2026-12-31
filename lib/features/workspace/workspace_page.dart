@@ -7,10 +7,13 @@ import '../../hive/bevel.dart';
 import '../../hive/grain.dart';
 import '../../hive/hex_scene.dart';
 import '../../hive/hint.dart';
+import '../../hive/scroll_behavior.dart';
 import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../navigation/escape.dart';
 import 'workspace_selection.dart';
+
+part 'workspace_scroll.dart';
 
 const workspaceBorder = Color(0xFF414149);
 const workspaceSecondary = Color(0xFFC0C0C9);
@@ -30,54 +33,6 @@ const workspaceTableTitle = TextStyle(
 /// Keep room for larger labels without shrinking the touch targets.
 double workspaceLabelScale(BuildContext context) =>
     (layoutTextScalerOf(context).scale(16) / 16).clamp(1.0, double.infinity);
-
-void forwardWorkspaceWheel(
-  ScrollController controller,
-  PointerSignalEvent signal,
-) {
-  if (signal is! PointerScrollEvent || controller.positions.length != 1) return;
-  final position = controller.position;
-  if (!position.hasContentDimensions) return;
-  final delta = axisDirectionIsReversed(position.axisDirection)
-      ? -signal.scrollDelta.dy
-      : signal.scrollDelta.dy;
-  final destination = (position.pixels + delta).clamp(
-    position.minScrollExtent,
-    position.maxScrollExtent,
-  );
-  if (delta == 0 || destination == position.pixels) return;
-  GestureBinding.instance.pointerSignalResolver.register(signal, (_) {
-    if (!controller.positions.contains(position)) return;
-    position.pointerScroll(delta);
-    signal.respond(allowPlatformDefault: false);
-  });
-}
-
-class WorkspaceWheelRegion extends StatelessWidget {
-  const WorkspaceWheelRegion({
-    required this.onWheel,
-    required this.child,
-    super.key,
-  });
-
-  final ValueChanged<PointerSignalEvent> onWheel;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.passthrough,
-    children: [
-      child,
-      // Handle the wheel before a scrollable under this region can claim it.
-      Positioned.fill(
-        child: Listener(
-          behavior: HitTestBehavior.translucent,
-          onPointerSignal: onWheel,
-        ),
-      ),
-    ],
-  );
-}
 
 final workspaceDangerButtonGrain = GrainTile(errorColor, 5, seed: 23);
 final _workspaceErrorGrain = GrainTile(
@@ -292,6 +247,9 @@ class WorkspacePage extends StatelessWidget {
     this.onBack,
     this.maxWidth = 1280,
     this.scrollable = true,
+    this.contentController,
+    this.contentScrollEnabled = true,
+    this.scrollbarKey,
     this.selectable = true,
     this.dense = false,
     this.contentBuilder,
@@ -312,6 +270,13 @@ class WorkspacePage extends StatelessWidget {
   final Widget child;
   final double maxWidth;
   final bool scrollable;
+
+  /// The primary pane below the fixed header when [scrollable] is false.
+  final ScrollController? contentController;
+
+  /// Keep the sidebar mounted when a section uses its own nested scroll views.
+  final bool contentScrollEnabled;
+  final Key? scrollbarKey;
   final bool selectable;
   final bool dense;
   final Widget Function(
@@ -531,16 +496,21 @@ class WorkspacePage extends StatelessWidget {
                   if (scrollable) child else Expanded(child: child),
                 ],
               );
-              return Align(
+              final body = Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxWidth),
                   child: builder != null
                       ? builder(context, headerWithGap, padding, child)
-                      : scrollable
-                      ? SingleChildScrollView(padding: padding, child: content)
                       : Padding(padding: padding, child: content),
                 ),
+              );
+              if (!scrollable && contentController == null) return body;
+              return _WorkspaceScrollbar(
+                controller: contentController,
+                enabled: contentScrollEnabled,
+                scrollbarKey: scrollbarKey,
+                child: body,
               );
             },
           ),

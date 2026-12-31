@@ -97,6 +97,12 @@ mixin _ProfileSession on _SessionState {
     return _commit();
   }
 
+  Future<void> setBillingUnit(CurrencyUnit unit) {
+    if (vault.billingUnit == unit) return _pending;
+    vault.billingUnit = unit;
+    return _commit();
+  }
+
   Future<void> setFont(String code) {
     if (!appFonts.containsKey(code) || vault.font == code) {
       return Future<void>.value();

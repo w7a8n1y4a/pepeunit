@@ -11,7 +11,8 @@ const _ru = <String, String>{
   'REGISTRATION_CLOSED': 'Регистрация на инстансе закрыта. Войдите с существующим ключом или выберите другой инстанс.',
   'BILLING_PAUSED': 'Обработка UnitIO приостановлена. Проверьте остаток средств и суточный лимит в разделе «Баланс».',
   'USER_ETHEREUM_ADDRESS_INVALID': 'Укажите действительный адрес Ethereum.',
-  'USER_ETHEREUM_ALREADY_BOUND': 'У кошелька или аккаунта уже есть привязка.',
+  'USER_ETHEREUM_ALREADY_BOUND':
+      'Кошелёк уже привязан или текущий адрес изменился. Обновите баланс.',
   'ACCOUNT_MIGRATION_ALREADY_RUNNING':
       'Для аккаунта уже идёт экспорт или импорт. Дождитесь завершения.',
   'INSTANCE_MIGRATION_LIMIT_EXCEEDED':
@@ -391,7 +392,8 @@ const _en = <String, String>{
   'REGISTRATION_CLOSED': 'Registration is closed. Sign in with an existing key or choose another instance.',
   'BILLING_PAUSED': 'UnitIO processing is paused. Check your funds and daily limit under Balance.',
   'USER_ETHEREUM_ADDRESS_INVALID': 'Enter a valid Ethereum address.',
-  'USER_ETHEREUM_ALREADY_BOUND': 'The wallet or account is already linked.',
+  'USER_ETHEREUM_ALREADY_BOUND':
+      'Wallet already linked or current address changed. Refresh your balance.',
   'ACCOUNT_MIGRATION_ALREADY_RUNNING':
       'An account export or import is already running. Wait for it to finish.',
   'INSTANCE_MIGRATION_LIMIT_EXCEEDED':

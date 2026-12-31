@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../billing/amounts.dart';
 import '../dashboards/dashboard_shortcut.dart';
 import '../desktop/shortcut.dart';
 import '../instances/instance.dart';
@@ -21,6 +22,7 @@ class Vault {
     this.docsLanguage,
     this.timeZone = '0',
     this.font = defaultFont,
+    this.billingUnit = CurrencyUnit.gwei,
     this.libraryRaw = false,
     this.controlShortcut,
     Map<String, List<DashboardShortcutBinding>>? dashboardShortcuts,
@@ -48,6 +50,7 @@ class Vault {
   String? docsLanguage;
   String timeZone;
   String font;
+  CurrencyUnit billingUnit;
 
   /// Library texts open as source, not rendered.
   bool libraryRaw;
@@ -107,6 +110,7 @@ class Vault {
       docsLanguage: docsLanguage,
       timeZone: timeZone,
       font: font,
+      billingUnit: billingUnit,
       libraryRaw: libraryRaw,
       controlShortcut: controlShortcut,
       dashboardShortcuts: Map.of(dashboardShortcuts),
@@ -130,6 +134,7 @@ class Vault {
       'docsLanguage': docsLanguage,
       'timeZone': timeZone,
       'font': font,
+      'billingUnit': billingUnit.name,
       'libraryRaw': libraryRaw,
       'controlShortcut': controlShortcut,
       if (dashboardShortcuts.isNotEmpty)
@@ -162,6 +167,9 @@ class Vault {
         String value => fontCode(value),
         _ => defaultFont,
       },
+      billingUnit: json['billingUnit'] == CurrencyUnit.eth.name
+          ? CurrencyUnit.eth
+          : CurrencyUnit.gwei,
       libraryRaw: json['libraryRaw'] == true,
       controlShortcut: switch (json['controlShortcut']) {
         String value => normalizeShortcut(value),

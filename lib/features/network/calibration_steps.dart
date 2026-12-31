@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import '../../billing/calibration.dart';
 import '../../locale/languages.dart';
+import '../billing/controls.dart';
+import '../billing/metrics.dart';
 import '../workspace/workspace_page.dart';
+import 'calibration_group.dart';
 
 class CalibrationSteps extends StatelessWidget {
   const CalibrationSteps({required this.run, super.key});
@@ -22,27 +25,44 @@ class CalibrationSteps extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        Text(
-          [
-            t('Этапы по ${run.seconds} с', '${run.seconds} s stages'),
-            t('Порог $threshold', 'Threshold $threshold'),
-            if (limit != null)
-              t(
-                'Канал ${calibrationSpeed(limit, language)}',
-                'Bandwidth ${calibrationSpeed(limit, language)}',
-              ),
-            if (run.mqttQueueLimit case final queue?)
-              t('Лимит очереди EMQX · $queue', 'EMQX queue limit · $queue'),
-            if (run.mqttRateLimit case final ceiling?)
-              t('Тест до $ceiling сообщ./с', 'Test ceiling $ceiling msg/s'),
-            if (run.mqttWindow case final window?)
-              t(
-                'Начальное окно · до $window сообщений в полёте на всех маршрутах',
-                'Initial window · up to $window messages in flight across all routes',
-              ),
-          ].join(' · '),
-          style: const TextStyle(color: workspaceSecondary),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            for (final label in [
+              t('Этапы по ${run.seconds} с', '${run.seconds} s stages'),
+              t('Порог $threshold', 'Threshold $threshold'),
+              if (limit != null)
+                t(
+                  'Канал ${calibrationSpeed(limit, language)}',
+                  'Bandwidth ${calibrationSpeed(limit, language)}',
+                ),
+            ])
+              WorkspaceStatus(label: label),
+          ],
         ),
+        if (run.mqttQueueLimit != null ||
+            run.mqttRateLimit != null ||
+            run.mqttWindow != null)
+          Wrap(
+            spacing: 18,
+            runSpacing: 6,
+            children: [
+              for (final text in [
+                if (run.mqttQueueLimit case final queue?)
+                  t('Лимит очереди EMQX · $queue', 'EMQX queue limit · $queue'),
+                if (run.mqttRateLimit case final ceiling?)
+                  t('Тест до $ceiling сообщ./с', 'Test ceiling $ceiling msg/s'),
+                if (run.mqttWindow case final window?)
+                  t(
+                    'Начальное окно · до $window сообщений в полёте на всех маршрутах',
+                    'Initial window · up to $window messages in flight across all routes',
+                  ),
+              ])
+                Text(text, style: const TextStyle(color: workspaceSecondary)),
+            ],
+          ),
+        const SizedBox(height: 4),
         LayoutBuilder(
           builder: (context, bounds) {
             final compact =
@@ -202,87 +222,96 @@ class _StageState extends State<_Stage> {
         if (open)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Wrap(
-              spacing: 18,
-              runSpacing: 6,
-              children: [
-                Text(
-                  t(
-                    'План · ${step.expected} сообщений',
-                    'Expected · ${step.expected} messages',
-                  ),
-                  style: const TextStyle(color: workspaceSecondary),
-                ),
-                for (final (label, n) in [
-                  if (step.mqttSent case final n?)
-                    (t('Подано в клиент MQTT', 'Submitted to MQTT client'), n),
-                  (t('На выходе', 'UnitIO outputs'), step.processed),
-                  (t('На входе', 'UnitIO inputs'), step.delivered),
-                  (t('Сохранено', 'Stored'), step.stored),
-                ])
-                  Text(
-                    '$label · $n',
-                    style: const TextStyle(color: workspaceSecondary),
-                  ),
-                Text(
-                  t(
-                    'Время · ${step.durationMs} мс',
-                    'Duration · ${step.durationMs} ms',
-                  ),
-                ),
-                if (step.mqttWindow case final window?)
-                  Text(
-                    t(
-                      'Окно этапа · до $window сообщений в полёте',
-                      'Stage window · up to $window messages in flight',
-                    ),
-                  ),
-                if (step.mqttReceived case final n?)
-                  Text(t('Ответов MQTT · $n', 'MQTT replies · $n')),
-                if (step.mqttElapsedMs case final elapsed?)
-                  Text(
-                    t(
-                      'Подача и ответы MQTT · $elapsed мс',
-                      'MQTT submissions and replies · $elapsed ms',
-                    ),
-                  ),
-                if (step.brokerRate(language) case final rate?) Text(rate),
-                if (step.brokerDrops(language) case final drops?) Text(drops),
-                if (step.mqttMaxLagMs case final lag?)
-                  Text(
-                    t(
-                      'Отставание от графика · до $lag мс',
-                      'Peak schedule lag · $lag ms',
-                    ),
-                  ),
-                if (step.routingSamples case final samples?)
-                  Text(
-                    t(
-                      'Замеров маршрутизации · $samples',
-                      'Routing samples · $samples',
-                    ),
-                  ),
-                if (step.queueP95UpperMicros case final queue?)
-                  Text(
-                    "${t('Очередь обработки', 'Processing queue')} · ${calibrationP95(queue, language)}",
-                  ),
-                if (step.publishP95UpperMicros case final publish?)
-                  Text(
-                    "${t('Публикация до ACK', 'Publish to ACK')} · ${calibrationP95(publish, language)}",
-                  ),
-                if (step.dataPipeWaitMs case final wait?)
-                  Text(
-                    t(
-                      'Ожидание DataPipe · $wait мс',
-                      'DataPipe wait · $wait ms',
-                    ),
-                  ),
-                if (step.speed case final speed?)
-                  Text(
-                    '${t('Сеть', 'Network')} · ${calibrationSpeed(speed, language)}',
-                  ),
-              ],
+            child: _StageDetails(step: step),
+          ),
+      ],
+    );
+  }
+}
+
+class _StageDetails extends StatelessWidget {
+  const _StageDetails({required this.step});
+  final CalibrationStep step;
+
+  @override
+  Widget build(BuildContext context) {
+    final language = AppScope.of(context).vault.language;
+    String t(String ru, String en) => localized(language, ru, en);
+    final messages = [
+      t(
+        'План · ${step.expected} сообщений',
+        'Expected · ${step.expected} messages',
+      ),
+      t('На выходе · ${step.processed}', 'UnitIO outputs · ${step.processed}'),
+      t('На входе · ${step.delivered}', 'UnitIO inputs · ${step.delivered}'),
+      t('Сохранено · ${step.stored}', 'Stored · ${step.stored}'),
+    ];
+    final broker = [
+      if (step.mqttWindow case final window?)
+        t(
+          'Окно этапа · до $window сообщений в полёте',
+          'Stage window · up to $window messages in flight',
+        ),
+      if (step.mqttSent case final n?)
+        t('Подано в клиент MQTT · $n', 'Submitted to MQTT client · $n'),
+      if (step.mqttReceived case final n?)
+        t('Ответов MQTT · $n', 'MQTT replies · $n'),
+      ?step.brokerRate(language),
+      ?step.brokerDrops(language),
+    ];
+    final timings = [
+      t('Время · ${step.durationMs} мс', 'Duration · ${step.durationMs} ms'),
+      if (step.mqttElapsedMs case final elapsed?)
+        t(
+          'Подача и ответы MQTT · $elapsed мс',
+          'MQTT submissions and replies · $elapsed ms',
+        ),
+      if (step.mqttMaxLagMs case final lag?)
+        t('Отставание от графика · до $lag мс', 'Peak schedule lag · $lag ms'),
+      if (step.dataPipeWaitMs case final wait?)
+        t('Ожидание DataPipe · $wait мс', 'DataPipe wait · $wait ms'),
+    ];
+    final network = [
+      if (step.speed case final speed?)
+        "${t('Сеть', 'Network')} · ${calibrationSpeed(speed, language)}",
+      if (step.routingSamples case final samples?)
+        t('Замеров маршрутизации · $samples', 'Routing samples · $samples'),
+      if (step.queueP95UpperMicros case final queue?)
+        "${t('Очередь обработки', 'Processing queue')} · ${calibrationP95(queue, language)}",
+      if (step.publishP95UpperMicros case final publish?)
+        "${t('Публикация до ACK', 'Publish to ACK')} · ${calibrationP95(publish, language)}",
+    ];
+    return BillingGrid(
+      minWidth: 290,
+      children: [
+        for (final (title, icon, color, lines) in [
+          (
+            t('Обработка сообщений', 'Message processing'),
+            Icons.forum_outlined,
+            bonusColor,
+            messages,
+          ),
+          (
+            t('Время и задержки', 'Timing and delays'),
+            Icons.timer_outlined,
+            spendingColor,
+            timings,
+          ),
+          if (broker.isNotEmpty)
+            ('MQTT', Icons.cloud_outlined, mainBalanceColor, broker),
+          if (network.isNotEmpty)
+            (
+              t('Сеть и маршрутизация', 'Network and routing'),
+              Icons.route_outlined,
+              availableColor,
+              network,
             ),
+        ])
+          CalibrationGroup(
+            title: title,
+            color: color,
+            icon: icon,
+            children: [for (final line in lines) Text(line)],
           ),
       ],
     );

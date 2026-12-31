@@ -5,6 +5,7 @@ enum CurrencyUnit {
   const CurrencyUnit(this.symbol, this.decimals);
   final String symbol;
   final int decimals;
+  CurrencyUnit get other => this == gwei ? eth : gwei;
 
   BigInt? parse(String text) {
     final value = parseDecimal(text, decimals);
@@ -34,6 +35,38 @@ String formatDecimal(BigInt value, int decimals) {
   final stop = digits.length - decimals;
   final fraction = digits.substring(stop).replaceFirst(RegExp(r'0+$'), '');
   return digits.substring(0, stop) + (fraction.isEmpty ? '' : '.$fraction');
+}
+
+String displayAmount(BigInt wei, CurrencyUnit unit) =>
+    _displayAmount(wei, 0, unit);
+
+BigInt _roundToFiveDigits(BigInt value) {
+  final shift = value.toString().length - 5;
+  if (shift <= 0) return value;
+  final scale = BigInt.from(10).pow(shift);
+  return (value + (scale >> 1)) ~/ scale * scale;
+}
+
+String _displayAmount(BigInt digits, int places, CurrencyUnit unit) {
+  if (digits == BigInt.zero) return unit.amount(BigInt.zero);
+  final magnitude = digits.abs();
+  final rounded = _roundToFiveDigits(magnitude);
+  final leadingPower = rounded.toString().length - 1;
+  final decimals = unit.decimals;
+  final power = leadingPower - places - decimals;
+  var value = power < -9 || power > 9
+      ? '${formatDecimal(rounded, leadingPower)}e$power'
+      : formatDecimal(rounded, places + decimals);
+  // Group large balances only in the compact label. The exact value and
+  // editable fields remain plain decimals that can be copied and parsed.
+  if (power >= 4 && power <= 9) {
+    for (var i = power + 1 - 3; i > 0; i -= 3) {
+      value = value.replaceRange(i, i, '\u202f');
+    }
+  }
+  final prefix = magnitude == rounded ? '' : '≈ ';
+  final sign = digits.isNegative ? '-' : '';
+  return '$prefix$sign$value ${unit.symbol}';
 }
 
 BigInt positivePart(BigInt value) => value.isNegative ? BigInt.zero : value;
@@ -92,22 +125,15 @@ class PublishedRate implements Comparable<PublishedRate> {
     return PublishedRate._(numerator * precision ~/ denominator, 21);
   }
 
+  BigInt get numerator => _digits;
+  BigInt get denominator => BigInt.from(10).pow(_places);
+  String display(CurrencyUnit unit) => _displayAmount(_digits, _places, unit);
+  String exact(CurrencyUnit unit) =>
+      '${formatDecimal(_digits, unit.decimals + _places)} ${unit.symbol}';
   String get eth => formatDecimal(_digits, CurrencyUnit.eth.decimals + _places);
   String get amount => '$eth ETH';
 
-  // Only for estimates in the calculator. Debits use the full precision.
-  String get estimate {
-    final shift = _digits.toString().length - 5;
-    if (shift <= 0) return amount;
-    final scale = BigInt.from(10).pow(shift);
-    final rounded = (_digits + (scale >> 1)) ~/ scale * scale;
-    if (rounded == _digits) return amount;
-    return '≈ ${PublishedRate._(rounded, _places).amount}';
-  }
-
   @override
   int compareTo(PublishedRate other) =>
-      (_digits * BigInt.from(10).pow(other._places)).compareTo(
-        other._digits * BigInt.from(10).pow(_places),
-      );
+      (numerator * other.denominator).compareTo(other.numerator * denominator);
 }

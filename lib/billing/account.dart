@@ -34,6 +34,8 @@ class BillingAccount {
   bool get paused => enabled && available == BigInt.zero;
 }
 
+typedef WalletBinding = ({String address, DateTime boundAt});
+
 class WalletChallenge {
   const WalletChallenge(this.message, this.expiresAt);
   final String message;
@@ -44,11 +46,17 @@ class WalletChallenge {
     required String user,
     required String hash,
     required String address,
+    String? previous,
   }) {
     final lines = message.split('\n');
+    final matchesAction = previous == null
+        ? lines.first ==
+                  'Pepeunit: link my Ethereum wallet to this account for deposits.' ||
+              lines.first == 'Pepeunit: permanently link my Ethereum wallet to this account for deposits.'
+        : lines.first ==
+              'Pepeunit: replace my Ethereum deposit wallet ${previous.toLowerCase()} for this account.';
     return lines.length == 8 &&
-        lines[0] ==
-            'Pepeunit: permanently link my Ethereum wallet to this account for deposits.' &&
+        matchesAction &&
         lines[1].toLowerCase() == 'instance: ${domain.toLowerCase()}' &&
         lines[2] == 'Account: $user' &&
         lines[3] == 'Account key hash: $hash' &&

@@ -87,6 +87,13 @@ class _Instance {
         return json({'ok': true});
       case '/api/v1/instance/storage':
         return json({'postgres': database, 'clickhouse': database});
+      case '/api/v1/instance/resources/public':
+        return json({
+          'range_start': '2026-10-08T08:00:00Z',
+          'range_end': '2026-10-09T08:00:00Z',
+          'instance_load': [],
+          'device_activity': [],
+        });
       case '/api/v1/instance/traffic':
         return json({
           'period_start': '2026-10-01T00:00:00Z',
@@ -270,6 +277,19 @@ void main() {
         );
         expect(find.text(ru ? 'Итог Q' : 'Final Q'), findsOneWidget);
         expect(find.text(ru ? 'Предел' : 'Limit'), findsOneWidget);
+        expect(
+          find.text(ru ? 'Подтверждённая нагрузка' : 'Confirmed throughput'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(ru ? 'Этапы калибровки' : 'Calibration stages'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(ru ? 'Обработка сообщений' : 'Message processing'),
+          findsOneWidget,
+        );
+        expect(find.text('MQTT'), findsOneWidget);
         expect(find.textContaining('EMQX · 30024 PUBLISH/'), findsOneWidget);
         expect(find.textContaining('EMQX · 31702.4 PUBLISH/'), findsOneWidget);
         expect(find.textContaining('27995 PUBLISH/'), findsNothing);
@@ -306,6 +326,7 @@ void main() {
         );
         await _tap(tester, find.text(ru ? 'Итог Q' : 'Final Q'));
         expect(find.textContaining('EMQX · 30024 PUBLISH/'), findsNWidgets(2));
+        expect(find.text('MQTT'), findsNWidgets(2));
         expect(
           find.textContaining(
             ru ? 'Окно этапа · до 128' : 'Stage window · up to 128',
@@ -569,18 +590,23 @@ void main() {
     },
   );
 
-  testWidgets('calibration follows settings and opens from the saved limits', (
+  testWidgets('calibration follows billing and opens from the saved limits', (
     tester,
   ) async {
     final instance = _Instance();
     await _open(tester, instance.model(), 'resource-limits');
     final settings = find.byKey(const ValueKey('instance-section-settings'));
+    final billing = find.byKey(const ValueKey('instance-section-billing'));
     final calibration = find.byKey(
       const ValueKey('instance-section-calibration'),
     );
     expect(
-      tester.getTopLeft(calibration).dy,
+      tester.getTopLeft(billing).dy,
       greaterThan(tester.getTopLeft(settings).dy),
+    );
+    expect(
+      tester.getTopLeft(calibration).dy,
+      greaterThan(tester.getTopLeft(billing).dy),
     );
     await _tap(tester, find.text('Open calibration'));
     expect(find.byType(CalibrationCommand), findsOneWidget);
@@ -677,7 +703,7 @@ void main() {
   );
 
   for (final (width, language) in [(380.0, 'en'), (1320.0, 'ru')]) {
-    testWidgets('dashboard limits retain settings navigation at $width', (
+    testWidgets('dashboard limits open a separate billing section at $width', (
       tester,
     ) async {
       final instance = _Instance();
@@ -691,37 +717,88 @@ void main() {
         tester,
         find.text(language == 'ru' ? 'Настроить лимиты' : 'Edit limits'),
       );
-      final billing = find.byKey(
-        const ValueKey('instance-setting-resource-limits'),
-      );
-      expect(tester.widget<CatalogButton>(billing).selected, isTrue);
-      expect(
-        tester.widget<CatalogButton>(billing).label,
-        language == 'ru' ? 'Лимиты и монетизация' : 'Limits and billing',
-      );
+      final sections = find.byKey(const ValueKey('instance-sections'));
+      final label = language == 'ru'
+          ? 'Лимиты и монетизация'
+          : 'Limits and billing';
+      final billing = find.byKey(const ValueKey('instance-section-billing'));
+      final mqtt = find.byKey(const ValueKey('instance-setting-mqtt'));
+      expect(mqtt, findsNothing);
       expect(find.byType(OwnerBilling), findsOneWidget);
       expect(find.byType(OwnerAnnouncements), findsNothing);
       expect(find.byType(CalibrationCommand), findsNothing);
       if (width < 500) {
         expect(
-          find.descendant(
-            of: find.byKey(const ValueKey('instance-sections')),
-            matching: find.text('Settings'),
-          ),
+          find.descendant(of: sections, matching: find.text(label)),
           findsOneWidget,
         );
+        await _tap(tester, sections);
+        await _tap(tester, find.widgetWithText(MenuItemButton, 'Settings'));
       } else {
         expect(
-          find.byKey(const ValueKey('instance-section-settings')),
+          find.descendant(of: billing, matching: find.text(label)),
           findsOneWidget,
         );
+        await _tap(
+          tester,
+          find.byKey(const ValueKey('instance-section-settings')),
+        );
       }
-      final other = find.byKey(const ValueKey('instance-setting-mqtt'));
-      await _tap(tester, other);
-      expect(tester.widget<CatalogButton>(billing).selected, isFalse);
-      await _tap(tester, billing);
-      expect(tester.widget<CatalogButton>(billing).selected, isTrue);
+      expect(find.byType(OwnerBilling), findsNothing);
+      expect(
+        find.byKey(const ValueKey('instance-setting-resource-limits')),
+        findsNothing,
+      );
+      await _tap(tester, mqtt);
+      if (width < 500) {
+        await _tap(tester, sections);
+        await _tap(tester, find.widgetWithText(MenuItemButton, label));
+      } else {
+        await _tap(tester, billing);
+      }
       expect(find.byType(OwnerBilling), findsOneWidget);
+      expect(mqtt, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('overview keeps exact prices behind compact rates at $width', (
+      tester,
+    ) async {
+      final model = _Instance().model(role: 'User', language: language);
+      final ru = language == 'ru';
+      model.portraits[_url] = portraitFromJson({
+        'version': '1.7.0',
+        'feature_flags': {billingFlag: true},
+        'settings': {
+          'billing_message_price_wei': '12345678900',
+          'billing_storage_price_wei': '3.5',
+          'billing_daily_bonus_wei': '100000000000',
+        },
+      }, url: _url);
+      await _open(tester, model, 'overview', width: width);
+      expect(
+        find.text(
+          ru
+              ? '3 600 сообщений · ≈ 12.346 Gwei'
+              : '3,600 messages · ≈ 12.346 Gwei',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          ru
+              ? '1 ГБ за час · 0.0000000035 Gwei'
+              : '1 GB for 1 hour · 0.0000000035 Gwei',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(ru ? 'Бонус в день · 100 Gwei' : 'Daily bonus · 100 Gwei'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('0.0000001 ETH'), findsOneWidget);
+      expect(find.byTooltip('0.0000000123456789 ETH'), findsOneWidget);
+      expect(find.byTooltip('0.0000000000000000035 ETH'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -828,6 +905,10 @@ void main() {
     );
     await _open(tester, model, 'ops');
     expect(find.byType(CalibrationCommand), findsNothing);
+    expect(
+      find.byKey(const ValueKey('instance-section-billing')),
+      findsOneWidget,
+    );
     expect(find.text('Poll neighbors'), findsNothing);
     expect(
       find.byKey(const ValueKey('instance-section-calibration')),
@@ -865,6 +946,10 @@ void main() {
         expect(find.byType(CalibrationCommand), findsNothing);
         expect(
           find.byKey(const ValueKey('instance-section-announcements')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('instance-section-billing')),
           findsNothing,
         );
         expect(

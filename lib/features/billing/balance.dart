@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
 import '../../billing/account.dart';
-import '../../billing/amounts.dart';
 import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
@@ -10,6 +9,9 @@ import '../workspace/workspace_page.dart';
 import '../workspace/workspace_switch.dart';
 import 'controls.dart';
 import 'history.dart';
+import 'metrics.dart';
+import 'spending_chart.dart';
+import 'user_calculator.dart';
 import 'wallet.dart';
 
 class BalancePanel extends StatefulWidget {
@@ -34,9 +36,13 @@ class _BalancePanelState extends State<BalancePanel> {
     });
   }
 
-  Future<void> _request({bool save = false}) async {
+  Future<void> _request({bool save = false, bool refresh = false}) async {
     if (_busy) return;
     final model = AppScope.of(context);
+    final target = model.target;
+    final user = target?.userUuid;
+    bool active() =>
+        mounted && identical(model.target, target) && target?.userUuid == user;
     setState(() {
       _busy = true;
       _error = null;
@@ -46,15 +52,16 @@ class _BalancePanelState extends State<BalancePanel> {
       final result = save
           ? await model.updateBilling(bonusOnly: _bonusOnly, limit: _limit!)
           : await model.billingAccount();
-      if (!mounted) return;
+      if (!active()) return;
       setState(() {
         _account = result;
         _bonusOnly = result.bonusOnly;
         _limit = result.limit;
         _saved = save;
       });
+      if (refresh && result.enabled) await model.refreshBillingRates();
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (active()) setState(() => _error = '$error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -72,12 +79,17 @@ class _BalancePanelState extends State<BalancePanel> {
         account != null &&
         _limit != null &&
         (_limit != account.limit || _bonusOnly != account.bonusOnly);
-    String amount(BigInt wei) => CurrencyUnit.eth.amount(wei);
-    final maximum = amount(_limit ?? BigInt.zero);
+    final maximum = model.vault.billingUnit.amount(_limit ?? BigInt.zero);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
+        if (account != null && (enabled || account.address != null))
+          WalletPanel(
+            key: ObjectKey(account),
+            account: account,
+            enabled: enabled && !_busy,
+          ),
         DetailSection(
           title: t('Баланс', 'Balance'),
           child: Column(
@@ -107,57 +119,45 @@ class _BalancePanelState extends State<BalancePanel> {
                           ),
                     tone: WorkspaceStatusTone.warning,
                   ),
-                BillingLine(
-                  t('Бонусный баланс', 'Bonus balance'),
-                  amount(account.bonus),
-                ),
-                BillingLine(
-                  t('Основной баланс', 'Main balance'),
-                  CurrencyUnit.eth.amount(account.main),
+                BillingGrid(
+                  minWidth: 205,
+                  children: [
+                    if (enabled)
+                      BillingMetric.amount(
+                        label: t(
+                          'Доступно до 00:00 UTC',
+                          'Available until 00:00 UTC',
+                        ),
+                        icon: Icons.account_balance_wallet_outlined,
+                        color: availableColor,
+                        wei: account.available,
+                      ),
+                    BillingMetric.amount(
+                      label: t('Бонусный баланс', 'Bonus balance'),
+                      icon: Icons.redeem_outlined,
+                      color: bonusColor,
+                      wei: account.bonus,
+                    ),
+                    BillingMetric.amount(
+                      label: t('Основной баланс', 'Main balance'),
+                      icon: Icons.account_balance_outlined,
+                      color: mainBalanceColor,
+                      wei: account.main,
+                    ),
+                  ],
                 ),
                 if (enabled) ...[
-                  BillingLine(
-                    t('Потрачено сегодня', 'Spent today'),
-                    amount(account.spent),
-                  ),
-                  BillingLine(
-                    t('Остаток лимита', 'Remaining limit'),
-                    amount(account.remaining),
-                  ),
-                  BillingLine(
-                    t('Доступно до 00:00 UTC', 'Available until 00:00 UTC'),
-                    amount(account.available),
-                  ),
-                  const Divider(height: 1),
-                  BillingLine(
+                  const SizedBox(height: 2),
+                  _DailyLimit(account),
+                  const Divider(height: 1, color: workspaceBorder),
+                  BillingLine.amount(
                     t(
-                      'Каждый день в 00:00 UTC пополняем бонусы до',
-                      'Daily bonus top-up at 00:00 UTC to',
+                      'Бонусы в 00:00 UTC пополняются до',
+                      'Daily top-up at 00:00 UTC to',
                     ),
-                    amount(account.dailyBonus),
+                    account.dailyBonus,
                   ),
-                  if (portrait?.messagePrice case final rate?)
-                    BillingLine(
-                      t('3 600 локальных сообщений', '3,600 local messages'),
-                      rate.amount,
-                    ),
-                  if (portrait?.storagePrice case final rate?)
-                    BillingLine(
-                      t('1 ГБ хранения за час', '1 GB of storage per hour'),
-                      rate.amount,
-                    ),
-                  Text(
-                    t(
-                      'Ставки последнего завершённого часа. Между инстансами каждое сообщение учитывается дважды.',
-                      'Rates for the last completed hour. Messages between instances count twice.',
-                    ),
-                    style: const TextStyle(color: workspaceSecondary),
-                  ),
-                ] else if (account.address case final wallet?)
-                  BillingLine(
-                    t('Привязанный кошелёк', 'Linked wallet'),
-                    wallet,
-                  ),
+                ],
               ],
               if (_error != null) BillingFeedback(failure: _error),
               Align(
@@ -165,14 +165,20 @@ class _BalancePanelState extends State<BalancePanel> {
                 child: CatalogButton(
                   label: t('Обновить', 'Refresh'),
                   icon: Icons.refresh,
-                  onPressed: _busy ? null : () => _request(),
+                  onPressed: _busy ? null : () => _request(refresh: true),
                 ),
               ),
             ],
           ),
         ),
         if (account != null) ...[
+          SpendingChart(key: ValueKey(('chart', account))),
           if (enabled) ...[
+            UserCalculator(
+              account: account,
+              messages: portrait?.messagePrice,
+              storage: portrait?.storagePrice,
+            ),
             DetailSection(
               title: t('Расход за сутки UTC', 'Daily spending · UTC'),
               child: Column(
@@ -245,14 +251,55 @@ class _BalancePanelState extends State<BalancePanel> {
                 ],
               ),
             ),
-            WalletPanel(
-              key: ObjectKey(account),
-              account: account,
-              onBound: () => _request(),
-            ),
           ],
           BillingHistory(key: ValueKey(('history', account))),
         ],
+      ],
+    );
+  }
+}
+
+class _DailyLimit extends StatelessWidget {
+  const _DailyLimit(this.account);
+  final BillingAccount account;
+
+  @override
+  Widget build(BuildContext context) {
+    final language = AppScope.of(context).vault.language;
+    String t(String ru, String en) => localized(language, ru, en);
+    final used = account.spent == BigInt.zero
+        ? 0.0
+        : account.limit == BigInt.zero
+        ? 1.0
+        : (account.spent / account.limit).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        BillingLine.amount(t('Суточный лимит', 'Daily limit'), account.limit),
+        LinearProgressIndicator(
+          value: used,
+          minHeight: 8,
+          borderRadius: BorderRadius.circular(4),
+          color: spendingColor,
+          backgroundColor: workspaceBorder,
+          semanticsLabel: t('Потрачено за сутки', 'Daily limit used'),
+        ),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          runSpacing: 6,
+          spacing: 12,
+          children: [
+            BillingLine.amount(
+              t('Потрачено сегодня', 'Spent today'),
+              account.spent,
+            ),
+            BillingLine.amount(
+              t('Остаток лимита', 'Remaining limit'),
+              account.remaining,
+            ),
+          ],
+        ),
       ],
     );
   }

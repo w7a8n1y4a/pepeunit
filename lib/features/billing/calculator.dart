@@ -7,7 +7,9 @@ import '../../locale/languages.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'controls.dart';
+import 'metrics.dart';
 import 'rate_formula.dart';
+import 'scenario.dart';
 
 class BillingCalculator extends StatefulWidget {
   const BillingCalculator({
@@ -39,20 +41,6 @@ class _BillingCalculatorState extends State<BillingCalculator> {
   void didUpdateWidget(BillingCalculator oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.preview, widget.preview)) _replays.clear();
-  }
-
-  final _scenario = {
-    'local': TextEditingController(text: '3600'),
-    'external': TextEditingController(text: '0'),
-    'mib': TextEditingController(text: '0'),
-  };
-
-  @override
-  void dispose() {
-    for (final controller in _scenario.values) {
-      controller.dispose();
-    }
-    super.dispose();
   }
 
   @override
@@ -91,11 +79,11 @@ class _BillingCalculatorState extends State<BillingCalculator> {
         ? current.rates(scaledMultiplier(before.multiplier))
         : null;
     final right = next.rates(scaledMultiplier(after.multiplier));
-    (String, String, String) rate(
+    (String, Widget, Widget) rate(
       String label,
-      String Function(BillingRates) format,
-    ) => (label, left == null ? '—' : format(left), format(right));
-    Widget table(List<(String, String, String)> rows) => _ComparisonTable(
+      Widget Function(BillingRates) format,
+    ) => (label, left == null ? const Text('—') : format(left), format(right));
+    Widget table(List<(String, Widget, Widget)> rows) => _ComparisonTable(
       headers: (
         t('Показатель', 'Metric'),
         widget.active ? t('Сейчас', 'Now') : t('Сохранено', 'Saved'),
@@ -104,35 +92,6 @@ class _BillingCalculatorState extends State<BillingCalculator> {
       compare: changed,
       rows: rows,
     );
-
-    final local = parseDecimal(_scenario['local']!.text, 0);
-    final external = parseDecimal(_scenario['external']!.text, 0);
-    final bytes = SizeUnit.mib.parse(_scenario['mib']!.text);
-    final usage = local == null || external == null || bytes == null
-        ? null
-        : BillingUsage.scenario(local: local, external: external, bytes: bytes);
-    Widget input(String key, String label, BigInt? value) => BillingField(
-      label,
-      _scenario[key]!,
-      key: ValueKey('scenario-$key'),
-      numeric: true,
-      onChanged: (_) => setState(() {}),
-      error: value != null
-          ? null
-          : key == 'mib'
-          ? t('Укажите объём от нуля', 'Enter a nonnegative size')
-          : t(
-              'Укажите целое число от нуля',
-              'Enter a nonnegative whole number',
-            ),
-    );
-    String amount(BigInt wei) => CurrencyUnit.eth.amount(wei);
-    String excess(BillingRates r) {
-      final value = r.dailyExcess(usage!);
-      return value == BigInt.zero
-          ? t('Бонусов хватит', 'Covered by bonus')
-          : amount(value);
-    }
 
     return DetailSection(
       title: title,
@@ -148,85 +107,74 @@ class _BillingCalculatorState extends State<BillingCalculator> {
               ),
               style: const TextStyle(color: workspaceSecondary),
             ),
-          Text(
-            t(
-              'Один пользователь за час. Сложите входящие и исходящие сообщения.',
-              'One user over one hour. Count both incoming and outgoing messages.',
-            ),
+          BillingScenario(
+            rates: right,
+            bonus: next.bonus,
+            description: changed
+                ? t(
+                    'Ставки рассчитаны по новым параметрам при постоянной нагрузке, без учёта личных лимитов. Изменения ещё не сохранены.',
+                    'Rates use the proposed settings at constant load and exclude personal limits. Changes have not been saved.',
+                  )
+                : t(
+                    'Прогноз при постоянной нагрузке, без учёта личных лимитов. Расчёт не меняет настройки.',
+                    'Assumes constant load and excludes personal limits. This estimate does not change settings.',
+                  ),
+            load: after,
+            measured: preview.samples.isNotEmpty,
+            comparison: !changed
+                ? null
+                : (usage) => table([
+                    (
+                      t('Нагрузка и множитель K', 'Load and multiplier K'),
+                      Text(
+                        loadSummary(
+                          before,
+                          preview.samples.isNotEmpty,
+                          language,
+                        ),
+                      ),
+                      Text(
+                        loadSummary(
+                          after,
+                          preview.samples.isNotEmpty,
+                          language,
+                        ),
+                      ),
+                    ),
+                    rate(
+                      t('Итого за час', 'Hourly total'),
+                      (r) => BillingAmount(r.hourlyCost(usage)),
+                    ),
+                    rate(
+                      t('За 24 таких часа', 'For 24 identical hours'),
+                      (r) => BillingAmount(r.dailyCost(usage)),
+                    ),
+                    rate(
+                      t('Сверх бонуса за сутки', 'Beyond the daily bonus'),
+                      (r) => r.dailyExcess(usage) == BigInt.zero
+                          ? Text(t('Бонусов хватит', 'Covered by bonus'))
+                          : BillingAmount(r.dailyExcess(usage)),
+                    ),
+                  ]),
+            comparedCosts: !changed
+                ? null
+                : (usage) => table([
+                    rate(
+                      t('Сообщения за час', 'Messages per hour'),
+                      (r) => BillingAmount.rate(r.messagesCost(usage.messages)),
+                    ),
+                    rate(
+                      t('Хранение за час', 'Storage per hour'),
+                      (r) => BillingAmount.rate(r.storageCost(usage.bytes)),
+                    ),
+                    rate(
+                      t('Бонус на сутки', 'Daily bonus'),
+                      (r) => BillingAmount(r.plan.bonus),
+                    ),
+                  ]),
           ),
-          BillingGrid(
-            minWidth: 190,
-            children: [
-              input('local', t('Локальные сообщения', 'Local messages'), local),
-              input(
-                'external',
-                t('Между инстансами ×2', 'Between instances ×2'),
-                external,
-              ),
-              input(
-                'mib',
-                t('Хранение на конец часа, МиБ', 'Storage at hour end, MiB'),
-                bytes,
-              ),
-            ],
-          ),
-          if (usage != null) ...[
-            const Divider(height: 1, color: workspaceBorder),
-            table([
-              (
-                t('Нагрузка и множитель K', 'Load and multiplier K'),
-                loadSummary(before, preview.samples.isNotEmpty, language),
-                loadSummary(after, preview.samples.isNotEmpty, language),
-              ),
-              rate(
-                t('Итого за час', 'Hourly total'),
-                (r) => amount(r.hourlyCost(usage)),
-              ),
-              rate(
-                t('За 24 таких часа', 'For 24 identical hours'),
-                (r) => amount(r.dailyCost(usage)),
-              ),
-              rate(
-                t('Сверх бонуса за сутки', 'Beyond the daily bonus'),
-                excess,
-              ),
-            ]),
-            Text(
-              t(
-                'Прогноз при постоянной нагрузке, без учёта личных лимитов. Расчёт не меняет настройки.',
-                'Assumes constant load and excludes personal limits. This example does not change settings.',
-              ),
-              style: const TextStyle(color: workspaceSecondary),
-            ),
-            _Details(
-              title: t('Как получилась сумма', 'Cost breakdown'),
-              content: () => [
-                RateFormula(
-                  load: after,
-                  measured: preview.samples.isNotEmpty,
-                  plan: next,
-                  local: local!,
-                  external: external!,
-                  usage: usage,
-                ),
-                table([
-                  rate(
-                    t('Сообщения за час', 'Messages per hour'),
-                    (r) => r.messagesCost(usage.messages).estimate,
-                  ),
-                  rate(
-                    t('Хранение за час', 'Storage per hour'),
-                    (r) => r.storageCost(usage.bytes).estimate,
-                  ),
-                  rate(
-                    t('Бонус на сутки', 'Daily bonus'),
-                    (r) => amount(r.plan.bonus),
-                  ),
-                ]),
-              ],
-            ),
-          ],
-          _Details(
+          CalculationDetails(
+            icon: Icons.redeem_outlined,
             title: t('На что хватит бонуса', 'What the bonus covers'),
             content: () => [
               Text(
@@ -239,19 +187,20 @@ class _BillingCalculatorState extends State<BillingCalculator> {
               table([
                 rate(
                   t('Только сообщения, шт/с', 'Messages only, per second'),
-                  (r) => r.coveredMessagesPerSecond(),
+                  (r) => Text(r.coveredMessagesPerSecond()),
                 ),
                 rate(
                   t('Только хранение, МиБ', 'Storage only, MiB'),
-                  (r) => SizeUnit.mib.format(r.coveredBytes),
+                  (r) => Text(SizeUnit.mib.format(r.coveredBytes)),
                 ),
                 rate(
                   t(
                     'Поровну, сообщений/с + МиБ',
                     'Even split, messages/s + MiB',
                   ),
-                  (r) =>
-                      '${r.coveredMessagesPerSecond(half: true)} + ${SizeUnit.mib.format(r.coveredBytes ~/ BigInt.two)}',
+                  (r) => Text(
+                    '${r.coveredMessagesPerSecond(half: true)} + ${SizeUnit.mib.format(r.coveredBytes ~/ BigInt.two)}',
+                  ),
                 ),
               ]),
               if (preview.hours.isEmpty)
@@ -277,12 +226,12 @@ class _BillingCalculatorState extends State<BillingCalculator> {
                     ),
                     (r) {
                       final totals = _replay(r.plan);
-                      return '${totals.covered} / ${totals.users}';
+                      return Text('${totals.covered} / ${totals.users}');
                     },
                   ),
                   rate(
                     t('Всего сверх бонусов', 'Total beyond bonuses'),
-                    (r) => amount(_replay(r.plan).excess),
+                    (r) => BillingAmount(_replay(r.plan).excess),
                   ),
                 ]),
               ],
@@ -294,29 +243,6 @@ class _BillingCalculatorState extends State<BillingCalculator> {
   }
 }
 
-class _Details extends StatelessWidget {
-  const _Details({required this.title, required this.content});
-  final String title;
-  final List<Widget> Function() content;
-  @override
-  Widget build(BuildContext context) => ExpansionTile(
-    key: ValueKey(title),
-    tilePadding: EdgeInsets.zero,
-    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-    title: Text(title),
-    children: [
-      Builder(
-        builder: (_) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 10,
-          children: content(),
-        ),
-      ),
-      const SizedBox(height: 12),
-    ],
-  );
-}
-
 class _ComparisonTable extends StatelessWidget {
   const _ComparisonTable({
     required this.headers,
@@ -324,36 +250,39 @@ class _ComparisonTable extends StatelessWidget {
     required this.compare,
   });
   final (String, String, String) headers;
-  final List<(String, String, String)> rows;
+  final List<(String, Widget, Widget)> rows;
   final bool compare;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      Widget cell(String text, {bool heading = false}) => Padding(
+      Widget cell(Widget child, {Color? color}) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-        child: Text(
-          text,
-          style: TextStyle(color: heading ? workspaceSecondary : null),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: color),
+          child: child,
         ),
       );
+      Widget heading(String text) =>
+          cell(Text(text), color: workspaceSecondary);
       if (!compare) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 10,
           children: [
-            for (final (label, value, _) in rows) BillingLine(label, value),
+            for (final (label, value, _) in rows)
+              BillingLine.custom(label, value),
           ],
         );
       }
-      if (box.maxWidth < 440) {
+      if (box.maxWidth < 480 * workspaceLabelScale(context)) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: [
             Row(
               children: [
-                Expanded(child: cell(headers.$2, heading: true)),
-                Expanded(child: cell(headers.$3, heading: true)),
+                Expanded(child: heading(headers.$2)),
+                Expanded(child: heading(headers.$3)),
               ],
             ),
             for (final (name, now, after) in rows) ...[
@@ -361,8 +290,8 @@ class _ComparisonTable extends StatelessWidget {
               Text(name, style: const TextStyle(color: workspaceSecondary)),
               Row(
                 children: [
-                  Expanded(child: Text(now)),
-                  Expanded(child: Text(after)),
+                  Expanded(child: cell(now)),
+                  Expanded(child: cell(after, color: bonusColor)),
                 ],
               ),
             ],
@@ -375,11 +304,19 @@ class _ComparisonTable extends StatelessWidget {
           horizontalInside: BorderSide(color: workspaceBorder),
         ),
         children: [
-          for (final row in [headers, ...rows])
+          TableRow(
+            children: [
+              heading(headers.$1),
+              heading(headers.$2),
+              heading(headers.$3),
+            ],
+          ),
+          for (final (name, now, after) in rows)
             TableRow(
               children: [
-                for (final value in [row.$1, row.$2, row.$3])
-                  cell(value, heading: row == headers),
+                cell(Text(name)),
+                cell(now),
+                cell(after, color: bonusColor),
               ],
             ),
         ],

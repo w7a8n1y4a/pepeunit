@@ -61,24 +61,6 @@ class WorkspaceFullscreen extends InheritedWidget {
       active != oldWidget.active;
 }
 
-class WorkspaceScrollTargets extends InheritedWidget {
-  const WorkspaceScrollTargets(this._routes, {required super.child, super.key});
-
-  final Map<ScrollController, ModalRoute<dynamic>?> _routes;
-
-  static WorkspaceScrollTargets? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<WorkspaceScrollTargets>();
-
-  void register(ScrollController controller, ModalRoute<dynamic>? route) =>
-      _routes[controller] = route;
-
-  void unregister(ScrollController controller) => _routes.remove(controller);
-
-  @override
-  bool updateShouldNotify(WorkspaceScrollTargets oldWidget) =>
-      !identical(_routes, oldWidget._routes);
-}
-
 class WorkspaceShell extends StatefulWidget {
   const WorkspaceShell({
     required this.router,

@@ -4,6 +4,11 @@ import '../billing/amounts.dart';
 import '../federation/directory.dart' show federationImage;
 import 'instance.dart';
 
+PublishedRate? publishedDailyBonus(Object? value) =>
+    value is String && RegExp(r'^(0|[1-9][0-9]{0,77})$').hasMatch(value)
+    ? PublishedRate.parse(value)
+    : null;
+
 class InstancePortrait {
   const InstancePortrait({
     required this.url,
@@ -23,6 +28,7 @@ class InstancePortrait {
     this.registration,
     this.messagePrice,
     this.storagePrice,
+    this.dailyBonus,
     this.users,
     this.units,
     this.repos,
@@ -65,6 +71,7 @@ class InstancePortrait {
   final bool? registration;
   final PublishedRate? messagePrice;
   final PublishedRate? storagePrice;
+  final PublishedRate? dailyBonus;
   final int? users;
   final int? units;
   final int? repos;
@@ -107,6 +114,8 @@ class InstancePortrait {
     bool? telegram,
     bool? federation,
     bool? billing,
+    InstancePortrait? ratesFrom,
+    PublishedRate? dailyBonus,
     bool? registration,
     String? email,
     String? telegramContact,
@@ -136,8 +145,11 @@ class InstancePortrait {
       isBillingInitialized:
           isBillingInitialized || this.billing == true || billing == true,
       registration: registration ?? this.registration,
-      messagePrice: billing == false ? null : messagePrice,
-      storagePrice: billing == false ? null : storagePrice,
+      messagePrice: billing == false ? null : (ratesFrom ?? this).messagePrice,
+      storagePrice: billing == false ? null : (ratesFrom ?? this).storagePrice,
+      dailyBonus: (billing ?? this.billing) == true
+          ? dailyBonus ?? (ratesFrom ?? this).dailyBonus
+          : null,
       users: users,
       units: units,
       repos: repos,
@@ -187,6 +199,9 @@ class InstancePortrait {
       telegram: settings['pu_ff_telegram_bot_enable'] as bool? ?? telegram,
       federation: settings['pu_ff_federation_enable'] as bool? ?? federation,
       billing: settings['pu_ff_billing_enable'] as bool?,
+      dailyBonus: publishedDailyBonus(
+        settings['pu_billing_daily_bonus_credits'],
+      ),
       registration: settings['pu_ff_registration_enable'] as bool?,
       email: settings['pu_instance_owner_email'] as String? ?? email,
       telegramContact:
@@ -289,6 +304,9 @@ InstancePortrait portraitFromJson(
     registration: flags['pu_ff_registration_enable'] as bool?,
     messagePrice: PublishedRate.parse(settings['billing_message_price_wei']),
     storagePrice: PublishedRate.parse(settings['billing_storage_price_wei']),
+    dailyBonus: flags['pu_ff_billing_enable'] == true
+        ? publishedDailyBonus(settings['billing_daily_bonus_wei'])
+        : null,
     users: _int(metrics['user_count']),
     units: _int(metrics['unit_count']),
     repos: _int(metrics['repo_count']),

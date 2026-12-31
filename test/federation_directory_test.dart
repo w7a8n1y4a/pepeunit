@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/billing/amounts.dart';
 import 'package:pepeunit_client/features/federation/federation_directory.dart';
 import 'package:pepeunit_client/features/federation/peer_page.dart';
 import 'package:pepeunit_client/features/federation/peer_search.dart';
@@ -82,6 +83,107 @@ Future<void> _loadFont() async {
 }
 
 void main() {
+  for (final (language, messages, storage, bonus) in [
+    ('ru', '3 600 сообщений', '1 ГБ за час', 'Бонус в день'),
+    ('en', '3,600 messages', '1 GB for 1 hour', 'Daily bonus'),
+  ]) {
+    testWidgets(
+      'compact prices retain precise sorting and ETH tooltips in $language',
+      (tester) async {
+        await _loadFont();
+        final fixture = FederationFixture();
+        PeerHead paid(
+          String id,
+          String messages,
+          String storage,
+          String? bonus,
+        ) {
+          final url = 'https://$id.example';
+          return PeerHead(
+            uuid: id,
+            url: url,
+            trust: 'Trust',
+            portrait: InstancePortrait(
+              url: url,
+              billing: true,
+              messagePrice: PublishedRate.parse(messages),
+              storagePrice: PublishedRate.parse(storage),
+              dailyBonus: PublishedRate.parse(bonus),
+            ),
+          );
+        }
+
+        fixture.model.vault.language = language;
+        fixture.model.federationPeers = [
+          paid('a', '1234567891', '0.0000002', '0'),
+          paid('z', '1234567890', '0.0000003', '200000000000'),
+          paid('old', '2000000000', '12000000000', null),
+        ];
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.binding.setSurfaceSize(const Size(1440, 900));
+        await tester.pumpWidget(
+          AppScope(
+            model: fixture.model,
+            child: MaterialApp(
+              theme: ThemeData(fontFamily: 'OpenGost Type B'),
+              home: const Scaffold(
+                body: SingleChildScrollView(child: FederationDirectory()),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.click(_key('network-column:messages'));
+        _expectOrder(tester, ['peer:z', 'peer:a']);
+        for (final width in [1440.0, 1170.0, 620.0, 320.0]) {
+          await tester.binding.setSurfaceSize(Size(width, 900));
+          await tester.pumpAndSettle();
+          if (width > 1000) {
+            for (final header in [messages, storage, bonus]) {
+              final text = tester.renderObject<RenderParagraph>(
+                find.text(header),
+              );
+              expect(text.didExceedMaxLines, isFalse, reason: header);
+            }
+          } else {
+            expect(find.text(messages), findsNWidgets(3));
+            expect(find.text(storage), findsNWidgets(3));
+            expect(find.text(bonus), findsNWidgets(2));
+            expect(_key('network-horizontal-scrollbar'), findsNothing);
+          }
+          expect(find.textContaining('≈ 1.2346 Gwei'), findsNWidgets(2));
+          expect(find.text('2e-16 Gwei'), findsOneWidget);
+          expect(find.text('200 Gwei'), findsOneWidget);
+          expect(find.text('0 Gwei'), findsOneWidget);
+          expect(find.byTooltip('0.0000002 ETH'), findsOneWidget);
+          expect(find.byTooltip('0.00000000123456789 ETH'), findsOneWidget);
+          expect(
+            find.byTooltip('0.0000000000000000000000002 ETH'),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        }
+        await fixture.model.setBillingUnit(CurrencyUnit.eth);
+        await tester.pumpAndSettle();
+        expect(find.text('0.0000002 ETH'), findsOneWidget);
+        expect(find.text('2e-25 ETH'), findsOneWidget);
+        final amounts = find.text('≈ 0.0000000012346 ETH');
+        expect(amounts, findsNWidgets(2));
+        for (final text in tester.renderObjectList<RenderParagraph>(amounts)) {
+          expect(text.didExceedMaxLines, isFalse);
+        }
+        await tester.binding.setSurfaceSize(const Size(1440, 900));
+        await tester.pumpAndSettle();
+        await tester.click(_key('network-column:storage'));
+        _expectOrder(tester, ['peer:a', 'peer:z']);
+        await tester.click(_key('network-column:bonus'));
+        _expectOrder(tester, ['peer:z', 'peer:a', 'peer:old']);
+        await tester.click(_key('network-column:bonus'));
+        _expectOrder(tester, ['peer:a', 'peer:z', 'peer:old']);
+      },
+    );
+  }
+
   testWidgets(
     'instance search matches the favorite and peers by partial and displayed hashes',
     (tester) async {

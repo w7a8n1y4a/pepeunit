@@ -8,6 +8,7 @@ import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../locale/time_zones.dart';
+import '../billing/wallet.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/statistics_strip.dart';
 import '../workspace/workspace_page.dart';
@@ -30,10 +31,14 @@ typedef _Counts = ({int? units, int? repos, int? links});
 
 class _ProfileOverviewState extends State<ProfileOverview> {
   Future<_Counts>? _counts;
+  Future<String?>? _wallet;
 
   void _refresh() {
     AppScope.of(context).syncDashboardTotal(refresh: true);
-    setState(() => _counts = null);
+    setState(() {
+      _counts = null;
+      _wallet = null;
+    });
   }
 
   // One unavailable endpoint should not hide the other figures.
@@ -78,7 +83,16 @@ class _ProfileOverviewState extends State<ProfileOverview> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        _IdentitySummary(widget.publicKeyHash, widget.downloadKey),
+        _IdentitySummary(
+          widget.publicKeyHash,
+          widget.downloadKey,
+          online && model.balanceVisible
+              ? _wallet ??= _read<String?>(
+                  () async => (await model.billingAccount()).address,
+                )
+              : null,
+          host,
+        ),
         Row(
           spacing: 8,
           children: [
@@ -192,7 +206,10 @@ class _ProfileOverviewState extends State<ProfileOverview> {
 }
 
 class _IdentitySummary extends StatelessWidget {
-  const _IdentitySummary(this.hash, this.downloadKey);
+  const _IdentitySummary(this.hash, this.downloadKey, this.wallet, this.host);
+
+  final Future<String?>? wallet;
+  final String? host;
 
   final String? hash;
   final Widget downloadKey;
@@ -306,6 +323,24 @@ class _IdentitySummary extends StatelessWidget {
                   ],
                 ),
               ],
+              if (wallet != null)
+                FutureBuilder<String?>(
+                  future: wallet,
+                  builder: (_, state) {
+                    final address = state.data;
+                    if (state.connectionState != ConnectionState.done ||
+                        address == null) {
+                      return const SizedBox.shrink();
+                    }
+                    return WalletAddress(
+                      address: address,
+                      label: t(
+                        'Кошелёк Ethereum · $host',
+                        'Ethereum wallet · $host',
+                      ),
+                    );
+                  },
+                ),
               if (!inline)
                 Align(
                   alignment: AlignmentDirectional.centerStart,

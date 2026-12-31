@@ -19,7 +19,6 @@ import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../navigation/back.dart';
 import '../billing/owner_actions.dart';
-import '../workspace/app_shell.dart';
 import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
@@ -55,7 +54,6 @@ class _InstancePageState extends State<InstancePage> {
   final _contentScroll = ScrollController(keepScrollOffset: false);
   final _sideScroll = ScrollController(keepScrollOffset: false);
   final _dashboardRegion = GlobalKey();
-  WorkspaceScrollTargets? _scrollTargets;
   String? _portraitFailure;
   int _portraitRevision = 0;
   String? _pending;
@@ -87,12 +85,6 @@ class _InstancePageState extends State<InstancePage> {
       _overviewSession = session;
       _overviewResources = null;
     }
-    final targets = WorkspaceScrollTargets.maybeOf(context);
-    if (!identical(targets, _scrollTargets)) {
-      _scrollTargets?.unregister(_contentScroll);
-      _scrollTargets = targets;
-    }
-    targets?.register(_contentScroll, ModalRoute.of(context));
   }
 
   @override
@@ -116,7 +108,6 @@ class _InstancePageState extends State<InstancePage> {
 
   @override
   void dispose() {
-    _scrollTargets?.unregister(_contentScroll);
     _contentScroll.dispose();
     _sideScroll.dispose();
     super.dispose();
@@ -227,6 +218,12 @@ class _InstancePageState extends State<InstancePage> {
         onDirectoryNavigation: _resetScroll,
       ),
       InstanceSection.dashboard when dashboard => monitoring(),
+      InstanceSection.billing ||
+      InstanceSection.dashboard => InstanceSettingsContent(
+        key: ValueKey(session),
+        categoryId: 'resource-limits',
+        onCalibration: () => _select(InstanceSection.calibration.id),
+      ),
       InstanceSection.commands => InstanceOperations(key: ValueKey(session)),
       InstanceSection.calibration => CalibrationCommand(
         key: ValueKey((session, target?.role)),
@@ -241,11 +238,10 @@ class _InstancePageState extends State<InstancePage> {
         federation,
       ),
       InstanceSection.overview => _overview(model, language, portrait, peer),
-      InstanceSection.dashboard || InstanceSection.settings => _settingsPanel(
+      InstanceSection.settings => _settingsPanel(
         language,
         settingsCategory!,
         session,
-        billingSupported: billingSupported,
       ),
     };
     final image = url.isEmpty
@@ -304,7 +300,7 @@ class _InstancePageState extends State<InstancePage> {
       builder: (context, viewport) {
         final short = viewport.maxHeight < 300;
         final compact = viewport.maxWidth < detailSideMinWidth;
-        final page = WorkspacePage(
+        return WorkspacePage(
           title: url.isEmpty
               ? localized(language, 'Инстанс', 'Instance')
               : instanceHost(url),
@@ -327,6 +323,8 @@ class _InstancePageState extends State<InstancePage> {
           ],
           onBack: short ? null : () => popOrHome(context),
           scrollable: false,
+          contentController: _contentScroll,
+          scrollbarKey: const ValueKey('instance-content-scrollbar'),
           contentBuilder: compact
               ? (context, header, padding, _) {
                   final controls = Column(
@@ -374,19 +372,23 @@ class _InstancePageState extends State<InstancePage> {
                       if (!dashboard) forwardWorkspaceWheel(_sideScroll, event);
                       forwardWorkspaceWheel(_contentScroll, event);
                     },
-                    child: Scrollbar(
-                      controller: _sideScroll,
-                      thumbVisibility: true,
-                      child: SingleChildScrollView(
+                    child: ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(context)
+                          .copyWith(scrollbars: false),
+                      child: Scrollbar(
                         controller: _sideScroll,
-                        primary: false,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 12,
-                          children: [
-                            ?image,
-                            _sideNavigation(language, menu, active),
-                          ],
+                        thumbVisibility: true,
+                        child: SingleChildScrollView(
+                          controller: _sideScroll,
+                          primary: false,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 12,
+                            children: [
+                              ?image,
+                              _sideNavigation(language, menu, active),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -400,18 +402,6 @@ class _InstancePageState extends State<InstancePage> {
                         : null,
                   ),
                 ),
-        );
-        return Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerSignal: (event) =>
-              forwardWorkspaceWheel(_contentScroll, event),
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context)
-                .copyWith(scrollbars: false),
-            child: compact
-                ? page
-                : _InstanceScrollbar(controller: _contentScroll, child: page),
-          ),
         );
       },
     );
@@ -580,15 +570,10 @@ class _InstancePageState extends State<InstancePage> {
   Widget _settingsPanel(
     String language,
     String active,
-    (String?, String?) session, {
-    required bool billingSupported,
-  }) {
+    (String?, String?) session,
+  ) {
     final settings = AppScope.of(context).targetSettings;
-    final roots = [
-      if (billingSupported) 'resource-limits',
-      ...ownerSettingSections,
-    ];
-    final groupId = _rootCategory(active, roots);
+    final groupId = _rootCategory(active);
     final selected = settingCategory(active);
     if (settings != null &&
         selected != null &&
@@ -599,7 +584,6 @@ class _InstancePageState extends State<InstancePage> {
     final content = InstanceSettingsContent(
       key: ValueKey(session),
       categoryId: active,
-      onCalibration: () => _select(InstanceSection.calibration.id),
     );
     if (groupId == null) return content;
     final group = settingCategory(groupId)!;
@@ -624,7 +608,7 @@ class _InstancePageState extends State<InstancePage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final id in roots)
+                  for (final id in ownerSettingSections)
                     if (settingCategory(id) case final category?)
                       _categoryButton(
                         category,
@@ -662,10 +646,8 @@ class _InstancePageState extends State<InstancePage> {
     required bool selected,
   }) => CatalogButton(
     key: ValueKey('instance-setting-${category.id}'),
-    label: category.id == 'resource-limits'
-        ? localized(language, 'Лимиты и монетизация', 'Limits and billing')
-        : phrase(language, category.titles),
-    hint: category.id == 'resource-limits' ? 'limits' : 'instance-sections',
+    label: phrase(language, category.titles),
+    hint: 'instance-sections',
     selected: selected,
     onPressed: () => _select(category.id),
   );
@@ -1004,6 +986,7 @@ class _InstancePageState extends State<InstancePage> {
       Text(value, style: const TextStyle(fontSize: 22, height: 1.1));
 
   Widget? _instanceFeatures(String language, InstancePortrait portrait) {
+    final unit = AppScope.of(context).vault.billingUnit;
     final features = <(String, bool?)>[
       ('DataPipe', portrait.datapipe),
       (localized(language, 'Федерация', 'Federation'), portrait.federation),
@@ -1060,20 +1043,34 @@ class _InstancePageState extends State<InstancePage> {
         if (portrait.billing == false)
           Text(localized(language, 'Бесплатно', 'Free'))
         else if (portrait.billing == true) ...[
-          Text(
-            localized(
-              language,
-              'Ставки последнего часа',
-              'Last completed hour',
+          if (portrait.dailyBonus case final value?)
+            Tooltip(
+              message: value.amount,
+              child: Text(
+                '${localized(language, "Бонус в день", "Daily bonus")} · ${value.display(unit)}',
+              ),
             ),
-          ),
-          if (portrait.messagePrice case final value?)
+          if (portrait.messagePrice != null || portrait.storagePrice != null)
             Text(
-              '${localized(language, "3 600 сообщений", "3,600 messages")} · ${value.amount}',
+              localized(
+                language,
+                'Ставки последнего часа',
+                'Last completed hour',
+              ),
+            ),
+          if (portrait.messagePrice case final value?)
+            Tooltip(
+              message: value.amount,
+              child: Text(
+                '${localized(language, "3 600 сообщений", "3,600 messages")} · ${value.display(unit)}',
+              ),
             ),
           if (portrait.storagePrice case final value?)
-            Text(
-              '${localized(language, "1 ГБ в час", "1 GB / hour")} · ${value.amount}',
+            Tooltip(
+              message: value.amount,
+              child: Text(
+                '${localized(language, "1 ГБ за час", "1 GB for 1 hour")} · ${value.display(unit)}',
+              ),
             ),
         ],
       ],
@@ -1310,75 +1307,8 @@ class _InstancePageState extends State<InstancePage> {
   }
 }
 
-class _InstanceScrollbar extends StatelessWidget {
-  const _InstanceScrollbar({required this.controller, required this.child});
-
-  final ScrollController controller;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, viewport) {
-      BuildContext? scrollbarContext;
-
-      bool update(ScrollMetrics metrics, BuildContext? source) {
-        final origin = scrollbarContext;
-        if (origin != null &&
-            source != null &&
-            controller.positions.length == 1 &&
-            identical(
-              Scrollable.maybeOf(source)?.position,
-              controller.position,
-            )) {
-          // The track spans the page, while the scroll position belongs to the
-          // content below the fixed headers. Keep the real scroll range.
-          ScrollMetricsNotification(
-            metrics: metrics.copyWith(viewportDimension: viewport.maxHeight),
-            context: origin,
-          ).dispatch(origin);
-        }
-        return false;
-      }
-
-      return RawScrollbar(
-        key: const ValueKey('instance-content-scrollbar'),
-        controller: controller,
-        notificationPredicate: (notification) =>
-            identical(notification.context, scrollbarContext),
-        scrollbarOrientation: ScrollbarOrientation.right,
-        padding: EdgeInsets.zero,
-        thumbVisibility: true,
-        trackVisibility: true,
-        thumbColor: workspaceSecondary.withValues(alpha: .7),
-        trackColor: workspaceBorder.withValues(alpha: .45),
-        interactive: true,
-        thickness: 10,
-        radius: const Radius.circular(5),
-        child: Builder(
-          builder: (context) {
-            scrollbarContext = context;
-            return NotificationListener<ScrollMetricsNotification>(
-              onNotification: (event) => update(event.metrics, event.context),
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (event) {
-                  if (event is ScrollUpdateNotification ||
-                      event is OverscrollNotification) {
-                    return update(event.metrics, event.context);
-                  }
-                  return false;
-                },
-                child: child,
-              ),
-            );
-          },
-        ),
-      );
-    },
-  );
-}
-
-String? _rootCategory(String active, List<String> roots) {
-  for (final id in roots) {
+String? _rootCategory(String active) {
+  for (final id in ownerSettingSections) {
     if (id == active || settingCategory(id)?.links.contains(active) == true) {
       return id;
     }

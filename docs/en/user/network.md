@@ -115,11 +115,19 @@ Open the favorite instance and choose a section on the left. On a phone, use the
 - Owners can update the avatar in the overview. Click the picture or drop a square PNG, JPEG or WebP image onto it. The same limits apply as for the [account avatar](/user/account).
 - Open `Settings` in the left menu and choose a category above its fields. See [Instance settings](/deployment/instance-settings).
 
+### Limits and billing
+
+On instances that support billing, owners can open `Limits and billing` just after `Settings`. Set rates, the daily bonus and resource limits here. Compare current and proposed costs in the calculator before saving.
+
+Compare the price of 3,600 local messages, the cost of storing 1 GB for one hour and the daily bonus in the federation table. At 00:00 UTC the instance tops up each bonus balance to the listed amount if the balance is lower. Older instances may omit the bonus.
+
+Select Gwei or ETH in account settings. The ≈ symbol marks rounded amounts. Hover over a rate or press and hold it to see the full amount in ETH. Estimate your own spending under [account balance](/user/account#balance).
+
 ### Monitoring
 
 - Administrators and owners can open `Dashboard`.
 - Owners can also review resource history for 1, 6 or 24 hours, individual measurements and estimated monthly traffic.
-- Choose `Limits` to configure disk and network limits.
+- Open `Limits` to review disk and network usage and go to limit settings.
 
 See [Monitoring](/deployment/monitoring).
 

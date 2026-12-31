@@ -141,9 +141,12 @@ class _UnitIoPageState extends State<UnitIoPage> {
         ? localized(language, 'Топик', 'Topic')
         : unitIoTypeLabel(language, io.type);
     final refresh = localized(language, 'Обновить', 'Refresh');
+    final detail = io == null ? null : _detail(context, model, io);
     return WorkspacePage(
       title: title,
       scrollable: false,
+      contentController: _scroll,
+      contentScrollEnabled: detail is DetailViewport && detail.scrollContent,
       onBack: () {
         final router = GoRouter.of(context);
         final route = router.routerDelegate.currentConfiguration.last;
@@ -177,7 +180,7 @@ class _UnitIoPageState extends State<UnitIoPage> {
           if (_loading) const LinearProgressIndicator(minHeight: 2),
           if (_failure case final failure?)
             CatalogError(language: language, error: failure, retry: _load),
-          if (io != null) Expanded(child: _detail(context, model, io)),
+          if (detail != null) Expanded(child: detail),
         ],
       ),
     );

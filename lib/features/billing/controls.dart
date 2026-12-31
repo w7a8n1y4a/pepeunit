@@ -11,10 +11,38 @@ import '../workspace/workspace_page.dart';
 String billingDate(DateTime date) =>
     '${date.toUtc().toIso8601String().substring(0, 16).replaceAll("T", " ")} UTC';
 
+class BillingAmount extends StatelessWidget {
+  const BillingAmount(BigInt wei, {super.key}) : _wei = wei, _rate = null;
+  const BillingAmount.rate(PublishedRate rate, {super.key})
+    : _rate = rate,
+      _wei = null;
+
+  final BigInt? _wei;
+  final PublishedRate? _rate;
+
+  @override
+  Widget build(BuildContext context) {
+    final unit = AppScope.of(context).vault.billingUnit;
+    final value = _rate?.display(unit) ?? displayAmount(_wei!, unit);
+    final exact = _rate?.exact(unit) ?? unit.amount(_wei!);
+    final tip = value != exact
+        ? exact
+        : _rate?.exact(unit.other) ?? unit.other.amount(_wei!);
+    return Tooltip(message: tip, child: Text(value));
+  }
+}
+
 class BillingLine extends StatelessWidget {
-  const BillingLine(this.label, this.value, {super.key});
+  BillingLine(this.label, String text, {super.key})
+    : value = SelectableText(text);
+  BillingLine.amount(this.label, BigInt wei, {super.key})
+    : value = BillingAmount(wei);
+  BillingLine.rate(this.label, PublishedRate rate, {super.key})
+    : value = BillingAmount.rate(rate);
+  const BillingLine.custom(this.label, this.value, {super.key});
+
   final String label;
-  final String value;
+  final Widget value;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -24,7 +52,7 @@ class BillingLine extends StatelessWidget {
     runSpacing: 4,
     children: [
       Text(label, style: const TextStyle(color: workspaceSecondary)),
-      SelectableText(value),
+      value,
     ],
   );
 }
@@ -68,7 +96,13 @@ class BillingGrid extends StatelessWidget {
         spacing: gap,
         runSpacing: gap,
         children: [
-          for (final child in children) SizedBox(width: width, child: child),
+          for (final (index, child) in children.indexed)
+            SizedBox(
+              width: index == children.length - 1 && index % columns == 0
+                  ? box.maxWidth
+                  : width,
+              child: child,
+            ),
         ],
       );
     },
@@ -155,10 +189,23 @@ class AmountField extends StatefulWidget {
 }
 
 class _AmountFieldState extends State<AmountField> {
-  var _unit = CurrencyUnit.eth;
-  late final _controller = TextEditingController(
-    text: widget.initial == null ? '' : _unit.format(widget.initial!),
-  );
+  CurrencyUnit? _preference;
+  late CurrencyUnit _unit;
+  final _controller = TextEditingController();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final preferred = AppScope.of(context).vault.billingUnit;
+    if (_preference == preferred) return;
+    final value = _preference == null
+        ? widget.initial
+        : _unit.parse(_controller.text);
+    _preference = preferred;
+    if (value == null && _controller.text.isNotEmpty) return;
+    _unit = preferred;
+    if (value != null) _controller.text = _unit.format(value);
+  }
 
   @override
   void dispose() {
@@ -172,9 +219,7 @@ class _AmountFieldState extends State<AmountField> {
     String t(String ru, String en) => localized(language, ru, en);
     final amount = _unit.parse(_controller.text);
     final invalid = amount == null && _controller.text.isNotEmpty;
-    final next = _unit == CurrencyUnit.eth
-        ? CurrencyUnit.gwei
-        : CurrencyUnit.eth;
+    final next = _unit.other;
     return BillingField(
       widget.label,
       _controller,
@@ -213,6 +258,7 @@ class BillingConfirm extends StatefulWidget {
     required this.onConfirm,
     this.busy = false,
     this.danger = false,
+    this.icon,
     super.key,
   });
   final String label;
@@ -220,6 +266,7 @@ class BillingConfirm extends StatefulWidget {
   final VoidCallback? onConfirm;
   final bool busy;
   final bool danger;
+  final IconData? icon;
   @override
   State<BillingConfirm> createState() => _BillingConfirmState();
 }
@@ -246,6 +293,7 @@ class _BillingConfirmState extends State<BillingConfirm> {
         if (!_confirm)
           CatalogButton(
             label: widget.label,
+            icon: widget.icon,
             busy: widget.busy,
             danger: widget.danger,
             primary: true,

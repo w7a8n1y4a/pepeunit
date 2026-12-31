@@ -7,6 +7,7 @@ import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import 'controls.dart';
+import 'metrics.dart';
 
 class BillingHistory extends StatefulWidget {
   const BillingHistory({super.key});
@@ -61,6 +62,7 @@ class _BillingHistoryState extends State<BillingHistory> {
   Widget build(BuildContext context) {
     final model = AppScope.of(context);
     final language = model.vault.language;
+    final unit = model.vault.billingUnit;
     String t(String ru, String en) => localized(language, ru, en);
     final limit = model.cappedLimit(10);
     final length = _deposits ? _receipts.length : _hours.length;
@@ -95,11 +97,21 @@ class _BillingHistoryState extends State<BillingHistory> {
             Text(t('Нет операций', 'No transactions')),
           for (final debit in _hours)
             ExpansionTile(
+              key: ValueKey(debit.hour),
               tilePadding: EdgeInsets.zero,
               title: Text(billingDate(debit.hour)),
-              subtitle: Text(CurrencyUnit.eth.amount(debit.bonus + debit.main)),
+              subtitle: Text(
+                debit.bonus + debit.main == BigInt.zero
+                    ? unit.amount(BigInt.zero)
+                    : '− ${displayAmount(debit.bonus + debit.main, unit)}',
+                style: const TextStyle(color: spendingColor),
+              ),
               expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                BillingLine(
+                  t('Списано', 'Debited'),
+                  unit.amount(debit.bonus + debit.main),
+                ),
                 BillingLine(
                   t('Сообщения с учётом веса', 'Weighted messages'),
                   '${debit.messages}',
@@ -110,29 +122,37 @@ class _BillingHistoryState extends State<BillingHistory> {
                 ),
                 BillingLine(
                   t('До ограничений', 'Before limits'),
-                  CurrencyUnit.eth.amount(debit.calculated),
+                  unit.amount(debit.calculated),
                 ),
                 BillingLine(
                   t('Лимит за сутки', 'Daily limit'),
-                  CurrencyUnit.eth.amount(debit.limit),
+                  unit.amount(debit.limit),
                 ),
                 BillingLine(
                   t('С бонусного', 'Bonus debit'),
-                  CurrencyUnit.eth.amount(debit.bonus),
+                  unit.amount(debit.bonus),
                 ),
                 BillingLine(
                   t('С основного', 'Main debit'),
-                  CurrencyUnit.eth.amount(debit.main),
+                  unit.amount(debit.main),
                 ),
               ],
             ),
           for (final deposit in _receipts)
             ExpansionTile(
+              key: ValueKey((deposit.chain, deposit.hash)),
               tilePadding: EdgeInsets.zero,
               title: Text(billingDate(deposit.confirmed)),
-              subtitle: Text(CurrencyUnit.eth.amount(deposit.amount)),
+              subtitle: Text(
+                '+ ${displayAmount(deposit.amount, unit)}',
+                style: const TextStyle(color: availableColor),
+              ),
               expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                BillingLine(
+                  t('Зачислено', 'Deposited'),
+                  unit.amount(deposit.amount),
+                ),
                 BillingLine(
                   t('Хеш транзакции', 'Transaction hash'),
                   deposit.hash,

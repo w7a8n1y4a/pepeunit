@@ -1,1 +1,1 @@
-Open the overview, commands, resources, or a settings group in this instance workspace. On a phone, choose a section from the list.
+Choose an instance section. On a phone, use the list above the content. If the server supports billing, the owner can find “Limits and billing” just below “Settings”.

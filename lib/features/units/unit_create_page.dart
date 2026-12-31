@@ -28,6 +28,7 @@ class UnitCreatePage extends StatefulWidget {
 }
 
 class _UnitCreatePageState extends State<UnitCreatePage> {
+  final _scroll = ScrollController();
   final _name = TextEditingController();
   final _form = UnitFormFields(auto: true);
   RegistryRepo? _repo;
@@ -53,6 +54,7 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _name.dispose();
     super.dispose();
   }
@@ -137,7 +139,9 @@ class _UnitCreatePageState extends State<UnitCreatePage> {
       primaryAction: create(),
       compactActions: [create(compact: true)],
       scrollable: false,
+      contentController: _scroll,
       child: SingleChildScrollView(
+        controller: _scroll,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 14,

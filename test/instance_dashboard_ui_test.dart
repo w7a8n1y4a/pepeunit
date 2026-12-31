@@ -340,6 +340,8 @@ void main() {
 
     await tester.binding.setSurfaceSize(const Size(375, 760));
     await tester.pumpAndSettle();
+    expect(tester.getRect(scrollbar).right, 375);
+    expect(tester.widget<RawScrollbar>(scrollbar).controller, scroll);
     final sections = find.byKey(const ValueKey('instance-sections'));
     final detailTitle = find.descendant(
       of: find.byKey(const ValueKey('instance-dashboard-scroll')),

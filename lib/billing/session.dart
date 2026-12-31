@@ -1,6 +1,18 @@
 part of '../app_model.dart';
 
 mixin _BillingSession on _SessionState {
+  Future<void> refreshBillingRates() async {
+    final current = _signedTarget();
+    final epoch = _targetEpoch;
+    final previous = portraitOf(current.url);
+    if (previous == null || previous.billing != true) return;
+    final latest = await _fetchPortrait(current.url, _token);
+    if (_activeEpoch(epoch) && identical(previous, portraitOf(current.url))) {
+      portraits[current.url] = previous.copyWith(ratesFrom: latest);
+      _notifySoon();
+    }
+  }
+
   Future<BillingAccount> billingAccount() async {
     final current = _signedTarget();
     final epoch = _targetEpoch;
@@ -43,7 +55,10 @@ mixin _BillingSession on _SessionState {
     () => _api.updateBilling(_token, bonusOnly: bonusOnly, limit: limit),
   );
 
-  Future<WalletChallenge> walletChallenge(String address) async {
+  Future<WalletChallenge> walletChallenge(
+    String address, {
+    String? previous,
+  }) async {
     final current = _signedTarget();
     final epoch = _targetEpoch;
     final hash = publicKeyHashFromBase64(vault.publicKey);
@@ -58,6 +73,7 @@ mixin _BillingSession on _SessionState {
           user: current.userUuid!,
           hash: hash,
           address: address,
+          previous: previous,
         )) {
       throw const LocalFailure(
         'Проверьте адрес инстанса и аккаунт. Запрос подписи не соответствует им.',
@@ -67,7 +83,7 @@ mixin _BillingSession on _SessionState {
     return challenge;
   }
 
-  Future<void> bindWallet(String address, String signature) =>
+  Future<WalletBinding> bindWallet(String address, String signature) =>
       _billingWrite(() => _api.bindWallet(_token, address, signature));
 
   Future<List<BillingDebit>> billingDebits(int offset, int limit) =>

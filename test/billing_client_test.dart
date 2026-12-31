@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -10,11 +11,15 @@ import 'package:pepeunit_client/alerts/notice.dart';
 import 'package:pepeunit_client/api/pepeunit_api.dart';
 import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
+import 'package:pepeunit_client/billing/amounts.dart';
 import 'package:pepeunit_client/billing/settings.dart';
 import 'package:pepeunit_client/features/account/account_profile_page.dart';
+import 'package:pepeunit_client/features/account/profile_overview.dart';
+import 'package:pepeunit_client/features/account/profile_preferences.dart';
 import 'package:pepeunit_client/features/billing/balance.dart';
 import 'package:pepeunit_client/features/billing/controls.dart';
 import 'package:pepeunit_client/features/billing/owner_actions.dart';
+import 'package:pepeunit_client/features/billing/user_calculator.dart';
 import 'package:pepeunit_client/features/network/instance_settings_content.dart';
 import 'package:pepeunit_client/features/network/calibration_command.dart';
 import 'package:pepeunit_client/features/network/network_instances_table.dart';
@@ -58,6 +63,7 @@ class _Server {
   final requests = <http.Request>[];
   String domain = 'billing.example';
   bool linked = false;
+  String wallet = _wallet;
   bool bonusOnly = true;
   String limit = '300000000000';
 
@@ -75,6 +81,19 @@ class _Server {
         ? <String, dynamic>{}
         : jsonDecode(request.body) as Map<String, dynamic>;
     switch (request.url.path) {
+      case '/api/v1/units/overview':
+      case '/api/v1/repos':
+      case '/api/v1/federation/links':
+        return http.Response('', 503);
+      case '/api/v1/instance':
+        return json({
+          'version': '1.7.0',
+          'feature_flags': {billingFlag: settings[billingFlag]},
+          'settings': {
+            'billing_message_price_wei': '12000000000',
+            'billing_storage_price_wei': '35000000000',
+          },
+        });
       case '/api/v1/instance/settings':
         if (request.method == 'PATCH') settings.addAll(body);
         return json(settings);
@@ -85,7 +104,7 @@ class _Server {
         }
         return json({
           'is_billing_enabled': settings[billingFlag],
-          'eth_address': linked ? _wallet : null,
+          'eth_address': linked ? wallet : null,
           'eth_bound_at': linked ? _time : null,
           'instance_eth_address': _recipient,
           'bonus_balance_wei': '40000000000',
@@ -100,11 +119,13 @@ class _Server {
         return json({
           'expires_at': expiry,
           'message': [
-            'Pepeunit: permanently link my Ethereum wallet to this account for deposits.',
+            linked
+                ? 'Pepeunit: replace my Ethereum deposit wallet ${wallet.toLowerCase()} for this account.'
+                : 'Pepeunit: link my Ethereum wallet to this account for deposits.',
             'Instance: $domain',
             'Account: payer',
             'Account key hash: ${publicKeyHashFromBase64("AQID")}',
-            'Wallet: ${_wallet.toLowerCase()}',
+            'Wallet: ${body['eth_address'].toLowerCase()}',
             'Chain ID: 1',
             'Nonce: ${"a" * 32}',
             'Expires: $expiry',
@@ -112,7 +133,8 @@ class _Server {
         });
       case '/api/v1/billing/wallet/bind':
         linked = true;
-        return json({'eth_address': _wallet, 'eth_bound_at': _time});
+        wallet = body['eth_address'];
+        return json({'eth_address': wallet, 'eth_bound_at': _time});
       case '/api/v1/billing/hours':
         return json([
           {
@@ -349,6 +371,82 @@ void main() {
     ('en', 1100.0),
   ]) {
     testWidgets(
+      'balance calculator uses published rates locally in $language at width $width',
+      (tester) async {
+        final server = _Server();
+        final model = server.model(language: language, role: 'User');
+        model.portraits[_url] = InstancePortrait(
+          url: _url,
+          version: '1.7.0',
+          billing: true,
+          messagePrice: PublishedRate.parse('10000000000'),
+          storagePrice: PublishedRate.parse('100000000000'),
+        );
+        await _pump(tester, model, const BalancePanel(), width: width);
+        Finder result(String text) => find.descendant(
+          of: find.byType(UserCalculator),
+          matching: find.text(text),
+        );
+        Finder input(String name) => find.descendant(
+          of: find.byKey(ValueKey('scenario-$name')),
+          matching: find.byType(TextField),
+        );
+        expect(
+          find.text('≈ 1\u202f000\u202f000\u202f000 Gwei'),
+          findsOneWidget,
+        );
+        expect(result('240 Gwei'), findsOneWidget);
+        expect(
+          result(language == 'en' ? 'Covered by bonus' : 'Бонусов хватит'),
+          findsOneWidget,
+        );
+        expect(find.byTooltip('0.0000001 ETH'), findsWidgets);
+        final count = server.requests.length;
+        await tester.enterText(input('external'), '1800');
+        await tester.pumpAndSettle();
+        expect(result('20 Gwei'), findsOneWidget);
+        expect(result('480 Gwei'), findsOneWidget);
+        expect(result('240 Gwei'), findsOneWidget);
+        expect(
+          result(
+            language == 'en'
+                ? 'The daily estimate exceeds your spending limit.'
+                : 'Прогноз на сутки превышает ваш лимит.',
+          ),
+          findsOneWidget,
+        );
+        await _tap(
+          tester,
+          language == 'en' ? 'Cost breakdown' : 'Как получилась сумма',
+        );
+        expect(result('3600 + 2 × 1800 = 7200'), findsOneWidget);
+        expect(
+          result(
+            language == 'en'
+                ? 'Cost components'
+                : 'Из чего складывается расход',
+          ),
+          findsOneWidget,
+        );
+        await tester.enterText(input('mib'), '1');
+        await tester.pumpAndSettle();
+        expect(result('≈ 20.105 Gwei'), findsOneWidget);
+        expect(find.byTooltip('20.1048576 Gwei'), findsOneWidget);
+        await tester.enterText(input('local'), '-1');
+        await tester.pumpAndSettle();
+        expect(result('≈ 20.105 Gwei'), findsNothing);
+        expect(server.requests, hasLength(count));
+        expect(
+          server.requests.every(
+            (r) => r.method == 'GET' && !r.url.path.endsWith('/preview'),
+          ),
+          isTrue,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
       'owner previews a scenario locally in $language at width $width',
       (tester) async {
         final server = _Server();
@@ -358,7 +456,7 @@ void main() {
           const InstanceSettingsContent(categoryId: 'resource-limits'),
           width: width,
         );
-        expect(find.text('0.00000024 ETH'), findsOneWidget);
+        expect(find.text('240 Gwei'), findsOneWidget);
         final comparison = find.text(
           language == 'en' ? 'After change' : 'После изменения',
         );
@@ -384,28 +482,36 @@ void main() {
         );
         await tester.enterText(scenario('external'), '1800');
         await tester.pumpAndSettle();
-        expect(find.text('0.00000048 ETH'), findsOneWidget);
+        expect(find.text('480 Gwei'), findsOneWidget);
         final price = find.descendant(
           of: find.byType(AmountField).first,
           matching: find.byType(TextField),
         );
-        await tester.enterText(price, '0.0000012');
+        await tester.enterText(price, '1200');
         await tester.pumpAndSettle();
         expect(comparison, findsWidgets);
-        expect(find.text('0.00000048 ETH'), findsOneWidget);
-        expect(find.text('0.00000024 ETH'), findsAtLeastNWidgets(1));
+        expect(find.text('480 Gwei'), findsOneWidget);
+        expect(find.text('240 Gwei'), findsAtLeastNWidgets(1));
         await _tap(
           tester,
           language == 'en' ? 'Cost breakdown' : 'Как получилась сумма',
         );
         expect(find.textContaining('3600 + 2 × 1800 = 7200'), findsOneWidget);
+        expect(
+          find.text(
+            language == 'en'
+                ? 'Cost components'
+                : 'Из чего складывается расход',
+          ),
+          findsOneWidget,
+        );
         expect(find.textContaining('(0.2%)'), findsOneWidget);
         await tester.enterText(scenario('mib'), '1024');
         await tester.pumpAndSettle();
         expect(find.textContaining('(50%)'), findsOneWidget);
-        expect(find.text('0.000005 ETH'), findsOneWidget);
-        expect(find.text('0.0000025 ETH'), findsOneWidget);
-        expect(find.text('0.00000251 ETH'), findsOneWidget);
+        expect(find.text('5000 Gwei'), findsOneWidget);
+        expect(find.text('2500 Gwei'), findsOneWidget);
+        expect(find.text('2510 Gwei'), findsOneWidget);
         await _tap(
           tester,
           language == 'en' ? 'What the bonus covers' : 'На что хватит бонуса',
@@ -451,7 +557,7 @@ void main() {
       await model.loadSettings();
       await tester.pumpAndSettle();
       expect(find.textContaining('read-only'), findsOneWidget);
-      expect(find.text('1.000000000000000001 ETH'), findsOneWidget);
+      expect(find.byTooltip('1000000000.000000001 Gwei'), findsOneWidget);
       expect(find.text('Bonus only'), findsNothing);
       expect(find.byType(WalletPanel), findsNothing);
       expect(find.byType(AmountField), findsNothing);
@@ -482,10 +588,12 @@ void main() {
       expect(model.billingEnabled, isFalse);
       await _pump(tester, model, const BalancePanel());
       expect(find.text(_wallet), findsOneWidget);
+      expect(find.byType(UserCalculator), findsNothing);
       expect(find.text(_recipient), findsNothing);
       expect(find.text('Request message to sign'), findsNothing);
       await _tap(tester, 'Deposits');
-      expect(find.text('171.234567890123456789 ETH'), findsOneWidget);
+      await _tap(tester, '+ ≈ 1.7123e11 Gwei');
+      expect(find.text('171234567890.123456789 Gwei'), findsOneWidget);
       await expectLater(
         model.walletChallenge(_wallet),
         throwsA(isA<LocalFailure>()),
@@ -568,7 +676,7 @@ void main() {
         of: find.byType(AmountField).first,
         matching: find.byType(TextField),
       );
-      await tester.enterText(price, '0.0000024');
+      await tester.enterText(price, '2400');
       await tester.pumpAndSettle();
       expect(toggle().onChanged, isNull);
       await _tap(tester, 'Save settings');
@@ -630,7 +738,7 @@ void main() {
     await _tap(tester, 'Confirm');
     expect(
       jsonDecode(server.requests.singleWhere((r) => r.method == 'PATCH').body),
-      {billingFlag: false, billingPrice: '100000000000000000'},
+      {billingFlag: false, billingPrice: '100000000'},
     );
     expect(find.text('Ethereum RPC nodes'), findsOneWidget);
     expect(find.text('Cost calculator'), findsOneWidget);
@@ -645,12 +753,36 @@ void main() {
   });
 
   testWidgets(
+    'refresh loads newly published rates without fetching owner settings',
+    (tester) async {
+      final server = _Server();
+      final model = server.model(role: 'User');
+      await _pump(tester, model, const BalancePanel());
+      expect(find.textContaining('publishes both rates'), findsOneWidget);
+      expect(find.byKey(const ValueKey('scenario-local')), findsNothing);
+      await _tap(tester, 'Refresh');
+      expect(find.byKey(const ValueKey('scenario-local')), findsOneWidget);
+      expect(find.text('288 Gwei'), findsOneWidget);
+      expect(
+        model.portraitOf(_url)?.messagePrice?.display(CurrencyUnit.gwei),
+        '12 Gwei',
+      );
+      expect(
+        server.requests.any(
+          (request) => request.url.path.endsWith('/settings'),
+        ),
+        isFalse,
+      );
+    },
+  );
+
+  testWidgets(
     'daily limit applies to both balances and deposits are readable on phones',
     (tester) async {
       final server = _Server();
       await _pump(tester, server.model(role: 'User'), const BalancePanel());
-      expect(find.text('1.000000000000000001 ETH'), findsOneWidget);
-      expect(find.text('0.00000004 ETH'), findsWidgets);
+      expect(find.byTooltip('1000000000.000000001 Gwei'), findsOneWidget);
+      expect(find.text('40 Gwei'), findsWidgets);
       await _tap(tester, 'Bonus only');
       final limit = find.descendant(
         of: find.byType(AmountField),
@@ -667,7 +799,8 @@ void main() {
         findsOneWidget,
       );
       await _tap(tester, 'Deposits');
-      expect(find.text('171.234567890123456789 ETH'), findsOneWidget);
+      await _tap(tester, '+ ≈ 1.7123e11 Gwei');
+      expect(find.text('171234567890.123456789 Gwei'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -677,7 +810,7 @@ void main() {
   ) async {
     final server = _Server();
     await _pump(tester, server.model(), const OwnerAction(userUuid: 'other'));
-    await tester.enterText(find.byType(TextField), '0.000000000000000001');
+    await tester.enterText(find.byType(TextField), '0.000000001');
     await tester.pumpAndSettle();
     await _tap(tester, 'Grant bonus');
     expect(server.requests, isEmpty);
@@ -818,6 +951,8 @@ void main() {
       of: find.byType(AmountField).first,
       matching: find.byType(TextField),
     );
+    expect(tester.widget<TextField>(price).controller!.text, '2400');
+    await _tapFirstUnit(tester, 'Gwei');
     expect(tester.widget<TextField>(price).controller!.text, '0.0000024');
     await _tapFirstUnit(tester, 'ETH');
     expect(tester.widget<TextField>(price).controller!.text, '2400');
@@ -901,10 +1036,125 @@ void main() {
   );
 
   testWidgets(
+    'the display preference applies to fields, history, chart and cards',
+    (tester) async {
+      final server = _Server();
+      final model = server.model(role: 'User');
+      await _pump(tester, model, const ProfileApplication(), width: 600);
+      await _tap(tester, 'Gwei');
+      await _tap(tester, 'ETH');
+      expect(model.vault.billingUnit, CurrencyUnit.eth);
+      await _pump(tester, model, const BalancePanel());
+      expect(find.text('0.00000004 ETH'), findsWidgets);
+      expect(find.text('− 0.00000001 ETH'), findsOneWidget);
+      expect(find.text('0.000000006 ETH'), findsWidgets);
+      final limit = find.descendant(
+        of: find.byType(AmountField),
+        matching: find.byType(TextField),
+      );
+      expect(tester.widget<TextField>(limit).controller!.text, '0.0000003');
+      await tester.enterText(limit, '0.000000300000000001');
+      await tester.pumpAndSettle();
+      await model.setBillingUnit(CurrencyUnit.gwei);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(limit).controller!.text, '300.000000001');
+      expect(find.text('40 Gwei'), findsWidgets);
+      expect(find.text('− 10 Gwei'), findsOneWidget);
+      expect(find.text('6 Gwei'), findsWidgets);
+      expect(server.requests.every((r) => r.method == 'GET'), isTrue);
+    },
+  );
+
+  for (final (language, width) in [('ru', 340.0), ('en', 1100.0)]) {
+    testWidgets(
+      'overview shows the full wallet even if statistics fail in $language',
+      (tester) async {
+        final server = _Server()..linked = true;
+        final model = server.model(role: 'User', language: language);
+        await _pump(
+          tester,
+          model,
+          ProfileOverview(
+            publicKeyHash: publicKeyHashFromBase64(model.vault.publicKey),
+            downloadKey: const SizedBox.shrink(),
+          ),
+          width: width,
+        );
+        expect(find.text(_wallet), findsOneWidget);
+        expect(
+          find.text(
+            language == 'ru'
+                ? 'Кошелёк Ethereum · billing.example'
+                : 'Ethereum wallet · billing.example',
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'replace a wallet only after signing and confirming in $language',
+      (tester) async {
+        final server = _Server()..linked = true;
+        final model = server.model(role: 'User', language: language);
+        await _pump(tester, model, const BalancePanel(), width: width);
+        final ru = language == 'ru';
+        final change = ru ? 'Сменить кошелёк' : 'Change wallet';
+        expect(
+          tester.getTopLeft(find.text(_wallet)).dy,
+          lessThan(tester.getTopLeft(find.text(ru ? 'Баланс' : 'Balance')).dy),
+        );
+        await _tap(tester, change);
+        final fields = find.descendant(
+          of: find.byType(WalletPanel),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(fields.first, _wallet.toLowerCase());
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            ru ? 'Этот адрес уже привязан' : 'Already linked to this address',
+          ),
+          findsOneWidget,
+        );
+        const next = '0x4444444444444444444444444444444444444444';
+        await tester.enterText(fields.first, next);
+        await tester.pumpAndSettle();
+        await _tap(
+          tester,
+          ru ? 'Запросить текст для подписи' : 'Request message to sign',
+        );
+        expect(
+          find.textContaining(
+            'replace my Ethereum deposit wallet ${_wallet.toLowerCase()}',
+          ),
+          findsOneWidget,
+        );
+        await tester.enterText(fields.last, '0x${'2' * 130}');
+        await tester.pumpAndSettle();
+        await _tap(tester, change);
+        expect(server.wallet, _wallet);
+        await _tap(tester, ru ? 'Подтвердить' : 'Confirm');
+        expect(server.wallet, next);
+        expect(find.text(next), findsOneWidget);
+        expect(find.text(_wallet), findsNothing);
+        expect(find.text('40 Gwei'), findsWidgets);
+        expect(tester.takeException(), isNull);
+        await expectLater(
+          model.walletChallenge(_wallet, previous: _recipient),
+          throwsA(isA<LocalFailure>()),
+        );
+      },
+    );
+  }
+
+  testWidgets(
     'wallet signing is separate from linking and never sends private keys',
     (tester) async {
       final server = _Server();
       await _pump(tester, server.model(role: 'User'), const BalancePanel());
+      await _tap(tester, 'Link wallet');
       final fields = find.descendant(
         of: find.byType(WalletPanel),
         matching: find.byType(TextField),
@@ -920,6 +1170,7 @@ void main() {
       expect(server.linked, isFalse);
       await _tap(tester, 'Confirm');
       expect(server.linked, isTrue);
+      await _tap(tester, 'Deposit');
       expect(find.text(_recipient), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -969,11 +1220,16 @@ void main() {
           ),
           width: width,
         );
-        expect(find.textContaining('0.0000000123'), findsOneWidget);
-        expect(find.textContaining('0.0000000305'), findsOneWidget);
+        expect(find.textContaining('12.3 Gwei'), findsOneWidget);
+        expect(find.textContaining('30.5 Gwei'), findsOneWidget);
         expect(find.text('Free'), findsWidgets);
         if (width > 1000) {
-          expect(tester.widget<Text>(find.text('3600 msgs · ETH')).maxLines, 1);
+          expect(
+            tester
+                .renderObject<RenderParagraph>(find.text('3,600 messages'))
+                .didExceedMaxLines,
+            isFalse,
+          );
           await tester.tap(
             find.byKey(const ValueKey('network-column:messages')),
           );

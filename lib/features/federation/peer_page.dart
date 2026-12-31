@@ -11,7 +11,6 @@ import '../../instances/portrait.dart';
 import '../../locale/languages.dart';
 import '../../navigation/back.dart';
 import '../network/network_chrome.dart';
-import '../workspace/app_shell.dart';
 import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
@@ -414,24 +413,11 @@ class _PeerWorkspace extends StatefulWidget {
 
 class _PeerWorkspaceState extends State<_PeerWorkspace> {
   final _scroll = ScrollController(keepScrollOffset: false);
-  WorkspaceScrollTargets? _targets;
   var _section = _Section.overview;
   PeerUser? _creator;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final targets = WorkspaceScrollTargets.maybeOf(context);
-    if (!identical(_targets, targets)) {
-      _targets?.unregister(_scroll);
-      _targets = targets;
-    }
-    targets?.register(_scroll, ModalRoute.of(context));
-  }
-
-  @override
   void dispose() {
-    _targets?.unregister(_scroll);
     _scroll.dispose();
     super.dispose();
   }
@@ -610,6 +596,7 @@ class _PeerWorkspaceState extends State<_PeerWorkspace> {
           actions: actions(false),
           compactActions: actions(true),
           scrollable: false,
+          contentController: _scroll,
           contentBuilder: compact
               ? (context, header, padding, _) => SingleChildScrollView(
                   controller: _scroll,

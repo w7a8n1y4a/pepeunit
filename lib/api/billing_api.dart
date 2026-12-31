@@ -51,16 +51,22 @@ mixin _BillingApi on _ApiTransport {
     return WalletChallenge(row['message'] as String, _utc(row['expires_at']));
   }
 
-  Future<void> bindWallet(
+  Future<WalletBinding> bindWallet(
     String token,
     String address,
     String signature,
   ) async {
-    await _send(
-      'POST',
-      '/billing/wallet/bind',
-      token: token,
-      body: {'eth_address': address, 'signature': signature},
+    final row = _object(
+      await _send(
+        'POST',
+        '/billing/wallet/bind',
+        token: token,
+        body: {'eth_address': address, 'signature': signature},
+      ),
+    );
+    return (
+      address: row['eth_address'] as String,
+      boundAt: _utc(row['eth_bound_at']),
     );
   }
 

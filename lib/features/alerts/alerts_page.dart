@@ -29,6 +29,7 @@ class AlertsPage extends StatefulWidget {
 }
 
 class _AlertsPageState extends State<AlertsPage> {
+  final _scroll = ScrollController();
   var _offset = 0;
   var _loading = true;
   var _refreshing = false;
@@ -90,6 +91,7 @@ class _AlertsPageState extends State<AlertsPage> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _poll?.cancel();
     _typing.dispose();
     super.dispose();
@@ -148,6 +150,7 @@ class _AlertsPageState extends State<AlertsPage> {
               title: localized(language, 'Уведомления', 'Alerts'),
               maxWidth: 980,
               scrollable: false,
+              contentController: _scroll,
               onBack: notice == null ? null : _closeNotice,
               actions: [if (showSettings) settingsButton()],
               primaryAction: readAllButton(),
@@ -191,6 +194,7 @@ class _AlertsPageState extends State<AlertsPage> {
     );
     return ListView(
       key: const PageStorageKey('alert-inbox'),
+      controller: _scroll,
       padding: EdgeInsets.zero,
       children: [
         CatalogToolbar(

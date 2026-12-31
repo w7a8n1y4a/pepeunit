@@ -144,13 +144,17 @@ extension CalibrationResult on CalibrationRun {
     return '$timestamp UTC · $result';
   }
 
-  String explanation(String language) {
+  String explanation(String language) => explanationLines(language).join(' ');
+
+  List<String> explanationLines(String language) {
     String t(String ru, String en) => localized(language, ru, en);
     if (status == 'Running') {
-      return t(
-        'Завершено этапов · ${steps.length}',
-        'Stages completed · ${steps.length}',
-      );
+      return [
+        t(
+          'Завершено этапов · ${steps.length}',
+          'Stages completed · ${steps.length}',
+        ),
+      ];
     }
     final limit = limitingStep;
     final resource = switch (reason) {
@@ -165,10 +169,12 @@ extension CalibrationResult on CalibrationRun {
       final actual = value == null
           ? ''
           : ' · ${calibrationPercent(value, limit: resourceLimit)}';
-      return t(
-        '$name$actual при пороге $threshold',
-        '$name$actual against a $threshold threshold',
-      );
+      return [
+        t(
+          '$name$actual при пороге $threshold',
+          '$name$actual against a $threshold threshold',
+        ),
+      ];
     }
     if (reason == 'mqtt_delivery') {
       final deadline = seconds * 1000 + 50;
@@ -208,7 +214,7 @@ extension CalibrationResult on CalibrationRun {
             'Пик отставания $lag мс при допуске 500 мс.',
             'Peak lag was $lag ms, with 500 ms allowed.',
           ),
-      ].join(' ');
+      ];
     }
     if (reason == 'datapipe_timeout' && limit != null) {
       return [
@@ -221,55 +227,57 @@ extension CalibrationResult on CalibrationRun {
             'Ожидание $wait мс при лимите 900 мс.',
             'Waited $wait ms, with 900 ms allowed.',
           ),
-      ].join(' ');
+      ];
     }
-    return switch (reason) {
-      'processing_timeout' => t(
-        'За 900 мс UnitIO не подтвердил обработку всех сообщений.',
-        'UnitIO did not confirm processing all messages within 900 ms.',
-      ),
-      'datapipe_timeout' => t(
-        'DataPipe не успел подтвердить запись всех сообщений.',
-        'DataPipe did not confirm all writes in time.',
-      ),
-      'max_rate' when mqttRateLimit != null => t(
-        'Достигнут верхний предел теста · $mqttRateLimit сообщений/с. Фактическая производительность может быть выше.',
-        'The test reached its maximum rate of $mqttRateLimit messages/s. Actual capacity may be higher.',
-      ),
-      'max_rate' => t(
-        'Достигнут верхний предел теста. Фактическая производительность может быть выше.',
-        'The test reached its maximum rate. Actual capacity may be higher.',
-      ),
-      'interrupted' => t('Замер прерван.', 'The test was interrupted.'),
-      'limits' => t(
-        'Не удалось прочитать лимиты ресурсов.',
-        'Could not read the resource limits.',
-      ),
-      'measurement' => t(
-        'Не удалось измерить нагрузку. Проверьте сетевые интерфейсы.',
-        'Could not measure resource use. Check the network interfaces.',
-      ),
-      'launch' => t(
-        'Не удалось запустить процесс калибровки.',
-        'Could not start the calibration worker.',
-      ),
-      'mqtt' => t('Ошибка проверки MQTT.', 'The MQTT test failed.'),
-      'mqtt_timeout' => t(
-        'Время проверки MQTT истекло.',
-        'The MQTT test timed out.',
-      ),
-      'datapipe' => t(
-        'Ошибка записи в DataPipe.',
-        'The DataPipe write failed.',
-      ),
-      'save' => t(
-        'Не удалось сохранить результат.',
-        'Could not save the result.',
-      ),
-      _ => t(
-        'Причина остановки неизвестна.',
-        'The reason for stopping is unknown.',
-      ),
-    };
+    return [
+      switch (reason) {
+        'processing_timeout' => t(
+          'За 900 мс UnitIO не подтвердил обработку всех сообщений.',
+          'UnitIO did not confirm processing all messages within 900 ms.',
+        ),
+        'datapipe_timeout' => t(
+          'DataPipe не успел подтвердить запись всех сообщений.',
+          'DataPipe did not confirm all writes in time.',
+        ),
+        'max_rate' when mqttRateLimit != null => t(
+          'Достигнут верхний предел теста · $mqttRateLimit сообщений/с. Фактическая производительность может быть выше.',
+          'The test reached its maximum rate of $mqttRateLimit messages/s. Actual capacity may be higher.',
+        ),
+        'max_rate' => t(
+          'Достигнут верхний предел теста. Фактическая производительность может быть выше.',
+          'The test reached its maximum rate. Actual capacity may be higher.',
+        ),
+        'interrupted' => t('Замер прерван.', 'The test was interrupted.'),
+        'limits' => t(
+          'Не удалось прочитать лимиты ресурсов.',
+          'Could not read the resource limits.',
+        ),
+        'measurement' => t(
+          'Не удалось измерить нагрузку. Проверьте сетевые интерфейсы.',
+          'Could not measure resource use. Check the network interfaces.',
+        ),
+        'launch' => t(
+          'Не удалось запустить процесс калибровки.',
+          'Could not start the calibration worker.',
+        ),
+        'mqtt' => t('Ошибка проверки MQTT.', 'The MQTT test failed.'),
+        'mqtt_timeout' => t(
+          'Время проверки MQTT истекло.',
+          'The MQTT test timed out.',
+        ),
+        'datapipe' => t(
+          'Ошибка записи в DataPipe.',
+          'The DataPipe write failed.',
+        ),
+        'save' => t(
+          'Не удалось сохранить результат.',
+          'Could not save the result.',
+        ),
+        _ => t(
+          'Причина остановки неизвестна.',
+          'The reason for stopping is unknown.',
+        ),
+      },
+    ];
   }
 }

@@ -159,7 +159,7 @@ The monthly period starts at midnight UTC on the selected day or on the last day
 
 ### Network interfaces
 
-The `Owner` can change **Network interfaces** under **Dashboard → Limits → Edit limits**. The server reads the setting from PostgreSQL on each sample. When the selected interfaces change, the first reading establishes the new baseline and the following reading provides the next traffic sample.
+The `Owner` can change **Network interfaces** under **Limits and billing → Instance resources** or via **Dashboard → Limits → Edit limits**. The server reads the setting from PostgreSQL on each sample. When the selected interfaces change, the first reading establishes the new baseline and the following reading provides the next traffic sample.
 
 - An empty setting enables automatic selection from the lowest-metric usable default routes for IPv4 and IPv6. Each interface is counted once.
 - Set the list explicitly if a VPN, multiple uplinks, or bridges change where external traffic passes.

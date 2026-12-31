@@ -176,6 +176,7 @@ class _RepoPageState extends State<RepoPage> {
       compactActions: actions(true),
       preferActionWidth: true,
       scrollable: false,
+      contentController: _contentScroll,
       child: DetailViewport(
         controller: _contentScroll,
         side: repo == null

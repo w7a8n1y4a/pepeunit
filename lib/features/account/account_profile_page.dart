@@ -197,6 +197,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
       primaryAction: signOut(),
       compactActions: [signOut(compact: true)],
       scrollable: false,
+      contentController: _contentScroll,
       child: DetailViewport(
         controller: _contentScroll,
         side: Column(
@@ -243,6 +244,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
                   target?.userUuid,
                   model.signedIn,
                   model.federationApiAvailable,
+                  model.balanceVisible,
                 )),
                 publicKeyHash: hash,
                 downloadKey: CatalogButton(

@@ -66,14 +66,30 @@ void main() {
     expect(resources.resourceHistory, isTrue);
     expect(resources.settingsCategory, isNull);
     final limits = open('resource-limits');
-    expect(limits.active, InstanceSection.settings);
+    expect(limits.active, InstanceSection.billing);
     expect(limits.resourceHistory, isFalse);
-    expect(limits.settingsCategory, 'resource-limits');
+    expect(limits.settingsCategory, isNull);
+    expect(open('billing').active, limits.active);
+    expect(limits.menu.sublist(limits.menu.length - 3), [
+      InstanceSection.settings,
+      InstanceSection.billing,
+      InstanceSection.calibration,
+    ]);
     final legacy = open('resource-limits', billingSupported: false);
     expect(legacy.active, InstanceSection.dashboard);
     expect(legacy.settingsCategory, 'resource-limits');
+    expect(legacy.menu, isNot(contains(InstanceSection.billing)));
+    expect(
+      open('billing', billingSupported: false).active,
+      InstanceSection.overview,
+    );
 
-    for (final request in ['datapipe-basic', 'resources', 'resource-limits']) {
+    for (final request in [
+      'datapipe-basic',
+      'resources',
+      'resource-limits',
+      'billing',
+    ]) {
       final admin = open(request, owner: false);
       expect(admin.active, InstanceSection.overview);
       expect(admin.resourceHistory, isFalse);

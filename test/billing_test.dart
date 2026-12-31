@@ -62,10 +62,10 @@ void main() {
     expect(tiny.compareTo(PublishedRate.zero), greaterThan(0));
     expect(PublishedRate.parse('1000000000')!.amount, '0.000000001 ETH');
     expect(
-      PublishedRate.parse('1234567890')!.estimate,
-      '≈ 0.0000000012346 ETH',
+      PublishedRate.parse('1234567890')!.display(CurrencyUnit.gwei),
+      '≈ 1.2346 Gwei',
     );
-    expect(tiny.estimate, tiny.amount);
+    expect(tiny.display(CurrencyUnit.gwei), '2e-16 Gwei');
     expect(PublishedRate.parse('-1'), isNull);
     expect(PublishedRate.parse(null), isNull);
   });
@@ -89,6 +89,39 @@ void main() {
     );
     expect(plan.rates(BigInt.zero).hourlyCost(scenario), BigInt.zero);
   });
+
+  test('public prices scale by 3,600 messages and one decimal GB per hour', () {
+    final owner = plan.rates(scaledMultiplier(1));
+    final published = HourlyRates.published(
+      owner.messageRate,
+      owner.storageRate,
+    );
+    final usage = BillingUsage.scenario(
+      local: BigInt.from(1800),
+      external: BigInt.from(900),
+      bytes: BigInt.from(1000000000),
+    );
+    expect(published.hourlyCost(usage), gwei('110'));
+    expect(published.dailyCost(usage), owner.dailyCost(usage));
+    expect(published.hourlyCost(scenario), owner.hourlyCost(scenario));
+  });
+
+  test(
+    'published sub-wei charges round only after combining both resources',
+    () {
+      final rates = HourlyRates.published(
+        PublishedRate.parse('0.25')!,
+        PublishedRate.parse('0.25001')!,
+      );
+      expect(
+        rates.hourlyCost(BillingUsage(BigInt.from(7200), BigInt.zero)),
+        BigInt.zero,
+      );
+      final usage = BillingUsage(BigInt.from(3600), BigInt.from(1000000000));
+      expect(rates.hourlyCost(usage), BigInt.one);
+      expect(rates.dailyCost(usage), BigInt.from(24));
+    },
+  );
 
   test('only final hourly sum is rounded, ties go down', () {
     final rates = BillingPlan.fromSettings({
@@ -366,6 +399,7 @@ void main() {
       const prices = {
         'billing_message_price_wei': '123.4',
         'billing_storage_price_wei': '1000000000',
+        'billing_daily_bonus_wei': '12345678901234567890',
       };
       final portrait = portraitFromJson({
         'instance': {'feature_flags': flags, 'settings': prices},
@@ -380,6 +414,21 @@ void main() {
       expect(archive.isBillingInitialized, isTrue);
       expect(archive.messagePrice, isNull);
       expect(archive.storagePrice, isNull);
+      expect(archive.dailyBonus, isNull);
+      final reset = portrait.applySettings({billingBonus: '0'});
+      expect(reset.dailyBonus!.numerator, BigInt.zero);
+      expect(
+        portrait.copyWith(ratesFrom: reset).dailyBonus!.numerator,
+        BigInt.zero,
+      );
+      for (final unavailable in [null, '1.5', '-1', '9' * 79]) {
+        final older = portraitFromJson({
+          'feature_flags': flags,
+          'settings': {'billing_daily_bonus_wei': unavailable},
+        }, url: portrait.url);
+        expect(older.dailyBonus, isNull);
+        expect(portrait.copyWith(ratesFrom: older).dailyBonus, isNull);
+      }
       expect(portrait.registration, isFalse);
       final update = portrait.applySettings({registrationFlag: true});
       expect(update.registration, isTrue);
@@ -394,6 +443,7 @@ void main() {
         expect(item.billing, isTrue);
         expect(item.messagePrice!.amount, '0.0000000000000001234 ETH');
         expect(item.storagePrice!.amount, '0.000000001 ETH');
+        expect(item.dailyBonus!.amount, '12.34567890123456789 ETH');
       }
       expect(
         describeFailure('HTTP 403 {"error_code":933113}', 'en'),

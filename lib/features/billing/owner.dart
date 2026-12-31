@@ -387,33 +387,41 @@ class _OwnerBillingState extends State<OwnerBilling> {
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
-        WorkspaceSurface(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
-            children: [
+              const Divider(height: 1, color: workspaceBorder),
               if (issue != null)
                 WorkspaceStatusText(
                   label: issue,
                   tone: WorkspaceStatusTone.warning,
                 ),
-              BillingConfirm(
-                label: t('Сохранить настройки', 'Save settings'),
-                description: confirmation,
-                busy: _busy,
-                onConfirm: locked || _loading || !changed || issue != null
-                    ? null
-                    : _apply,
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  if (_error != null || _saved)
+                    BillingFeedback(
+                      failure: _error,
+                      success: t('Изменения сохранены', 'Changes saved'),
+                    )
+                  else
+                    Text(
+                      changed
+                          ? t('Есть несохранённые изменения', 'Unsaved changes')
+                          : t('Нет изменений', 'No changes'),
+                      style: const TextStyle(color: workspaceSecondary),
+                    ),
+                  BillingConfirm(
+                    label: t('Сохранить настройки', 'Save settings'),
+                    icon: Icons.save_outlined,
+                    description: confirmation,
+                    busy: _busy,
+                    onConfirm: locked || _loading || !changed || issue != null
+                        ? null
+                        : _apply,
+                  ),
+                ],
               ),
-              if (_error != null || _saved)
-                BillingFeedback(
-                  failure: _error,
-                  success: t('Изменения сохранены', 'Changes saved'),
-                ),
             ],
           ),
         ),

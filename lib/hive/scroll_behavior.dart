@@ -7,7 +7,13 @@ import 'package:flutter/material.dart';
 /// stops at the edge, draws no overscroll effect, and shows the same
 /// scrollbar on a vertical list.
 class UniformScrollBehavior extends MaterialScrollBehavior {
-  const UniformScrollBehavior();
+  const UniformScrollBehavior({this.externalScrollbar});
+
+  final ScrollController? externalScrollbar;
+
+  @override
+  bool shouldNotify(UniformScrollBehavior oldDelegate) =>
+      oldDelegate.externalScrollbar != externalScrollbar;
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>
@@ -30,7 +36,11 @@ class UniformScrollBehavior extends MaterialScrollBehavior {
     Widget child,
     ScrollableDetails details,
   ) {
-    if (axisDirectionToAxis(details.direction) == Axis.horizontal) return child;
+    if (axisDirectionToAxis(details.direction) == Axis.horizontal ||
+        (externalScrollbar != null &&
+            details.controller == externalScrollbar)) {
+      return child;
+    }
     return Scrollbar(controller: details.controller, child: child);
   }
 }

@@ -22,6 +22,7 @@ class AboutPage extends StatefulWidget {
 }
 
 class _AboutPageState extends State<AboutPage> {
+  final _scroll = ScrollController();
   final _supportKey = GlobalKey();
   var _checking = false;
   var _updating = false;
@@ -34,6 +35,12 @@ class _AboutPageState extends State<AboutPage> {
   void initState() {
     super.initState();
     if (widget.showSupport) _scrollToSupport();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   @override
@@ -98,7 +105,9 @@ class _AboutPageState extends State<AboutPage> {
       title: localized(language, 'О приложении', 'About'),
       maxWidth: 1000,
       scrollable: false,
+      contentController: _scroll,
       child: DetailViewport(
+        controller: _scroll,
         side: portrait,
         content: (context, _, compact) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

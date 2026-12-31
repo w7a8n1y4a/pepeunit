@@ -53,6 +53,7 @@ class PublicDashboardPeer {
        repositories = portrait?.repos,
        messagePrice = portrait?.messagePrice,
        storagePrice = portrait?.storagePrice,
+       dailyBonus = portrait?.dailyBonus,
        flags = {
          'pu_ff_datapipe_enable': ?portrait?.datapipe,
          'pu_ff_federation_enable': ?portrait?.federation,
@@ -74,6 +75,9 @@ class PublicDashboardPeer {
       repositories = json['repo_count'] as num?,
       messagePrice = PublishedRate.parse(json['billing_message_price_wei']),
       storagePrice = PublishedRate.parse(json['billing_storage_price_wei']),
+      dailyBonus = (json['flags'] as Map?)?['pu_ff_billing_enable'] == true
+          ? publishedDailyBonus(json['billing_daily_bonus_wei'])
+          : null,
       flags = (json['flags'] as Map?)?.cast<String, bool>() ?? const {};
 
   final String url;
@@ -87,6 +91,7 @@ class PublicDashboardPeer {
   final Map<String, bool> flags;
   final PublishedRate? messagePrice;
   final PublishedRate? storagePrice;
+  final PublishedRate? dailyBonus;
   bool? get billing => flags['pu_ff_billing_enable'];
 }
 

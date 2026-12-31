@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
-import '../../billing/amounts.dart';
 import '../../locale/languages.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
@@ -52,7 +51,7 @@ class _OwnerActionState extends State<OwnerAction> {
     String t(String ru, String en) => localized(language, ru, en);
     final user = widget.userUuid;
     final wei = _amount ?? BigInt.zero;
-    final amount = CurrencyUnit.eth.amount(wei);
+    final amount = AppScope.of(context).vault.billingUnit.amount(wei);
     return DetailSection(
       title: t('Бонусы пользователя', 'User bonus'),
       child: Column(

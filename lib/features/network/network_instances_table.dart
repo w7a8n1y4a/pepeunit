@@ -50,8 +50,9 @@ enum _Column {
   trust(108, 132, ('Доверие', 'Trust')),
   up(66, 78, ('Доступен', 'Is Up'), shortLabels: ('Онлайн', 'Is Up')),
   flags(64, 64, ('Флаги', 'Flags')),
-  messages(136, 152, ('3600 сооб. · ETH', '3600 msgs · ETH')),
-  storage(120, 152, ('1 ГБ в час · ETH', '1 GB / hour · ETH')),
+  messages(136, 152, ('3 600 сообщений', '3,600 messages')),
+  storage(136, 152, ('1 ГБ за час', '1 GB for 1 hour')),
+  bonus(122, 152, ('Бонус в день', 'Daily bonus')),
   users(66, 122, ('Пользователи', 'Users'), shortLabels: ('Люди', 'Users')),
   version(66, 78, ('Версия', 'Version')),
   repositories(
@@ -179,7 +180,9 @@ class NetworkInstanceOrder {
     column,
     column == _column
         ? !_ascending
-        : column != _Column.trust && column != _Column.users,
+        : column != _Column.trust &&
+              column != _Column.users &&
+              column != _Column.bonus,
   );
 
   int compare(NetworkInstanceRow a, NetworkInstanceRow b) {
@@ -201,10 +204,9 @@ class NetworkInstanceOrder {
       _Column.lastChecked => _compare(left.lastCheckedAt, right.lastCheckedAt),
       _Column.firstSeen => _compare(left.firstSeenAt, right.firstSeenAt),
       _Column.flags => 0,
-      _Column.messages || _Column.storage => _compare(
-        _price(left, _column),
-        _price(right, _column),
-      ),
+      _Column.messages ||
+      _Column.storage ||
+      _Column.bonus => _compare(_price(left, _column), _price(right, _column)),
     };
     if (order != 0) return order;
     if (_column == _Column.trust) {
@@ -231,6 +233,9 @@ class NetworkInstanceOrder {
 }
 
 PublishedRate? _price(PublicDashboardPeer peer, _Column column) {
+  if (column == _Column.bonus) {
+    return peer.billing == true ? peer.dailyBonus : null;
+  }
   if (peer.billing == false) return PublishedRate.zero;
   return column == _Column.messages ? peer.messagePrice : peer.storagePrice;
 }
@@ -312,12 +317,16 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
           ? _addressColumns
           : _dashboardColumns;
       final showPrices = peers.any((row) => row.data.billing == true);
+      final showBonus = peers.any(
+        (row) => _price(row.data, _Column.bonus) != null,
+      );
       final columns = <_Column>[
         for (final column in baseColumns) ...[
           column,
           if (column == _Column.flags && showPrices) ...[
             _Column.messages,
             _Column.storage,
+            if (showBonus) _Column.bonus,
           ],
         ],
       ];
@@ -353,7 +362,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
 
       final rowHeight = math.max(
         44.0,
-        scaledFontSize * _lineHeight * (compact ? 2 : 1) + 6,
+        scaledFontSize * _lineHeight * (compact || showPrices ? 2 : 1) + 6,
       );
       final headingHeight = math.max(
         40.0,
@@ -501,9 +510,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
           child: Text(
             visible,
             textAlign: TextAlign.start,
-            maxLines: column == _Column.users || column == _Column.messages
-                ? 1
-                : 2,
+            maxLines: column == _Column.users ? 1 : 2,
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -530,12 +537,27 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
         ),
         child: content,
       );
-    } else if (column == _Column.messages) {
+    } else if (column == _Column.messages || column == _Column.storage) {
+      content = Tooltip(
+        message: column == _Column.messages
+            ? localized(
+                language,
+                'Цена 3 600 локальных сообщений с учётом нагрузки за последний полный час',
+                'Price of 3,600 local messages at the last full hour’s load multiplier',
+              )
+            : localized(
+                language,
+                'Цена хранения 1 ГБ за час с учётом нагрузки за последний полный час',
+                'Price of storing 1 GB for one hour at the last full hour’s load multiplier',
+              ),
+        child: content,
+      );
+    } else if (column == _Column.bonus) {
       content = Tooltip(
         message: localized(
           language,
-          'Цена 3 600 локальных сообщений с учётом нагрузки за последний полный час, ETH',
-          'Price of 3,600 local messages including the last full hour’s load multiplier, ETH',
+          'Сумма, до которой каждый день пополняется бонусный баланс',
+          'Amount the bonus balance is topped up to each day',
         ),
         child: content,
       );
@@ -658,12 +680,12 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     }
 
     Widget priceCell(_Column column) {
-      if (data.billing == false) {
+      if (data.billing == false && column != _Column.bonus) {
         return value(t('Бесплатно', 'Free'), color: addColor);
       }
       final rate = _price(data, column);
-      if (rate == null) return value(null);
-      return Tooltip(message: rate.amount, child: value(rate.eth));
+      final child = value(rate?.display(model.vault.billingUnit), lines: 2);
+      return rate == null ? child : Tooltip(message: rate.amount, child: child);
     }
 
     Widget cell(_Column column) => switch (column) {
@@ -690,7 +712,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
       ),
       _Column.up => availability(),
       _Column.flags => _flags(data.flags, language),
-      _Column.messages || _Column.storage => priceCell(column),
+      _Column.messages || _Column.storage || _Column.bonus => priceCell(column),
       _Column.users => value(data.users),
       _Column.version => value(row.version),
       _Column.repositories => value(data.repositories),
@@ -761,26 +783,13 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
         spacing: 6,
         children: [
           primary,
-          if (row.data.billing != null)
-            Wrap(
-              spacing: 12,
-              runSpacing: 4,
-              children: [
-                if (row.data.billing == false)
-                  Text(
-                    t('Бесплатно', 'Free'),
-                    style: const TextStyle(color: addColor),
-                  )
-                else ...[
-                  Text(
-                    '${t("3 600 сообщений", "3,600 messages")} · ${row.data.messagePrice?.amount ?? "—"}',
-                  ),
-                  Text(
-                    '${t("1 ГБ в час", "1 GB / hour")} · ${row.data.storagePrice?.amount ?? "—"}',
-                  ),
-                ],
-              ],
-            ),
+          if (row.data.billing == false)
+            Text(
+              t('Бесплатно', 'Free'),
+              style: const TextStyle(color: addColor),
+            )
+          else if (row.data.billing == true)
+            _stackedPrices(row.data, cell),
           if (details.any((entry) => entry.$2 != null))
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -805,6 +814,61 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _stackedPrices(
+    PublicDashboardPeer data,
+    Widget Function(_Column) cell,
+  ) {
+    final columns = [
+      _Column.messages,
+      _Column.storage,
+      if (data.dailyBonus != null) _Column.bonus,
+    ];
+    Widget label(_Column column) => Text(
+      localized(widget.language, column.labels.$1, column.labels.$2),
+      style: const TextStyle(color: workspaceSecondary),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale =
+            MediaQuery.textScalerOf(context).scale(_fontSize) / _fontSize;
+        if (constraints.maxWidth >= columns.length * 170 * scale) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              for (final column in columns)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [label(column), cell(column)],
+                  ),
+                ),
+            ],
+          );
+        }
+        return Column(
+          spacing: 2,
+          children: [
+            for (final column in columns)
+              Row(
+                spacing: 6,
+                children: [
+                  Expanded(flex: 4, child: label(column)),
+                  Expanded(
+                    flex: 5,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: cell(column),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        );
+      },
     );
   }
 

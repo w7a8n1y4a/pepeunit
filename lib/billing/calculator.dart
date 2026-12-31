@@ -165,35 +165,61 @@ class BillingPlan {
   }
 }
 
-class BillingRates {
-  BillingRates(this.plan, BigInt multiplier)
-    : _numerator = plan.price * BigInt.from(100) * multiplier,
-      _messages = _day * _scale * plan.ops,
-      _storage = _day * _scale * plan.capacity;
+/// Charges in fractional wei per 3,600 weighted messages and per byte-hour.
+class HourlyRates {
+  HourlyRates.published(PublishedRate messages, PublishedRate storage)
+    : _messagePrice = messages.numerator,
+      _messages = messages.denominator,
+      _storagePrice = storage.numerator,
+      _storage = storage.denominator * _billion;
 
-  final BillingPlan plan;
-  final BigInt _numerator;
+  HourlyRates._(BigInt price, this._messages, this._storage)
+    : _messagePrice = price,
+      _storagePrice = price;
+
+  final BigInt _messagePrice;
   final BigInt _messages;
+  final BigInt _storagePrice;
   final BigInt _storage;
 
   PublishedRate get messageRate =>
-      PublishedRate.fromRatio(_numerator, _messages);
+      PublishedRate.fromRatio(_messagePrice, _messages);
   PublishedRate get storageRate =>
-      PublishedRate.fromRatio(_numerator * _billion, _storage);
+      PublishedRate.fromRatio(_storagePrice * _billion, _storage);
   PublishedRate messagesCost(BigInt messages) =>
-      PublishedRate.fromRatio(_numerator * messages, _messages * _hour);
+      PublishedRate.fromRatio(_messagePrice * messages, _messages * _hour);
   PublishedRate storageCost(BigInt bytes) =>
-      PublishedRate.fromRatio(_numerator * bytes, _storage);
+      PublishedRate.fromRatio(_storagePrice * bytes, _storage);
 
   BigInt hourlyCost(BillingUsage usage) {
+    // Combine both unrounded charges, then round once. Exact ties round down.
     final factor = _messages * _hour;
     return _round(
-      _numerator * (usage.messages * _storage + usage.bytes * factor),
+      _messagePrice * usage.messages * _storage +
+          _storagePrice * usage.bytes * factor,
       factor * _storage,
     );
   }
 
   BigInt dailyCost(BillingUsage usage) => hourlyCost(usage) * _day;
+
+  static BigInt _round(BigInt numerator, BigInt denominator) {
+    final whole = numerator ~/ denominator;
+    return (numerator % denominator) * BigInt.two > denominator
+        ? whole + BigInt.one
+        : whole;
+  }
+}
+
+class BillingRates extends HourlyRates {
+  BillingRates(this.plan, BigInt multiplier)
+    : super._(
+        plan.price * BigInt.from(100) * multiplier,
+        _day * _scale * plan.ops,
+        _day * _scale * plan.capacity,
+      );
+
+  final BillingPlan plan;
 
   BigInt dailyExcess(BillingUsage usage) =>
       positivePart(dailyCost(usage) - plan.bonus);
@@ -203,16 +229,9 @@ class BillingRates {
         plan.bonus *
         _messages *
         BigInt.from(1000000) ~/
-        (_day * _numerator * (half ? BigInt.two : BigInt.one));
+        (_day * _messagePrice * (half ? BigInt.two : BigInt.one));
     return formatDecimal(usage, 6);
   }
 
-  BigInt get coveredBytes => plan.bonus * _storage ~/ (_day * _numerator);
-
-  static BigInt _round(BigInt numerator, BigInt denominator) {
-    final whole = numerator ~/ denominator;
-    return (numerator % denominator) * BigInt.two > denominator
-        ? whole + BigInt.one
-        : whole;
-  }
+  BigInt get coveredBytes => plan.bonus * _storage ~/ (_day * _storagePrice);
 }

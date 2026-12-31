@@ -9,10 +9,12 @@ import '../../billing/settings.dart';
 import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../billing/controls.dart';
+import '../billing/metrics.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
+import 'calibration_group.dart';
 import 'calibration_steps.dart';
 
 class CalibrationCommand extends StatefulWidget {
@@ -131,18 +133,37 @@ class _CalibrationCommandState extends State<CalibrationCommand> {
             spacing: 10,
             children: [
               if (report != null) ...[
-                BillingLine(
-                  t(
-                    'Действующее Q · операций UnitIO/с',
-                    'Current Q · UnitIO operations/s',
-                  ),
-                  report.ops?.toString() ?? '—',
+                BillingGrid(
+                  minWidth: 235,
+                  children: [
+                    BillingMetric(
+                      label: t(
+                        'Действующее Q · операций UnitIO/с',
+                        'Current Q · UnitIO operations/s',
+                      ),
+                      icon: Icons.speed_outlined,
+                      color: bonusColor,
+                      value: report.ops?.toString() ?? '—',
+                    ),
+                    BillingMetric(
+                      label: t(
+                        'Последний успешный замер',
+                        'Last successful run',
+                      ),
+                      icon: Icons.history,
+                      color: mainBalanceColor,
+                      value: report.calibratedAt == null
+                          ? '—'
+                          : billingDate(report.calibratedAt!),
+                    ),
+                  ],
                 ),
-                BillingLine(
-                  t('Последний успешный замер', 'Last successful run'),
-                  report.calibratedAt == null
-                      ? '—'
-                      : billingDate(report.calibratedAt!),
+                Text(
+                  t(
+                    'Калибровка определяет максимальную устойчивую нагрузку при сохранённых лимитах. Каждое сообщение даёт две операции UnitIO на входе и выходе.',
+                    'Calibration finds the highest stable rate under the saved limits. Each message counts as two UnitIO operations, one input and one output.',
+                  ),
+                  style: const TextStyle(color: workspaceSecondary),
                 ),
               ],
               if (_failure != null)
@@ -172,9 +193,10 @@ class _CalibrationCommandState extends State<CalibrationCommand> {
                   if (owner)
                     BillingConfirm(
                       label: t('Запустить калибровку', 'Start calibration'),
+                      icon: Icons.play_arrow_outlined,
                       description: t(
-                        'Все аппараты будут приостановлены. Тест меняет нагрузку по этапам и ищет максимальный устойчивый темп с сохранёнными лимитами. Если Q снизится, все пользователи перейдут на оплату только бонусами. Запустить?',
-                        'All user units will pause during the test. It varies the load to find the highest stable rate using saved limits. If Q drops, all users switch to bonus-only spending. Start calibration?',
+                        'Все аппараты будут приостановлены на время теста.\nЕсли Q снизится, все пользователи перейдут на оплату только бонусами.\nЗапустить калибровку?',
+                        'All user units will pause during the test.\nIf Q drops, all users switch to bonus-only spending.\nStart calibration?',
                       ),
                       danger: true,
                       onConfirm:
@@ -219,10 +241,13 @@ class _CalibrationCommandState extends State<CalibrationCommand> {
                 else
                   Text(selected.label(language), style: workspaceTableTitle),
                 _Result(run: selected),
-                if (selected.steps.isNotEmpty)
-                  CalibrationSteps(key: ValueKey(selected.id), run: selected),
               ],
             ),
+          ),
+        if (selected != null && selected.steps.isNotEmpty)
+          DetailSection(
+            title: t('Этапы калибровки', 'Calibration stages'),
+            child: CalibrationSteps(key: ValueKey(selected.id), run: selected),
           ),
       ],
     );
@@ -241,65 +266,115 @@ class _Result extends StatelessWidget {
     final limit = run.limitingStep;
     final ops = run.status == 'Success' ? run.ops : null;
     final confirmed = run.confirmedIndex;
+    final reasons = run.explanationLines(language);
+    final running = run.status == 'Running';
+    final accent = failed
+        ? WorkspaceStatusTone.error.color
+        : limit != null || running
+        ? spendingColor
+        : availableColor;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 6,
+      spacing: 12,
       children: [
-        Text(
-          [
-            t(
-              'Маршрутов UnitIO · ${run.routeCount}',
-              'UnitIO routes · ${run.routeCount}',
+        Wrap(
+          spacing: 16,
+          runSpacing: 6,
+          children: [
+            Text(
+              t(
+                'Маршрутов UnitIO · ${run.routeCount}',
+                'UnitIO routes · ${run.routeCount}',
+              ),
+              style: const TextStyle(color: workspaceSecondary),
             ),
             if (run.routeCount > 1)
-              t('Нагрузка указана суммарно', 'Rates cover all routes'),
-          ].join(' · '),
-          style: const TextStyle(color: workspaceSecondary),
-        ),
-        if (ops != null) ...[
-          WorkspaceStatusText(
-            tone: WorkspaceStatusTone.success,
-            label: t(
-              'Устойчиво · ${ops ~/ 2} сообщений/с × 2 (вход и выход) = $ops операций/с',
-              'Stable · ${ops ~/ 2} messages/s × 2 (input and output) = $ops operations/s',
-            ),
-          ),
-          if (confirmed >= 0)
-            if (run.steps[confirmed].brokerRate(language) case final rate?)
-              Text(rate),
-        ],
-        if (failed)
-          Text(
-            t(
-              'Ошибка замера. Значение Q не изменено.',
-              'Test failed. Q was not changed.',
-            ),
-          ),
-        if (limit != null)
-          Text(
-            [
-              failed
-                  ? t('Последний непройденный этап', 'Last failed stage')
-                  : t(
-                      'Ближайший непройденный этап',
-                      'Lowest failed rate above Q',
-                    ),
-              t(
-                'цель ${limit.rate} сообщений/с (${limit.targetOps} операций/с)',
-                'target ${limit.rate} messages/s (${limit.targetOps} operations/s)',
+              Text(
+                t('Нагрузка указана суммарно', 'Rates cover all routes'),
+                style: const TextStyle(color: workspaceSecondary),
               ),
-            ].join(' · '),
-          ),
-        WorkspaceStatusText(
-          live: true,
-          label: run.explanation(language),
-          tone: failed
-              ? WorkspaceStatusTone.error
-              : limit != null
-              ? WorkspaceStatusTone.warning
-              : run.status == 'Running'
-              ? WorkspaceStatusTone.pending
-              : WorkspaceStatusTone.success,
+            if (run.finished case final finished?)
+              Text(
+                t(
+                  'Длительность · ${finished.difference(run.started).inSeconds} с',
+                  'Duration · ${finished.difference(run.started).inSeconds} s',
+                ),
+                style: const TextStyle(color: workspaceSecondary),
+              ),
+          ],
+        ),
+        BillingGrid(
+          minWidth: 290,
+          children: [
+            if (ops != null)
+              CalibrationGroup(
+                title: t('Подтверждённая нагрузка', 'Confirmed throughput'),
+                icon: Icons.check_circle_outline,
+                color: availableColor,
+                children: [
+                  Text(
+                    t(
+                      'Устойчиво · ${ops ~/ 2} сообщений/с × 2 (вход и выход) = $ops операций/с',
+                      'Stable · ${ops ~/ 2} messages/s × 2 (input and output) = $ops operations/s',
+                    ),
+                  ),
+                  if (confirmed >= 0)
+                    if (run.steps[confirmed].brokerRate(language)
+                        case final rate?)
+                      Text(
+                        rate,
+                        style: const TextStyle(color: workspaceSecondary),
+                      ),
+                ],
+              ),
+            CalibrationGroup(
+              title: limit != null
+                  ? failed
+                        ? t('Последний непройденный этап', 'Last failed stage')
+                        : t(
+                            'Ближайший непройденный этап',
+                            'Lowest failed rate above Q',
+                          )
+                  : running
+                  ? t('Ход замера', 'Test progress')
+                  : t('Причина остановки', 'Stop reason'),
+              color: accent,
+              icon: running
+                  ? Icons.timelapse
+                  : failed || limit != null
+                  ? Icons.warning_amber_outlined
+                  : Icons.flag_outlined,
+              children: [
+                if (failed)
+                  Text(
+                    t(
+                      'Ошибка замера. Значение Q не изменено.',
+                      'Test failed. Q was not changed.',
+                    ),
+                  ),
+                if (limit != null)
+                  Text(
+                    t(
+                      'Цель · ${limit.rate} сообщений/с (${limit.targetOps} операций/с)',
+                      'Target · ${limit.rate} messages/s (${limit.targetOps} operations/s)',
+                    ),
+                  ),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(reasons.first, style: TextStyle(color: accent)),
+                ),
+                for (final reason in reasons.skip(1))
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 8,
+                    children: [
+                      Text('•', style: TextStyle(color: accent)),
+                      Expanded(child: Text(reason)),
+                    ],
+                  ),
+              ],
+            ),
+          ],
         ),
       ],
     );
