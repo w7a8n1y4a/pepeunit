@@ -70,10 +70,27 @@ void main() {
     expect(limits.resourceHistory, isFalse);
     expect(limits.settingsCategory, isNull);
     expect(open('billing').active, limits.active);
-    expect(limits.menu.sublist(limits.menu.length - 3), [
+    expect(limits.menu.sublist(limits.menu.length - 2), [
       InstanceSection.settings,
       InstanceSection.billing,
-      InstanceSection.calibration,
+    ]);
+    expect(limits.monetizationTabs, MonetizationTab.values);
+    expect(open('billing-wallet').active, InstanceSection.billing);
+    expect(
+      open('billing-wallet', owner: false).active,
+      InstanceSection.overview,
+    );
+    expect(
+      open('billing-wallet', billingSupported: false).active,
+      InstanceSection.overview,
+    );
+    expect(open('calibration').active, InstanceSection.billing);
+    expect(open('billing-history').active, InstanceSection.billing);
+    final adminBilling = open('billing', owner: false);
+    expect(adminBilling.active, InstanceSection.billing);
+    expect(adminBilling.monetizationTabs, [
+      MonetizationTab.calibration,
+      MonetizationTab.history,
     ]);
     final legacy = open('resource-limits', billingSupported: false);
     expect(legacy.active, InstanceSection.dashboard);
@@ -84,12 +101,7 @@ void main() {
       InstanceSection.overview,
     );
 
-    for (final request in [
-      'datapipe-basic',
-      'resources',
-      'resource-limits',
-      'billing',
-    ]) {
+    for (final request in ['datapipe-basic', 'resources', 'resource-limits']) {
       final admin = open(request, owner: false);
       expect(admin.active, InstanceSection.overview);
       expect(admin.resourceHistory, isFalse);
@@ -98,6 +110,28 @@ void main() {
     expect(open('icon').active, InstanceSection.overview);
     expect(open('dashboard-history').active, InstanceSection.overview);
   });
+
+  test(
+    'history remains accessible without DataPipe only to signed-in staff',
+    () {
+      InstanceSectionSelection open(bool signedIn, bool staff) =>
+          selectInstanceSection(
+            'billing-history',
+            signedIn: signedIn,
+            staff: staff,
+            owner: false,
+            canModeratePeer: false,
+            billingSupported: true,
+            dataPipeEnabled: false,
+          );
+      expect(open(true, true).active, InstanceSection.billing);
+      expect(open(true, true).monetizationTabs, [MonetizationTab.history]);
+      for (final result in [open(true, false), open(false, true)]) {
+        expect(result.active, InstanceSection.overview);
+        expect(result.monetizationTabs, isEmpty);
+      }
+    },
+  );
 
   test(
     'peer moderation replaces the moderation menu entry for the peer route',

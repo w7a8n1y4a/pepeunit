@@ -25,6 +25,11 @@ void main() {
       ('1000000000000000000', '1\u202f000\u202f000\u202f000 Gwei', '1 ETH'),
       (
         '1234450000000000000',
+        '1\u202f234\u202f450\u202f000 Gwei',
+        '≈ 1.2345 ETH',
+      ),
+      (
+        '1234450000000000001',
         '≈ 1\u202f234\u202f500\u202f000 Gwei',
         '≈ 1.2345 ETH',
       ),
@@ -35,6 +40,11 @@ void main() {
       for (final (unit, display) in [(gwei, inGwei), (eth, inEth)]) {
         expect(displayAmount(wei, unit), display, reason: input);
         expect(rate.display(unit), display, reason: input);
+        expect(
+          '${rate.display(unit, showUnit: false)} ${unit.symbol}',
+          display,
+          reason: input,
+        );
         expect(rate.exact(unit), unit.amount(wei));
       }
     }
@@ -51,6 +61,21 @@ void main() {
       '≈ 3.3333e-10 Gwei',
     );
   });
+
+  test(
+    'signed balances keep exact fractions and compact labels without a unit',
+    () {
+      expect(gwei.amount(-BigInt.one), '-0.000000001 Gwei');
+      expect(eth.amount(-BigInt.one), '-0.000000000000000001 ETH');
+      expect(compactBalance(-BigInt.one, eth), '-1e-18');
+      expect(compactBalance(BigInt.zero, gwei), '0');
+      expect(
+        compactBalance(BigInt.from(1000000000000000000), gwei),
+        '1\u202f000\u202f000\u202f000',
+      );
+      expect(compactBalance(-BigInt.parse('9' * 78), gwei), '-1e69');
+    },
+  );
 
   test('display precision does not affect the exact rate or ordering', () {
     final rate = PublishedRate.parse('1234567890.0123')!;

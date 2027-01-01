@@ -10,6 +10,7 @@ import 'billing/account.dart';
 import 'billing/amounts.dart';
 import 'billing/calculator.dart';
 import 'billing/calibration.dart';
+import 'billing/transactions.dart';
 import 'account/icon_file.dart';
 import 'account/identity.dart';
 import 'account/key_file_port.dart';
@@ -249,6 +250,7 @@ class AppModel extends _SessionState
   void _invalidateTarget() {
     _ticket++;
     _targetEpoch++;
+    _resetBalance();
     profileLoadFailure = null;
     _targetProfileFailure = null;
     peers.clear();

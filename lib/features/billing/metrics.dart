@@ -2,82 +2,165 @@ import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
 import '../../billing/amounts.dart';
+import '../../locale/languages.dart';
+import '../workspace/statistics_strip.dart';
 import '../workspace/workspace_page.dart';
 
-const bonusColor = Color(0xFF58D9D1);
-const mainBalanceColor = Color(0xFFB69AF9);
+const bonusColor = Color(0xFF68DBC8);
+const mainBalanceColor = Color(0xFFC19AFF);
 const spendingColor = Color(0xFFFFBB70);
-const availableColor = Color(0xFF91DE96);
+const availableColor = Color(0xFF9ED493);
 
-class BillingMetric extends StatelessWidget {
-  const BillingMetric({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required String this._value,
-    this._exact,
+StatisticsTile amountTile({
+  required String id,
+  required String label,
+  required BigInt wei,
+  required CurrencyUnit unit,
+  required Color color,
+}) {
+  final value = displayAmount(wei, unit);
+  final exact = unit.amount(wei);
+  return StatisticsTile(
+    id: id,
+    label: label,
+    value: value,
+    color: color,
+    hint: exact == value ? unit.other.amount(wei) : exact,
+  );
+}
+
+class BillingRatesStrip extends StatelessWidget {
+  const BillingRatesStrip({
+    required this.id,
+    required this.messages,
+    required this.storage,
+    this.dailyBonus,
     super.key,
-  }) : _wei = null;
+  });
 
-  const BillingMetric.amount({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required BigInt this._wei,
-    super.key,
-  }) : _value = null,
-       _exact = null;
-
-  final String label;
-  final IconData icon;
-  final Color color;
-  final String? _value;
-  final String? _exact;
-  final BigInt? _wei;
+  final String id;
+  final PublishedRate? messages;
+  final PublishedRate? storage;
+  final PublishedRate? dailyBonus;
 
   @override
   Widget build(BuildContext context) {
-    final unit = AppScope.of(context).vault.billingUnit;
-    final value = _value ?? displayAmount(_wei!, unit);
-    final wei = _wei;
-    final exact = wei == null ? _exact : unit.amount(wei);
-    final tip = exact == value && wei != null ? unit.other.amount(wei) : exact;
-    final card = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        border: Border.all(color: color.withValues(alpha: .32)),
-        borderRadius: BorderRadius.circular(8),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [color.withValues(alpha: .14), color.withValues(alpha: .035)],
+    final vault = AppScope.of(context).vault;
+    final unit = vault.billingUnit;
+    String t(String ru, String en) => localized(vault.language, ru, en);
+    StatisticsTile tile(
+      String key,
+      String label,
+      PublishedRate? rate,
+      Color color,
+    ) {
+      if (rate == null) {
+        return StatisticsTile(
+          id: key,
+          label: label,
+          value: '—',
+          color: workspaceSecondary,
+          hint: t('Ставка ещё не опубликована', 'Rate not published yet'),
+        );
+      }
+      final value = rate.display(unit);
+      return StatisticsTile(
+        id: key,
+        label: label,
+        value: value,
+        color: color,
+        hint: rate.amount == value ? rate.exact(unit.other) : rate.amount,
+      );
+    }
+
+    return WorkspaceStatisticsStrip(
+      id: id,
+      fillLastRow: true,
+      tiles: [
+        tile(
+          'messages',
+          t('3 600 сообщений', '3,600 messages'),
+          messages,
+          bonusColor,
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 6,
-        children: [
-          Row(
-            spacing: 8,
-            children: [
-              Icon(icon, color: color, size: 18),
-              Expanded(child: Text(label, style: workspaceTableHeading)),
-            ],
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontSize: 25,
-              height: 1.15,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
+        tile(
+          'storage',
+          t('1 ГБ за час', '1 GB for 1 hour'),
+          storage,
+          mainBalanceColor,
+        ),
+        if (dailyBonus case final rate?)
+          tile('bonus', t('Бонус в день', 'Daily bonus'), rate, availableColor),
+      ],
     );
-    return tip != null && tip != value
-        ? Tooltip(message: tip, child: card)
-        : card;
+  }
+}
+
+class BalancePair extends StatelessWidget {
+  const BalancePair({
+    required this.bonus,
+    required this.main,
+    required this.unit,
+    this.textKey,
+    this.compact = false,
+    super.key,
+  });
+
+  final BigInt bonus;
+  final BigInt main;
+  final CurrencyUnit unit;
+  final Key? textKey;
+  final bool compact;
+
+  String label(String language) => localized(
+    language,
+    'Бонусы ${unit.amount(bonus)} · Основной ${unit.amount(main)}',
+    'Bonus ${unit.amount(bonus)} · Main ${unit.amount(main)}',
+  );
+
+  TextStyle get _style => TextStyle(
+    fontSize: compact ? 15 : 17,
+    height: 1.15,
+    color: workspaceSecondary,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+
+  TextSpan get _text => TextSpan(
+    children: [
+      TextSpan(
+        text: compactBalance(bonus, unit),
+        style: const TextStyle(color: bonusColor),
+      ),
+      const TextSpan(text: ' + '),
+      TextSpan(
+        text: compactBalance(main, unit),
+        style: const TextStyle(color: mainBalanceColor),
+      ),
+      TextSpan(text: ' ${unit.symbol}'),
+    ],
+  );
+
+  double width(BuildContext context) => TextPainter.computeWidth(
+    text: TextSpan(
+      style: DefaultTextStyle.of(context).style.merge(_style),
+      children: [_text],
+    ),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final pair = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text.rich(_text, key: textKey, style: _style, maxLines: 1),
+    );
+    return compact
+        ? pair
+        : Tooltip(
+            message: label(AppScope.of(context).vault.language),
+            child: pair,
+          );
   }
 }

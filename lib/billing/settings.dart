@@ -66,8 +66,8 @@ class BillingDraft {
     final address = read(billingAddress) as String?;
     if ((address != null || requireReady) && !validEthAddress(address ?? '')) {
       return t(
-        'Укажите адрес Ethereum инстанса.',
-        'Enter the Ethereum address of the instance.',
+        'Укажите адрес Ethereum инстанса на вкладке «Кошелёк».',
+        'Enter the Ethereum address of the instance under Wallet.',
       );
     }
     final endpoints = (read(billingRpc) as List).cast<String>();
@@ -92,8 +92,8 @@ class BillingDraft {
     if (!requireReady) return null;
     if (hosts.length < 2) {
       return t(
-        'Нужны как минимум две RPC-ноды Ethereum с разными хостами.',
-        'Enter at least two Ethereum RPC nodes with different hosts.',
+        'На вкладке «Кошелёк» укажите хотя бы две RPC-ноды с разными хостами.',
+        'Enter at least two Ethereum RPC nodes with different hosts under Wallet.',
       );
     }
     if (proposed.price <= BigInt.zero) {

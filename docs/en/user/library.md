@@ -49,7 +49,7 @@ The native app can download the update package for the current platform when one
 - Separate sections list client installers, repositories, and communities.
 - At the bottom of the page, you can copy the wallet addresses and download the CSV report. Select `Spending rules` to expand the text on the page.
 
-The addresses under `Support the project` are for donations. To add funds to your instance account, copy the address from [Account → Balance → Deposit](/user/account#ethereum-wallet).
+The addresses under `Support the project` are for donations. To add funds to your instance account, copy the address from [Account → Wallet → Manage → Deposit](/user/account#ethereum-wallet).
 
 ### Installing updates
 

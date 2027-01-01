@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -20,6 +21,7 @@ import 'package:pepeunit_client/features/workspace/workspace_page.dart';
 import 'package:pepeunit_client/federation/directory.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/instances/portrait.dart';
+import 'package:pepeunit_client/locale/fonts.dart';
 
 import 'federation_fixture.dart';
 
@@ -135,7 +137,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.click(_key('network-column:messages'));
         _expectOrder(tester, ['peer:z', 'peer:a']);
-        for (final width in [1440.0, 1170.0, 620.0, 320.0]) {
+        for (final width in [1440.0, 1170.0, 920.0, 620.0, 320.0]) {
           await tester.binding.setSurfaceSize(Size(width, 900));
           await tester.pumpAndSettle();
           if (width > 1000) {
@@ -146,15 +148,82 @@ void main() {
               expect(text.didExceedMaxLines, isFalse, reason: header);
             }
           } else {
-            expect(find.text(messages), findsNWidgets(3));
-            expect(find.text(storage), findsNWidgets(3));
-            expect(find.text(bonus), findsNWidgets(2));
+            final ru = language == 'ru';
+            final phone = width == 320;
+            if (width == 920) {
+              expect(_key('network-sort'), findsNothing);
+              expect(tester.getSize(_key('peer:z')).height, 44);
+              await tester.click(_key('network-column:up'));
+              await tester.click(_key('network-column:users'));
+              expect(tester.takeException(), isNull);
+            } else {
+              expect(_key('network-sort'), findsOneWidget);
+            }
+            if (phone) {
+              expect(find.text('200 Gwei'), findsNothing);
+              await tester.click(_key('network-rates'));
+            } else {
+              expect(_key('network-rates'), findsNothing);
+            }
+            for (final (field, label) in [
+              (
+                'messages',
+                phone
+                    ? messages
+                    : ru
+                    ? '3 600 сообщ.'
+                    : '3,600 msgs',
+              ),
+              (
+                'storage',
+                phone
+                    ? storage
+                    : ru
+                    ? '1 ГБ·ч'
+                    : '1 GB·h',
+              ),
+              (
+                'bonus',
+                phone
+                    ? bonus
+                    : ru
+                    ? 'Бонус/день'
+                    : 'Daily bonus',
+              ),
+            ]) {
+              final container = phone
+                  ? _key('peer:z')
+                  : _key('network-column:$field');
+              expect(
+                find.descendant(of: container, matching: find.text(label)),
+                findsOneWidget,
+              );
+              if (!phone) {
+                expect(
+                  find.descendant(of: container, matching: find.text('Gwei')),
+                  findsOneWidget,
+                );
+              }
+            }
+            if (!phone) {
+              expect(
+                tester.getSize(_key('peer:z')).height,
+                lessThanOrEqualTo(56),
+              );
+            }
             expect(_key('network-horizontal-scrollbar'), findsNothing);
           }
-          expect(find.textContaining('≈ 1.2346 Gwei'), findsNWidgets(2));
-          expect(find.text('2e-16 Gwei'), findsOneWidget);
-          expect(find.text('200 Gwei'), findsOneWidget);
-          expect(find.text('0 Gwei'), findsOneWidget);
+          final suffix = width == 620 || width == 920 ? '' : ' Gwei';
+          expect(find.text('≈ 1.2346$suffix'), findsNWidgets(2));
+          expect(find.text('2e-16$suffix'), findsOneWidget);
+          expect(find.text('200$suffix'), findsOneWidget);
+          expect(
+            find.descendant(
+              of: _key('peer:a'),
+              matching: find.text('0$suffix'),
+            ),
+            findsOneWidget,
+          );
           expect(find.byTooltip('0.0000002 ETH'), findsOneWidget);
           expect(find.byTooltip('0.00000000123456789 ETH'), findsOneWidget);
           expect(
@@ -163,6 +232,14 @@ void main() {
           );
           expect(tester.takeException(), isNull);
         }
+        await tester.click(_key('network-rates'));
+        expect(find.text('200 Gwei'), findsNothing);
+        await tester.click(_key('network-sort'));
+        await tester.click(find.widgetWithText(MenuItemButton, bonus));
+        expect(find.text('200 Gwei'), findsOneWidget);
+        _expectOrder(tester, ['peer:z', 'peer:a', 'peer:old']);
+        await tester.click(_key('network-sort-direction'));
+        _expectOrder(tester, ['peer:a', 'peer:z', 'peer:old']);
         await fixture.model.setBillingUnit(CurrencyUnit.eth);
         await tester.pumpAndSettle();
         expect(find.text('0.0000002 ETH'), findsOneWidget);
@@ -183,6 +260,167 @@ void main() {
       },
     );
   }
+
+  testWidgets('a single paid peer keeps compact rows and shared counters', (
+    tester,
+  ) async {
+    await _loadFont();
+    final fixture = FederationFixture();
+    final model = fixture.model;
+    model.vault.language = 'ru';
+    model.federationPeers = [
+      for (final paid in [false, true])
+        PeerHead(
+          uuid: paid ? 'paid' : 'free',
+          url: 'https://$paid.example',
+          trust: 'Trust',
+          collectionStatus: 'Success',
+          portrait: InstancePortrait(
+            url: 'https://$paid.example',
+            version: '1.8.1',
+            users: paid ? 1583 : 234,
+            repos: paid ? 42 : 33,
+            units: paid ? 88 : 799,
+            datapipe: true,
+            registration: false,
+            telegram: false,
+            federation: true,
+            billing: paid,
+            messagePrice: paid ? PublishedRate.parse('1234567891') : null,
+            storagePrice: paid ? PublishedRate.parse('35000000000') : null,
+            dailyBonus: paid ? PublishedRate.parse('200000000000') : null,
+          ),
+        ),
+    ];
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      AppScope(
+        model: model,
+        child: MaterialApp(
+          theme: ThemeData(fontFamily: defaultFontFamily),
+          builder: (_, child) =>
+              ClientFont(family: defaultFontFamily, child: child!),
+          home: const Scaffold(
+            body: SingleChildScrollView(child: FederationDirectory()),
+          ),
+        ),
+      ),
+    );
+    final free = _key('peer:free');
+    final paid = _key('peer:paid');
+    for (final width in [920.0, 650.0, 350.0, 320.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 830));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: free, matching: find.text('Бесплатно')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: paid, matching: find.byIcon(Icons.schedule)),
+        findsNothing,
+      );
+      expect(_key('network-horizontal-scrollbar'), findsNothing);
+      if (width > 600) {
+        final maxHeight = width == 920 ? 44 : 56;
+        expect(tester.getSize(free).height, lessThanOrEqualTo(maxHeight));
+        expect(tester.getSize(paid).height, lessThanOrEqualTo(maxHeight));
+        for (final (counter, first, second) in [
+          ('users', '1583', '234'),
+          ('repositories', '42', '33'),
+          ('units', '88', '799'),
+        ]) {
+          final column = _key('network-column:$counter');
+          expect(column, findsOneWidget);
+          for (final value in [first, second]) {
+            expect(
+              tester.getCenter(find.text(value)).dx,
+              closeTo(tester.getCenter(column).dx, 1),
+            );
+          }
+        }
+        await tester.click(_key('network-column:repositories'));
+        _expectOrder(
+          tester,
+          width == 920
+              ? ['peer:free', 'peer:paid']
+              : ['peer:paid', 'peer:free'],
+        );
+      } else {
+        expect(tester.getSize(free).height, lessThanOrEqualTo(106));
+        expect(tester.getSize(paid).height, lessThanOrEqualTo(106));
+        expect(tester.getSize(free).height, tester.getSize(paid).height);
+        for (final column in ['users', 'repositories', 'units']) {
+          final icon = _key('network-icon:$column');
+          expect(
+            tester.getCenter(find.descendant(of: free, matching: icon)).dx,
+            tester.getCenter(find.descendant(of: paid, matching: icon)).dx,
+          );
+        }
+        final details = find.descendant(
+          of: paid,
+          matching: _key('network-details'),
+        );
+        expect(find.text('35 Gwei'), findsNothing);
+        expect(find.text('DataPipe'), findsNothing);
+        await tester.click(details);
+        expect(find.text('DataPipe'), findsOneWidget);
+        expect(find.text('Регистрация'), findsOneWidget);
+        expect(find.text('35 Gwei'), findsOneWidget);
+        expect(
+          find.descendant(of: free, matching: find.text('DataPipe')),
+          findsNothing,
+        );
+        await tester.click(details);
+        expect(find.text('DataPipe'), findsNothing);
+        expect(find.text('35 Gwei'), findsNothing);
+        await tester.click(_key('network-rates'));
+        expect(find.text('Бесплатно'), findsOneWidget);
+        expect(_key('network-icon:users'), findsNothing);
+        expect(
+          find.descendant(of: paid, matching: find.text('35 Gwei')),
+          findsOneWidget,
+        );
+        await tester.click(_key('network-rates'));
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('expanded phone details follow the peer after sorting', (
+    tester,
+  ) async {
+    await _loadFont();
+    final fixture = FederationFixture();
+    const domain = 'a-long-hostname-for-a-remote-instance';
+    fixture.model.federationPeers = [
+      _peer(domain, 'Trust', 40),
+      _peer('other', 'Trust', 10),
+    ];
+    await _showPeers(tester, fixture);
+    await tester.binding.setSurfaceSize(const Size(320, 800));
+    await tester.pumpAndSettle();
+    final peer = _key('peer:$domain');
+    final title = find.descendant(
+      of: peer,
+      matching: find.text('$domain.example'),
+    );
+    bool truncated() =>
+        tester.renderObject<RenderParagraph>(title).didExceedMaxLines;
+    expect(truncated(), isTrue);
+    await tester.click(
+      find.descendant(of: peer, matching: _key('network-details')),
+    );
+    expect(truncated(), isFalse);
+    await tester.click(_key('network-sort-direction'));
+    expect(truncated(), isFalse);
+    expect(
+      find.descendant(of: peer, matching: find.text('Availability')),
+      findsOneWidget,
+    );
+    expect(find.text('Availability'), findsOneWidget);
+    expect(_key('network-horizontal-scrollbar'), findsNothing);
+    expect(fixture.requests, isEmpty);
+  });
 
   testWidgets(
     'instance search matches the favorite and peers by partial and displayed hashes',
@@ -342,7 +580,7 @@ void main() {
   );
 
   testWidgets(
-    'compact peer columns stay aligned across counts and missing fields',
+    'compact peers retain readable icon counters, flags and missing fields',
     (tester) async {
       await _loadFont();
       final fixture = FederationFixture(role: 'Admin');
@@ -356,6 +594,7 @@ void main() {
           portrait: InstancePortrait(
             url: url,
             version: version,
+            users: count + 3,
             repos: count,
             units: count,
             datapipe: version.isEmpty ? null : true,
@@ -374,7 +613,6 @@ void main() {
         of: _key('peer:$id'),
         matching: find.textContaining(text),
       );
-      double x(int id, Pattern text) => tester.getTopLeft(field(id, text)).dx;
       addTearDown(() => tester.binding.setSurfaceSize(null));
       for (final language in ['ru', 'en']) {
         final ru = language == 'ru';
@@ -383,6 +621,8 @@ void main() {
             model: fixture.model,
             child: MaterialApp(
               theme: ThemeData(fontFamily: 'OpenGost Type B'),
+              builder: (_, child) =>
+                  ClientFont(family: defaultFontFamily, child: child!),
               home: Scaffold(
                 body: SingleChildScrollView(
                   child: NetworkInstancesTable(
@@ -402,19 +642,62 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(_key('network-horizontal-scrollbar'), findsNothing);
-          expect(x(1, '1.7.0'), x(123456, '1.12.10'));
-          final enabled = RegExp(r'^T$');
-          expect(x(1, enabled), x(123456, enabled));
-          for (final prefix in [ru ? 'Репо' : 'Repos', ru ? 'Апп' : 'Units']) {
-            for (final count in [23, 123456]) {
-              expect(x(count, prefix), x(1, prefix));
-            }
+          for (final (id, version) in [(1, '1.7.0'), (123456, '1.12.10')]) {
+            expect(field(id, version), findsOneWidget);
             expect(
-              tester.getCenter(field(123456, prefix)).dy,
-              tester.getCenter(field(123456, '1.12.10')).dy,
-              reason: '$prefix at $width',
+              field(id, RegExp(r'^T$')),
+              width == 580 ? findsOneWidget : findsNothing,
             );
           }
+          expect(_key('network-rates'), findsNothing);
+          expect(field(23, RegExp(r'^T$')), findsNothing);
+          for (final (column, asset) in [
+            ('users', 'objects/users'),
+            ('repositories', 'sections/git'),
+            ('units', 'sections/micro'),
+          ]) {
+            final icon = _key('network-icon:$column');
+            final svg = tester.widget<SvgPicture>(icon.first);
+            expect(
+              (svg.bytesLoader as SvgAssetLoader).assetName,
+              'assets/icons/$asset.svg',
+            );
+            if (width == 580) {
+              expect(icon, findsOneWidget);
+              expect(
+                find.descendant(
+                  of: _key('network-column:$column'),
+                  matching: icon,
+                ),
+                findsOneWidget,
+              );
+              expect(tester.getSize(_key('peer:123456')).height, 44);
+            } else {
+              expect(
+                find.descendant(of: _key('peer:123456'), matching: icon),
+                findsOneWidget,
+              );
+            }
+          }
+          for (final id in [1, 23, 123456]) {
+            for (final label in [
+              ru ? 'Репозитории' : 'Repositories',
+              ru ? 'Аппараты' : 'Units',
+            ]) {
+              final count = find.descendant(
+                of: find.descendant(
+                  of: _key('peer:$id'),
+                  matching: find.byTooltip(label),
+                ),
+                matching: find.text('$id'),
+              );
+              expect(count, findsOneWidget);
+              final paragraph = tester.renderObject<RenderParagraph>(count);
+              expect(paragraph.didExceedMaxLines, isFalse);
+              expect(paragraph.text.style!.fontSize, greaterThanOrEqualTo(16));
+            }
+          }
+          expect(_key('network-column:messages'), findsNothing);
         }
       }
     },
@@ -499,9 +782,13 @@ void main() {
     await tester.pumpAndSettle();
     checkStatusColors();
     expect(_key('network-horizontal-scrollbar'), findsNothing);
-    expect(_key('network-column:trust'), findsOneWidget);
-    expect(_key('network-column:users'), findsOneWidget);
-    for (final value in ['Online', '1.7.9', 'Repos 67', 'Units 45']) {
+    expect(_key('network-sort'), findsOneWidget);
+    expect(_key('network-sort-direction'), findsOneWidget);
+    expect(
+      find.descendant(of: large, matching: find.byIcon(Icons.check_circle)),
+      findsOneWidget,
+    );
+    for (final value in ['1.7.9', '123', '67', '45']) {
       expect(
         find.descendant(of: large, matching: find.text(value)),
         findsOneWidget,
@@ -648,6 +935,10 @@ void main() {
     testWidgets('a $trust address can be opened to make it a favorite', (
       tester,
     ) async {
+      if (trust == 'Pending') {
+        await tester.binding.setSurfaceSize(const Size(350, 850));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+      }
       final fixture = FederationFixture();
       final peer = _peer('remote', trust, 12);
       final url = canonicalInstanceUrl(peer.url);

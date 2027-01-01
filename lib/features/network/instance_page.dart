@@ -18,6 +18,7 @@ import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../navigation/back.dart';
+import '../billing/metrics.dart';
 import '../billing/owner_actions.dart';
 import '../workspace/avatar_editor.dart';
 import '../workspace/catalog_page.dart';
@@ -25,8 +26,8 @@ import '../workspace/detail_layout.dart';
 import '../workspace/instance_statistics_strip.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
-import 'calibration_command.dart';
 import 'instance_dashboard.dart';
+import 'instance_monetization.dart';
 import 'instance_operations.dart';
 import 'instance_overview_charts.dart';
 import 'instance_peers_page.dart';
@@ -54,8 +55,10 @@ class _InstancePageState extends State<InstancePage> {
   final _contentScroll = ScrollController(keepScrollOffset: false);
   final _sideScroll = ScrollController(keepScrollOffset: false);
   final _dashboardRegion = GlobalKey();
+  final _monetizationRegion = GlobalKey();
   String? _portraitFailure;
   int _portraitRevision = 0;
+  int _refreshRevision = 0;
   String? _pending;
   String? _failure;
   String? _message;
@@ -180,6 +183,7 @@ class _InstancePageState extends State<InstancePage> {
     final (
       :menu,
       :active,
+      :monetizationTabs,
       :settingsCategory,
       :resourceHistory,
     ) = selectInstanceSection(
@@ -218,16 +222,21 @@ class _InstancePageState extends State<InstancePage> {
         onDirectoryNavigation: _resetScroll,
       ),
       InstanceSection.dashboard when dashboard => monitoring(),
-      InstanceSection.billing ||
+      InstanceSection.billing => KeyedSubtree(
+        key: _monetizationRegion,
+        child: InstanceMonetization(
+          key: ValueKey((model, session, target?.role)),
+          tabs: monetizationTabs,
+          refreshRevision: _refreshRevision,
+          section: _section,
+          onSelect: _select,
+        ),
+      ),
       InstanceSection.dashboard => InstanceSettingsContent(
         key: ValueKey(session),
         categoryId: 'resource-limits',
-        onCalibration: () => _select(InstanceSection.calibration.id),
       ),
       InstanceSection.commands => InstanceOperations(key: ValueKey(session)),
-      InstanceSection.calibration => CalibrationCommand(
-        key: ValueKey((session, target?.role)),
-      ),
       InstanceSection.announcements => OwnerAnnouncements(
         key: ValueKey(session),
       ),
@@ -296,6 +305,24 @@ class _InstancePageState extends State<InstancePage> {
       );
     }
 
+    final moderation = active == InstanceSection.moderation;
+    final canRefresh = active == InstanceSection.billing || moderation;
+    Widget refresh({bool iconOnly = false}) => CatalogButton(
+      key: const ValueKey('instance-refresh'),
+      label: moderation
+          ? localized(language, 'Обновить список', 'Refresh list')
+          : localized(language, 'Обновить данные', 'Refresh data'),
+      hint: moderation ? 'moderation-refresh' : 'billing-refresh',
+      icon: Icons.refresh,
+      iconOnly: iconOnly,
+      busy: moderation && model.moderationBusy,
+      onPressed: moderation
+          ? model.moderationBusy
+                ? null
+                : model.refreshModerationPeers
+          : () => setState(() => _refreshRevision++),
+    );
+
     return LayoutBuilder(
       builder: (context, viewport) {
         final short = viewport.maxHeight < 300;
@@ -306,18 +333,27 @@ class _InstancePageState extends State<InstancePage> {
               : instanceHost(url),
           primaryAction: url.isEmpty
               ? null
-              : !showTelegram
-              ? _favorite(model, language, current)
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: [
-                    Flexible(child: _telegramButton(model, language)),
-                    Flexible(child: _favorite(model, language, current)),
-                  ],
+              : LayoutBuilder(
+                  builder: (context, bounds) {
+                    final width =
+                        bounds.maxWidth / workspaceLabelScale(context);
+                    final icons =
+                        width < (showTelegram && canRefresh ? 580 : 430);
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 8,
+                      children: [
+                        if (showTelegram)
+                          _telegramButton(model, language, iconOnly: icons),
+                        if (canRefresh) refresh(iconOnly: icons),
+                        Flexible(child: _favorite(model, language, current)),
+                      ],
+                    );
+                  },
                 ),
           compactActions: [
             if (showTelegram) _telegramButton(model, language, iconOnly: true),
+            if (canRefresh) refresh(iconOnly: true),
             if (url.isNotEmpty)
               _favorite(model, language, current, iconOnly: true),
           ],
@@ -777,6 +813,13 @@ class _InstancePageState extends State<InstancePage> {
           connectionsPercent: portrait?.connectionsPercent,
           users: portrait?.users,
         ),
+        if (portrait != null && portrait.billing == true)
+          BillingRatesStrip(
+            id: 'instance-prices',
+            messages: portrait.messagePrice,
+            storage: portrait.storagePrice,
+            dailyBonus: portrait.dailyBonus,
+          ),
         if (portrait?.registration == false &&
             model.vault.recordFor(url)?.signedIn != true)
           Text(
@@ -986,7 +1029,6 @@ class _InstancePageState extends State<InstancePage> {
       Text(value, style: const TextStyle(fontSize: 22, height: 1.1));
 
   Widget? _instanceFeatures(String language, InstancePortrait portrait) {
-    final unit = AppScope.of(context).vault.billingUnit;
     final features = <(String, bool?)>[
       ('DataPipe', portrait.datapipe),
       (localized(language, 'Федерация', 'Federation'), portrait.federation),
@@ -1041,38 +1083,7 @@ class _InstancePageState extends State<InstancePage> {
           ],
         ),
         if (portrait.billing == false)
-          Text(localized(language, 'Бесплатно', 'Free'))
-        else if (portrait.billing == true) ...[
-          if (portrait.dailyBonus case final value?)
-            Tooltip(
-              message: value.amount,
-              child: Text(
-                '${localized(language, "Бонус в день", "Daily bonus")} · ${value.display(unit)}',
-              ),
-            ),
-          if (portrait.messagePrice != null || portrait.storagePrice != null)
-            Text(
-              localized(
-                language,
-                'Ставки последнего часа',
-                'Last completed hour',
-              ),
-            ),
-          if (portrait.messagePrice case final value?)
-            Tooltip(
-              message: value.amount,
-              child: Text(
-                '${localized(language, "3 600 сообщений", "3,600 messages")} · ${value.display(unit)}',
-              ),
-            ),
-          if (portrait.storagePrice case final value?)
-            Tooltip(
-              message: value.amount,
-              child: Text(
-                '${localized(language, "1 ГБ за час", "1 GB for 1 hour")} · ${value.display(unit)}',
-              ),
-            ),
-        ],
+          Text(localized(language, 'Бесплатно', 'Free')),
       ],
     );
   }

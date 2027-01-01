@@ -56,6 +56,8 @@ import 'features/units/units_page.dart';
 import 'features/workspace/app_shell.dart';
 import 'features/workspace/entity_search_page.dart';
 import 'features/workspace/workspace_page.dart';
+import 'hive/browser_zoom.dart'
+    if (dart.library.js_interop) 'hive/browser_zoom_web.dart';
 import 'hive/grain.dart';
 import 'hive/hex_order.dart';
 import 'hive/hint.dart';
@@ -178,11 +180,18 @@ class PepeunitApp extends StatefulWidget {
 
 class _PepeunitAppState extends State<PepeunitApp> {
   DesktopControls? _desktop;
+  VoidCallback? _stopBrowserZoom;
   final _pipeEditorExit = PipeEditorExit();
 
   @override
   void initState() {
     super.initState();
+    if (kIsWeb) {
+      _stopBrowserZoom = allowBrowserZoom(
+        (position) =>
+            WheelZoomRegion.hitTest(position, View.of(context).viewId),
+      );
+    }
     if (!widget.desktop) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -787,6 +796,7 @@ class _PepeunitAppState extends State<PepeunitApp> {
 
   @override
   void dispose() {
+    _stopBrowserZoom?.call();
     _desktop?.dispose();
     _router.dispose();
     super.dispose();
@@ -892,9 +902,13 @@ class _PepeunitAppState extends State<PepeunitApp> {
         ),
         textTheme: const TextTheme(
           bodyLarge: TextStyle(fontSize: 18),
-          bodyMedium: TextStyle(color: Color(0xFFFFFFFF), fontSize: 17),
+          bodyMedium: TextStyle(
+            color: Color(0xFFFFFFFF),
+            fontSize: 17,
+            height: 1.3,
+          ),
           bodySmall: TextStyle(fontSize: 14),
-          labelLarge: TextStyle(fontSize: 16),
+          labelLarge: TextStyle(fontSize: 18, height: 1.15),
           titleSmall: TextStyle(fontSize: 16),
           titleMedium: TextStyle(color: Color(0xFFFFFFFF), fontSize: 20),
           headlineSmall: TextStyle(color: Color(0xFFFFFFFF), fontSize: 30),

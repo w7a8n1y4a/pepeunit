@@ -28,7 +28,7 @@ cast wallet address --keystore ./wallet.json
 
 ## Sign the message
 
-Under `Account → Balance`, select `Link wallet` or `Change wallet`, paste the new address and select `Request message to sign`. Check the instance domain, account and address. You have five minutes to confirm.
+Under `Account → Wallet → Manage`, select `Link wallet` or `Change wallet`, paste the new address and select `Request message to sign`. Check the instance domain, account and address. You have five minutes to confirm.
 
 ```bash
 cast wallet sign --keystore ./wallet.json "$(cat)"
@@ -38,7 +38,7 @@ Run the command in the same directory. While the terminal waits, select `Copy me
 
 ## Send ETH
 
-Run the command from the directory containing `wallet.json`. Replace `0x...` with the recipient’s full address and `0.001` with the amount in ETH. Keep the `ether` suffix. To fund Pepeunit, send from your linked wallet to the address under `Balance → Deposit`.
+Run the command from the directory containing `wallet.json`. Replace `0x...` with the recipient’s full address and `0.001` with the amount in ETH. Keep the `ether` suffix. To fund Pepeunit, send from your linked wallet to the address under `Wallet → Manage → Deposit`.
 
 **Once you enter the password, Cast sends real ETH on Ethereum Mainnet.** Check the address and amount before running the command. Leave enough ETH for the [network fee](https://ethereum.org/en/developers/docs/gas/).
 
@@ -51,4 +51,4 @@ This example uses a public [PublicNode](https://ethereum.publicnode.com/) endpoi
 
 ## Instance address
 
-Owners only need to [create a wallet](#create-a-wallet) in a separate directory. In `Limits and billing`, paste the public `Address` into `Instance address on Ethereum Mainnet` and save the settings. Receiving ETH requires no signature.
+Owners only need to [create a wallet](#create-a-wallet) in a separate directory. Open `Monetization → Wallet`, paste the public `Address` into `Instance address` and select `Save`. Use the pencil icon to change the saved address. Receiving ETH requires no signature.

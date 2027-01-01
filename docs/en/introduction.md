@@ -50,4 +50,4 @@ Each instance owner decides whether to enable billing. Compare the price of 3,60
 
 [How charges are calculated](/development-pepeunit/mechanics/billing) · [How to set prices](/deployment/instance-settings#limits-and-billing)
 
-**Compatibility.** Client 1.8.0 supports servers in the 1.6.x, 1.7.x and 1.8.x series. Links over gRPC require federation support on both instances, available since 1.7. Billing is available from 1.8. Actions depend on the selected instance, your role and enabled features.
+**Compatibility.** Client 1.8.1 supports servers in the 1.6.x, 1.7.x and 1.8.x series. Links over gRPC require federation support on both instances, available since 1.7. Billing is available from 1.8. Actions depend on the selected instance, your role and enabled features.

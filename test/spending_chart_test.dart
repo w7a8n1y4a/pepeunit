@@ -8,6 +8,7 @@ import 'package:pepeunit_client/app_model.dart';
 import 'package:pepeunit_client/app_scope.dart';
 import 'package:pepeunit_client/billing/account.dart';
 import 'package:pepeunit_client/billing/spending.dart';
+import 'package:pepeunit_client/billing/transactions.dart';
 import 'package:pepeunit_client/features/billing/history.dart';
 import 'package:pepeunit_client/features/billing/spending_chart.dart';
 import 'package:pepeunit_client/instances/instance.dart';
@@ -31,6 +32,27 @@ class _Api extends PepeunitApi {
   final List<BillingDebit> rows;
   final calls = <(int, int)>[];
   bool fail = false;
+
+  @override
+  Future<TransactionPage> billingHistory(
+    String token,
+    TransactionQuery query,
+  ) async {
+    expect(query.kind, TransactionKind.hours);
+    expect(query.instance, isFalse);
+    return (
+      count: rows.length,
+      rows: [
+        for (final debit in rows.skip(query.offset).take(query.limit))
+          BillingOperation(
+            time: debit.hour,
+            amount: debit.bonus + debit.main,
+            debit: debit,
+            count: 1,
+          ),
+      ],
+    );
+  }
 
   @override
   Future<List<BillingDebit>> billingDebits(
@@ -65,7 +87,7 @@ Future<void> _pump(
   );
   model.portraits[devInstanceUrl] = const InstancePortrait(
     url: devInstanceUrl,
-    version: '1.8.0',
+    version: '1.8.1',
     billing: true,
     pagination: 10,
   );

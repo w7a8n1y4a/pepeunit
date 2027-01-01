@@ -1,6 +1,33 @@
 import 'package:flutter/material.dart';
 
+import '../../hive/hex_scene.dart';
 import 'workspace_page.dart';
+
+InputDecoration workspaceSettingDecoration({
+  Widget? suffix,
+  String? hint,
+  String? error,
+}) => InputDecoration(
+  suffixIcon: suffix,
+  isDense: true,
+  isCollapsed: false,
+  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+  enabledBorder: const UnderlineInputBorder(
+    borderSide: BorderSide(color: workspaceBorder),
+  ),
+  focusedBorder: const UnderlineInputBorder(
+    borderSide: BorderSide(color: workspaceSecondary),
+  ),
+  errorBorder: const UnderlineInputBorder(
+    borderSide: BorderSide(color: errorColor),
+  ),
+  focusedErrorBorder: const UnderlineInputBorder(
+    borderSide: BorderSide(color: errorColor),
+  ),
+  hintText: hint,
+  errorText: error,
+  errorMaxLines: 3,
+);
 
 InputDecoration workspaceInputDecoration(BuildContext context, {String? hint}) {
   final normal = BeveledRectangleBorder(

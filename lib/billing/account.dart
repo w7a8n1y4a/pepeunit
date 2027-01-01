@@ -12,6 +12,8 @@ class BillingAccount {
     required this.limit,
     required this.spent,
     required this.dailyBonus,
+    this.baseMessagePrice,
+    this.baseStoragePrice,
   });
 
   final bool enabled;
@@ -24,14 +26,31 @@ class BillingAccount {
   final BigInt limit;
   final BigInt spent;
   final BigInt dailyBonus;
+  final PublishedRate? baseMessagePrice;
+  final PublishedRate? baseStoragePrice;
 
   BigInt get remaining => positivePart(limit - spent);
   BigInt get available {
-    final funds = bonus + (bonusOnly ? BigInt.zero : main);
+    final funds = positivePart(bonus) + (bonusOnly ? BigInt.zero : main);
     return funds < remaining ? funds : remaining;
   }
 
   bool get paused => enabled && available == BigInt.zero;
+
+  BillingAccount withWallet(WalletBinding wallet) => BillingAccount(
+    enabled: enabled,
+    address: wallet.address,
+    boundAt: wallet.boundAt,
+    instanceAddress: instanceAddress,
+    bonus: bonus,
+    main: main,
+    bonusOnly: bonusOnly,
+    limit: limit,
+    spent: spent,
+    dailyBonus: dailyBonus,
+    baseMessagePrice: baseMessagePrice,
+    baseStoragePrice: baseStoragePrice,
+  );
 }
 
 typedef WalletBinding = ({String address, DateTime boundAt});

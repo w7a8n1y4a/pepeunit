@@ -45,7 +45,7 @@ Open `Account` and choose a tab from the sidebar or the drop-down list on a phon
 
 - To share your account ID, select `Copy hash`. This copies the full SHA-256 fingerprint of your public key to the clipboard (64 hexadecimal characters).
 
-- If you linked an [Ethereum wallet](#ethereum-wallet), the full address for your favorite instance appears below the hash. Use the button beside it to copy the address.
+- When billing is configured on your favorite instance, the overview shows the bonus and main balances. If you linked an [Ethereum wallet](#ethereum-wallet), a separate card shows its full address and a copy button.
 
 #### Statistics
 
@@ -103,11 +103,15 @@ Check the address above the form before saving a new message language.
 
 ### Balance
 
-Open `Account` → `Balance` on your favorite instance. This tab appears when the owner first enables billing. If the owner later disables it, charges stop and you can still view your balances and history. Each instance has its own rates, balances and wallet binding.
+Open `Account` → `Wallet` on your favorite instance. This tab appears when the owner first enables billing. If the owner later disables it, charges stop and you can still view your balances and history. Each instance has its own rates, balances and wallet binding.
 
-| Card | Meaning |
+The navigation menu shows rounded balances below your username as `bonus + main`. The client refreshes them every minute.
+
+The wallet opens on `Balance`. Switch tabs using the buttons at the top or the dropdown on narrow screens.
+
+| Metric | Meaning |
 | --- | --- |
-| `Available until 00:00 UTC` | The smaller of your remaining daily allowance and the funds you can spend |
+| `Available today` | The smaller of your remaining daily allowance and the funds you can spend |
 | `Bonus balance` | Credits provided by the instance. The server spends these first |
 | `Main balance` | Confirmed deposits minus debits from this balance. To spend these funds, turn off `Bonus only` |
 
@@ -117,11 +121,11 @@ Amounts default to Gwei. One Gwei equals 1,000,000,000 wei and one ETH equals 1,
 
 When billing starts or you register on an instance with billing enabled, your initial daily limit equals the daily bonus. `Bonus only` is on by default. You can use the instance without linking a wallet as long as you have enough bonus funds and daily allowance.
 
-At 00:00 UTC the server tops up your bonus balance **to** the configured amount. For example, with a daily bonus of 240 Gwei, a balance of 40 Gwei rises to 240 Gwei and a balance of 300 Gwei stays at 300 Gwei. A one-time credit from the owner adds to your balance. Your daily limit stays the same when the bonus changes.
+At 00:00 UTC the server tops up your bonus balance **to** the configured amount. For example, with a daily bonus of 240 Gwei, a balance of 40 Gwei rises to 240 Gwei and a balance of 300 Gwei stays at 300 Gwei. The owner can add or deduct bonuses manually. If the bonus balance is negative, you have zero spendable bonuses. Your daily limit stays the same when the bonus changes.
 
-1. Open `Daily spending · UTC`. Set the `Combined limit for both balances`. This includes all spending for the day, including bonus debits.
+1. Open `Limit` and enter a new `Limit for both balances · UTC`. The bar shows how much of that limit you have spent today. Your current limit stays in effect until you save.
 2. To use deposits after your bonus runs out, turn off `Bonus only`. Check the limit, select `Save` and confirm.
-3. Check the available amount on the green card. Suppose you have spent 200 Gwei of a 300 Gwei limit and have 40 Gwei in bonus funds left. With `Bonus only`, you can spend 40 Gwei. If you allow main balance spending and have enough funds, you can spend 100 Gwei.
+3. Go back to `Balance` and check the amount under `Available today`. Suppose you have spent 200 Gwei of a 300 Gwei limit and have 40 Gwei in bonus funds left. With `Bonus only`, you can spend 40 Gwei. If you allow main balance spending and have enough funds, you can spend 100 Gwei.
 
 The new limit and mode apply when the server settles outstanding hours. Deposits and settings changes preserve the amount already spent today. A new day starts at 00:00 UTC regardless of the device time zone.
 
@@ -129,7 +133,7 @@ The server automatically turns on `Bonus only` if the owner reduces the daily bo
 
 #### If UnitIO processing pauses
 
-Check the message above the balance cards. During a pause the server skips new messages on your topics. After processing resumes, check for fresh readings. Stored data still counts toward the storage calculation.
+Check the message above your balances. During a pause the server skips new messages on your topics. After processing resumes, check for fresh readings. Stored data still counts toward the storage calculation.
 
 | Cause | What to do |
 | --- | --- |
@@ -141,28 +145,31 @@ Check the message above the balance cards. During a pause the server skips new m
 
 #### Cost calculator
 
-Select `Refresh` to get updated balances and rates. The calculator appears when the instance publishes both rates for a completed hour. Enter usage for **one hour**.
+Open `Calculator` and select `Refresh` to get updated balances and rates. The first estimate uses base rates at ×1. Once the instance publishes both rates, the estimate reflects the load during the last full hour. Enter usage for **one hour**.
 
-- In `Local messages`, enter the sum of incoming and outgoing messages on your own instance.
-- In `Between instances ×2`, enter the sum of incoming and outgoing messages over external links. The client doubles the count for you. For example, 100 local and 20 external messages give 140 weighted messages.
-- In `Stored at hour end, MiB`, enter the total size of saved UnitIO values and DataPipe samples. If you had 100 MiB and deleted 20 MiB, enter 80. If the size stays the same during the next hour, that hour also includes 80 MiB.
+- In `Local messages/h`, enter the sum of incoming and outgoing messages on your own instance.
+- In `External messages/h ×2`, enter the sum of incoming and outgoing messages over external links. The client doubles the count for you. For example, 100 local and 20 external messages give 140 weighted messages.
+- In `Storage, MiB`, enter the total size of saved UnitIO values and DataPipe samples at the end of the hour. If you had 100 MiB and deleted 20 MiB, enter 80. If the size stays the same during the next hour, that hour also includes 80 MiB.
 
-Expand `Cost breakdown` to see the contributions of messaging and storage. The daily estimate assumes 24 identical hours. `Beyond the daily bonus` compares that estimate with the full daily bonus. Editing the example leaves your balance untouched. Actual rates depend on load and can change every hour. See [formulas and debit order](/development-pepeunit/mechanics/billing).
+Select `Cost breakdown` to see rates, the share spent on messaging and storage, and formulas. The daily estimate assumes 24 identical hours. `Beyond the daily bonus` compares that estimate with the full daily bonus. Editing the example leaves your balance untouched. Actual rates depend on load and can change every hour. See [formulas and debit order](/development-pepeunit/mechanics/billing).
 
 #### Spending and transactions
 
-Under `Spending`, select `24 h`, `7 days` or `30 days`. The chart ends at the latest recorded hour. Select a bar to see each balance’s contribution for that UTC hour or day. If totals cover only the loaded hours, select `Load more`.
+Under `Chart`, select `24 h`, `7 days` or `30 days`. The chart ends at the latest recorded hour. Select a bar by touch, mouse or arrow keys to see each balance’s contribution for that UTC hour or day. If totals cover only the loaded hours, select `Load more`.
 
-Under `Transactions`, expand a row for details.
+Open `History`, choose the transaction type, sort by date or amount and expand a row for details. You can search deposits by wallet address or transaction hash.
 
-- `Debits` shows weighted messages, storage, the limit at settlement and debits from both balances. `Before limits` shows the full hourly cost. `Debited` can be lower because of the daily limit or available funds. Any shortfall does not carry over as debt.
-- `Deposits` shows credited ETH transfers, amounts, addresses, transaction hashes and block details. Instance bonuses are separate from these deposits.
+- `Debits` includes only hours with actual charges. Each entry shows weighted messages, storage, the limit at settlement and debits from both balances. `Before limits` shows the full hourly cost. `Debited` can be lower because of the daily limit or available funds. Any shortfall does not carry over as debt.
+- `Deposits` shows credited ETH transfers, amounts, addresses, transaction hashes and block details. Deposits from previously linked wallets stay visible.
+- `Bonuses` shows manual credits and deductions by the instance owner.
 
 #### Ethereum wallet
 
 [Create a wallet on Linux and sign a message](/user/ethereum-wallet) · [Go to signing](/user/ethereum-wallet#sign-the-message)
 
-Find the wallet at the top of `Balance`. Each account can have one active address per instance. An address can be linked to only one account at a time on that instance.
+Open `Wallet` → `Manage`. At the top, you can copy your current Ethereum address and check when you linked it, even if billing is off. When billing is on, choose an action below the address to see the form and a link to the relevant guide.
+
+Each account can have one active address per instance. An address can be linked to only one account at a time on that instance. The current address stays active until you confirm a change.
 
 1. Select `Link wallet` or `Change wallet`. Enter the address you will send ETH from and select `Request message to sign`.
 2. Check the instance domain, account, account key hash, addresses and network (`Chain ID: 1`). Copy the exact text and sign it with the **new wallet** using `personal_sign`. Linking requires only a message signature. Never share your private key or recovery phrase.
@@ -172,7 +179,7 @@ Deposit funds while billing is enabled. The funds go to your account balance on 
 
 **To add funds**, select `Deposit` and copy the `Instance deposit address`. Check it against the recipient in your wallet before sending. Send ETH directly on Ethereum Mainnet from the linked address. Token transfers including USDT, internal contract transfers and transfers on other networks do not qualify. Withdrawing from an exchange may use the exchange’s address as the sender.
 
-The server credits a successful transfer after the block is finalized and two Ethereum nodes agree on the data. Select `Refresh` and check `Transactions` → `Deposits`. If the transfer is missing, check its status, network, addresses and block time. To avoid a duplicate deposit, find out what happened before sending another transfer.
+The server polls Ethereum once a minute and credits a successful transfer after the block is finalized and at least two nodes agree on the data. Select `Refresh` and check `History` → `Deposits`. If the transfer is missing, check its status, network, addresses and block time. To avoid a duplicate deposit, find out what happened before sending another transfer.
 
 Your balance and history stay with your account when you change wallets. The server checks who had the sending address linked **at the Ethereum block timestamp**. Wait for a pending transfer to appear in a block before switching wallets. If the address was unlinked at the block timestamp, linking it later will not credit that transfer retroactively.
 

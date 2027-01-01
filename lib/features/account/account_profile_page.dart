@@ -36,7 +36,7 @@ import 'profile_preferences.dart';
 enum ProfileSection {
   overview('Обзор', 'Overview', Icons.dashboard_outlined),
   identity('Настройки', 'Settings', Icons.manage_accounts_outlined),
-  balance('Баланс', 'Balance', Icons.account_balance_wallet_outlined),
+  balance('Кошелёк', 'Wallet', Icons.account_balance_wallet_outlined),
   sync('Обмен профилем', 'Profile sync', Icons.sync),
   transfer(
     'Перенос аккаунта',
@@ -68,6 +68,7 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
   final _login = TextEditingController();
   final _contentScroll = ScrollController();
   final _anchor = GlobalKey();
+  final _walletRegion = GlobalKey();
   ProfileSection _section = ProfileSection.overview;
   String _savedLogin = '';
   String? _identity;
@@ -226,17 +227,19 @@ class _AccountProfilePageState extends State<AccountProfilePage> {
             if (compact && section == ProfileSection.overview)
               _avatar(language, png, key),
             if (host != null &&
-                (section == ProfileSection.balance ||
-                    section == ProfileSection.sync ||
+                (section == ProfileSection.sync ||
                     section == ProfileSection.transfer))
               _instanceHeader(language, host),
             switch (section) {
-              ProfileSection.balance => BalancePanel(
-                key: ValueKey((
-                  target?.url,
-                  target?.userUuid,
-                  model.billingEnabled,
-                )),
+              ProfileSection.balance => KeyedSubtree(
+                key: _walletRegion,
+                child: BalancePanel(
+                  key: ValueKey((
+                    target?.url,
+                    target?.userUuid,
+                    model.billingEnabled,
+                  )),
+                ),
               ),
               ProfileSection.overview => ProfileOverview(
                 key: ValueKey((

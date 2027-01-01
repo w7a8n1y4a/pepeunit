@@ -10,19 +10,26 @@ import '../../locale/failure.dart';
 import '../../locale/languages.dart';
 import '../billing/owner.dart';
 import '../secret_visibility.dart';
+import '../workspace/workspace_input.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
 import '../workspace/workspace_switch.dart';
+import 'instance_sections.dart';
+import 'instance_setting_button.dart';
 
 class InstanceSettingsContent extends StatefulWidget {
   const InstanceSettingsContent({
     required this.categoryId,
-    this.onCalibration,
+    this.active = true,
+    this.tab = MonetizationTab.billing,
+    this.refreshRevision = 0,
     super.key,
   });
 
   final String categoryId;
-  final VoidCallback? onCalibration;
+  final bool active;
+  final MonetizationTab tab;
+  final int refreshRevision;
 
   @override
   State<InstanceSettingsContent> createState() =>
@@ -43,8 +50,12 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
   @override
   void initState() {
     super.initState();
+    _loadWhenActive();
+  }
+
+  void _loadWhenActive() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _load();
+      if (mounted && widget.active) _load();
     });
   }
 
@@ -71,6 +82,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
   @override
   void didUpdateWidget(InstanceSettingsContent oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!oldWidget.active && widget.active) _loadWhenActive();
     if (oldWidget.categoryId != widget.categoryId) {
       _clearGitHubCheck();
       _saved = false;
@@ -93,7 +105,9 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
       return OwnerBilling(
         key: ValueKey((target?.url, target?.userUuid)),
         settings: values,
-        onCalibration: model.dataPipeEnabled ? widget.onCalibration : null,
+        active: widget.active,
+        tab: widget.tab,
+        refreshRevision: widget.refreshRevision,
       );
     }
 
@@ -122,7 +136,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
               ? const Center(child: CircularProgressIndicator())
               : Align(
                   alignment: Alignment.centerLeft,
-                  child: _button(
+                  child: InstanceSettingButton(
                     label: localized(language, 'Повторить', 'Retry'),
                     hint: 'button-setting-retry',
                     onPressed: _load,
@@ -170,7 +184,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
     describeFailure(failure, language),
     errorColor,
     action: LocalFailure.read(failure) == null
-        ? _button(
+        ? InstanceSettingButton(
             label: localized(language, 'Копировать', 'Copy'),
             hint: 'button-copy',
             onPressed: () async {
@@ -296,7 +310,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
             spacing: 12,
             runSpacing: 8,
             children: [
-              _button(
+              InstanceSettingButton(
                 label: localized(language, 'Проверить токен', 'Check token'),
                 hint: 'button-check-github-token',
                 busy: busy,
@@ -304,7 +318,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
                     ? () => _verifyGitHub(token)
                     : null,
               ),
-              _button(
+              InstanceSettingButton(
                 label: localized(language, 'Сохранить', 'Save'),
                 hint: 'button-setting-save',
                 onPressed: enabled && changed
@@ -420,26 +434,10 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
         enableSuggestions: false,
         enableIMEPersonalizedLearning: !secret,
         obscureText: hidden,
-        decoration: InputDecoration(
-          suffixIcon: toggle,
-          isDense: true,
-          isCollapsed: false,
-          contentPadding: const EdgeInsets.symmetric(vertical: 10),
-          enabledBorder: const UnderlineInputBorder(
-            borderSide: BorderSide(color: workspaceBorder),
-          ),
-          focusedBorder: const UnderlineInputBorder(
-            borderSide: BorderSide(color: workspaceSecondary),
-          ),
-          errorBorder: const UnderlineInputBorder(
-            borderSide: BorderSide(color: errorColor),
-          ),
-          focusedErrorBorder: const UnderlineInputBorder(
-            borderSide: BorderSide(color: errorColor),
-          ),
-          hintText: field.hint,
-          errorText: draft == null ? null : field.inputIssue(draft, language),
-          errorMaxLines: 3,
+        decoration: workspaceSettingDecoration(
+          suffix: toggle,
+          hint: field.hint,
+          error: draft == null ? null : field.inputIssue(draft, language),
         ),
         onChanged: (value) => setState(() {
           if (paired) _clearGitHubCheck();
@@ -468,7 +466,7 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
           ),
           if (!paired) ...[
             const SizedBox(width: 8),
-            _button(
+            InstanceSettingButton(
               label: save,
               hint: 'button-setting-save',
               onPressed: submit,
@@ -528,50 +526,6 @@ class _InstanceSettingsContentState extends State<InstanceSettingsContent> {
           );
         },
       ),
-    );
-  }
-
-  Widget _button({
-    required String label,
-    required String hint,
-    required VoidCallback? onPressed,
-    bool primary = false,
-    bool busy = false,
-  }) {
-    final child = busy
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox.square(
-                dimension: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              const SizedBox(width: 6),
-              Text(label),
-            ],
-          )
-        : Text(label);
-    return HintTarget(
-      id: hint,
-      title: label,
-      color: primary ? addColor : hexMuted,
-      child: primary
-          ? FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: addColor,
-                foregroundColor: sceneBackground,
-                shape: const BeveledRectangleBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(6)),
-                ),
-              ),
-              onPressed: onPressed,
-              child: child,
-            )
-          : TextButton(
-              style: TextButton.styleFrom(foregroundColor: workspaceSecondary),
-              onPressed: onPressed,
-              child: child,
-            ),
     );
   }
 

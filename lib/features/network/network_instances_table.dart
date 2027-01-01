@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app_model.dart';
@@ -16,10 +17,15 @@ import '../../instances/portrait.dart';
 import '../../library/updates.dart' show compareVersions;
 import '../../locale/languages.dart';
 import '../../navigation/browser_tab.dart';
+import '../../navigation/sections.dart';
+import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
+import '../workspace/workspace_select.dart';
 import 'network_chrome.dart';
 import 'network_row_avatar.dart';
+
+part 'network_instance_card.dart';
 
 class NetworkInstancesTable extends StatefulWidget {
   const NetworkInstancesTable({
@@ -87,6 +93,69 @@ enum _Column {
   final double fullWidth;
   final (String, String) labels;
   final (String, String)? shortLabels;
+
+  bool get isRate => this == messages || this == storage || this == bonus;
+  String rateLabel(String language) => switch (this) {
+    messages => localized(language, '3 600 сообщ.', '3,600 msgs'),
+    storage => localized(language, '1 ГБ·ч', '1 GB·h'),
+    bonus => localized(language, 'Бонус/день', 'Daily bonus'),
+    _ => localized(language, labels.$1, labels.$2),
+  };
+
+  String rateTip(String language) => switch (this) {
+    messages => localized(
+      language,
+      'Цена 3 600 локальных сообщений с учётом нагрузки за последний полный час',
+      'Price of 3,600 local messages at the last full hour’s load multiplier',
+    ),
+    storage => localized(
+      language,
+      'Цена хранения 1 ГБ за час с учётом нагрузки за последний полный час',
+      'Price of storing 1 GB for one hour at the last full hour’s load multiplier',
+    ),
+    bonus => localized(
+      language,
+      'Сумма, до которой каждый день пополняется бонусный баланс',
+      'Amount the bonus balance is topped up to each day',
+    ),
+    _ => localized(language, labels.$1, labels.$2),
+  };
+}
+
+final _countIcons = {
+  _Column.users: 'assets/icons/objects/users.svg',
+  _Column.repositories: sectionById('registry')!.icon,
+  _Column.units: sectionById('units')!.icon,
+};
+
+Widget _countIcon(_Column column) => SvgPicture.asset(
+  _countIcons[column]!,
+  key: ValueKey('network-icon:${column.name}'),
+  width: 20,
+  height: 20,
+  excludeFromSemantics: true,
+);
+
+List<Widget> _instanceCounts(PublicDashboardPeer data, String language) {
+  return [
+    for (final (column, count) in [
+      (_Column.users, data.users),
+      (_Column.repositories, data.repositories),
+      (_Column.units, data.devices),
+    ])
+      if (count != null)
+        Tooltip(
+          message: localized(language, column.labels.$1, column.labels.$2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 3,
+            children: [
+              _countIcon(column),
+              Flexible(child: Text(count.toString())),
+            ],
+          ),
+        ),
+  ];
 }
 
 const _federationColumns = [
@@ -250,10 +319,16 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   final _requestedAvatars = <String>{};
   final _pendingAvatars = <String>{};
   bool _avatarLoadScheduled = false;
+  bool? _compareRates;
+
+  bool get _showRates => _compareRates ?? widget.order._column.isRate;
 
   @override
   void didUpdateWidget(NetworkInstancesTable oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.order._column != widget.order._column) {
+      _compareRates = null;
+    }
     if (oldWidget.avatarRefresh != widget.avatarRefresh) {
       _requestedAvatars.clear();
     }
@@ -290,9 +365,8 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     final language = widget.language;
     String t(String ru, String en) => localized(language, ru, en);
     if (widget.federation) {
-      return WorkspaceSurface(
+      return KeyedSubtree(
         key: const ValueKey('network-instances-table'),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
         child: _table(),
       );
     }
@@ -320,22 +394,29 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
       final showBonus = peers.any(
         (row) => _price(row.data, _Column.bonus) != null,
       );
+      final prices = <_Column>[
+        if (showPrices) ...[
+          _Column.messages,
+          _Column.storage,
+          if (showBonus) _Column.bonus,
+        ],
+      ];
       final columns = <_Column>[
         for (final column in baseColumns) ...[
           column,
-          if (column == _Column.flags && showPrices) ...[
-            _Column.messages,
-            _Column.storage,
-            if (showBonus) _Column.bonus,
-          ],
+          if (column == _Column.flags) ...prices,
         ],
       ];
       final adaptive = widget.federation || widget.addressesOnly;
       final scrollRows = peers.length > _visibleRows;
       final gutter = scrollRows ? _verticalGutter : 0.0;
-      final availableWidth = math.max(0.0, constraints.maxWidth - gutter);
+      const panelPadding = EdgeInsets.symmetric(horizontal: 10, vertical: 3);
+      final listWidth = math.max(0.0, constraints.maxWidth - gutter);
+      final availableWidth = widget.federation
+          ? math.max(0.0, listWidth - panelPadding.horizontal)
+          : listWidth;
       final scaledFontSize = MediaQuery.textScalerOf(context).scale(_fontSize);
-      final scale = math.max(1.0, scaledFontSize / _fontSize);
+      final scale = workspaceLabelScale(context);
       final fullWidth = columns.fold<double>(
         0,
         (sum, column) => sum + column.fullWidth * scale,
@@ -348,6 +429,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
         (sum, column) => sum + baseWidth(column),
       );
       final stacked = adaptive && availableWidth < minimumWidth;
+      final summary = stacked && widget.federation;
       final spareWidth = math.max(0.0, availableWidth - minimumWidth);
       double width(_Column column) {
         final share = adaptive
@@ -360,34 +442,57 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
         return baseWidth(column) + share * spareWidth;
       }
 
+      final lines = compact || showPrices ? 2 : 1;
       final rowHeight = math.max(
         44.0,
-        scaledFontSize * _lineHeight * (compact || showPrices ? 2 : 1) + 6,
+        (scaledFontSize * _lineHeight).ceilToDouble() * lines + 2,
       );
       final headingHeight = math.max(
-        40.0,
+        summary ? 54.0 : 40.0,
         scaledFontSize * _lineHeight * 2 + 6,
       );
-      final tableWidth = stacked
+      final tableWidth = summary
+          ? availableWidth
+          : stacked
           ? math.max(availableWidth, 264 * scale)
           : math.max(availableWidth, minimumWidth);
-      final widths = stacked
+      final narrow = tableWidth < 430 * scale;
+      final fields = {
+        if (!narrow) ...{
+          _Column.version: 62 * scale,
+          _Column.flags: 66 * scale,
+        },
+        _Column.users: 60 * scale,
+        if (!narrow) ...{
+          _Column.repositories: 52 * scale,
+          _Column.units: 52 * scale,
+        },
+      };
+      final widths = summary
+          ? _summaryWidths(tableWidth, prices, scale)
+          : stacked
           ? {
               _Column.domain:
-                  tableWidth - (widget.federation ? 154 : 60) * scale,
-              if (widget.federation) _Column.trust: 94 * scale,
-              _Column.users: 60 * scale,
+                  tableWidth -
+                  fields.values.fold<double>(0, (sum, value) => sum + value),
+              ...fields,
             }
           : {for (final column in columns) column: width(column)};
+      final phone = summary && widths.isEmpty;
+      final priceWidths = {
+        if (stacked && (!summary || widths.isEmpty))
+          for (final price in prices) price: tableWidth / prices.length,
+      };
       final itemHeight = stacked ? null : rowHeight;
       Widget rowAt(int index) => _row(
         peers[index],
         widths,
+        priceWidths,
         itemHeight,
         shortUnits: tableWidth < 360 * scale,
       );
       Widget table = SizedBox(
-        width: tableWidth,
+        width: phone ? listWidth : tableWidth,
         child: DefaultTextStyle.merge(
           style: const TextStyle(
             fontSize: _fontSize,
@@ -396,24 +501,34 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
           ),
           child: Column(
             children: [
-              SizedBox(
-                height: headingHeight,
-                child: DecoratedBox(
-                  decoration: _rowDivider,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final entry in widths.entries)
-                        _column(
-                          entry.key,
-                          entry.value,
-                          language,
-                          compact: compact,
-                        ),
-                    ],
+              if (summary)
+                SizedBox(
+                  height: headingHeight,
+                  child: _summaryHeader(columns, widths),
+                )
+              else
+                for (final headers in [
+                  widths,
+                  if (priceWidths.isNotEmpty) priceWidths,
+                ])
+                  SizedBox(
+                    height: headingHeight,
+                    child: DecoratedBox(
+                      decoration: _rowDivider,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final entry in headers.entries)
+                            _column(
+                              entry.key,
+                              entry.value,
+                              language,
+                              compact: compact,
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ),
               if (scrollRows)
                 SizedBox(
                   height: rowHeight * _visibleRows,
@@ -465,7 +580,9 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
           thumbColor: workspaceSecondary,
           crossAxisMargin: 2,
           scrollbarOrientation: ScrollbarOrientation.right,
-          padding: EdgeInsets.only(top: headingHeight),
+          padding: EdgeInsets.only(
+            top: headingHeight * (summary || priceWidths.isEmpty ? 1 : 2),
+          ),
           notificationPredicate: (notification) =>
               notification.metrics.axis == Axis.vertical,
           child: Padding(
@@ -474,10 +591,13 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
           ),
         );
       }
-      return ScrollConfiguration(
+      final content = ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: Material(type: MaterialType.transparency, child: table),
       );
+      return widget.federation && !phone
+          ? WorkspaceSurface(padding: panelPadding, child: content)
+          : content;
     },
   );
 
@@ -485,11 +605,195 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     border: Border(bottom: BorderSide(color: workspaceBorder)),
   );
 
+  void _sort(_Column column) {
+    if (_vertical.hasClients) _vertical.jumpTo(0);
+    widget.onSort(widget.order._select(column));
+  }
+
+  Map<_Column, double> _summaryWidths(
+    double available,
+    List<_Column> prices,
+    double scale,
+  ) {
+    if (available < 480 * scale) return {};
+    final unit = AppScope.of(context).vault.billingUnit;
+    final rows = widget.rows;
+    final style = DefaultTextStyle.of(context).style
+        .copyWith(fontSize: _fontSize, fontWeight: FontWeight.w400);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final measured = <String, double>{};
+    double measure(String value) => measured.putIfAbsent(
+      value,
+      () =>
+          TextPainter.computeWidth(
+            text: TextSpan(text: value, style: style),
+            textScaler: scaler,
+            textDirection: direction,
+          ).ceilToDouble() +
+          10,
+    );
+    // Measure once per distinct value on this page. All rows share the
+    // resulting columns, including peers without a published rate.
+    final widths = <_Column, double>{
+      for (final column in _countIcons.keys) column: 46 * scale,
+      for (final column in prices)
+        column: math.max(
+          66 * scale,
+          measure(column.rateLabel(widget.language)),
+        ),
+    };
+    double versionWidth = 56 * scale;
+    for (final row in rows) {
+      if (row.version case final version?) {
+        versionWidth = math.max(versionWidth, measure(version));
+      }
+      for (final column in widths.keys) {
+        final label = switch (column) {
+          _Column.users => row.data.users?.toString(),
+          _Column.repositories => row.data.repositories?.toString(),
+          _Column.units => row.data.devices?.toString(),
+          _ => _price(row.data, column)?.display(unit, showUnit: false),
+        };
+        if (label != null) {
+          widths[column] = math.max(widths[column]!, measure(label));
+        }
+      }
+    }
+    double total(Map<_Column, double> fields) =>
+        fields.values.fold(0.0, (sum, width) => sum + width);
+    final left = available - total(widths);
+    if (left < 191 * scale) {
+      // Keep rates comparable for as long as the identity and counts fit.
+      widths.removeWhere((column, _) => !column.isRate);
+      if (available - total(widths) < 268 * scale) return {};
+    } else {
+      final meta = {
+        _Column.trust: 98 * scale,
+        _Column.version: versionWidth,
+        _Column.flags: 60 * scale,
+      };
+      if (left >= total(meta) + 158 * scale) {
+        return _spreadColumns(available, {...meta, ...widths}, 200 * scale);
+      }
+    }
+    return _spreadColumns(available, widths, 257 * scale);
+  }
+
+  Map<_Column, double> _spreadColumns(
+    double available,
+    Map<_Column, double> widths,
+    double domain,
+  ) {
+    if (widths.isEmpty) return {};
+    final spare = available - domain - widths.values.reduce((a, b) => a + b);
+    if (spare <= 0) return widths;
+    return widths.map(
+      (column, width) => MapEntry(column, width + spare * .6 / widths.length),
+    );
+  }
+
+  Widget _summaryHeader(List<_Column> columns, Map<_Column, double> widths) {
+    final language = widget.language;
+    String t(String ru, String en) => localized(language, ru, en);
+    final order = widget.order;
+    final sort = WorkspaceSelect<_Column>(
+      key: const ValueKey('network-sort'),
+      label: t('Сортировка', 'Sort'),
+      value: order._column,
+      options: [
+        for (final column in columns)
+          if (column != _Column.flags)
+            WorkspaceSelectOption(
+              column,
+              column == _Column.domain
+                  ? t('Инстанс', 'Instance')
+                  : t(column.labels.$1, column.labels.$2),
+            ),
+      ],
+      onChanged: _sort,
+    );
+    return DecoratedBox(
+      decoration: widths.isEmpty ? const BoxDecoration() : _rowDivider,
+      child: Row(
+        children: [
+          if (widths.containsKey(_Column.trust))
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, bounds) => Row(
+                  children: [
+                    _column(
+                      _Column.up,
+                      44,
+                      language,
+                      compact: true,
+                      summary: true,
+                    ),
+                    _column(
+                      _Column.domain,
+                      bounds.maxWidth - 44,
+                      language,
+                      compact: true,
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            Expanded(
+              child: Padding(
+                padding: widths.isEmpty
+                    ? EdgeInsets.zero
+                    : const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(child: _columnTip(order._column, sort)),
+                    CatalogButton(
+                      key: const ValueKey('network-sort-direction'),
+                      label: order._ascending
+                          ? t('По убыванию', 'Descending')
+                          : t('По возрастанию', 'Ascending'),
+                      iconOnly: true,
+                      icon: order._ascending
+                          ? Icons.arrow_upward
+                          : Icons.arrow_downward,
+                      onPressed: () => _sort(order._column),
+                    ),
+                    if (widths.isEmpty &&
+                        columns.any((column) => column.isRate))
+                      CatalogButton(
+                        key: const ValueKey('network-rates'),
+                        label: t('Тарифы', 'Rates'),
+                        hint: 'federation-rates',
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        selected: _showRates,
+                        onPressed: () =>
+                            setState(() => _compareRates = !_showRates),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          for (final entry in widths.entries)
+            _column(
+              entry.key,
+              entry.value,
+              language,
+              compact: true,
+              summary: true,
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _column(
     _Column column,
     double width,
     String language, {
     required bool compact,
+    bool summary = false,
   }) {
     final labels = widget.federation && column == _Column.domain
         ? ('Инстанс', 'Instance')
@@ -503,32 +807,89 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     final secondary = grouped && column == _Column.users;
     final sorted = order._column == column || secondary;
     final ascending = !secondary && order._ascending;
-    Widget content = Row(
-      spacing: 3,
-      children: [
-        Flexible(
-          child: Text(
-            visible,
-            textAlign: TextAlign.start,
-            maxLines: column == _Column.users ? 1 : 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if (sorted)
-          Icon(ascending ? Icons.arrow_upward : Icons.arrow_downward, size: 14),
-      ],
+    final icon =
+        summary && (_countIcons.containsKey(column) || column == _Column.up);
+    final arrow = Icon(
+      ascending ? Icons.arrow_upward : Icons.arrow_downward,
+      size: 14,
     );
-    content = _cell(width, content);
-    if (column != _Column.flags) {
-      content = InkWell(
-        onTap: () {
-          if (_vertical.hasClients) _vertical.jumpTo(0);
-          widget.onSort(order._select(column));
-        },
-        child: content,
+    Widget content;
+    if (summary && column.isRate) {
+      content = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(column.rateLabel(language), maxLines: 1),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 3,
+            children: [
+              Text(
+                AppScope.of(context).vault.billingUnit.symbol,
+                style: const TextStyle(color: workspaceSecondary),
+              ),
+              if (sorted) arrow,
+            ],
+          ),
+        ],
+      );
+    } else if (summary && column == _Column.version && sorted) {
+      content = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [Text(label, maxLines: 1), arrow],
+      );
+    } else {
+      content = Row(
+        mainAxisAlignment: summary
+            ? MainAxisAlignment.center
+            : MainAxisAlignment.start,
+        spacing: 3,
+        children: [
+          if (icon)
+            Tooltip(
+              message: label,
+              child: column == _Column.up
+                  ? const Icon(Icons.check_circle_outline, size: 17)
+                  : _countIcon(column),
+            )
+          else
+            Flexible(
+              child: Text(
+                visible,
+                textAlign: summary ? TextAlign.center : TextAlign.start,
+                maxLines: column == _Column.users ? 1 : 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          if (sorted) arrow,
+        ],
       );
     }
-    if (grouped && sorted) {
+    content = _cell(width, content);
+    if (column != _Column.flags) {
+      content = InkWell(onTap: () => _sort(column), child: content);
+    }
+    content = _columnTip(
+      column,
+      content,
+      fallback: !icon && visible != label ? label : null,
+    );
+    return Semantics(
+      key: ValueKey('network-column:${column.name}'),
+      header: true,
+      label: icon ? label : null,
+      value: sorted
+          ? ascending
+                ? localized(language, 'По возрастанию', 'Ascending')
+                : localized(language, 'По убыванию', 'Descending')
+          : null,
+      child: content,
+    );
+  }
+
+  Widget _columnTip(_Column column, Widget content, {String? fallback}) {
+    final language = widget.language;
+    if (widget.order._column == _Column.trust &&
+        (column == _Column.trust || column == _Column.users)) {
       content = Tooltip(
         message: localized(
           language,
@@ -537,43 +898,12 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
         ),
         child: content,
       );
-    } else if (column == _Column.messages || column == _Column.storage) {
-      content = Tooltip(
-        message: column == _Column.messages
-            ? localized(
-                language,
-                'Цена 3 600 локальных сообщений с учётом нагрузки за последний полный час',
-                'Price of 3,600 local messages at the last full hour’s load multiplier',
-              )
-            : localized(
-                language,
-                'Цена хранения 1 ГБ за час с учётом нагрузки за последний полный час',
-                'Price of storing 1 GB for one hour at the last full hour’s load multiplier',
-              ),
-        child: content,
-      );
-    } else if (column == _Column.bonus) {
-      content = Tooltip(
-        message: localized(
-          language,
-          'Сумма, до которой каждый день пополняется бонусный баланс',
-          'Amount the bonus balance is topped up to each day',
-        ),
-        child: content,
-      );
-    } else if (visible != label) {
-      content = Tooltip(message: label, child: content);
+    } else if (column.isRate) {
+      content = Tooltip(message: column.rateTip(language), child: content);
+    } else if (fallback != null) {
+      content = Tooltip(message: fallback, child: content);
     }
-    return Semantics(
-      key: ValueKey('network-column:${column.name}'),
-      header: true,
-      value: sorted
-          ? ascending
-                ? localized(language, 'По возрастанию', 'Ascending')
-                : localized(language, 'По убыванию', 'Descending')
-          : null,
-      child: content,
-    );
+    return content;
   }
 
   Widget _cell(double width, Widget child) => SizedBox(
@@ -587,10 +917,15 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
   Widget _row(
     NetworkInstanceRow row,
     Map<_Column, double> widths,
+    Map<_Column, double> priceWidths,
     double? height, {
     required bool shortUnits,
   }) {
     final stacked = height == null;
+    final summary = stacked && widget.federation;
+    final inline = summary && widths.isNotEmpty;
+    final phone = summary && !inline;
+    final narrow = stacked && !widths.containsKey(_Column.version);
     final language = widget.language;
     final peer = row.peer;
     final data = row.data;
@@ -614,52 +949,32 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
       ),
     );
     String t(String ru, String en) => localized(language, ru, en);
-    final name = HintTarget(
-      id: widget.federation ? 'federation-peer' : 'open',
-      title: domain,
-      color: selected ? addColor : hexMuted,
-      preferHintOnText: true,
-      child: Semantics(
-        key: widget.federation ? null : ValueKey('open:${data.url}'),
-        label: [
-          domain,
-          if (selected) t('Избранный инстанс', 'Favorite instance'),
-          if (!widget.federation && trust != null && trust != 'Trust')
-            trustLabel(language, trust),
-        ].join(' · '),
-        excludeSemantics: true,
-        child: Row(
-          spacing: stacked ? 5 : 8,
-          children: [
-            NetworkRowAvatar(
-              image: peer == null ? model.iconOf(url) : peer.image,
-              icon: 'assets/icons/objects/instance.svg',
-              size: stacked ? 20 : 24,
-            ),
-            Expanded(
-              child: value(
-                domain,
-                color: selected ? addColor : null,
-                lines: stacked ? 2 : 1,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-
     Widget availability() {
-      final status = switch (row.available) {
-        true => value(
-          stacked ? t('Онлайн', 'Online') : t('Да', 'Yes'),
-          color: addColor,
-        ),
-        false => value(
-          stacked ? t('Офлайн', 'Offline') : t('Нет', 'No'),
-          color: errorColor,
-        ),
-        null => value(null),
-      };
+      final status = summary
+          ? Icon(
+              switch (row.available) {
+                true => Icons.check_circle,
+                false => Icons.cancel,
+                null => Icons.help_outline,
+              },
+              size: phone ? 16 : 13,
+              color: switch (row.available) {
+                true => addColor,
+                false => errorColor,
+                null => workspaceSecondary,
+              },
+            )
+          : switch (row.available) {
+              true => value(
+                narrow ? t('Онлайн', 'Online') : t('Да', 'Yes'),
+                color: addColor,
+              ),
+              false => value(
+                narrow ? t('Офлайн', 'Offline') : t('Нет', 'No'),
+                color: errorColor,
+              ),
+              null => value(null),
+            };
       if (!widget.federation) return status;
       return Tooltip(
         message: peer?.connected == true
@@ -679,30 +994,132 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
       );
     }
 
+    final avatar = NetworkRowAvatar(
+      image: peer == null ? model.iconOf(url) : peer.image,
+      icon: 'assets/icons/objects/instance.svg',
+      size: phone
+          ? 32
+          : stacked && !summary
+          ? 20
+          : 24,
+    );
+    final portrait = summary
+        ? Stack(
+            clipBehavior: Clip.none,
+            children: [
+              avatar,
+              Positioned(
+                bottom: -2,
+                right: -3,
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: sceneBackground,
+                  ),
+                  child: availability(),
+                ),
+              ),
+            ],
+          )
+        : avatar;
+    Widget name(Widget child) => HintTarget(
+      id: widget.federation ? 'federation-peer' : 'open',
+      title: domain,
+      color: selected ? addColor : hexMuted,
+      preferHintOnText: true,
+      child: Semantics(
+        key: widget.federation ? null : ValueKey('open:${data.url}'),
+        label: [
+          domain,
+          if (selected) t('Избранный инстанс', 'Favorite instance'),
+          if (summary)
+            switch (row.available) {
+              true => t('Онлайн', 'Online'),
+              false => t('Офлайн', 'Offline'),
+              null => t('Нет данных о доступности', 'Availability unknown'),
+            },
+          if (!widget.federation && trust != null && trust != 'Trust')
+            trustLabel(language, trust),
+        ].join(' · '),
+        excludeSemantics: true,
+        child: child,
+      ),
+    );
+    Widget domainLink(Widget child) => widget.federation
+        ? Tooltip(
+            message: peer != null && !peer.local && peer.keyHash.isNotEmpty
+                ? '$domain · ${shortFingerprint(peer.keyHash)}'
+                : domain,
+            child: name(child),
+          )
+        : name(child);
+    late final identity = domainLink(
+      Row(
+        spacing: stacked && !summary ? 5 : 8,
+        children: [
+          portrait,
+          Expanded(
+            child: summary && !widths.containsKey(_Column.trust)
+                ? Text(
+                    domain,
+                    style: workspaceTableTitle.copyWith(
+                      height: 1.1,
+                      color: selected ? addColor : null,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  )
+                : value(
+                    domain,
+                    color: selected ? addColor : null,
+                    lines: narrow && !widget.federation ? 2 : 1,
+                  ),
+          ),
+        ],
+      ),
+    );
+
     Widget priceCell(_Column column) {
       if (data.billing == false && column != _Column.bonus) {
         return value(t('Бесплатно', 'Free'), color: addColor);
       }
       final rate = _price(data, column);
-      final child = value(rate?.display(model.vault.billingUnit), lines: 2);
+      if (rate == null && data.billing == true && column != _Column.bonus) {
+        return Tooltip(
+          message: t(
+            'Ставка появится после первого полного расчётного часа',
+            'Rate available after the first full billing hour',
+          ),
+          child: const Icon(
+            Icons.schedule,
+            size: 17,
+            color: workspaceSecondary,
+          ),
+        );
+      }
+      final unit = model.vault.billingUnit;
+      final label = rate?.display(unit, showUnit: !inline);
+      final child = summary
+          ? Text(
+              label ?? '—',
+              textAlign: inline ? TextAlign.center : TextAlign.end,
+              semanticsLabel: inline && rate != null
+                  ? rate.display(unit)
+                  : null,
+            )
+          : value(label, lines: 2);
       return rate == null ? child : Tooltip(message: rate.amount, child: child);
     }
 
     Widget cell(_Column column) => switch (column) {
-      _Column.domain =>
-        widget.federation
-            ? Tooltip(
-                message: peer != null && !peer.local && peer.keyHash.isNotEmpty
-                    ? '$domain · ${shortFingerprint(peer.keyHash)}'
-                    : domain,
-                child: name,
-              )
-            : name,
+      _Column.domain => identity,
       _Column.trust => value(
         trust != null
             ? trustLabel(language, trust)
             : selected
             ? t('Избранный', 'Favorite')
+            : summary && widths.containsKey(_Column.trust)
+            ? t('Сохранён', 'Saved')
             : t('Адрес клиента', 'Saved address'),
         color: trust != null
             ? trustStatusTone(trust).color
@@ -711,7 +1128,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
             : workspaceSecondary,
       ),
       _Column.up => availability(),
-      _Column.flags => _flags(data.flags, language),
+      _Column.flags => _flags(data.flags, language, compact: summary),
       _Column.messages || _Column.storage || _Column.bonus => priceCell(column),
       _Column.users => value(data.users),
       _Column.version => value(row.version),
@@ -723,7 +1140,7 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
       ),
       _Column.firstSeen => value(_date(data.firstSeenAt)),
     };
-    final values = Row(
+    late final values = Row(
       children: [
         for (final entry in widths.entries) _cell(entry.value, cell(entry.key)),
       ],
@@ -732,24 +1149,47 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
         ? '/peers/view/${peer.uuid}'
         : '/peers/instance?url=${Uri.encodeQueryComponent(url)}';
     void open() => context.push(path);
-    final result = SizedBox(
-      key: widget.federation ? null : ValueKey('network-row:${data.url}'),
-      height: height,
-      child: DecoratedBox(
-        decoration: _rowDivider,
-        child: Semantics(
-          link: true,
-          onTap: open,
-          child: InkWell(
-            onTap: open,
-            excludeFromSemantics: true,
-            child: stacked
-                ? _stackedRow(values, row, cell, shortUnits)
-                : values,
-          ),
-        ),
-      ),
-    );
+    final result = phone
+        ? Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _PhoneInstanceCard(
+              row: row,
+              language: language,
+              portrait: portrait,
+              domainLink: domainLink,
+              cell: cell,
+              prices: priceWidths.keys,
+              compareRates: _showRates && priceWidths.isNotEmpty,
+              onOpen: open,
+            ),
+          )
+        : SizedBox(
+            key: widget.federation ? null : ValueKey('network-row:${data.url}'),
+            height: height,
+            child: DecoratedBox(
+              decoration: _rowDivider,
+              child: Semantics(
+                link: true,
+                onTap: open,
+                child: InkWell(
+                  onTap: open,
+                  excludeFromSemantics: true,
+                  child: summary
+                      ? _summaryRow(row, cell, widths)
+                      : stacked
+                      ? _stackedRow(
+                          values,
+                          row,
+                          cell,
+                          shortUnits,
+                          narrow,
+                          priceWidths,
+                        )
+                      : values,
+                ),
+              ),
+            ),
+          );
     if (!widget.federation) return result;
     return BrowserTabTarget(
       key: ValueKey(peer == null ? 'open:$url' : 'peer:${peer.uuid}'),
@@ -758,11 +1198,108 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     );
   }
 
+  Widget _summaryRow(
+    NetworkInstanceRow row,
+    Widget Function(_Column) cell,
+    Map<_Column, double> widths,
+  ) {
+    final language = widget.language;
+    String t(String ru, String en) => localized(language, ru, en);
+    final data = row.data;
+    final meta = [
+      if (row.version != null) cell(_Column.version),
+      if (data.flags.isNotEmpty) cell(_Column.flags),
+    ];
+    final single = widths.containsKey(_Column.trust);
+    final separateCounts = widths.containsKey(_Column.users);
+    final counts = separateCounts
+        ? const <Widget>[]
+        : _instanceCounts(data, language);
+    final identity = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: cell(_Column.domain)),
+            if (!separateCounts && meta.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 134 * workspaceLabelScale(context),
+                ),
+                child: Wrap(spacing: 8, children: meta),
+              ),
+            ],
+          ],
+        ),
+        if (!single)
+          DefaultTextStyle.merge(
+            style: const TextStyle(color: workspaceSecondary),
+            child: Wrap(
+              alignment: separateCounts
+                  ? WrapAlignment.start
+                  : WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: separateCounts ? 8 : 4,
+              runSpacing: 2,
+              children: [
+                cell(_Column.trust),
+                if (separateCounts) ...meta,
+                if (counts.isNotEmpty) Wrap(spacing: 6, children: counts),
+              ],
+            ),
+          ),
+      ],
+    );
+    final priceWidth = widths.entries
+        .where((entry) => entry.key.isRate)
+        .fold(0.0, (width, entry) => width + entry.value);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: identity,
+              ),
+            ),
+            for (final entry in widths.entries)
+              if (data.billing == true || !entry.key.isRate)
+                SizedBox(
+                  width: entry.value,
+                  child: Center(
+                    child: _countIcons.containsKey(entry.key)
+                        ? Tooltip(
+                            message: t(
+                              entry.key.labels.$1,
+                              entry.key.labels.$2,
+                            ),
+                            child: cell(entry.key),
+                          )
+                        : cell(entry.key),
+                  ),
+                ),
+            if (data.billing != true && priceWidth > 0)
+              SizedBox(
+                width: priceWidth,
+                child: Center(child: cell(_Column.messages)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _stackedRow(
     Widget primary,
     NetworkInstanceRow row,
     Widget Function(_Column) cell,
     bool shortUnits,
+    bool showDetails,
+    Map<_Column, double> prices,
   ) {
     String t(String ru, String en) => localized(widget.language, ru, en);
     Widget? count(String label, num? value) =>
@@ -777,20 +1314,38 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
       (shortUnits ? 26 : 30, count(units, row.data.devices)),
     ];
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 6,
+        spacing: 3,
         children: [
           primary,
           if (row.data.billing == false)
-            Text(
-              t('Бесплатно', 'Free'),
-              style: const TextStyle(color: addColor),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                t('Бесплатно', 'Free'),
+                style: const TextStyle(color: addColor),
+              ),
             )
           else if (row.data.billing == true)
-            _stackedPrices(row.data, cell),
-          if (details.any((entry) => entry.$2 != null))
+            DefaultTextStyle.merge(
+              style: const TextStyle(fontSize: 15, color: workspaceSecondary),
+              child: Row(
+                children: [
+                  for (final entry in prices.entries)
+                    _cell(
+                      entry.value,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: cell(entry.key),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (showDetails && details.any((entry) => entry.$2 != null))
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: DefaultTextStyle.merge(
@@ -817,63 +1372,12 @@ class _NetworkInstancesTableState extends State<NetworkInstancesTable> {
     );
   }
 
-  Widget _stackedPrices(
-    PublicDashboardPeer data,
-    Widget Function(_Column) cell,
-  ) {
-    final columns = [
-      _Column.messages,
-      _Column.storage,
-      if (data.dailyBonus != null) _Column.bonus,
-    ];
-    Widget label(_Column column) => Text(
-      localized(widget.language, column.labels.$1, column.labels.$2),
-      style: const TextStyle(color: workspaceSecondary),
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale =
-            MediaQuery.textScalerOf(context).scale(_fontSize) / _fontSize;
-        if (constraints.maxWidth >= columns.length * 170 * scale) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              for (final column in columns)
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [label(column), cell(column)],
-                  ),
-                ),
-            ],
-          );
-        }
-        return Column(
-          spacing: 2,
-          children: [
-            for (final column in columns)
-              Row(
-                spacing: 6,
-                children: [
-                  Expanded(flex: 4, child: label(column)),
-                  Expanded(
-                    flex: 5,
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: cell(column),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _flags(Map<String, bool> flags, String language) {
-    final slotWidth = MediaQuery.textScalerOf(context).scale(12);
+  Widget _flags(
+    Map<String, bool> flags,
+    String language, {
+    required bool compact,
+  }) {
+    final slotWidth = MediaQuery.textScalerOf(context).scale(compact ? 9 : 12);
     final entries = [
       for (final (key, ru, en) in _flagNames)
         if (key != 'pu_ff_billing_enable' &&

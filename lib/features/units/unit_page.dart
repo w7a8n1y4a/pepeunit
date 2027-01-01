@@ -264,61 +264,66 @@ class _UnitPageState extends State<UnitPage> {
       );
     }
 
-    CatalogButton refresh({bool iconOnly = false}) => CatalogButton(
-      label: localized(language, 'Обновить', 'Refresh'),
-      icon: Icons.refresh,
-      iconOnly: iconOnly,
-      hint: 'card',
-      onPressed: _loading ? null : _load,
-    );
-    CatalogButton firmwareUpdate(Unit unit, {bool iconOnly = false}) =>
-        CatalogButton(
-          label: localized(
-            language,
-            'Обновить до последнего тега',
-            'Update to latest tag',
+    List<Widget> actions({bool iconOnly = false, bool narrow = false}) {
+      final padding = narrow && canCreateDashboard
+          ? const EdgeInsets.symmetric(horizontal: 6, vertical: 8)
+          : null;
+      return [
+        if (canCreateDashboard)
+          CatalogButton(
+            label: localized(language, 'Создать панель', 'Create dashboard'),
+            icon: Icons.dashboard_customize_outlined,
+            iconOnly: iconOnly,
+            padding: padding,
+            hint: 'create-dashboard',
+            busy: _dashboardRequest != null,
+            onPressed: _loading || _dashboardRequest != null
+                ? null
+                : () => _createDashboard(unit),
           ),
-          icon: Icons.system_update_alt,
-          iconOnly: iconOnly,
-          hint: 'update-firmware',
-          primary: true,
-          busy: _firmwareRequest != null && _unitCommand?.topic != 'update',
-          onPressed:
-              _loading ||
-                  _firmwareRequest != null ||
-                  _unitCommand != null ||
-                  unit.firmwareStatus == 'RequestSent'
-              ? null
-              : () => _updateFirmware(unit.uuid),
-        );
-    CatalogButton createDashboard(Unit unit, {bool iconOnly = false}) =>
         CatalogButton(
-          label: localized(language, 'Создать панель', 'Create dashboard'),
-          icon: Icons.dashboard_customize_outlined,
+          label: localized(language, 'Обновить', 'Refresh'),
+          icon: Icons.refresh,
           iconOnly: iconOnly,
-          hint: 'create-dashboard',
-          busy: _dashboardRequest != null,
-          onPressed: _loading || _dashboardRequest != null
-              ? null
-              : () => _createDashboard(unit),
-        );
+          padding: padding,
+          hint: 'card',
+          onPressed: _loading ? null : _load,
+        ),
+        if (owned)
+          CatalogButton(
+            label: localized(
+              language,
+              'Обновить до последнего тега',
+              'Update to latest tag',
+            ),
+            icon: Icons.system_update_alt,
+            iconOnly: iconOnly,
+            padding: padding,
+            hint: 'update-firmware',
+            primary: true,
+            busy: _firmwareRequest != null && _unitCommand?.topic != 'update',
+            onPressed:
+                _loading ||
+                    _firmwareRequest != null ||
+                    _unitCommand != null ||
+                    unit.firmwareStatus == 'RequestSent'
+                ? null
+                : () => _updateFirmware(unit.uuid),
+          ),
+      ];
+    }
+
     return LayoutBuilder(
       builder: (context, viewport) => WorkspacePage(
         title: unit == null || unit.name.isEmpty
             ? localized(language, 'Аппарат', 'Unit')
             : unit.name,
         onBack: viewport.maxHeight < 300 ? null : () => popOrHome(context),
-        actions: [
-          if (canCreateDashboard) createDashboard(unit),
-          refresh(),
-          if (owned) firmwareUpdate(unit),
-        ],
+        actions: actions(
+          narrow: viewport.maxWidth < 640 * workspaceLabelScale(context),
+        ),
         preferActionWidth: true,
-        compactActions: [
-          if (canCreateDashboard) createDashboard(unit, iconOnly: true),
-          refresh(iconOnly: true),
-          if (owned) firmwareUpdate(unit, iconOnly: true),
-        ],
+        compactActions: actions(iconOnly: true),
         scrollable: false,
         contentController: _scroll,
         contentScrollEnabled: !bounded,

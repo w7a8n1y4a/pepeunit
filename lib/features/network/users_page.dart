@@ -9,6 +9,7 @@ import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../navigation/back.dart';
 import '../../navigation/pick.dart';
+import '../billing/metrics.dart';
 import '../paged_search.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/workspace_page.dart';
@@ -47,6 +48,10 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
     final query = model.userQuery;
     final page = model.directory;
     final users = page?.users ?? const <DirectoryUser>[];
+    final showBalances =
+        model.target?.ownsInstance == true &&
+        model.billingEnabled &&
+        users.any((user) => user.balances != null);
     final count = page?.count ?? 0;
     final limit = model.cappedLimit(catalogPageSize);
     if (_member case final uuid?) {
@@ -145,6 +150,25 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
               ),
               icon: 'assets/icons/sections/account.svg',
               hint: 'user',
+              additionalColumn: !showBalances
+                  ? null
+                  : (
+                      heading: localized(language, 'Баланс', 'Balance'),
+                      cell: (index) {
+                        final user = users[index];
+                        final funds = user.balances;
+                        if (funds == null) {
+                          return (label: '—', child: const Text('—'));
+                        }
+                        final pair = BalancePair(
+                          bonus: funds.bonus,
+                          main: funds.main,
+                          unit: model.vault.billingUnit,
+                          textKey: ValueKey('user-balance:${user.uuid}'),
+                        );
+                        return (label: pair.label(language), child: pair);
+                      },
+                    ),
               entries: [
                 for (final user in users)
                   _directoryEntry(model, language, user),
@@ -192,13 +216,15 @@ class _UsersPageState extends State<UsersPage> with PagedSearch<UsersPage> {
     DirectoryUser user,
   ) {
     final uuid = user.uuid;
-    final own = uuid == model.target?.userUuid;
+    final canOpen =
+        uuid != model.target?.userUuid ||
+        (model.target?.ownsInstance == true && model.billingEnabled);
     return (
       key: 'user:$uuid',
       title: user.label,
       image: model.cachedIcon(user.iconUuid),
-      location: own ? null : _location(uuid),
-      open: own ? null : () => _open(uuid),
+      location: canOpen ? _location(uuid) : null,
+      open: canOpen ? () => _open(uuid) : null,
       detail: roleLabel(language, user.role),
       detailTone: memberRoleTone(user.role),
       status: memberStatusLabel(language, user.status),

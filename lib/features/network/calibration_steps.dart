@@ -4,7 +4,6 @@ import '../../app_scope.dart';
 import '../../billing/calibration.dart';
 import '../../locale/languages.dart';
 import '../billing/controls.dart';
-import '../billing/metrics.dart';
 import '../workspace/workspace_page.dart';
 import 'calibration_group.dart';
 
@@ -17,98 +16,166 @@ class CalibrationSteps extends StatelessWidget {
   Widget build(BuildContext context) {
     final language = AppScope.of(context).vault.language;
     String t(String ru, String en) => localized(language, ru, en);
-    final threshold = calibrationPercent(run.resourceLimit);
-    final limit = run.networkLimit;
+    final ops = run.status == 'Success' ? run.ops : null;
+    final limit = run.limitingStep;
     final confirmed = run.confirmedIndex;
-    final limiting = run.limitingIndex;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            for (final label in [
-              t('Этапы по ${run.seconds} с', '${run.seconds} s stages'),
-              t('Порог $threshold', 'Threshold $threshold'),
-              if (limit != null)
-                t(
-                  'Канал ${calibrationSpeed(limit, language)}',
-                  'Bandwidth ${calibrationSpeed(limit, language)}',
-                ),
-            ])
-              WorkspaceStatus(label: label),
-          ],
+    final result = [
+      if (ops != null) ...[
+        t(
+          'Подтверждённая нагрузка · $ops оп/с',
+          'Confirmed throughput · $ops ops/s',
         ),
-        if (run.mqttQueueLimit != null ||
-            run.mqttRateLimit != null ||
-            run.mqttWindow != null)
+        t('Устойчиво · ${ops ~/ 2} сообщ./с', 'Stable · ${ops ~/ 2} msg/s'),
+      ],
+      if (confirmed >= 0) ?run.steps[confirmed].brokerRate(language),
+      if (limit != null) ...[
+        run.status == 'Error'
+            ? t(
+                'Последний непройденный этап · ${limit.targetOps} оп/с',
+                'Last failed stage · ${limit.targetOps} ops/s',
+              )
+            : t(
+                'Ближайший непройденный этап · ${limit.targetOps} оп/с',
+                'Lowest failed rate above Q · ${limit.targetOps} ops/s',
+              ),
+        t('Цель · ${limit.rate} сообщ./с', 'Target · ${limit.rate} msg/s'),
+      ],
+    ];
+    final settings = [
+      t(
+        'Маршрутов UnitIO · ${run.routeCount}',
+        'UnitIO routes · ${run.routeCount}',
+      ),
+      t('Этап · ${run.seconds} с', 'Stage duration · ${run.seconds} s'),
+      t(
+        'Порог ${calibrationPercent(run.resourceLimit)}',
+        'Threshold ${calibrationPercent(run.resourceLimit)}',
+      ),
+      if (run.networkLimit case final speed?)
+        "${t('Сеть', 'Network')} · ${calibrationSpeed(speed, language)}",
+      if (run.routeCount > 1)
+        t('Нагрузка по всем маршрутам', 'Rates cover all routes'),
+    ];
+    final broker = [
+      if (run.mqttQueueLimit case final queue?)
+        t('Лимит очереди EMQX · $queue', 'EMQX queue limit · $queue'),
+      if (run.mqttRateLimit case final ceiling?)
+        t('Тест до $ceiling сообщ./с', 'Test ceiling $ceiling msg/s'),
+      if (run.mqttWindow case final window?)
+        t(
+          'Начальное окно · до $window сообщений',
+          'Initial window · up to $window messages',
+        ),
+    ];
+    return WorkspaceSurface(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
           Wrap(
-            spacing: 18,
-            runSpacing: 6,
+            spacing: 16,
+            runSpacing: 4,
             children: [
-              for (final text in [
-                if (run.mqttQueueLimit case final queue?)
-                  t('Лимит очереди EMQX · $queue', 'EMQX queue limit · $queue'),
-                if (run.mqttRateLimit case final ceiling?)
-                  t('Тест до $ceiling сообщ./с', 'Test ceiling $ceiling msg/s'),
-                if (run.mqttWindow case final window?)
+              Text(
+                t('Замер · ${run.timestamp} UTC', 'Run · ${run.timestamp} UTC'),
+                style: workspaceTableTitle,
+              ),
+              if (run.finished case final finished?)
+                Text(
                   t(
-                    'Начальное окно · до $window сообщений в полёте на всех маршрутах',
-                    'Initial window · up to $window messages in flight across all routes',
+                    'Длительность · ${finished.difference(run.started).inSeconds} с',
+                    'Duration · ${finished.difference(run.started).inSeconds} s',
                   ),
-              ])
-                Text(text, style: const TextStyle(color: workspaceSecondary)),
+                  style: const TextStyle(color: workspaceSecondary),
+                ),
             ],
           ),
-        const SizedBox(height: 4),
-        LayoutBuilder(
-          builder: (context, bounds) {
-            final compact =
-                bounds.maxWidth < 545 * workspaceLabelScale(context);
-            return Column(
-              children: [
-                if (!compact)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 34, bottom: 8),
-                    child: Row(
-                      spacing: 12,
-                      children: [
-                        for (final label in [
-                          t('Сообщ./с', 'Msg/s'),
-                          t('Цель, оп/с', 'Target ops/s'),
-                          'CPU',
-                          'RAM',
-                          t('Сеть', 'Network'),
-                          t('Этап', 'Stage'),
-                        ])
-                          Expanded(
-                            child: Text(label, style: workspaceTableHeading),
-                          ),
-                      ],
-                    ),
-                  ),
-                for (final (index, step) in run.steps.indexed) ...[
-                  const Divider(height: 1, color: workspaceBorder),
-                  _Stage(
-                    key: ValueKey((index, step.rate)),
-                    compact: compact,
-                    step: step,
-                    result: index == confirmed
-                        ? t('Итог Q', 'Final Q')
-                        : index == limiting && run.ops != null
-                        ? t('Предел', 'Limit')
-                        : null,
-                    openByDefault: index == limiting,
-                    limit: run.resourceLimit,
-                  ),
-                ],
-              ],
-            );
-          },
-        ),
-      ],
+          if (run.status != 'Running')
+            Text(run.explanationLines(language).join('\n')),
+          BillingGrid(
+            minWidth: 220,
+            children: [
+              if (result.isNotEmpty)
+                CalibrationGroup(
+                  title: t('Результат', 'Result'),
+                  lines: result,
+                ),
+              CalibrationGroup(
+                title: t('Условия', 'Settings'),
+                lines: settings,
+              ),
+              if (broker.isNotEmpty)
+                CalibrationGroup(title: 'EMQX', lines: broker),
+            ],
+          ),
+          if (run.steps.isNotEmpty) ...[
+            Text(
+              t('Этапы калибровки', 'Calibration stages'),
+              style: workspaceTableTitle,
+            ),
+            _StageTable(run: run),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _StageTable extends StatelessWidget {
+  const _StageTable({required this.run});
+  final CalibrationRun run;
+
+  @override
+  Widget build(BuildContext context) {
+    final language = AppScope.of(context).vault.language;
+    String t(String ru, String en) => localized(language, ru, en);
+    final confirmed = run.confirmedIndex;
+    final limiting = run.limitingIndex;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final compact = bounds.maxWidth < 545 * workspaceLabelScale(context);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!compact)
+              Padding(
+                padding: const EdgeInsets.only(right: 34, bottom: 8),
+                child: Row(
+                  spacing: 12,
+                  children: [
+                    for (final label in [
+                      t('Сообщ./с', 'Msg/s'),
+                      t('Цель, оп/с', 'Target ops/s'),
+                      'CPU',
+                      'RAM',
+                      t('Сеть', 'Network'),
+                      t('Этап', 'Stage'),
+                    ])
+                      Expanded(
+                        child: Text(label, style: workspaceTableHeading),
+                      ),
+                  ],
+                ),
+              ),
+            for (final (index, step) in run.steps.indexed) ...[
+              const Divider(height: 1, color: workspaceBorder),
+              _Stage(
+                key: ValueKey((index, step.rate)),
+                compact: compact,
+                step: step,
+                result: index == confirmed
+                    ? t('Итог Q', 'Final Q')
+                    : index == limiting && run.ops != null
+                    ? t('Предел', 'Limit')
+                    : null,
+                openByDefault: index == limiting,
+                limit: run.resourceLimit,
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -284,35 +351,14 @@ class _StageDetails extends StatelessWidget {
     return BillingGrid(
       minWidth: 290,
       children: [
-        for (final (title, icon, color, lines) in [
-          (
-            t('Обработка сообщений', 'Message processing'),
-            Icons.forum_outlined,
-            bonusColor,
-            messages,
-          ),
-          (
-            t('Время и задержки', 'Timing and delays'),
-            Icons.timer_outlined,
-            spendingColor,
-            timings,
-          ),
-          if (broker.isNotEmpty)
-            ('MQTT', Icons.cloud_outlined, mainBalanceColor, broker),
+        for (final (title, lines) in [
+          (t('Обработка сообщений', 'Message processing'), messages),
+          (t('Время и задержки', 'Timing and delays'), timings),
+          if (broker.isNotEmpty) ('MQTT', broker),
           if (network.isNotEmpty)
-            (
-              t('Сеть и маршрутизация', 'Network and routing'),
-              Icons.route_outlined,
-              availableColor,
-              network,
-            ),
+            (t('Сеть и маршрутизация', 'Network and routing'), network),
         ])
-          CalibrationGroup(
-            title: title,
-            color: color,
-            icon: icon,
-            children: [for (final line in lines) Text(line)],
-          ),
+          CalibrationGroup(title: title, lines: lines),
       ],
     );
   }
@@ -352,11 +398,11 @@ class _Metric extends StatelessWidget {
               value: (n / 100).clamp(0.0, 1.0),
               color: accent,
               backgroundColor: workspaceBorder,
-              minHeight: 3,
+              minHeight: 4,
             ),
           )
         else
-          const SizedBox(height: 3),
+          const SizedBox(height: 4),
       ],
     );
   }

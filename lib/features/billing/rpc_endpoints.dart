@@ -13,12 +13,16 @@ class RpcEndpoints extends StatefulWidget {
     required this.initial,
     required this.enabled,
     required this.onChanged,
+    this.save,
+    this.error,
     super.key,
   });
 
   final List<String> initial;
   final bool enabled;
   final ValueChanged<List<String>> onChanged;
+  final Widget? save;
+  final String? error;
 
   @override
   State<RpcEndpoints> createState() => _RpcEndpointsState();
@@ -64,22 +68,24 @@ class _RpcEndpointsState extends State<RpcEndpoints> {
               Text(
                 '$_count / $_limit',
                 style: TextStyle(
-                  color: _count > _limit
+                  color: _count > _limit || widget.error != null
                       ? WorkspaceStatusTone.error.color
+                      : _count < 2
+                      ? WorkspaceStatusTone.warning.color
                       : workspaceSecondary,
                 ),
               ),
               toggle,
             ],
           ),
-          Text(
-            t(
-              'Для подтверждения пополнения нужны совпадающие ответы двух разных хостов. При сбое или расхождении инстанс проверяет резервные ноды.',
-              'Deposits require matching replies from two different hosts. The instance checks backup nodes on failure or disagreement.',
+          if (!hidden) ...[
+            Text(
+              t(
+                'Раз в минуту · до 4 хостов · минимум 2 совпадения',
+                'Every minute · up to 4 hosts · at least 2 matches',
+              ),
+              style: const TextStyle(color: workspaceSecondary, fontSize: 14),
             ),
-            style: const TextStyle(color: workspaceSecondary),
-          ),
-          if (!hidden)
             TextField(
               controller: _controller,
               enabled: widget.enabled,
@@ -90,7 +96,7 @@ class _RpcEndpointsState extends State<RpcEndpoints> {
               enableSuggestions: false,
               enableIMEPersonalizedLearning: false,
               onChanged: _change,
-              decoration: workspaceInputDecoration(context, hint: 'https://…')
+              decoration: workspaceSettingDecoration(hint: 'https://…')
                   .copyWith(
                     helperText: t(
                       'По одному URL на строку',
@@ -101,9 +107,16 @@ class _RpcEndpointsState extends State<RpcEndpoints> {
                             'Допустимо до $_limit адресов.',
                             'Enter up to $_limit URLs.',
                           )
-                        : null,
-                    errorMaxLines: 2,
+                        : widget.error,
+                    errorMaxLines: 3,
                   ),
+            ),
+            if (widget.save case final save?)
+              Align(alignment: AlignmentDirectional.centerEnd, child: save),
+          ] else if (widget.error case final error?)
+            WorkspaceStatusText(
+              label: error,
+              tone: WorkspaceStatusTone.warning,
             ),
         ],
       ),

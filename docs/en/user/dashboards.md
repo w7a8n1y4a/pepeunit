@@ -63,8 +63,8 @@ The time range and refresh interval apply to the entire dashboard. Select Refres
 
 | Action | Control |
 | --- | --- |
-| Zoom | Hold `Ctrl` and scroll |
-| Pan horizontally | Hold `Shift` and scroll |
+| Zoom the canvas | Hold `Ctrl` and scroll over the canvas. Outside it, the browser zooms the page |
+| Pan horizontally | Use the horizontal wheel or hold `Shift` and scroll with the main wheel |
 | Center charts, zoom, fit charts to the screen or enter fullscreen | Buttons in the lower right |
 
 To delete a dashboard, open its settings and confirm the deletion.

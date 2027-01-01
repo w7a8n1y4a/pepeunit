@@ -1,6 +1,6 @@
 # AGENTS.md — Создание SDK для Unit
 
-- SDK для Pepeunit 1.8.0 по REST и MQTT. Контракт версии V1 — `contract_version: v1` в `unit.yml`.
+- SDK для Pepeunit 1.8.1 по REST и MQTT. Контракт версии V1 — `contract_version: v1` в `unit.yml`.
 - Дайте приложению запуск и остановку клиента, обработчики входов по имени и публикацию на выходы.
 - Уведомляйте приложение об изменении настроек и ошибках. Используйте адаптеры платформы для перезапуска, установки и системных метрик.
 
@@ -20,7 +20,7 @@
 | Выдача файла релиза по команде `Update` | [Файлы установки](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/ru/developer/files/struct-archive-update.md) |
 | Команды сборки проверочного проекта для ESP32 и ESP8266 | [`AGENTS.md` репозитория `esp_idf_builder`](https://git.pepemoss.com/pepe/pepeunit/env/esp_idf_builder/-/blob/master/AGENTS.md) |
 
-- Сверяйте REST с `/docs` или `/api/v1/openapi.json` на инстансе Pepeunit 1.8.0.
+- Сверяйте REST с `/docs` или `/api/v1/openapi.json` на инстансе Pepeunit 1.8.1.
 - На микроконтроллере правила `dictionary.yml` можно реализовать в коде. Читайте рабочие `.env` и `io_topics.yml`. Укажите более строгие пределы платформы.
 
 ## REST и хранение

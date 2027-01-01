@@ -2,7 +2,7 @@
 
 Each instance counts a user's messages over each UTC hour and measures the data the user still stores at the end of that hour. Together these determine the **calculated cost**. The **actual debit** also depends on the daily limit, remaining bonus and permission to spend from the main balance.
 
-Open `Balance` in your [account](/user/account) and select an hour in the debit history. The owner sets prices under [Limits and billing](/deployment/instance-settings#limits-and-billing). The [REST API](/development-pepeunit/mechanics/api#billing) describes requests and deposit processing.
+Open `Wallet → History` in your [account](/user/account) and select an hour in the debit history. The owner sets prices under [Monetization → Billing](/deployment/instance-settings#limits-and-billing). The [REST API](/development-pepeunit/mechanics/api#billing) describes requests and deposit processing.
 
 ## What counts towards the cost
 
@@ -105,8 +105,8 @@ To reproduce the example at these rates, enter `1400`, `200` and `47.6837158` Mi
 1. Available funds are checked as soon as billing is enabled. The first billable hour starts at the next UTC hour boundary. If billing is enabled at 14:20, the first interval runs from 15:00 to 16:00. The server records `P`, `Q` and `C` when it opens the hour.
 2. At the close of the hour the server saves a storage snapshot, sums the messages and calculates the cost. It processes pending hours in chronological order. Each user can be charged only once for a given hour.
 3. Let `L` be the personal daily limit at settlement and `D` the actual debits from both balances for the same UTC day. Then `R = max(0, L − D)` and `A = min(hourly cost, R)`.
-4. The bonus debit is `X = min(A, remaining bonus)`. In `Bonus only` mode the main debit is `Y = 0`. Otherwise `Y = min(A − X, main balance)`. The actual debit `X + Y` can be smaller than the calculated cost. The unpaid difference does not carry over as debt.
-5. Once the previous day closes, the server tops up the bonus balance to `max(remaining bonus, F)` for the new UTC day. A balance of 40 Gwei with `F = 240 Gwei` becomes 240 Gwei. A balance of 300 Gwei stays at 300 Gwei. A one-time bonus from the owner adds to the balance.
+4. The bonus debit is `X = min(A, max(0, remaining bonus))`. In `Bonus only` mode the main debit is `Y = 0`. Otherwise `Y = min(A − X, main balance)`. The actual debit `X + Y` can be smaller than the calculated cost. The unpaid difference does not carry over as debt.
+5. Once the previous day closes, the server tops up the bonus balance to `max(remaining bonus, F)` for the new UTC day. A balance of 40 Gwei with `F = 240 Gwei` becomes 240 Gwei. A balance of 300 Gwei stays at 300 Gwei. The owner can grant bonuses manually or deduct more than the current balance. A negative bonus balance provides zero spendable bonuses. The daily top-up rule still applies.
 
 For example, if a user has spent 250 Gwei of a 300 Gwei daily limit, the instance can debit up to 50 Gwei for an hour costing 80 Gwei. With a remaining bonus of 20 Gwei and a sufficient main balance, the two debits are 20 and 30 Gwei respectively. With `Bonus only` enabled, the debit is 20 Gwei.
 
@@ -116,7 +116,7 @@ When the limit is exhausted or no spendable funds remain, the server pauses Unit
 
 ## Why the estimate can differ from history
 
-- **User estimates** use rates published for the last closed hour. The client uses the underlying rates even if a card shows a rounded number. The daily estimate multiplies the rounded hourly cost by 24 at constant load. The amount beyond the bonus is `max(0, estimate − F)`.
+- **User estimates** use rates published for the last closed hour. Until both rates are published, estimates use the current base rates with `K = 1`. The client uses the underlying rates even if a card shows a rounded number. The daily estimate multiplies the rounded hourly cost by 24 at constant load. The amount beyond the bonus is `max(0, estimate − F)`.
 - **Owner estimates** compare saved and proposed settings using samples from the last 10 minutes. With no samples, the example uses `K = 1`. In `What the bonus covers`, a bonus devoted entirely to messages covers about `F / (24 × M)` weighted messages per second. A bonus devoted to storage covers about `F / (24 × S)` GB. An even split assigns half of the bonus to each resource.
 - **Yesterday's estimate** uses the previous UTC day's usage and hourly multipliers reconstructed from historical samples. The client recalculates each hour at the selected rates and totals the costs for each user. It displays how many users stayed within `F` and the total excess. Personal limits and actual balances are excluded.
 - **Debit history** shows the actual outcome. In `GET /billing/hours`, compare `calculated_wei` with `bonus_debit_wei + main_debit_wei` and check the applied limit `effective_daily_limit_wei`. Use `weighted_messages` and `stored_bytes` to verify usage.

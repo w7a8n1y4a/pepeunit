@@ -25,12 +25,14 @@ class WorkspaceStatisticsStrip extends StatelessWidget {
     required this.id,
     required this.tiles,
     this.minimumTileWidth = 116,
+    this.fillLastRow = false,
     super.key,
   });
 
   final String id;
   final List<StatisticsTile> tiles;
   final double minimumTileWidth;
+  final bool fillLastRow;
 
   static const _spacing = 8.0;
   static const _labelSize = 14.0;
@@ -56,43 +58,18 @@ class WorkspaceStatisticsStrip extends StatelessWidget {
         final columns = ((width + _spacing) / (minimumWidth + _spacing))
             .floor()
             .clamp(1, tiles.length);
-        final tileWidth = (width - (columns - 1) * _spacing) / columns;
+        final remainder = tiles.length % columns;
+        final lastRow = tiles.length - remainder;
         return Wrap(
           spacing: _spacing,
           runSpacing: _spacing,
           children: [
-            for (final tile in tiles)
-              SizedBox(
-                width: tileWidth,
-                height: height,
-                child: WorkspaceSurface(
-                  key: ValueKey('$id-stat-${tile.id}'),
-                  color: tile.color.withValues(alpha: .48),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: tileWidth < 116 ? 7 : 12,
-                    vertical: 10,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _label(tile.label, tile.hint),
-                      FittedBox(
-                        alignment: AlignmentDirectional.centerStart,
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          tile.value,
-                          maxLines: 1,
-                          style: TextStyle(
-                            color: tile.color,
-                            fontSize: _valueSize,
-                            height: 1.1,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+            for (final (index, tile) in tiles.indexed)
+              _tile(
+                tile,
+                width,
+                height,
+                fillLastRow && index >= lastRow ? remainder : columns,
               ),
           ],
         );
@@ -100,17 +77,49 @@ class WorkspaceStatisticsStrip extends StatelessWidget {
     );
   }
 
-  Widget _label(String title, String? hint) {
-    final label = Text(
-      title,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: workspaceSecondary,
-        fontSize: _labelSize,
-        height: 1.2,
+  Widget _tile(StatisticsTile tile, double width, double height, int columns) {
+    final tileWidth = (width - (columns - 1) * _spacing) / columns;
+    final card = SizedBox(
+      width: tileWidth,
+      height: height,
+      child: WorkspaceSurface(
+        key: ValueKey('$id-stat-${tile.id}'),
+        color: tile.color.withValues(alpha: .48),
+        padding: EdgeInsets.symmetric(
+          horizontal: tileWidth < 116 ? 7 : 12,
+          vertical: 10,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              tile.label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: workspaceSecondary,
+                fontSize: _labelSize,
+                height: 1.2,
+              ),
+            ),
+            FittedBox(
+              alignment: AlignmentDirectional.centerStart,
+              fit: BoxFit.scaleDown,
+              child: Text(
+                tile.value,
+                maxLines: 1,
+                style: TextStyle(
+                  color: tile.color,
+                  fontSize: _valueSize,
+                  height: 1.1,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
-    return hint == null ? label : Tooltip(message: hint, child: label);
+    return tile.hint == null ? card : Tooltip(message: tile.hint, child: card);
   }
 }

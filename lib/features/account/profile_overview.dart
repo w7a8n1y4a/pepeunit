@@ -1,5 +1,6 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../app_model.dart';
 import '../../app_scope.dart';
@@ -8,10 +9,11 @@ import '../../locale/fonts.dart';
 import '../../locale/languages.dart';
 import '../../locale/roles.dart';
 import '../../locale/time_zones.dart';
-import '../billing/wallet.dart';
+import '../billing/balance.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/statistics_strip.dart';
 import '../workspace/workspace_page.dart';
+import 'identifier_card.dart';
 
 class ProfileOverview extends StatefulWidget {
   const ProfileOverview({
@@ -31,14 +33,25 @@ typedef _Counts = ({int? units, int? repos, int? links});
 
 class _ProfileOverviewState extends State<ProfileOverview> {
   Future<_Counts>? _counts;
-  Future<String?>? _wallet;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final model = AppScope.of(context);
+      if (model.currentBillingAccount == null &&
+          model.target?.userUuid != null) {
+        unawaited(model.refreshBalance());
+      }
+    });
+  }
 
   void _refresh() {
-    AppScope.of(context).syncDashboardTotal(refresh: true);
-    setState(() {
-      _counts = null;
-      _wallet = null;
-    });
+    final model = AppScope.of(context);
+    model.syncDashboardTotal(refresh: true);
+    unawaited(model.refreshBalance());
+    setState(() => _counts = null);
   }
 
   // One unavailable endpoint should not hide the other figures.
@@ -68,7 +81,9 @@ class _ProfileOverviewState extends State<ProfileOverview> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _overview);
+
+  Widget _overview(BuildContext context, BoxConstraints bounds) {
     final model = AppScope.of(context);
     final target = model.target;
     final language = model.vault.language;
@@ -78,21 +93,67 @@ class _ProfileOverviewState extends State<ProfileOverview> {
         target.signedIn &&
         target.userUuid?.isNotEmpty == true;
     final host = target == null ? null : instanceHost(target.url);
+    final account = online ? model.currentBillingAccount : null;
+    final hash = widget.publicKeyHash;
+    final inline =
+        bounds.maxWidth >= 32 + layoutTextScalerOf(context).scale(17) * 24;
+    final identifiers = [
+      if (hash != null)
+        WorkspaceSurface(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              IdentifierCard(
+                value: hash,
+                kind: IdentifierKind.publicKeyHash,
+                label: t('Хэш публичного ключа', 'Public key hash'),
+              ),
+              if (!inline) widget.downloadKey,
+            ],
+          ),
+        ),
+      if (account?.address case final address?)
+        WorkspaceSurface(
+          padding: const EdgeInsets.all(16),
+          child: IdentifierCard(
+            value: address,
+            kind: IdentifierKind.wallet,
+            label: t('Кошелёк Ethereum · $host', 'Ethereum wallet · $host'),
+          ),
+        ),
+    ];
     return Column(
       key: const ValueKey('profile-overview'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        _IdentitySummary(
-          widget.publicKeyHash,
-          widget.downloadKey,
-          online && model.balanceVisible
-              ? _wallet ??= _read<String?>(
-                  () async => (await model.billingAccount()).address,
-                )
-              : null,
-          host,
-        ),
+        _IdentitySummary(inline ? widget.downloadKey : null),
+        if (!inline && hash == null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: widget.downloadKey,
+          ),
+        if (account != null) BalanceCards(account),
+        if (identifiers.isNotEmpty)
+          if (identifiers.length == 1 ||
+              bounds.maxWidth < 540 * workspaceLabelScale(context))
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: identifiers,
+            )
+          else
+            IntrinsicHeight(
+              child: Row(
+                spacing: 8,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final item in identifiers) Expanded(child: item),
+                ],
+              ),
+            ),
         Row(
           spacing: 8,
           children: [
@@ -206,20 +267,15 @@ class _ProfileOverviewState extends State<ProfileOverview> {
 }
 
 class _IdentitySummary extends StatelessWidget {
-  const _IdentitySummary(this.hash, this.downloadKey, this.wallet, this.host);
+  const _IdentitySummary(this.downloadKey);
 
-  final Future<String?>? wallet;
-  final String? host;
-
-  final String? hash;
-  final Widget downloadKey;
+  final Widget? downloadKey;
 
   @override
   Widget build(BuildContext context) {
     final vault = AppScope.of(context).vault;
     final language = vault.language;
     String t(String ru, String en) => localized(language, ru, en);
-    final hash = this.hash;
     final title = Semantics(
       header: true,
       child: Text(
@@ -229,126 +285,45 @@ class _IdentitySummary extends StatelessWidget {
     );
     return WorkspaceSurface(
       padding: const EdgeInsets.all(16),
-      child: LayoutBuilder(
-        builder: (context, bounds) {
-          final inline =
-              bounds.maxWidth >= layoutTextScalerOf(context).scale(17) * 24;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
-            children: [
-              if (inline)
-                Row(
-                  spacing: 12,
-                  children: [
-                    Expanded(child: title),
-                    downloadKey,
-                  ],
-                )
-              else
-                title,
-              Wrap(
-                spacing: 18,
-                runSpacing: 8,
-                children: [
-                  for (final (icon, value) in [
-                    (
-                      Icons.language,
-                      appLanguages
-                          .firstWhere((item) => item.code == language)
-                          .nativeName,
-                    ),
-                    (Icons.schedule, zoneLabel(vault.timeZone, language)),
-                    (Icons.text_fields, fontFamily(vault.font)),
-                  ])
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 6,
-                      children: [
-                        Icon(icon, size: 18, color: workspaceSecondary),
-                        Flexible(child: Text(value)),
-                      ],
-                    ),
-                ],
-              ),
-              if (hash != null) ...[
-                const Divider(height: 1, color: workspaceBorder),
-                Row(
-                  spacing: 8,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 4,
-                        children: [
-                          Text(
-                            t('Хэш публичного ключа', 'Public key hash'),
-                            style: const TextStyle(color: workspaceSecondary),
-                          ),
-                          SelectableText(
-                            hash,
-                            textScaler: codeTextScalerOf(context),
-                            style: TextStyle(
-                              fontFamily: codeFontOf(context),
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    CatalogButton(
-                      key: const ValueKey('profile-copy-hash'),
-                      label: t('Скопировать хэш', 'Copy hash'),
-                      hint: 'profile-copy-hash',
-                      icon: Icons.copy_outlined,
-                      iconOnly: true,
-                      onPressed: () async {
-                        final messenger = ScaffoldMessenger.of(context);
-                        String message;
-                        try {
-                          await Clipboard.setData(ClipboardData(text: hash));
-                          message = t('Хэш скопирован', 'Hash copied');
-                        } on PlatformException {
-                          message = t(
-                            'Не удалось скопировать хэш',
-                            'Could not copy the hash',
-                          );
-                        }
-                        if (!context.mounted) return;
-                        messenger
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(SnackBar(content: Text(message)));
-                      },
-                    ),
-                  ],
-                ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          if (downloadKey case final button?)
+            Row(
+              spacing: 12,
+              children: [
+                Expanded(child: title),
+                button,
               ],
-              if (wallet != null)
-                FutureBuilder<String?>(
-                  future: wallet,
-                  builder: (_, state) {
-                    final address = state.data;
-                    if (state.connectionState != ConnectionState.done ||
-                        address == null) {
-                      return const SizedBox.shrink();
-                    }
-                    return WalletAddress(
-                      address: address,
-                      label: t(
-                        'Кошелёк Ethereum · $host',
-                        'Ethereum wallet · $host',
-                      ),
-                    );
-                  },
+            )
+          else
+            title,
+          Wrap(
+            spacing: 18,
+            runSpacing: 8,
+            children: [
+              for (final (icon, value) in [
+                (
+                  Icons.language,
+                  appLanguages
+                      .firstWhere((item) => item.code == language)
+                      .nativeName,
                 ),
-              if (!inline)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: downloadKey,
+                (Icons.schedule, zoneLabel(vault.timeZone, language)),
+                (Icons.text_fields, fontFamily(vault.font)),
+              ])
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    Icon(icon, size: 18, color: workspaceSecondary),
+                    Flexible(child: Text(value)),
+                  ],
                 ),
             ],
-          );
-        },
+          ),
+        ],
       ),
     );
   }

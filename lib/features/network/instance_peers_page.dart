@@ -71,13 +71,6 @@ class _InstancePeersPageState extends State<InstancePeersPage> {
                     ),
                   ),
                 ),
-                CatalogButton(
-                  label: localized(language, 'Обновить список', 'Refresh list'),
-                  icon: Icons.refresh,
-                  iconOnly: compact,
-                  hint: 'moderation-refresh',
-                  onPressed: refresh,
-                ),
                 if (canAdd)
                   CatalogButton(
                     label: localized(

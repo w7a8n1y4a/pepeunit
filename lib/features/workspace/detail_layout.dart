@@ -142,29 +142,42 @@ class DetailSection extends StatelessWidget {
     required this.title,
     required this.child,
     this.fit = false,
+    this.trailing,
     super.key,
   });
 
   final String title;
   final Widget child;
   final bool fit;
+  final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => WorkspaceSurface(
-    padding: const EdgeInsets.all(16),
-    child: Column(
-      mainAxisSize: fit ? MainAxisSize.min : MainAxisSize.max,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-        ),
-        if (fit) Flexible(child: child) else child,
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final heading = Semantics(
+      header: true,
+      child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+    );
+    return WorkspaceSurface(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: fit ? MainAxisSize.min : MainAxisSize.max,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          if (trailing == null)
+            heading
+          else
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: 12,
+              overflowSpacing: 4,
+              children: [heading, trailing!],
+            ),
+          if (fit) Flexible(child: child) else child,
+        ],
+      ),
+    );
+  }
 }
 
 class DetailPortrait extends StatelessWidget {

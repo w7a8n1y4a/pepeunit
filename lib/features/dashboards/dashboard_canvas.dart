@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../dashboards/dashboard.dart';
 import '../../hive/hex_scene.dart';
+import '../../hive/scroll_behavior.dart';
 import '../../locale/languages.dart';
 import '../workspace/workspace_page.dart';
 
@@ -269,7 +270,10 @@ class DashboardCanvasState extends State<DashboardCanvas> {
       _zoomFromSignal(event, math.exp(-steps / 460));
       return true;
     }
-    if (keys.isShiftPressed) {
+    if (keys.isShiftPressed ||
+        (event.kind == PointerDeviceKind.mouse &&
+            delta.dy == 0 &&
+            delta.dx != 0)) {
       final horizontal = delta.dx == 0 ? delta.dy : delta.dx;
       _handleSignal(event, () => _panBy(Offset(horizontal, 0)));
       return true;
@@ -419,29 +423,31 @@ class DashboardCanvasState extends State<DashboardCanvas> {
           ...widget.tiles.where((tile) => tile.uuid != _gesture?.uuid),
           ...widget.tiles.where((tile) => tile.uuid == _gesture?.uuid),
         ];
-        return Listener(
-          onPointerSignal: _scroll,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.grab,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    dragStartBehavior: DragStartBehavior.down,
-                    onScaleStart: _startScale,
-                    onScaleUpdate: _updateScale,
-                    child: CustomPaint(
-                      painter: _DashboardGrid(
-                        origin: _origin,
-                        step: _gridStep * _zoom,
+        return WheelZoomRegion(
+          child: Listener(
+            onPointerSignal: _scroll,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      dragStartBehavior: DragStartBehavior.down,
+                      onScaleStart: _startScale,
+                      onScaleUpdate: _updateScale,
+                      child: CustomPaint(
+                        painter: _DashboardGrid(
+                          origin: _origin,
+                          step: _gridStep * _zoom,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              for (final tile in tiles) ?_placeTile(tile),
-            ],
+                for (final tile in tiles) ?_placeTile(tile),
+              ],
+            ),
           ),
         );
       },

@@ -23,6 +23,12 @@ void forwardWorkspaceWheel(
   PointerSignalEvent signal,
 ) {
   if (signal is! PointerScrollEvent || controller.positions.length != 1) return;
+  // Shift+wheel targets horizontal lists. Never forward it to the vertical
+  // page when the list has reached an edge or the pointer is over a sidebar.
+  if (signal.kind == PointerDeviceKind.mouse &&
+      HardwareKeyboard.instance.isShiftPressed) {
+    return;
+  }
   final position = controller.position;
   if (!position.hasContentDimensions) return;
   final delta = axisDirectionIsReversed(position.axisDirection)

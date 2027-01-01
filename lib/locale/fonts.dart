@@ -21,6 +21,17 @@ String fontCode(String? code) =>
 
 String fontFamily(String? code) => appFonts[code] ?? defaultFontFamily;
 
+/// Height of н and x in the bundled regular faces, in em.
+double _xHeight(String family) => switch (family) {
+  'OpenGost Type A' => 1000 / 2200,
+  'Fira Code' => 1050 / 2000,
+  'Lato' => 1013 / 2000,
+  'Open Sans' => 1096 / 2048,
+  'Roboto' => 1082 / 2048,
+  'Inter' => 1118 / 2048,
+  _ => 700 / 1700,
+};
+
 /// Cap height of Н at regular weight, in the bundled font's units per em.
 double fontCapHeight(String? family) => switch (family) {
   'OpenGost Type A' => 1400 / 2200,
@@ -62,14 +73,6 @@ TextScaler layoutTextScalerOf(BuildContext context) {
   return current is _FontScaler ? current.platform : current;
 }
 
-TextScaler _normalized(TextScaler platform, String family, String reference) {
-  if (family == reference) return platform;
-  return _FontScaler(
-    platform,
-    fontCapHeight(reference) / fontCapHeight(family),
-  );
-}
-
 class ClientFont extends StatelessWidget {
   const ClientFont({required this.family, required this.child, super.key});
 
@@ -81,10 +84,11 @@ class ClientFont extends StatelessWidget {
     final media = MediaQuery.of(context);
     return MediaQuery(
       data: media.copyWith(
-        textScaler: _normalized(
+        // Most UI text is lowercase. Give a 17 px body label an 8 px
+        // x-height even in OpenGost B, whose capitals are relatively tall.
+        textScaler: _FontScaler(
           layoutTextScalerOf(context),
-          family,
-          defaultFontFamily,
+          (8 / 17) / _xHeight(family),
         ),
       ),
       child: _FontFamily(family: family, child: child),
@@ -110,8 +114,15 @@ String codeFontOf(BuildContext context) {
   return family == defaultFontFamily ? _codeFamily : family;
 }
 
-TextScaler codeTextScalerOf(BuildContext context) =>
-    _normalized(layoutTextScalerOf(context), codeFontOf(context), _codeFamily);
+TextScaler codeTextScalerOf(BuildContext context) {
+  final platform = layoutTextScalerOf(context);
+  final family = codeFontOf(context);
+  if (family == _codeFamily) return platform;
+  return _FontScaler(
+    platform,
+    fontCapHeight(_codeFamily) / fontCapHeight(family),
+  );
+}
 
 Widget withCodeTextScale(BuildContext context, Widget child) => MediaQuery(
   data: MediaQuery.of(context).copyWith(textScaler: codeTextScalerOf(context)),

@@ -115,9 +115,12 @@ class BillingField extends StatelessWidget {
     this.controller, {
     this.enabled = true,
     this.numeric = false,
+    this.inlineLabel = false,
     this.secret = false,
     this.suffix,
+    this.trailing,
     this.onChanged,
+    this.onSubmitted,
     this.error,
     this.hint,
     this.help,
@@ -129,46 +132,87 @@ class BillingField extends StatelessWidget {
   final String label;
   final bool enabled;
   final bool numeric;
+  final bool inlineLabel;
   final bool secret;
   final Widget? suffix;
+  final Widget? trailing;
   final String? error;
   final String? hint;
   final String? help;
   final int maxLines;
   final ValueChanged<String>? onChanged;
+  final VoidCallback? onSubmitted;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 4,
-    children: [
-      Wrap(
-        spacing: 10,
-        alignment: WrapAlignment.spaceBetween,
+  Widget build(BuildContext context) {
+    final input = TextField(
+      controller: controller,
+      enabled: enabled,
+      keyboardType: numeric
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : null,
+      obscureText: secret,
+      enableSuggestions: false,
+      autocorrect: false,
+      maxLines: maxLines,
+      onChanged: onChanged,
+      onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
+      decoration: workspaceSettingDecoration(
+        suffix: suffix,
+        hint: hint,
+        error: error,
+      ),
+    );
+    if (inlineLabel && trailing == null && help == null) {
+      return Row(
+        spacing: 12,
         children: [
-          Text(label, style: const TextStyle(color: workspaceSecondary)),
-          if (help != null)
-            Text(help!, style: const TextStyle(color: workspaceSecondary)),
+          Expanded(
+            flex: 2,
+            child: Text(
+              label,
+              style: const TextStyle(color: workspaceSecondary),
+            ),
+          ),
+          Expanded(child: input),
         ],
-      ),
-      TextField(
-        controller: controller,
-        enabled: enabled,
-        keyboardType: numeric
-            ? const TextInputType.numberWithOptions(decimal: true)
-            : null,
-        obscureText: secret,
-        enableSuggestions: false,
-        autocorrect: false,
-        maxLines: maxLines,
-        onChanged: onChanged,
-        decoration: workspaceInputDecoration(
-          context,
-          hint: hint,
-        ).copyWith(suffixIcon: suffix, errorText: error, errorMaxLines: 3),
-      ),
-    ],
-  );
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        Wrap(
+          spacing: 10,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            Text(label, style: const TextStyle(color: workspaceSecondary)),
+            if (help != null)
+              Text(help!, style: const TextStyle(color: workspaceSecondary)),
+          ],
+        ),
+        if (trailing case final action?)
+          LayoutBuilder(
+            builder: (context, bounds) =>
+                bounds.maxWidth < 245 * workspaceLabelScale(context)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [input, action],
+                  )
+                : Row(
+                    spacing: 8,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: input),
+                      action,
+                    ],
+                  ),
+          )
+        else
+          input,
+      ],
+    );
+  }
 }
 
 class AmountField extends StatefulWidget {
@@ -177,12 +221,16 @@ class AmountField extends StatefulWidget {
     required this.onChanged,
     this.initial,
     this.enabled = true,
+    this.trailing,
+    this.onSubmitted,
     super.key,
   });
   final String label;
   final BigInt? initial;
   final bool enabled;
   final ValueChanged<BigInt?> onChanged;
+  final Widget? trailing;
+  final VoidCallback? onSubmitted;
 
   @override
   State<AmountField> createState() => _AmountFieldState();
@@ -225,6 +273,8 @@ class _AmountFieldState extends State<AmountField> {
       _controller,
       numeric: true,
       enabled: widget.enabled,
+      trailing: widget.trailing,
+      onSubmitted: widget.onSubmitted,
       error: invalid
           ? t(
               'Укажите сумму от нуля с точностью до 1 wei',

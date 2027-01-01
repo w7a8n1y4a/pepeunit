@@ -8,8 +8,9 @@ import '../../billing/amounts.dart';
 import '../../billing/spending.dart';
 import '../../locale/languages.dart';
 import '../workspace/catalog_page.dart';
-import '../workspace/detail_layout.dart';
+import '../workspace/statistics_strip.dart';
 import '../workspace/workspace_page.dart';
+import 'controls.dart';
 import 'metrics.dart';
 
 class SpendingChart extends StatefulWidget {
@@ -67,144 +68,140 @@ class _SpendingChartState extends State<SpendingChart> {
 
   @override
   Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
+    final vault = AppScope.of(context).vault;
+    final language = vault.language;
+    final unit = vault.billingUnit;
     String t(String ru, String en) => localized(language, ru, en);
     final data = _data;
-    return DetailSection(
-      title: t('Расходы', 'Spending'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        WorkspaceSurface(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
             children: [
-              for (final period in SpendingPeriod.values)
-                CatalogButton(
-                  label: switch (period) {
-                    SpendingPeriod.day => t('24 ч', '24 h'),
-                    SpendingPeriod.week => t('7 дней', '7 days'),
-                    SpendingPeriod.month => t('30 дней', '30 days'),
-                  },
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  hint: 'spending-period',
-                  selected: _period == period,
-                  selectedColor: spendingColor,
-                  onPressed: _loading ? null : () => _load(period),
-                ),
-              if (!_loading && _error == null && data != null)
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final period in SpendingPeriod.values)
+                        CatalogButton(
+                          label: switch (period) {
+                            SpendingPeriod.day => t('24 ч', '24 h'),
+                            SpendingPeriod.week => t('7 дней', '7 days'),
+                            SpendingPeriod.month => t('30 дней', '30 days'),
+                          },
+                          hint: 'spending-period',
+                          selected: _period == period,
+                          onPressed: _loading ? null : () => _load(period),
+                        ),
+                    ],
+                  ),
+                  if (!_loading && _error == null && data != null)
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        Text(
+                          _stamp(data.summary.start),
+                          style: const TextStyle(color: workspaceSecondary),
+                        ),
+                        Text(
+                          '– ${_stamp(data.end)} UTC',
+                          style: const TextStyle(color: workspaceSecondary),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+              if (_loading)
+                const LinearProgressIndicator(minHeight: 2)
+              else if (_error case final error?)
+                CatalogError(
+                  language: language,
+                  error: error,
+                  retry: () => _load(_period),
+                )
+              else if (data == null)
                 Text(
-                  '${_stamp(data.summary.start)} – ${_stamp(data.end)} UTC',
+                  t('Нет данных о списаниях.', 'No debit records yet.'),
                   style: const TextStyle(color: workspaceSecondary),
+                )
+              else if (data.partial)
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      t(
+                        'Итог по загруженным часам',
+                        'Totals cover loaded hours only',
+                      ),
+                    ),
+                    CatalogButton(
+                      label: t('Загрузить ещё', 'Load more'),
+                      onPressed: () => _load(_period),
+                      hint: 'spending-period',
+                    ),
+                  ],
                 ),
             ],
           ),
-          if (_loading)
-            const LinearProgressIndicator(minHeight: 2)
-          else if (_error case final error?)
-            CatalogError(
-              language: language,
-              error: error,
-              retry: () => _load(_period),
-            )
-          else if (data == null)
-            Text(
-              t('Нет данных о списаниях.', 'No debit records yet.'),
-              style: const TextStyle(color: workspaceSecondary),
-            )
-          else ...[
-            if (data.partial)
-              Wrap(
-                spacing: 10,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    t(
-                      'Итог по загруженным часам',
-                      'Totals cover loaded hours only',
-                    ),
-                  ),
-                  CatalogButton(
-                    label: t('Загрузить ещё', 'Load more'),
-                    onPressed: () => _load(_period),
-                    hint: 'spending-period',
-                  ),
-                ],
+        ),
+        if (!_loading && _error == null && data != null) ...[
+          WorkspaceStatisticsStrip(
+            id: 'spending',
+            fillLastRow: true,
+            tiles: [
+              amountTile(
+                id: 'bonus',
+                label: t('С бонусного', 'From bonus'),
+                wei: data.summary.bonus,
+                unit: unit,
+                color: bonusColor,
               ),
-            Wrap(
-              spacing: 14,
-              runSpacing: 8,
-              children: [
-                for (final (label, amount, color) in [
-                  (
-                    t('Всего списано', 'Total spent'),
-                    data.summary.total,
-                    spendingColor,
-                  ),
-                  (
-                    t('С бонусного', 'From bonus'),
-                    data.summary.bonus,
-                    bonusColor,
-                  ),
-                  (
-                    t('С основного', 'From main'),
-                    data.summary.main,
-                    mainBalanceColor,
-                  ),
-                ])
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: const TextStyle(color: workspaceSecondary),
-                      ),
-                      _Amount(amount, color, large: true),
-                    ],
-                  ),
-              ],
-            ),
-            _SpendingPlot(
+              amountTile(
+                id: 'main',
+                label: t('С основного', 'From main'),
+                wei: data.summary.main,
+                unit: unit,
+                color: mainBalanceColor,
+              ),
+              amountTile(
+                id: 'total',
+                label: t('Всего списано', 'Total spent'),
+                wei: data.summary.total,
+                unit: unit,
+                color: spendingColor,
+              ),
+            ],
+          ),
+          WorkspaceSurface(
+            padding: const EdgeInsets.all(16),
+            child: _SpendingPlot(
               key: ObjectKey(data),
               data: data,
               period: _period,
               language: language,
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }
 
 String _stamp(DateTime date) =>
     date.toIso8601String().substring(0, 16).replaceFirst('T', ' ');
-
-class _Amount extends StatelessWidget {
-  const _Amount(this.amount, this.color, {this.large = false});
-
-  final BigInt amount;
-  final Color color;
-  final bool large;
-
-  @override
-  Widget build(BuildContext context) {
-    final unit = AppScope.of(context).vault.billingUnit;
-    final text = displayAmount(amount, unit);
-    return Tooltip(
-      message: text == unit.amount(amount)
-          ? unit.other.amount(amount)
-          : unit.amount(amount),
-      child: Text(
-        text,
-        style: TextStyle(color: color, fontSize: large ? 21 : 17),
-      ),
-    );
-  }
-}
 
 class _SpendingPlot extends StatefulWidget {
   const _SpendingPlot({
@@ -293,7 +290,7 @@ class _SpendingPlotState extends State<_SpendingPlot> {
             onFocusChange: (_) => setState(() {}),
             child: LayoutBuilder(
               builder: (context, box) {
-                final height = box.maxWidth > 600 ? 184.0 : 140.0;
+                final height = box.maxWidth > 600 ? 172.0 : 136.0;
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -340,13 +337,7 @@ class _SpendingPlotState extends State<_SpendingPlot> {
               iconOnly: true,
               onPressed: previous,
             ),
-            Expanded(
-              child: Text(
-                label(bucket),
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: spendingColor),
-              ),
-            ),
+            Expanded(child: Text(label(bucket), textAlign: TextAlign.center)),
             CatalogButton(
               label: t('Следующий интервал', 'Next interval'),
               icon: Icons.chevron_right,
@@ -380,7 +371,10 @@ class _SpendingPlotState extends State<_SpendingPlot> {
                       label,
                       style: const TextStyle(color: workspaceSecondary),
                     ),
-                    _Amount(amount, color),
+                    DefaultTextStyle.merge(
+                      style: TextStyle(color: color),
+                      child: BillingAmount(amount),
+                    ),
                   ],
                 ),
             ],
@@ -470,7 +464,7 @@ class _Bars extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final step = size.width / data.buckets.length;
-    final width = math.min(42.0, step * .68);
+    final width = math.min(42.0, step * .72);
     final top = 9.0;
     final bottom = size.height - 9;
     final height = bottom - top;
@@ -479,9 +473,17 @@ class _Bars extends CustomPainter {
       final y = top + i * height / 4;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
     }
+    final highlight = Rect.fromLTWH(index * step, 0, step, size.height);
     canvas.drawRect(
-      Rect.fromLTWH(index * step, 0, step, size.height),
-      paint..color = spendingColor.withValues(alpha: focused ? .20 : .10),
+      highlight,
+      paint..color = spendingColor.withValues(alpha: focused ? .22 : .12),
+    );
+    canvas.drawLine(
+      highlight.bottomLeft,
+      highlight.bottomRight,
+      paint
+        ..color = spendingColor
+        ..strokeWidth = focused ? 3 : 2,
     );
     for (final (i, bucket) in data.buckets.indexed) {
       final x = step * (i + .5);
@@ -497,6 +499,15 @@ class _Bars extends CustomPainter {
       final split = bottom - height * (bucket.bonus / data.peak);
       final left = x - width / 2;
       final right = x + width / 2;
+      final corner = Radius.circular(math.min(3, width / 3));
+      canvas.save();
+      canvas.clipRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTRB(left, y, right, bottom),
+          topLeft: corner,
+          topRight: corner,
+        ),
+      );
       if (bucket.bonus > BigInt.zero) {
         canvas.drawRect(
           Rect.fromLTRB(left, split, right, bottom),
@@ -509,11 +520,9 @@ class _Bars extends CustomPainter {
           paint..color = mainBalanceColor,
         );
       }
+      canvas.restore();
       if (i == index) {
-        canvas.drawRect(
-          Rect.fromLTRB(left, y - 3, right, y - 1),
-          paint..color = spendingColor,
-        );
+        canvas.drawCircle(Offset(x, y - 4), 2.5, paint..color = spendingColor);
       }
     }
   }

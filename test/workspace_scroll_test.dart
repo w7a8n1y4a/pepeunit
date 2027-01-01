@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pepeunit_client/account/vault_store.dart';
 import 'package:pepeunit_client/app_model.dart';
@@ -13,6 +14,88 @@ import 'support/local_account.dart';
 
 void main() {
   final bar = find.byKey(const ValueKey('workspace-content-scrollbar'));
+
+  testWidgets('only the visible canvas takes zoom from the browser', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(
+          children: [
+            WheelZoomRegion(
+              child: ColoredBox(
+                color: Colors.blue,
+                child: SizedBox(width: 300, height: 300),
+              ),
+            ),
+            SizedBox(
+              width: 80,
+              height: 80,
+              child: ColoredBox(color: Colors.red),
+            ),
+          ],
+        ),
+      ),
+    );
+    bool local(Offset at) => WheelZoomRegion.hitTest(at, tester.view.viewId);
+    expect(local(const Offset(150, 150)), isTrue);
+    expect(local(const Offset(30, 30)), isFalse);
+    expect(local(const Offset(350, 150)), isFalse);
+  });
+
+  testWidgets(
+    'horizontal and Shift wheels stay on the horizontal axis at either edge',
+    (tester) async {
+      final horizontal = ScrollController();
+      addTearDown(horizontal.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          scrollBehavior: const UniformScrollBehavior(),
+          home: Scaffold(
+            body: WorkspacePage(
+              title: 'Horizontal scroll',
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                controller: horizontal,
+                child: const SizedBox(width: 2200, height: 2200),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final page = tester.widget<RawScrollbar>(bar).controller!;
+      expect(page.position.maxScrollExtent, greaterThan(0));
+      Future<void> wheel(Offset delta, {bool shift = false}) async {
+        if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            kind: PointerDeviceKind.mouse,
+            position: const Offset(270, 230),
+            scrollDelta: delta,
+          ),
+        );
+        if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+      }
+
+      await wheel(const Offset(60, 0));
+      expect(horizontal.offset, 60);
+      await wheel(const Offset(0, -60), shift: true);
+      expect(horizontal.offset, 0);
+      horizontal.jumpTo(horizontal.position.maxScrollExtent);
+      await wheel(const Offset(60, 0));
+      await wheel(const Offset(0, 60), shift: true);
+      expect(page.offset, 0);
+      await wheel(const Offset(0, 60));
+      expect(page.offset, 60);
+      horizontal.jumpTo(0);
+      await wheel(const Offset(-60, 0));
+      await wheel(const Offset(0, -60), shift: true);
+      expect(page.offset, 60);
+    },
+  );
 
   Future<void> checkScrollbar(WidgetTester tester, double width) async {
     final scrollbar = tester.widget<RawScrollbar>(bar);

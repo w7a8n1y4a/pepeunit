@@ -8,7 +8,7 @@ import '../library/library_modal.dart';
 import '../library/library_theme.dart';
 import '../workspace/detail_layout.dart';
 
-enum WalletGuide { create, sign, instance }
+enum WalletGuide { create, sign, deposit, instance }
 
 class WalletGuideLink extends StatelessWidget {
   const WalletGuideLink(this.section, {super.key});
@@ -32,6 +32,10 @@ class WalletGuideLink extends StatelessWidget {
         t('Как подписать это сообщение', 'How to sign this message'),
         t('подпись-сообщения', 'sign-the-message'),
       ),
+      WalletGuide.deposit => (
+        t('Как перевести ETH', 'How to send ETH'),
+        t('перевод-eth', 'send-eth'),
+      ),
       WalletGuide.instance => (
         t(
           'Как настроить кошелёк инстанса',
@@ -43,7 +47,6 @@ class WalletGuideLink extends StatelessWidget {
     return DetailLink(
       label: label,
       icon: Icons.menu_book_outlined,
-      accent: libraryColor,
       hint: 'wallet-guide',
       location: docsAddress(doc: _path, anchor: anchor),
       onPressed: () {

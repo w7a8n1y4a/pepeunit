@@ -133,7 +133,7 @@ curl -fsS "$ORIGIN/api/v1/openapi.json" -o /dev/null
 curl -sS -o /dev/null -w '%{http_code}\n' "$ORIGIN/api/v1/instance"
 ```
 
-- Expect `pepeunit 1.8.0` for the supplied image, a successful Nginx check and an accessible schema.
+- Expect `pepeunit 1.8.1` for the supplied image, a successful Nginx check and an accessible schema.
 - The last request uses no token and should return `403`.
 - Open `/` and `/docs` in your browser. The route `GET /api/v1` returns `404`.
 

@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart' show PointerSignalEvent;
@@ -21,6 +21,7 @@ import '../../locale/languages.dart';
 import '../../navigation/browser_tab.dart';
 import '../../navigation/escape.dart';
 import '../../navigation/sections.dart';
+import '../billing/metrics.dart';
 import 'workspace_page.dart';
 import 'workspace_selection.dart';
 
@@ -86,6 +87,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   var _drawerOpen = false;
   var _fullscreen = false;
   var _gpuCacheLimited = false;
+  Timer? _balancePoll;
+  (AppModel, String, String?, String?, bool)? _billingSession;
   final _scrollTargets = <ScrollController, ModalRoute<dynamic>?>{};
 
   GoRouter get router => widget.router;
@@ -126,7 +129,33 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final model = AppScope.of(context);
+    final target = model.target;
+    final session = model.vault.hasKey && model.balanceVisible && target != null
+        ? (
+            model,
+            target.url,
+            target.userUuid,
+            target.token,
+            model.billingEnabled,
+          )
+        : null;
+    if (_billingSession == session) return;
+    _billingSession = session;
+    _balancePoll?.cancel();
+    if (session != null) {
+      unawaited(model.refreshBalance());
+      _balancePoll = Timer.periodic(const Duration(minutes: 1), (_) {
+        unawaited(model.refreshBalance());
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _balancePoll?.cancel();
     router.routerDelegate.removeListener(_onRouteChanged);
     _limitGpuCache(false);
     super.dispose();
@@ -198,8 +227,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     final showNavigation = !fullScreen && !_fullscreen;
     final workspace = LayoutBuilder(
       builder: (context, constraints) {
-        final mobile = constraints.maxWidth < 760;
-        final sidebarWidth = constraints.maxWidth >= 1050 ? 232.0 : 192.0;
+        final scale = workspaceLabelScale(context);
+        final width = constraints.maxWidth / scale;
+        final mobile = width < 760;
+        final sidebarWidth = (width >= 1050 ? 232.0 : 192.0) * scale;
         void openSearch() => _search(model);
         return CallbackShortcuts(
           bindings: {
@@ -338,7 +369,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             child: SafeArea(
               minimum: const EdgeInsets.all(10),
               child: SizedBox(
-                width: 292,
+                width: 292 * workspaceLabelScale(dialog),
                 child: Material(
                   type: MaterialType.transparency,
                   child: WorkspaceSelection(
@@ -397,13 +428,23 @@ class _WorkspaceSidebar extends StatelessWidget {
     final target = model.target;
     final hasKey = model.vault.hasKey;
     final account = _accountLabel(model);
+    final balance = hasKey ? model.currentBillingAccount : null;
+    final pair = balance == null
+        ? null
+        : BalancePair(
+            bonus: balance.bonus,
+            main: balance.main,
+            unit: model.vault.billingUnit,
+            compact: true,
+            textKey: const ValueKey('shell-balance'),
+          );
     final favoriteOpen =
         target != null &&
         path == '/peers/instance' &&
         location.queryParameters['url'] == target.url;
     return WorkspaceSurface(
       opacity: onClose == null ? 0.88 : 0.97,
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+      padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final menu = Column(
@@ -413,7 +454,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
                       child: Text(
                         'Pepeunit',
                         maxLines: 1,
@@ -559,7 +600,8 @@ class _WorkspaceSidebar extends StatelessWidget {
               const Divider(height: 12, color: workspaceBorder),
               _NavButton(
                 title: account,
-                semanticLabel: account,
+                semanticLabel: [account, ?pair?.label(language)].join(' · '),
+                balance: pair,
                 hint: 'shell-account',
                 location: '/people',
                 leading: _AccountIcon(model: model),
@@ -572,9 +614,10 @@ class _WorkspaceSidebar extends StatelessWidget {
               ),
             ],
           );
-          if (constraints.maxHeight >= 240) return menu;
+          final scale = workspaceLabelScale(context);
+          if (constraints.maxHeight >= 270 * scale) return menu;
           return SingleChildScrollView(
-            child: SizedBox(height: 320, child: menu),
+            child: SizedBox(height: 320 * scale, child: menu),
           );
         },
       ),
@@ -723,12 +766,12 @@ class _InstanceButton extends StatelessWidget {
         image: url == null ? null : model.iconOf(url),
         fallback: 'assets/icons/objects/instance.svg',
       ),
-      trailing: Icon(
-        url != null && !canOpenFavorite
-            ? Icons.swap_horiz
-            : Icons.chevron_right,
-        size: 18,
-      ),
+      trailing: canOpenFavorite
+          ? null
+          : Icon(
+              url == null ? Icons.chevron_right : Icons.swap_horiz,
+              size: 18,
+            ),
       selected: selected && canOpenFavorite,
       location: destination,
       accent: sectionById('peers')!.color,
@@ -812,6 +855,7 @@ class _NavButton extends StatelessWidget {
     required this.leading,
     required this.onPressed,
     this.semanticLabel,
+    this.balance,
     this.location,
     this.trailing,
     this.selected = false,
@@ -823,6 +867,7 @@ class _NavButton extends StatelessWidget {
   final String title;
   final String hint;
   final String? semanticLabel;
+  final BalancePair? balance;
   final String? location;
   final Widget leading;
   final VoidCallback? onPressed;
@@ -840,7 +885,7 @@ class _NavButton extends StatelessWidget {
         location: onPressed == null ? null : location,
         child: HintTarget(
           id: hint,
-          title: title,
+          title: balance != null ? semanticLabel ?? title : title,
           color: accent,
           preferHintOnText: true,
           child: Semantics(
@@ -861,36 +906,63 @@ class _NavButton extends StatelessWidget {
                 shape: BeveledRectangleBorder(
                   borderRadius: BorderRadius.circular(5),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                 minimumSize: const Size.fromHeight(44),
                 alignment: AlignmentDirectional.centerStart,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: Row(
-                children: [
-                  Opacity(
-                    opacity: onPressed == null ? 0.38 : 0.92,
-                    child: leading,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 16),
+              child: balance == null
+                  ? _row()
+                  : LayoutBuilder(
+                      builder: (context, bounds) {
+                        final remaining =
+                            bounds.maxWidth - _navigationIconSize - 8;
+                        if (balance!.width(context) <= remaining * 1.12) {
+                          return _row(subtitle: balance);
+                        }
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 2,
+                          children: [_row(), balance!],
+                        );
+                      },
                     ),
-                  ),
-                  if (trailing case final tail?) ...[
-                    const SizedBox(width: 4),
-                    tail,
-                  ],
-                ],
-              ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _row({Widget? subtitle}) {
+    final name = Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            maxLines: title.contains(' ') ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (trailing case final tail?) ...[const SizedBox(width: 4), tail],
+      ],
+    );
+    return Row(
+      spacing: 8,
+      children: [
+        Opacity(opacity: onPressed == null ? 0.38 : 0.92, child: leading),
+        Expanded(
+          child: subtitle == null
+              ? name
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 2,
+                  children: [name, subtitle],
+                ),
+        ),
+      ],
     );
   }
 }

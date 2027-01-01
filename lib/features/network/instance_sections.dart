@@ -30,18 +30,7 @@ enum InstanceSection {
     'sections/notifications.svg',
   ),
   settings('settings', 'Настройки', 'Settings', 'actions/settings.svg'),
-  billing(
-    'billing',
-    'Лимиты и монетизация',
-    'Limits and billing',
-    'objects/wallet.svg',
-  ),
-  calibration(
-    'calibration',
-    'Калибровка',
-    'Calibration',
-    'objects/calibration.svg',
-  );
+  billing('billing', 'Монетизация', 'Monetization', 'objects/wallet.svg');
 
   const InstanceSection(this.id, this._ru, this._en, this._icon);
 
@@ -54,15 +43,32 @@ enum InstanceSection {
   String get icon => 'assets/icons/$_icon';
 
   String get hint => switch (this) {
-    dashboard || moderation || billing || calibration => id,
+    dashboard || moderation || billing => id,
     peerModeration => 'peer',
     _ => 'instance-sections',
   };
 }
 
+enum MonetizationTab {
+  billing('billing', 'Биллинг', 'Billing'),
+  wallet('billing-wallet', 'Кошелёк', 'Wallet'),
+  resources('resource-limits', 'Ресурсы инстанса', 'Instance resources'),
+  calibration('calibration', 'Калибровка', 'Calibration'),
+  history('billing-history', 'История', 'History');
+
+  const MonetizationTab(this.id, this._ru, this._en);
+
+  final String id;
+  final String _ru;
+  final String _en;
+
+  String label(String language) => localized(language, _ru, _en);
+}
+
 typedef InstanceSectionSelection = ({
   List<InstanceSection> menu,
   InstanceSection active,
+  List<MonetizationTab> monetizationTabs,
   String? settingsCategory,
   bool resourceHistory,
 });
@@ -77,6 +83,17 @@ InstanceSectionSelection selectInstanceSection(
   bool billingSupported = false,
   bool dataPipeEnabled = true,
 }) {
+  final tabs = <MonetizationTab>[
+    if (signedIn && staff && billingSupported) ...[
+      if (owner) ...[
+        MonetizationTab.billing,
+        MonetizationTab.wallet,
+        MonetizationTab.resources,
+      ],
+      if (dataPipeEnabled) MonetizationTab.calibration,
+      MonetizationTab.history,
+    ],
+  ];
   final available = [
     InstanceSection.overview,
     if (signedIn) InstanceSection.users,
@@ -88,12 +105,10 @@ InstanceSectionSelection selectInstanceSection(
     if (canModeratePeer && !federationDisabled) InstanceSection.peerModeration,
     if (owner && billingSupported) InstanceSection.announcements,
     if (owner) InstanceSection.settings,
-    if (owner && billingSupported) InstanceSection.billing,
-    if (signedIn && staff && billingSupported && dataPipeEnabled)
-      InstanceSection.calibration,
+    if (tabs.isNotEmpty) InstanceSection.billing,
   ];
   final settings = available.contains(InstanceSection.settings);
-  if (requested == 'resource-limits' && billingSupported) {
+  if (tabs.any((tab) => tab.id == requested)) {
     requested = InstanceSection.billing.id;
   }
   final category = settings
@@ -119,6 +134,7 @@ InstanceSectionSelection selectInstanceSection(
               .toList()
         : available,
     active: active,
+    monetizationTabs: tabs,
     settingsCategory: active == InstanceSection.overview ? null : category,
     resourceHistory: active == InstanceSection.dashboard && history,
   );

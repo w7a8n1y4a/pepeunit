@@ -102,6 +102,14 @@ void main() {
       bytes: BigInt.from(1000000000),
     );
     expect(published.hourlyCost(usage), gwei('110'));
+    expect(published.messageShare(usage), closeTo(1 / 11, .000001));
+    expect(published.messageShare(scenario), 0.5);
+    expect(published.messageShare(BillingUsage(BigInt.one, BigInt.zero)), 1);
+    expect(published.messageShare(BillingUsage(BigInt.zero, BigInt.one)), 0);
+    expect(
+      published.messageShare(BillingUsage(BigInt.zero, BigInt.zero)),
+      isNull,
+    );
     expect(published.dailyCost(usage), owner.dailyCost(usage));
     expect(published.hourlyCost(scenario), owner.hourlyCost(scenario));
   });
@@ -209,12 +217,13 @@ void main() {
       required bool bonusOnly,
       required int spent,
       bool enabled = true,
+      int bonus = 40,
     }) => BillingAccount(
       enabled: enabled,
       address: null,
       boundAt: null,
       instanceAddress: null,
-      bonus: BigInt.from(40),
+      bonus: BigInt.from(bonus),
       main: BigInt.from(120),
       bonusOnly: bonusOnly,
       limit: BigInt.from(100),
@@ -222,6 +231,11 @@ void main() {
       dailyBonus: BigInt.from(80),
     );
     expect(account(bonusOnly: true, spent: 30).available, BigInt.from(40));
+    expect(account(bonusOnly: true, spent: 0, bonus: -500).paused, isTrue);
+    expect(
+      account(bonusOnly: false, spent: 30, bonus: -500).available,
+      BigInt.from(70),
+    );
     expect(account(bonusOnly: false, spent: 30).available, BigInt.from(70));
     expect(account(bonusOnly: true, spent: 80).available, BigInt.from(20));
     expect(account(bonusOnly: false, spent: 110).remaining, BigInt.zero);

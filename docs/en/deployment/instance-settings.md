@@ -9,7 +9,7 @@
 
 ### In the app
 
-The `Owner` opens `Federation` → the favorite instance → `Settings`. The form shows allowed ranges. Version 1.8 adds [Limits and billing](#limits-and-billing) and [Calibration](#calibration) next to settings.
+The `Owner` opens `Federation` → the favorite instance → `Settings`. The form shows allowed ranges. In version 1.8, [Monetization](#limits-and-billing) includes rates, resource limits, [calibration](#calibration) and transaction history.
 
 A fresh installation uses the defaults from the SQL migrations listed below.
 
@@ -57,7 +57,7 @@ pu_ff_federation_enable | True | Exchange between instances, including delivery 
 pu_ff_datapipe_enable | True | [DataPipe](/deployment/dependencies/datapipe) and its settings in the client
 pu_ff_telegram_bot_enable | False | Telegram Bot. The bot cannot be enabled until the [connection fields](#telegram-bot) are filled in
 pu_ff_registration_enable | True | New account registration under `Settings → Flags`. Existing accounts can still sign in when registration is closed
-pu_ff_billing_enable | False | Hourly charges for messages and storage. The switch is under [Limits and billing](#limits-and-billing)
+pu_ff_billing_enable | False | Hourly charges for messages and storage. The switch is under [Monetization → Billing](#limits-and-billing)
 
 ### Federation
 
@@ -134,15 +134,16 @@ Check token sends the current PAT directly to GitHub. On success, the client sho
 
 ## Limits and billing
 
-Open `Federation` → the favorite instance → `Limits and billing`. Only the `Owner` can set rates and enable charges. To run a free instance, leave `Billing` off. You can already set [resource limits](#resources) and run calibration.
+Open `Federation` → the favorite instance → `Monetization`. Only the `Owner` can set rates and enable charges. To run a free instance, leave `Hourly billing` off. You can already set [resource limits](#resources) and run calibration.
 
 ### First setup
 
-1. Under `Instance resources`, check that each database, bandwidth and monthly traffic limit is positive. Choose network interfaces or leave automatic selection on. If you change any values, click `Save settings` and confirm.
-2. Run [calibration](#calibration) during a maintenance window. Return to the billing screen and check the throughput `Q` and measurement date.
-3. Set the base price `P`, bonus target `F`, ETH deposit address and [Ethereum nodes](#receiving-eth). Amounts default to Gwei. Select the unit on the right of a field to convert the value to ETH.
-4. Check the [estimate](#checking-the-rates) and save the rates with billing off. Tell users about the new terms under `Announcements`.
-5. Turn on `Billing`, click `Save settings` and confirm. Changes apply without a restart. If you enable billing at 13:20 UTC, the first billable hour runs from 14:00 to 15:00 UTC. The server charges users after that hour ends.
+1. Open `Wallet`. Enter the ETH deposit address and select `Save`. Use the eye icon to review the [Ethereum nodes](#receiving-eth). The question mark reveals the wallet guide link.
+2. Under `Instance resources`, check that each database, bandwidth and monthly traffic limit is positive. Choose network interfaces or leave automatic selection on. Click `Save` next to each field you change.
+3. Run [calibration](#calibration) during a maintenance window. Return to the billing screen and check the throughput `Q` and measurement date.
+4. Under `Billing`, set the base price `P` and bonus target `F`. Amounts default to Gwei. Select the unit on the right of a field to convert the value to ETH.
+5. Check the [estimate](#checking-the-rates) and save each field while billing is off. Tell users about the new terms under `Announcements`.
+6. Turn on `Hourly billing`. The switch immediately applies the saved settings without a restart. If you enable billing at 13:20 UTC, the first billable hour runs from 14:00 to 15:00 UTC. The server charges users after that hour ends.
 
 If the switch is unavailable, check the hint below it. The instance publishes the daily bonus target when billing starts and the rates per 3,600 messages and per GB of storage per hour once a billable hour closes. Check these figures in the [federation table](/user/network).
 
@@ -157,7 +158,7 @@ The server starts checking UnitIO access as soon as you enable billing. On first
 | `pu_billing_resource_price` | `"0"` | Price `P` for 1% of a resource per day at a load multiplier of 1. Must be positive to enable billing |
 | `pu_billing_daily_bonus_credits` | `"0"` | Bonus target `F`. The server tops up each bonus balance to this amount at 00:00 UTC and preserves higher balances |
 | `pu_billing_eth_address` | `null` | Instance deposit address on Ethereum Mainnet |
-| `pu_billing_eth_rpc_urls` | 10 public URLs | Array of up to 32 HTTP or HTTPS URLs, each up to 2,048 bytes. At least two distinct hosts are required to enable billing |
+| `pu_billing_eth_rpc_urls` | 4 public URLs | Array of up to 32 HTTP or HTTPS URLs, each up to 2,048 bytes. At least two distinct hosts are required to enable billing |
 | `pu_billing_calibrated_ops_per_second` | `null` | Throughput `Q` in UnitIO operations per second. Read only |
 | `pu_billing_calibrated_at` | `null` | Time of the last successful measurement. Read only |
 
@@ -182,7 +183,7 @@ Open `Calibration` → `Start calibration` and confirm. The test pauses message 
 
 ### Checking the rates
 
-After calibration, enter a positive price and open `Cost calculator`. Enter the counts of local and cross-instance messages for one hour and the total data stored at the end of the hour in MiB. The calculator compares the saved and proposed settings at a constant load, excluding personal limits. New interfaces and changes to the start of the monthly period affect the forecast once new measurements arrive.
+After calibration, enter a positive price and open `Billing` → `Cost calculator`. The draft includes changes from both `Billing` and `Instance resources`. Switching tabs preserves the draft. Each `Save` button applies just the adjacent field. The other edits stay in the draft. Enter the counts of local and cross-instance messages for one hour and the total data stored at the end of the hour in MiB. The calculator compares the saved and proposed settings at a constant load, excluding personal limits. New interfaces and changes to the start of the monthly period affect the forecast once new measurements arrive.
 
 Under `What the bonus covers`, compare spending the bonus on messages, storage or an even split. When data for the previous UTC day is available, the app estimates user costs again using that day's hourly load. The amount beyond bonuses shows potential spending before personal limits apply. See [formulas and charging rules](/development-pepeunit/mechanics/billing).
 
@@ -190,7 +191,7 @@ Under `What the bonus covers`, compare spending the bonus on messages, storage o
 
 - The server records `P`, `Q` and combined database capacity at the start of each hour for that hour. Changing `F` preserves personal limits.
 - If `P` or the ratio of `P` to combined database capacity rises, `F` falls or a new test produces a lower `Q`, the server switches everyone to `Bonus only`. Users can re-enable spending from the main balance in their profiles.
-- To grant a one-time bonus while billing is on, open `Instance users` → user card → `User bonus`. Check the UUID and confirm a positive amount. The amount increases the bonus balance and leaves the daily limit unchanged.
+- When billing is on, the owner can grant and deduct bonuses under `Instance users`, including on their own account. Open the card, select an action, enter an amount and check the UUID before confirming. The main balance and daily limit stay unchanged.
 - Under `Announcements`, the owner can send up to 4,096 characters to all active accounts, even when billing is off.
 - Turning billing off removes billing restrictions on UnitIO, closes unsettled hours without charging and pauses deposit checks. Balances, addresses and history remain intact. Enabling billing again on the same day does not replenish bonuses already spent.
 
@@ -202,7 +203,7 @@ Enter the public recipient address on Ethereum Mainnet, chain ID 1. Use `0x` fol
 
 Enter one RPC URL per line. Different ports and paths on the same host count as one source. Check outbound access from the Backend container and support for `eth_chainId`, `eth_getBlockByNumber` with the `finalized` tag, `eth_getTransactionReceipt` and `eth_getBlockReceipts`. Keep URLs containing access keys and backups private.
 
-The server compares replies from two nodes and normally polls about every five minutes. It checks finalized blocks for successful direct ETH transfers to the current instance address. The sender must be [linked to the account](/user/account) at the block timestamp to receive credit. Token transfers, including USDT, receive no credit.
+The server queries up to four distinct hosts in parallel every minute. A deposit requires matching replies from at least two nodes. If two pairs report conflicting results, the server retries later. It checks finalized blocks for successful direct ETH transfers to the current instance address. The sender must be [linked to the account](/user/account) at the block timestamp to receive credit. Token transfers, including USDT, receive no credit.
 
 The first scan for an address starts at activation time. Returning to a previous recipient address resumes checks from its saved block. Before changing the instance address, notify users and wait for pending transfers to be credited. For a delayed deposit, check the recipient address, the sender’s wallet binding and the Backend log for `Cannot synchronize Ethereum deposits`.
 
@@ -212,10 +213,11 @@ Paths are relative to `/api/v1`. Send your account JWT in `x-auth-token`.
 
 | Request | Role | Action |
 | --- | --- | --- |
+| `GET /billing/history?instance=true&kind=deposits` | Admin, Owner | Instance deposits. [Search and grouping](/development-pepeunit/mechanics/api#billing) |
 | `GET /billing/calibration` | Admin, Owner | Current measurement and history |
 | `POST /billing/calibration` | Owner | Start a test |
 | `GET /billing/preview` | Owner | Load samples from the last 10 minutes and hourly data for the previous UTC day |
-| `POST /billing/bonus` | Owner | One-time bonus using `user_uuid` and the string `amount_wei` |
+| `POST /billing/bonus` | Owner | Grant or deduct bonuses using `user_uuid` and the string `amount_wei`. Use a minus sign to deduct |
 | `POST /billing/broadcast` | Owner | Send the text in `message` to all active users |
 
 ## Resources
@@ -247,7 +249,7 @@ The monthly period starts at midnight UTC on the selected day or on the last day
 
 ### Network interfaces
 
-The `Owner` can change **Network interfaces** under **Limits and billing → Instance resources** or via **Dashboard → Limits → Edit limits**. The server reads the setting from PostgreSQL on each sample. When the selected interfaces change, the first reading establishes the new baseline and the following reading provides the next traffic sample.
+The `Owner` can change **Network interfaces** under **Monetization → Instance resources** or via **Dashboard → Limits → Edit limits**. The server reads the setting from PostgreSQL on each sample. When the selected interfaces change, the first reading establishes the new baseline and the following reading provides the next traffic sample.
 
 - An empty setting enables automatic selection from the lowest-metric usable default routes for IPv4 and IPv6. Each interface is counted once.
 - Set the list explicitly if a VPN, multiple uplinks, or bridges change where external traffic passes.
@@ -319,7 +321,7 @@ pu_datapipe_mqtt_keepalive | 60 | 1..600 | Period of the connection check with [
 
 All signed-in users can access notifications. The instance controls batch size, text length and stream capacity. Each user can configure summaries, DataPipe alerts and Telegram delivery in their [profile settings](/user/alerts).
 
-Version 1.8.0 has no global `pu_ff_notification_enable` switch. For a missed notification check personal preferences, the individual pipeline’s conditions and event delivery through `/api/v1/notifications/stream`.
+Version 1.8.1 has no global `pu_ff_notification_enable` switch. For a missed notification check personal preferences, the individual pipeline’s conditions and event delivery through `/api/v1/notifications/stream`.
 
 Setting | Default | Range | Purpose
 -- | -- | -- | --

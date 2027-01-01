@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
@@ -7,31 +8,46 @@ import '../../billing/calculator.dart';
 import '../../billing/settings.dart';
 import '../../instances/settings_catalog.dart';
 import '../../locale/languages.dart';
+import '../account/identifier_card.dart';
+import '../network/instance_sections.dart';
+import '../network/instance_setting_button.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_switch.dart';
 import 'calculator.dart';
 import 'controls.dart';
+import 'owner_resources.dart';
 import 'rpc_endpoints.dart';
 import 'wallet_guide.dart';
 
 class OwnerBilling extends StatefulWidget {
-  const OwnerBilling({required this.settings, this.onCalibration, super.key});
+  const OwnerBilling({
+    required this.settings,
+    this.active = true,
+    required this.tab,
+    required this.refreshRevision,
+    super.key,
+  });
   final Map<String, Object?> settings;
-  final VoidCallback? onCalibration;
+  final bool active;
+  final MonetizationTab tab;
+  final int refreshRevision;
   @override
   State<OwnerBilling> createState() => _OwnerBillingState();
 }
 
 class _OwnerBillingState extends State<OwnerBilling> {
   late BillingDraft _draft;
+  bool _showGuide = false;
+  bool _editingAddress = false;
   final _fields = <String, TextEditingController>{};
-  int _revision = 0;
+  final _revision = <String, int>{};
+  int _previewRequest = 0;
   BillingPreview? _preview;
   Timer? _timer;
   bool _loading = false;
-  bool _busy = false;
+  String? _pending;
   bool _saved = false;
   String? _previewError;
   String? _error;
@@ -39,33 +55,65 @@ class _OwnerBillingState extends State<OwnerBilling> {
   @override
   void initState() {
     super.initState();
-    _reset();
+    _draft = BillingDraft(widget.settings);
+    _loadFields();
+    _refreshWhenActive();
+  }
+
+  void _refreshWhenActive({bool reload = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _refresh();
+      if (mounted && _pending == null) _refresh(reload: reload);
     });
   }
 
-  void _reset() {
-    _revision++;
-    _draft = BillingDraft(widget.settings);
-    _fields.putIfAbsent(billingAddress, TextEditingController.new).text =
-        '${widget.settings[billingAddress] ?? ''}';
-    for (final field in hardwareFields) {
-      _fields.putIfAbsent(field.key, TextEditingController.new).text = field
-          .inputText(widget.settings[field.key]);
+  void _loadFields() {
+    void update(String key, String text) {
+      if (_draft.patch.containsKey(key)) return;
+      final controller = _fields.putIfAbsent(key, TextEditingController.new);
+      if (controller.text != text) controller.text = text;
     }
+
+    update(billingAddress, '${_draft.read(billingAddress) ?? ''}');
+    for (final field in hardwareFields) {
+      update(field.key, field.inputText(_draft.read(field.key)));
+    }
+  }
+
+  // A settings response replaces the baseline, never edits in other fields.
+  void _merge(Map<String, Object?> settings, {String? saved}) {
+    final previous = _draft;
+    _draft = BillingDraft(settings);
+    for (final edit in previous.patch.entries) {
+      if (edit.key != saved) _draft.set(edit.key, edit.value);
+    }
+    for (final key in [billingPrice, billingBonus, billingRpc]) {
+      if (_draft.patch.containsKey(key)) continue;
+      final before = previous.read(key);
+      final after = _draft.read(key);
+      final changed = key == billingRpc
+          ? key == saved || !listEquals(before as List?, after as List?)
+          : before != after;
+      if (changed) {
+        _revision[key] = (_revision[key] ?? 0) + 1;
+      }
+    }
+    _loadFields();
   }
 
   @override
   void didUpdateWidget(OwnerBilling oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.settings, widget.settings)) {
-      if (_busy || _draft.patch.isEmpty) {
-        _reset();
-      } else {
-        _draft = BillingDraft(widget.settings)..patch.addAll(_draft.patch);
-      }
+    if (widget.tab != oldWidget.tab) _showGuide = false;
+    if (widget.active != oldWidget.active) {
+      _timer?.cancel();
+      _previewRequest++;
+      _loading = false;
+      if (widget.active) _refreshWhenActive();
+    } else if (widget.active &&
+        oldWidget.refreshRevision != widget.refreshRevision) {
+      _refreshWhenActive(reload: true);
     }
+    if (!identical(widget.settings, _draft.settings)) _merge(widget.settings);
   }
 
   @override
@@ -78,25 +126,34 @@ class _OwnerBillingState extends State<OwnerBilling> {
   }
 
   Future<void> _refresh({bool reload = false}) async {
-    if (_loading) return;
+    if (_loading || !widget.active) return;
     final model = AppScope.of(context);
+    final target = model.target;
+    final request = ++_previewRequest;
+    bool current() =>
+        mounted &&
+        request == _previewRequest &&
+        model.target?.signedIn == true &&
+        model.target?.ownsInstance == true &&
+        model.target?.userUuid == target?.userUuid &&
+        model.target?.url == target?.url;
     setState(() {
       _loading = true;
       _previewError = null;
     });
     try {
       final result = await model.billingPreview();
-      if (!mounted) return;
+      if (!current()) return;
       if (reload ||
           (_preview?.isCalibrating == true && !result.isCalibrating)) {
         await model.loadSettings();
-        if (!mounted) return;
+        if (!current()) return;
       }
       setState(() => _preview = result);
     } catch (error) {
-      if (mounted) setState(() => _previewError = '$error');
+      if (current()) setState(() => _previewError = '$error');
     } finally {
-      if (mounted) {
+      if (current()) {
         setState(() => _loading = false);
         _timer?.cancel();
         if (_preview?.isCalibrating == true && _previewError == null) {
@@ -106,26 +163,33 @@ class _OwnerBillingState extends State<OwnerBilling> {
     }
   }
 
-  Future<void> _apply() async {
-    if (_busy) return;
+  Future<void> _save(String key, Object? value) async {
+    if (_pending != null || _loading || !widget.active) return;
     final model = AppScope.of(context);
+    final session = (model.target?.url, model.target?.userUuid);
+    bool current() =>
+        mounted &&
+        model.target?.ownsInstance == true &&
+        model.target?.signedIn == true &&
+        (model.target?.url, model.target?.userUuid) == session;
     setState(() {
-      _busy = true;
+      _pending = key;
       _error = null;
       _saved = false;
     });
     try {
-      await model.patchSettings({..._draft.patch});
-      if (!mounted) return;
+      await model.patchSettings({key: value});
+      if (!current()) return;
       setState(() {
-        _draft = BillingDraft(model.targetSettings ?? widget.settings);
+        _merge(model.targetSettings ?? widget.settings, saved: key);
+        if (key == billingAddress) _editingAddress = false;
         _saved = true;
       });
-      await _refresh();
+      if (key == billingFlag) await _refresh();
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (current()) setState(() => _error = '$error');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (current()) setState(() => _pending = null);
     }
   }
 
@@ -140,313 +204,315 @@ class _OwnerBillingState extends State<OwnerBilling> {
     final language = AppScope.of(context).vault.language;
     String t(String ru, String en) => localized(language, ru, en);
     final current = BillingPlan.fromSettings(widget.settings);
-    final proposed = _draft.plan;
     final date = DateTime.tryParse('${widget.settings[calibratedAt]}');
-    final issue = _draft.issue(language);
     final active = widget.settings[billingFlag] == true;
-    final activationIssue = _draft.enabled
+    final activationIssue = active
         ? null
-        : issue ?? _draft.issue(language, forActivation: true);
-    final confirmation = switch ((active, _draft.enabled)) {
-      (false, true) => t(
-        'Включить биллинг для всех пользователей? Учёт расходов начнётся со следующего полного часа UTC.',
-        'Enable billing for all users? Usage will be metered from the next full UTC hour.',
-      ),
-      (true, false) => t(
-        'Отключить биллинг для всех пользователей? Балансы, привязанные кошельки и история сохранятся.',
-        'Disable billing for all users? Balances, linked wallets and history will be preserved.',
-      ),
-      (false, false) => t(
-        'Сохранить настройки? Биллинг останется выключенным.',
-        'Save these settings? Billing will stay off.',
-      ),
-      (true, true) => t(
-        'Применить изменения для всего инстанса? За текущий час действуют зафиксированные в начале часа ставки.',
-        'Apply these settings to the whole instance? The current hour uses rates fixed at its start.',
-      ),
-    };
+        : BillingDraft(widget.settings).issue(language, forActivation: true);
     final calibrating = _preview?.isCalibrating == true;
-    final locked = _busy || calibrating;
-    final changed = _draft.patch.isNotEmpty;
+    final locked = _pending != null || calibrating || !widget.active;
+    final resources = widget.tab == MonetizationTab.resources;
+    final address = widget.settings[billingAddress] as String?;
+    final addressLabel = t('Адрес инстанса', 'Instance address');
+    final editingAddress =
+        address == null || address.isEmpty || _editingAddress;
+    final changedSections = [
+      if (_draft.patch.keys.any({billingPrice, billingBonus}.contains))
+        MonetizationTab.billing.label(language),
+      if (_draft.patch.keys.any({billingAddress, billingRpc}.contains))
+        MonetizationTab.wallet.label(language),
+      if (_draft.patch.keys.any((key) => key.startsWith('pu_instance_')))
+        MonetizationTab.resources.label(language),
+    ].join(' · ');
+
+    // The server applies each field independently against its stored values.
+    final issues = {
+      for (final edit in _draft.patch.entries)
+        edit.key: (BillingDraft(
+          widget.settings,
+        )..set(edit.key, edit.value)).issue(language),
+    };
+    VoidCallback? submit(String key) =>
+        locked ||
+            _loading ||
+            !_draft.patch.containsKey(key) ||
+            issues[key] != null
+        ? null
+        : () => _save(key, _draft.read(key));
+
+    Widget save(String key) => InstanceSettingButton(
+      key: ValueKey('save-$key'),
+      hint: 'button-setting-save',
+      label: t('Сохранить', 'Save'),
+      busy: _pending == key,
+      onPressed: submit(key),
+    );
 
     Widget amount(String key, String label) => AmountField(
       label,
-      key: ValueKey((key, widget.settings[key])),
-      initial: BigInt.parse('${widget.settings[key]}'),
+      key: ValueKey((key, _revision[key])),
+      initial: BigInt.tryParse('${_draft.read(key)}'),
       enabled: !locked,
+      trailing: save(key),
+      onSubmitted: submit(key),
       onChanged: (value) => _change(() => _draft.set(key, value?.toString())),
     );
 
-    Widget term(String letter, String meaning) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 10,
-      children: [
-        SizedBox(
-          width: 20,
-          child: Text(
-            letter,
-            style: workspaceTableTitle.copyWith(
-              color: Theme.of(context).colorScheme.primary,
+    Widget limit(SettingField field) => BillingField(
+      field.label(language),
+      _fields[field.key]!,
+      key: ValueKey('setting-${field.key}'),
+      enabled: !locked,
+      numeric: field.kind != 'text',
+      hint: field.rangeHint(),
+      help: field.key == instanceNetworkInterfacesSetting
+          ? field.inputHelp(language)
+          : null,
+      error:
+          field.inputIssue(
+            _fields[field.key]!.text,
+            language,
+            stored: widget.settings[field.key],
+          ) ??
+          issues[field.key],
+      trailing: save(field.key),
+      onSubmitted: submit(field.key),
+      onChanged: (value) => _change(() => _draft.setHardware(field, value)),
+    );
+
+    final feedback = [
+      if (calibrating)
+        WorkspaceStatusText(
+          label: t(
+            'Идёт калибровка. Работа аппаратов приостановлена.',
+            'Calibration in progress. Units are paused.',
+          ),
+          tone: WorkspaceStatusTone.pending,
+        ),
+      if (_previewError != null) BillingFeedback(failure: _previewError),
+      if (changedSections.isNotEmpty)
+        WorkspaceStatusText(
+          label: t(
+            'Не сохранено · $changedSections',
+            'Unsaved changes · $changedSections',
+          ),
+          tone: WorkspaceStatusTone.pending,
+        ),
+      if (_error != null || (_saved && changedSections.isEmpty))
+        BillingFeedback(
+          failure: _error,
+          success: t('Изменения сохранены', 'Changes saved'),
+        ),
+    ];
+
+    final tariff = WorkspaceSurface(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          WorkspaceSwitch(
+            title: Text(
+              t('Почасовая оплата', 'Hourly billing'),
+              style: workspaceTableTitle,
             ),
+            dense: true,
+            subtitle: date == null
+                ? null
+                : DefaultTextStyle.merge(
+                    style: const TextStyle(
+                      color: workspaceSecondary,
+                      fontSize: 14,
+                    ),
+                    child: Wrap(
+                      spacing: 10,
+                      children: [
+                        Text(
+                          t(
+                            'Q · ${current.ops} оп/с',
+                            'Q · ${current.ops} ops/s',
+                          ),
+                        ),
+                        Text(billingDate(date)),
+                      ],
+                    ),
+                  ),
+            contentPadding: EdgeInsets.zero,
+            value: active,
+            onChanged: locked || _loading || activationIssue != null
+                ? null
+                : (value) => _save(billingFlag, value),
           ),
-        ),
-        Expanded(
-          child: Text(
-            meaning,
-            style: const TextStyle(color: workspaceSecondary),
+          if (activationIssue != null)
+            WorkspaceStatusText(
+              label: activationIssue,
+              tone: WorkspaceStatusTone.warning,
+            )
+          else if (!active && changedSections.isNotEmpty)
+            Text(
+              t(
+                'При включении вступит в силу сохранённый тариф.',
+                'Enabling billing uses the saved rates.',
+              ),
+              style: const TextStyle(color: workspaceSecondary),
+            ),
+          const Divider(height: 1, color: workspaceBorder),
+          BillingGrid(
+            children: [
+              amount(
+                billingPrice,
+                t('P · Цена 1% за сутки', 'P · Daily 1% price'),
+              ),
+              amount(billingBonus, t('F · Суточный бонус', 'F · Daily bonus')),
+            ],
           ),
-        ),
-      ],
+          Text(
+            t(
+              'Пополнение до F для всех пользователей в 00:00 UTC.',
+              'At 00:00 UTC every user’s bonus is topped up to F.',
+            ),
+            style: const TextStyle(color: workspaceSecondary, fontSize: 13),
+          ),
+          for (final issue in {
+            issues[billingPrice],
+            issues[billingBonus],
+          }.nonNulls)
+            WorkspaceStatusText(
+              label: issue,
+              tone: WorkspaceStatusTone.warning,
+            ),
+          ...feedback,
+        ],
+      ),
     );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
       children: [
-        DetailSection(
-          title: t('Лимиты и монетизация', 'Limits and billing'),
+        Visibility(
+          visible: widget.tab == MonetizationTab.billing,
+          maintainState: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [
-              Column(
-                spacing: 5,
-                children: [
-                  term(
-                    'P',
-                    t(
-                      'Базовая цена 1% ресурса за сутки.',
-                      'Base price for 1% of a resource per day.',
+              tariff,
+              BillingCalculator(
+                active: active,
+                current: current,
+                proposed: _draft.plan,
+                preview:
+                    _preview ??
+                    const BillingPreview(
+                      samples: [],
+                      hours: [],
+                      isCalibrating: false,
                     ),
-                  ),
-                  term(
-                    'K',
-                    t(
-                      'Множитель нагрузки. До 70% он равен ×1, при 90% достигает ×32.',
-                      'The load multiplier stays at ×1 up to 70% load and reaches ×32 at 90%.',
-                    ),
-                  ),
-                  term(
-                    'F',
-                    t(
-                      'Каждый день в 00:00 UTC инстанс пополняет бонусный баланс всех пользователей до F. Больший остаток сохраняется.',
-                      'At 00:00 UTC each day the instance tops up every user’s bonus balance to F. Higher balances stay intact.',
-                    ),
-                  ),
-                ],
-              ),
-              const Divider(height: 1, color: workspaceBorder),
-              WorkspaceSwitch(
-                title: Text(t('Биллинг', 'Billing')),
-                subtitle: Text(
-                  _draft.enabled
-                      ? t(
-                          'Каждый час списываем за сообщения и хранение. Сначала расходуются бонусы.',
-                          'Messages and storage are charged hourly, using bonuses first.',
-                        )
-                      : active
-                      ? t(
-                          'Списания остановятся после сохранения.',
-                          'Charges will stop when you save.',
-                        )
-                      : t(
-                          'Можно настроить и сохранить тариф без включения списаний.',
-                          'You can configure and save the rates without enabling charges.',
-                        ),
-                ),
-                contentPadding: EdgeInsets.zero,
-                value: _draft.enabled,
-                onChanged: locked || _loading || activationIssue != null
-                    ? null
-                    : (value) => _change(() => _draft.set(billingFlag, value)),
-              ),
-              if (activationIssue != null && issue == null)
-                WorkspaceStatusText(
-                  label: activationIssue,
-                  tone: WorkspaceStatusTone.warning,
-                ),
-              BillingGrid(
-                children: [
-                  amount(
-                    billingPrice,
-                    t('P · Цена 1% за сутки', 'P · Daily 1% price'),
-                  ),
-                  amount(billingBonus, t('F · Пополнять до', 'F · Top up to')),
-                ],
-              ),
-              BillingField(
-                t(
-                  'Адрес инстанса в Ethereum Mainnet',
-                  'Instance address on Ethereum Mainnet',
-                ),
-                _fields[billingAddress]!,
-                enabled: !locked,
-                hint: '0x…',
-                onChanged: (value) => _change(() {
-                  final address = value.trim();
-                  _draft.set(billingAddress, address.isEmpty ? null : address);
-                }),
-              ),
-              const WalletGuideLink(WalletGuide.instance),
-              RpcEndpoints(
-                key: ValueKey((billingRpc, _revision)),
-                initial: (widget.settings[billingRpc] as List).cast<String>(),
-                enabled: !locked,
-                onChanged: (urls) =>
-                    _change(() => _draft.set(billingRpc, urls)),
               ),
             ],
           ),
         ),
-        DetailSection(
-          title: t('Ресурсы инстанса', 'Instance resources'),
-          child: Column(
+        if (widget.tab == MonetizationTab.wallet)
+          Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [
-              Text(
-                t(
-                  'Разделите место на диске между базами. 1 ГиБ = 1024 МиБ.',
-                  'Split disk space between the databases. 1 GiB = 1024 MiB.',
-                ),
-              ),
-              BillingGrid(
-                children: [
-                  for (final field in hardwareFields)
-                    BillingField(
-                      field.label(language),
-                      _fields[field.key]!,
-                      key: ValueKey('setting-${field.key}'),
-                      enabled: !locked,
-                      numeric: field.kind != 'text',
-                      hint: field.rangeHint(),
-                      help: field.key == instanceNetworkInterfacesSetting
-                          ? field.inputHelp(language)
-                          : null,
-                      error: field.inputIssue(
-                        _fields[field.key]!.text,
-                        language,
-                        stored: widget.settings[field.key],
+              DetailSection(
+                title: 'Ethereum Mainnet',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    CatalogButton(
+                      label: t('Инструкция', 'Guide'),
+                      icon: Icons.help_outline,
+                      iconOnly: true,
+                      hint: 'wallet-guide',
+                      selected: _showGuide,
+                      onPressed: () => setState(() => _showGuide = !_showGuide),
+                    ),
+                    if (address != null && address.isNotEmpty)
+                      CatalogButton(
+                        label: editingAddress
+                            ? t(
+                                'Отменить изменение адреса',
+                                'Cancel address change',
+                              )
+                            : t('Изменить адрес', 'Edit address'),
+                        icon: editingAddress
+                            ? Icons.close
+                            : Icons.edit_outlined,
+                        iconOnly: true,
+                        hint: 'billing-wallet',
+                        onPressed: locked
+                            ? null
+                            : () => _change(() {
+                                if (editingAddress) {
+                                  _draft.set(billingAddress, address);
+                                  _fields[billingAddress]!.text = address;
+                                }
+                                _editingAddress = !editingAddress;
+                              }),
                       ),
-                      onChanged: (value) =>
-                          _change(() => _draft.setHardware(field, value)),
-                    ),
-                ],
-              ),
-              if (calibrating)
-                WorkspaceStatusText(
-                  label: t(
-                    'Идёт калибровка. Работа аппаратов приостановлена.',
-                    'Calibration in progress. Units are paused.',
-                  ),
-                  tone: WorkspaceStatusTone.pending,
+                  ],
                 ),
-              if (_previewError != null)
-                BillingFeedback(failure: _previewError),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 6,
-                children: [
-                  if (date != null ||
-                      widget.settings['pu_ff_datapipe_enable'] != false)
-                    Text(
-                      date == null
-                          ? t(
-                              'Калибровка измеряет производительность с сохранёнными лимитами.',
-                              'Calibration measures throughput using the saved limits.',
-                            )
-                          : t(
-                              'Производительность · ${current.ops} операций/с · ${billingDate(date)}',
-                              'Throughput · ${current.ops} operations/s · ${billingDate(date)}',
-                            ),
-                    ),
-                  if (widget.onCalibration != null &&
-                      widget.settings['pu_ff_datapipe_enable'] != false)
-                    if (changed)
-                      BillingConfirm(
-                        label: t('Открыть калибровку', 'Open calibration'),
-                        description: t(
-                          'Несохранённые изменения будут потеряны. Перейти к калибровке?',
-                          'Unsaved changes will be lost. Open calibration?',
-                        ),
-                        onConfirm: _busy ? null : widget.onCalibration,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [
+                    if (!editingAddress)
+                      IdentifierCard(
+                        label: addressLabel,
+                        value: address,
+                        kind: IdentifierKind.recipient,
                       )
                     else
-                      CatalogButton(
-                        label: t('Открыть калибровку', 'Open calibration'),
-                        icon: Icons.speed,
-                        onPressed: _busy ? null : widget.onCalibration,
+                      BillingField(
+                        addressLabel,
+                        _fields[billingAddress]!,
+                        enabled: !locked,
+                        hint: '0x…',
+                        error: issues[billingAddress],
+                        trailing: save(billingAddress),
+                        onSubmitted: submit(billingAddress),
+                        onChanged: (value) => _change(() {
+                          _editingAddress = true;
+                          final next = value.trim();
+                          _draft.set(
+                            billingAddress,
+                            next.isEmpty ? null : next,
+                          );
+                        }),
                       ),
-                  CatalogButton(
-                    label: t('Обновить данные', 'Refresh data'),
-                    icon: Icons.refresh,
-                    busy: _loading,
-                    onPressed: _loading || _busy
-                        ? null
-                        : () => _refresh(reload: true),
-                  ),
-                ],
-              ),
-              const Divider(height: 1, color: workspaceBorder),
-              if (issue != null)
-                WorkspaceStatusText(
-                  label: issue,
-                  tone: WorkspaceStatusTone.warning,
+                    if (_showGuide) const WalletGuideLink(WalletGuide.instance),
+                  ],
                 ),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  if (_error != null || _saved)
-                    BillingFeedback(
-                      failure: _error,
-                      success: t('Изменения сохранены', 'Changes saved'),
-                    )
-                  else
-                    Text(
-                      changed
-                          ? t('Есть несохранённые изменения', 'Unsaved changes')
-                          : t('Нет изменений', 'No changes'),
-                      style: const TextStyle(color: workspaceSecondary),
-                    ),
-                  BillingConfirm(
-                    label: t('Сохранить настройки', 'Save settings'),
-                    icon: Icons.save_outlined,
-                    description: confirmation,
-                    busy: _busy,
-                    onConfirm: locked || _loading || !changed || issue != null
-                        ? null
-                        : _apply,
-                  ),
-                ],
               ),
+              WorkspaceSurface(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: RpcEndpoints(
+                  key: ValueKey((billingRpc, _revision[billingRpc])),
+                  initial: (_draft.read(billingRpc) as List).cast<String>(),
+                  enabled: !locked,
+                  onChanged: (urls) =>
+                      _change(() => _draft.set(billingRpc, urls)),
+                  save: save(billingRpc),
+                  error: issues[billingRpc],
+                ),
+              ),
+              ...feedback,
             ],
           ),
-        ),
-        if (_draft.patch.containsKey(instanceNetworkInterfacesSetting) ||
-            _draft.patch.containsKey('pu_instance_network_traffic_reset_day'))
-          Text(
-            t(
-              'Прогноз использует текущие замеры трафика. Изменения интерфейсов и начала периода отразятся после новых замеров.',
-              'The forecast uses current traffic samples. New interfaces or a reset day change take effect with new measurements.',
-            ),
+        if (resources)
+          OwnerResources(
+            draft: _draft,
+            samples: _preview?.samples ?? const [],
+            field: limit,
+            feedback: feedback,
           ),
-        BillingCalculator(
-          active: active,
-          current: current,
-          proposed: proposed,
-          preview:
-              _preview ??
-              const BillingPreview(
-                samples: [],
-                hours: [],
-                isCalibrating: false,
-              ),
-        ),
       ],
     );
   }

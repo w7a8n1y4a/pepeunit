@@ -1,6 +1,6 @@
 # AGENTS.md — Build a Unit
 
-Build a Unit for Pepeunit 1.8.0 using contract V1.
+Build a Unit for Pepeunit 1.8.1 using contract V1.
 
 Server 1.8 keeps the V1 contract and Unit file formats from 1.6. Check the contract version separately from the program tag and SDK version.
 
@@ -167,7 +167,7 @@ For links between instances, keep using the Unit's own MQTT broker. The instance
 
 ## Test on an instance
 
-1. **First startup.** Sync the repository and create a Unit on a test Pepeunit 1.8.0 instance.
+1. **First startup.** Sync the repository and create a Unit on a test Pepeunit 1.8.1 instance.
    - Configure its environment, start on target, and check input, output, linked Unit, `state`, and `log`.
 2. **Connection recovery.** Separately interrupt Wi-Fi, cut internet with Wi-Fi up, and restart the broker.
    - After each recovery and a Unit restart, send an input command and check output.

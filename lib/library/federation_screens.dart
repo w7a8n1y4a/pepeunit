@@ -165,14 +165,32 @@ const _federationScreens = <ScreenNode>[
   ),
   ScreenNode.cell(
     '/peers/instance#billing',
-    'Лимиты и монетизация',
-    'Limits and billing',
+    'Монетизация',
+    'Monetization',
+    need: ScreenNeed.staff,
+  ),
+  ScreenNode.cell(
+    '/peers/instance#billing-wallet',
+    'Кошелёк инстанса',
+    'Instance wallet',
+    need: ScreenNeed.owner,
+  ),
+  ScreenNode.cell(
+    '/peers/instance#resource-limits',
+    'Ресурсы инстанса',
+    'Instance resources',
     need: ScreenNeed.owner,
   ),
   ScreenNode.cell(
     '/peers/instance#calibration',
     'Калибровка',
     'Calibration',
+    need: ScreenNeed.staff,
+  ),
+  ScreenNode.cell(
+    '/peers/instance#billing-history',
+    'История операций инстанса',
+    'Instance transaction history',
     need: ScreenNeed.staff,
   ),
   ScreenNode.cell(
@@ -278,6 +296,18 @@ const _federationScreens = <ScreenNode>[
   ),
   ScreenNode('/peers/users/member', ScreenKind.card, 'Пользователь', 'User'),
   ScreenNode.cell('/peers/users/member#card', 'Карточка', 'Card'),
+  ScreenNode.cell(
+    '/peers/users/member#bonus-grant',
+    'Начислить бонусы',
+    'Grant bonus',
+    need: ScreenNeed.owner,
+  ),
+  ScreenNode.cell(
+    '/peers/users/member#bonus-deduct',
+    'Списать бонусы',
+    'Deduct bonus',
+    need: ScreenNeed.owner,
+  ),
   ScreenNode.cell(
     '/peers/users/member#grant',
     'Сделать админом',

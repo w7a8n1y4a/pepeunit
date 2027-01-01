@@ -108,7 +108,9 @@ install:
 
 run-dev:
 	@echo "Run the client in Chrome"
-	CHROME_EXECUTABLE="$(CHROME_EXECUTABLE)" $(FLUTTER) run -d chrome $(DEFINES)
+	@set --; if [ -f .temp/run-dev.args ]; then \
+		while IFS= read -r arg; do set -- "$$@" "$$arg"; done < .temp/run-dev.args; \
+	fi; CHROME_EXECUTABLE="$(CHROME_EXECUTABLE)" exec $(FLUTTER) run -d chrome $(DEFINES) "$$@"
 
 run-build:
 	@echo "Build the web client"
@@ -123,6 +125,7 @@ clean:
 	@echo "Remove the Flutter build"
 	$(FLUTTER) clean
 
+test: INSTANCE_URL :=
 test:
 	@echo "Run the tests"
 	$(FLUTTER) test $(T)

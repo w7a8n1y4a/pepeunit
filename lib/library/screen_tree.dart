@@ -98,8 +98,50 @@ const screenTree = <ScreenNode>[
   ),
   ScreenNode.cell(
     '/people#profile-tab-balance',
+    'Кошелёк',
+    'Wallet',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode.cell(
+    '/people#wallet-tab-balance',
     'Баланс',
     'Balance',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode.cell(
+    '/people#wallet-tab-manage',
+    'Управление кошельком',
+    'Manage wallet',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode.cell(
+    '/people#wallet-tab-limit',
+    'Суточный лимит',
+    'Daily limit',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode.cell(
+    '/people#wallet-tab-calculator',
+    'Калькулятор расходов',
+    'Cost calculator',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode.cell(
+    '/people#wallet-tab-chart',
+    'График расходов',
+    'Spending chart',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode.cell(
+    '/people#wallet-tab-history',
+    'История операций',
+    'Transaction history',
+    need: ScreenNeed.signedIn,
+  ),
+  ScreenNode.cell(
+    '/people#wallet-refresh',
+    'Обновить баланс',
+    'Refresh balance',
     need: ScreenNeed.signedIn,
   ),
   ScreenNode.cell(

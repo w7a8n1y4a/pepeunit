@@ -27,6 +27,7 @@ class NetworkDirectoryTable extends StatelessWidget {
     required this.entries,
     required this.icon,
     required this.hint,
+    this.additionalColumn,
     super.key,
   });
 
@@ -34,6 +35,11 @@ class NetworkDirectoryTable extends StatelessWidget {
   final List<NetworkDirectoryEntry> entries;
   final String icon;
   final String hint;
+  final ({
+    String heading,
+    ({String label, Widget child}) Function(int index) cell,
+  })?
+  additionalColumn;
 
   @override
   Widget build(BuildContext context) => WorkspaceSurface(
@@ -43,7 +49,9 @@ class NetworkDirectoryTable extends StatelessWidget {
         builder: (context, bounds) {
           final wide =
               bounds.maxWidth >=
-              560 * layoutTextScalerOf(context).scale(14) / 14;
+              (additionalColumn == null ? 560 : 760) *
+                  layoutTextScalerOf(context).scale(14) /
+                  14;
           final (name, detail, status) = headings;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -55,12 +63,15 @@ class NetworkDirectoryTable extends StatelessWidget {
                     _heading(name),
                     _heading(detail),
                     _heading(status),
+                    extra: additionalColumn == null
+                        ? null
+                        : _heading(additionalColumn!.heading),
                   ),
                 ),
               for (final (index, entry) in entries.indexed) ...[
                 if (wide || index > 0)
                   const Divider(height: 1, color: workspaceBorder),
-                _entry(entry, wide: wide),
+                _entry(entry, index, wide: wide),
               ],
             ],
           );
@@ -71,7 +82,8 @@ class NetworkDirectoryTable extends StatelessWidget {
 
   Widget _heading(String label) => Semantics(header: true, child: Text(label));
 
-  Widget _entry(NetworkDirectoryEntry entry, {required bool wide}) {
+  Widget _entry(NetworkDirectoryEntry entry, int index, {required bool wide}) {
+    final extra = additionalColumn?.cell(index);
     final avatar = NetworkRowAvatar(size: 48, image: entry.image, icon: icon);
     final open = entry.open;
     final title = Text(entry.title, style: workspaceTableTitle);
@@ -97,7 +109,7 @@ class NetworkDirectoryTable extends StatelessWidget {
         preferHintOnText: true,
         child: Semantics(
           label: entry.title,
-          value: '${entry.detail} · ${entry.status}',
+          value: [entry.detail, entry.status, ?extra?.label].join(' · '),
           link: open != null,
           onTap: open,
           excludeSemantics: true,
@@ -114,6 +126,7 @@ class NetworkDirectoryTable extends StatelessWidget {
                     ),
                     detail,
                     status,
+                    extra: extra?.child,
                     showArrow: open != null,
                   )
                 : Padding(
@@ -128,6 +141,7 @@ class NetworkDirectoryTable extends StatelessWidget {
                             spacing: 4,
                             children: [
                               title,
+                              ?extra?.child,
                               WorkspaceTableDetails(
                                 detail: detail,
                                 status: status,
@@ -155,6 +169,7 @@ class NetworkDirectoryTable extends StatelessWidget {
     Widget title,
     Widget detail,
     Widget status, {
+    Widget? extra,
     bool showArrow = false,
   }) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -162,6 +177,7 @@ class NetworkDirectoryTable extends StatelessWidget {
       spacing: 12,
       children: [
         Expanded(flex: 4, child: title),
+        if (extra != null) Expanded(flex: 4, child: extra),
         Expanded(
           flex: 2,
           child: Align(

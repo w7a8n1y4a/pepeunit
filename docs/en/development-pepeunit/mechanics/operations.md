@@ -19,7 +19,7 @@
 
 Most global operations are under `Federation` → favorite instance → `Manage instance` → `Commands`.
 
-- Start calibration from its own `Calibration` tab. See the [billing API](/development-pepeunit/mechanics/api#billing) for details.
+- Start calibration under `Monetization → Calibration`. See the [billing API](/development-pepeunit/mechanics/api#billing) for details.
 - Rebooting and running tests require the `Owner` role.
 - Scheduled checks use the same [repository and firmware](/development-pepeunit/mechanics/update-system) workflows.
 

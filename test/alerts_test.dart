@@ -80,7 +80,7 @@ void main() {
       active: true,
     );
     model.vault.instances.add(target);
-    for (final version in ['1.6.0', '1.7.0', '1.8.0']) {
+    for (final version in ['1.6.0', '1.7.0', '1.8.0', '1.8.1']) {
       model.portraits[target.url] = InstancePortrait(
         url: target.url,
         version: version,

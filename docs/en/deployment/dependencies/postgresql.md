@@ -8,7 +8,7 @@ For [billing](/development-pepeunit/mechanics/billing), PostgreSQL stores rate s
 
 ## Initialization and upgrades
 
-The image creates the database from its container settings, and Backend 1.8.0 applies SQL migrations on startup. Compose pins PostgreSQL 18.7 and mounts its volume at `/var/lib/postgresql`.
+The image creates the database from its container settings, and Backend 1.8.1 applies SQL migrations on startup. Compose pins PostgreSQL 18.7 and mounts its volume at `/var/lib/postgresql`.
 
 Major PostgreSQL upgrades require a compatible migration tool. [Backups and updating](/deployment/docker/backup-update).
 

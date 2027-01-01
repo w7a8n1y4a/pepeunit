@@ -21,6 +21,7 @@ import 'package:pepeunit_client/features/workspace/catalog_page.dart';
 import 'package:pepeunit_client/hive/background.dart';
 import 'package:pepeunit_client/hive/grain.dart';
 import 'package:pepeunit_client/hive/hex_scene.dart';
+import 'package:pepeunit_client/hive/scroll_behavior.dart';
 import 'package:pepeunit_client/instances/instance.dart';
 import 'package:pepeunit_client/units/unit.dart';
 
@@ -99,6 +100,7 @@ void main() {
     final secondTile = find.byKey(const ValueKey(secondUuid));
     final viewport = tester.getRect(find.byType(DashboardCanvas));
     final initial = tester.getRect(firstTile);
+    expect(WheelZoomRegion.hitTest(initial.center, tester.view.viewId), isTrue);
     final extent = initial.expandToInclude(tester.getRect(secondTile));
     expect(extent.left, closeTo(viewport.left + 4, .1));
     expect(extent.right, closeTo(viewport.right - 4, .1));
@@ -136,6 +138,17 @@ void main() {
     final panned = tester.getRect(firstTile);
     expect(panned.left, closeTo(initial.left - 40, .01));
     expect(panned.top, closeTo(initial.top, .01));
+    expect(scroll.offset, 50);
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        kind: PointerDeviceKind.mouse,
+        position: panned.center,
+        scrollDelta: const Offset(-40, 0),
+      ),
+    );
+    await tester.pump();
+    expect(tester.getRect(firstTile).left, closeTo(initial.left, .01));
+    expect(tester.getRect(firstTile).top, closeTo(initial.top, .01));
     expect(scroll.offset, 50);
     canvas.currentState!.centerTiles();
     await tester.pump();

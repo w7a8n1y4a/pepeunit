@@ -28,7 +28,15 @@ class BillingCalculator extends StatefulWidget {
 }
 
 class _BillingCalculatorState extends State<BillingCalculator> {
+  final _inputs = ScenarioInputs();
   final _replays = <(BigInt, BigInt, BigInt, BigInt), BillingReplay>{};
+
+  @override
+  void dispose() {
+    _inputs.dispose();
+    super.dispose();
+  }
+
   BillingReplay _replay(BillingPlan plan) {
     final key = (plan.price, plan.bonus, plan.capacity, plan.ops);
     if (_replays.length >= 4 && !_replays.containsKey(key)) {
@@ -50,10 +58,9 @@ class _BillingCalculatorState extends State<BillingCalculator> {
     final current = widget.current;
     final next = widget.proposed;
     final preview = widget.preview;
-    final title = t('Калькулятор расходов', 'Cost calculator');
     if (next == null || !next.available) {
       return DetailSection(
-        title: title,
+        title: t('Калькулятор расходов', 'Cost calculator'),
         child: Text(
           current.ops == BigInt.zero
               ? t(
@@ -67,7 +74,9 @@ class _BillingCalculatorState extends State<BillingCalculator> {
         ),
       );
     }
-    final before = BillingLoad.fromSamples(preview.samples, current);
+    final before = current.available
+        ? BillingLoad.fromSamples(preview.samples, current)
+        : null;
     final after = BillingLoad.fromSamples(preview.samples, next);
     final changed =
         current.price != next.price ||
@@ -75,7 +84,7 @@ class _BillingCalculatorState extends State<BillingCalculator> {
         current.capacity != next.capacity ||
         current.traffic != next.traffic ||
         current.speed != next.speed;
-    final left = current.available
+    final left = before != null
         ? current.rates(scaledMultiplier(before.multiplier))
         : null;
     final right = next.rates(scaledMultiplier(after.multiplier));
@@ -93,149 +102,114 @@ class _BillingCalculatorState extends State<BillingCalculator> {
       rows: rows,
     );
 
-    return DetailSection(
-      title: title,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          if (!widget.active)
-            Text(
-              t(
-                'Биллинг выключен. Расчёт показывает расходы при включённом тарифе.',
-                'Billing is off. These estimates show what users would pay if billing were enabled.',
-              ),
-              style: const TextStyle(color: workspaceSecondary),
-            ),
-          BillingScenario(
-            rates: right,
-            bonus: next.bonus,
-            description: changed
-                ? t(
-                    'Ставки рассчитаны по новым параметрам при постоянной нагрузке, без учёта личных лимитов. Изменения ещё не сохранены.',
-                    'Rates use the proposed settings at constant load and exclude personal limits. Changes have not been saved.',
-                  )
-                : t(
-                    'Прогноз при постоянной нагрузке, без учёта личных лимитов. Расчёт не меняет настройки.',
-                    'Assumes constant load and excludes personal limits. This estimate does not change settings.',
-                  ),
-            load: after,
-            measured: preview.samples.isNotEmpty,
-            comparison: !changed
-                ? null
-                : (usage) => table([
-                    (
-                      t('Нагрузка и множитель K', 'Load and multiplier K'),
-                      Text(
-                        loadSummary(
+    return BillingScenario(
+      status: [
+        if (!widget.active) t('Биллинг выключен.', 'Billing is off.'),
+        if (changed) t('Новые параметры', 'New settings'),
+        if (!changed) loadSummary(after, preview.samples.isNotEmpty, language),
+      ].join(' '),
+      explanation: t(
+        'Прогноз при постоянной нагрузке без личных лимитов. Сравнивайте изменения до сохранения.',
+        'Estimates assume constant load and exclude personal limits. Compare changes before saving.',
+      ),
+      inputs: _inputs,
+      rates: right,
+      bonus: next.bonus,
+      load: after,
+      measured: preview.samples.isNotEmpty,
+      comparison: !changed
+          ? null
+          : (usage) => table([
+              (
+                t('Нагрузка и множитель K', 'Load and multiplier K'),
+                Text(
+                  before == null
+                      ? '—'
+                      : loadSummary(
                           before,
                           preview.samples.isNotEmpty,
                           language,
                         ),
-                      ),
-                      Text(
-                        loadSummary(
-                          after,
-                          preview.samples.isNotEmpty,
-                          language,
-                        ),
-                      ),
-                    ),
-                    rate(
-                      t('Итого за час', 'Hourly total'),
-                      (r) => BillingAmount(r.hourlyCost(usage)),
-                    ),
-                    rate(
-                      t('За 24 таких часа', 'For 24 identical hours'),
-                      (r) => BillingAmount(r.dailyCost(usage)),
-                    ),
-                    rate(
-                      t('Сверх бонуса за сутки', 'Beyond the daily bonus'),
-                      (r) => r.dailyExcess(usage) == BigInt.zero
-                          ? Text(t('Бонусов хватит', 'Covered by bonus'))
-                          : BillingAmount(r.dailyExcess(usage)),
-                    ),
-                  ]),
-            comparedCosts: !changed
-                ? null
-                : (usage) => table([
-                    rate(
-                      t('Сообщения за час', 'Messages per hour'),
-                      (r) => BillingAmount.rate(r.messagesCost(usage.messages)),
-                    ),
-                    rate(
-                      t('Хранение за час', 'Storage per hour'),
-                      (r) => BillingAmount.rate(r.storageCost(usage.bytes)),
-                    ),
-                    rate(
-                      t('Бонус на сутки', 'Daily bonus'),
-                      (r) => BillingAmount(r.plan.bonus),
-                    ),
-                  ]),
-          ),
-          CalculationDetails(
-            icon: Icons.redeem_outlined,
-            title: t('На что хватит бонуса', 'What the bonus covers'),
-            content: () => [
-              Text(
-                t(
-                  'При такой же нагрузке весь день',
-                  'At the same load all day',
                 ),
-                style: workspaceTableTitle,
+                Text(loadSummary(after, preview.samples.isNotEmpty, language)),
               ),
-              table([
-                rate(
-                  t('Только сообщения, шт/с', 'Messages only, per second'),
-                  (r) => Text(r.coveredMessagesPerSecond()),
+              rate(
+                t('Итого за час', 'Hourly total'),
+                (r) => BillingAmount(r.hourlyCost(usage)),
+              ),
+              rate(
+                t('За 24 таких часа', 'For 24 identical hours'),
+                (r) => BillingAmount(r.dailyCost(usage)),
+              ),
+              rate(
+                t('Сверх бонуса за сутки', 'Beyond the daily bonus'),
+                (r) => r.dailyExcess(usage) == BigInt.zero
+                    ? Text(t('Бонусов хватит', 'Covered by bonus'))
+                    : BillingAmount(r.dailyExcess(usage)),
+              ),
+            ]),
+      comparedCosts: !changed
+          ? null
+          : (usage) => table([
+              rate(
+                t('Сообщения за час', 'Messages per hour'),
+                (r) => BillingAmount.rate(r.messagesCost(usage.messages)),
+              ),
+              rate(
+                t('Хранение за час', 'Storage per hour'),
+                (r) => BillingAmount.rate(r.storageCost(usage.bytes)),
+              ),
+              rate(
+                t('Бонус на сутки', 'Daily bonus'),
+                (r) => BillingAmount(r.plan.bonus),
+              ),
+            ]),
+      bonusDetails: () => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          DetailSection(
+            title: t(
+              'При одинаковой нагрузке весь день',
+              'At constant load all day',
+            ),
+            child: table([
+              rate(
+                t('Только сообщения, шт/с', 'Messages only, per second'),
+                (r) => Text(r.coveredMessagesPerSecond()),
+              ),
+              rate(
+                t('Только хранение, МиБ', 'Storage only, MiB'),
+                (r) => Text(SizeUnit.mib.format(r.coveredBytes)),
+              ),
+              rate(
+                t('Поровну, сообщений/с + МиБ', 'Even split, messages/s + MiB'),
+                (r) => Text(
+                  '${r.coveredMessagesPerSecond(half: true)} + ${SizeUnit.mib.format(r.coveredBytes ~/ BigInt.two)}',
                 ),
-                rate(
-                  t('Только хранение, МиБ', 'Storage only, MiB'),
-                  (r) => Text(SizeUnit.mib.format(r.coveredBytes)),
-                ),
-                rate(
-                  t(
-                    'Поровну, сообщений/с + МиБ',
-                    'Even split, messages/s + MiB',
-                  ),
-                  (r) => Text(
-                    '${r.coveredMessagesPerSecond(half: true)} + ${SizeUnit.mib.format(r.coveredBytes ~/ BigInt.two)}',
-                  ),
-                ),
-              ]),
-              if (preview.hours.isEmpty)
-                Text(
-                  t(
-                    'За предыдущие сутки UTC пока нет данных.',
-                    'No usage data for the previous UTC day yet.',
-                  ),
-                )
-              else ...[
-                Text(
-                  t(
-                    'За вчера по UTC при фактической нагрузке каждого часа',
-                    'Yesterday in UTC at actual hourly load',
-                  ),
-                  style: workspaceTableTitle,
-                ),
-                table([
-                  rate(
-                    t(
-                      'Пользователи в пределах бонуса',
-                      'Users covered by bonus',
+              ),
+            ]),
+          ),
+          DetailSection(
+            title: t('Вчера · UTC', 'Yesterday · UTC'),
+            child: preview.hours.isEmpty
+                ? Text(t('Нет данных за сутки', 'No data for the day'))
+                : table([
+                    rate(
+                      t(
+                        'Пользователи в пределах бонуса',
+                        'Users covered by bonus',
+                      ),
+                      (r) {
+                        final totals = _replay(r.plan);
+                        return Text('${totals.covered} / ${totals.users}');
+                      },
                     ),
-                    (r) {
-                      final totals = _replay(r.plan);
-                      return Text('${totals.covered} / ${totals.users}');
-                    },
-                  ),
-                  rate(
-                    t('Всего сверх бонусов', 'Total beyond bonuses'),
-                    (r) => BillingAmount(_replay(r.plan).excess),
-                  ),
-                ]),
-              ],
-            ],
+                    rate(
+                      t('Всего сверх бонусов', 'Total beyond bonuses'),
+                      (r) => BillingAmount(_replay(r.plan).excess),
+                    ),
+                  ]),
           ),
         ],
       ),

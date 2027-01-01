@@ -14,6 +14,7 @@ class DirectoryUser {
     this.language,
     this.timeZone,
     this.font,
+    this.balances,
   });
 
   final String uuid;
@@ -25,6 +26,7 @@ class DirectoryUser {
   final String? language;
   final int? timeZone;
   final String? font;
+  final ({BigInt bonus, BigInt main})? balances;
 
   String get label => login ?? keyMarkFromBase64(publicKey) ?? uuid;
 
@@ -34,7 +36,16 @@ class DirectoryUser {
     final language = json['language'];
     final timeZone = json['time_zone'];
     final font = json['font'];
+    BigInt? amount(String key) => switch (json[key]) {
+      final String value => BigInt.tryParse(value, radix: 10),
+      _ => null,
+    };
+    final bonus = amount('bonus_balance_wei');
+    final main = amount('main_balance_wei');
     return DirectoryUser(
+      balances: bonus == null || main == null
+          ? null
+          : (bonus: bonus, main: main),
       uuid: json['uuid'] as String? ?? '',
       role: json['role'] as String? ?? 'User',
       status: json['status'] as String? ?? 'Active',

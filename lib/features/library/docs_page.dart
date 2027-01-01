@@ -527,7 +527,8 @@ class _DocsPageState extends State<DocsPage> {
                     'Разделы документации',
                     'Documentation sections',
                   ),
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(height: 1.1),
                 ),
               ),
             ),
@@ -610,7 +611,7 @@ class _DocsPageState extends State<DocsPage> {
           heading.text,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: docNavigationFontSize, height: 1.1),
+          style: docNavigationStyle,
         ),
       ),
     ),

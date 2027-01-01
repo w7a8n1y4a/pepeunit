@@ -1,4 +1,4 @@
-# REST API 1.8.0
+# REST API 1.8.1
 
 The REST base path is `/api/v1`. Paths in the tables below are relative to that base.
 
@@ -82,11 +82,11 @@ Version 1.7 removed the `Permissions` section and the `/permissions` route. The 
 
 ## Billing
 
-Use the JWT for the instance that holds the account. Each server keeps its own balances and limits. The 1.8.0 OpenAPI schema lists the two wallet endpoints under `/billing`. This section covers all routes in that group used by the client.
+Use the JWT for the instance that holds the account. Each server keeps its own balances and limits.
 
 ### Account and history
 
-The client reads `feature_flags.pu_ff_billing_enable` and `settings.is_billing_initialized` from `GET /instance`. The first flag indicates whether billing is active. The second keeps the Balance tab available after billing is disabled. See the [instance profile](/development-pepeunit/mechanics/federation#rates-and-daily-bonus) for rates and the daily bonus.
+The client reads `feature_flags.pu_ff_billing_enable` and `settings.is_billing_initialized` from `GET /instance`. The first flag indicates whether billing is active. The second keeps the Wallet tab available after billing is disabled. See the [instance profile](/development-pepeunit/mechanics/federation#rates-and-daily-bonus) for rates and the daily bonus.
 
 `GET /billing` returns the current user’s account. Monetary amounts are decimal strings in wei. Parse them as arbitrary-precision integers. Published instance rates can include fractions of a wei.
 
@@ -94,11 +94,14 @@ The client reads `feature_flags.pu_ff_billing_enable` and `settings.is_billing_i
 | --- | --- |
 | `is_billing_enabled` | Whether billing is currently on. Users can still read balances and history after it is switched off |
 | `bonus_balance_wei`, `main_balance_wei` | Remaining bonus and deposited funds |
+| `base_message_price_wei`, `base_storage_price_wei` | Rates at `K = 1` per 3,600 weighted messages and per GB-hour. Decimal strings can include fractional wei. Both are `null` while billing is off |
 | `daily_bonus_wei` | The level to which the server tops up the bonus at the start of each UTC day |
 | `is_billing_bonus_only` | When `true`, charges cannot use the main balance |
 | `billing_daily_limit_wei`, `spent_today_wei` | Daily spending cap and the total already debited from both balances today |
 | `eth_address`, `eth_bound_at` | Current sender address and when it was linked. Both are `null` before linking |
 | `instance_eth_address` | The instance’s ETH recipient address, if configured |
+
+When billing is on, `GET /users` includes `bonus_balance_wei` and `main_balance_wei` in each list entry for the active owner. The bonus can be negative. Other roles, individual profiles at `GET /users/{uuid}` and federation responses omit both fields.
 
 Send both fields with `PATCH /billing`. This example limits spending to bonuses and sets a daily cap of 240 Gwei.
 
@@ -111,14 +114,33 @@ Send both fields with `PATCH /billing`. This example limits spending to bonuses 
 
 The limit must contain 1–78 digits with no sign, decimal point or leading zeros. The string `"0"` stops spending. The response contains the updated account. The Gwei or ETH display preference stays on the client.
 
-For both history requests, supply `offset` and `limit`, for example `?offset=0&limit=20`, within the instance page limit. Each response is an array ordered newest first. Advance `offset` by the number of rows received.
+Use `GET /billing/history` with `kind=hours` for actual charges, `kind=deposits` for Ethereum deposits or `kind=bonuses` for manual bonus adjustments. Charges include only hours with a nonzero debit from the bonus or main balance.
+
+| Parameter | Values |
+| --- | --- |
+| `instance` | `false` for personal history. `true` for instance history, including unassigned deposits. Instance history requires `Admin` or `Owner` |
+| `search_string` | Case-insensitive search by user, UTC date and amount in wei. Deposit searches also match addresses, transaction hash, block number and block hash |
+| `group_by` | `none` for individual transactions or `day` for UTC daily totals. Instance history also supports `user` and, for deposits, `wallet` by sender address |
+| `group` | Pass a summary’s `group_key` with the same `group_by` to read the corresponding transactions. Omit with `group_by=none` |
+| `sort`, `order` | Sort by `time` or `amount` in ascending `asc` or descending `desc` order |
+| `offset`, `limit` | Starting offset and page size |
+
+Example request for the instance owner.
+
+```http
+GET /api/v1/billing/history?kind=deposits&instance=true&group_by=user&sort=amount&order=desc&offset=0&limit=20
+```
+
+The response includes `total_count` for all matching transactions or groups before pagination. Each group in `items` includes its `group_key`, `operation_count`, total `amount_wei` and latest transaction time `occurred_at`. When grouping by user, the `unassigned` key identifies deposits without a linked account.
+
+For the two history requests below, supply `offset` and `limit`, for example `?offset=0&limit=20`, within the instance page limit. Each response is an array ordered newest first. Advance `offset` by the number of rows received.
 
 | Method | How to reconcile a record |
 | --- | --- |
 | `GET /billing/hours` | Read `weighted_messages` and `stored_bytes` for `hour_utc`. Compare `calculated_wei` with `bonus_debit_wei + main_debit_wei`. The cap in effect at settlement is recorded in `effective_daily_limit_wei` |
 | `GET /billing/deposits` | Check `chain_id`, `tx_hash`, `block_number`, `block_hash`, `from_address`, `to_address` and `amount_wei`. The block timestamp is recorded in `confirmed_at` |
 
-See [Billing and cost formulas](/development-pepeunit/mechanics/billing) for rates and a worked example. In the client, open [Balance](/user/account#balance).
+See [Billing and cost formulas](/development-pepeunit/mechanics/billing) for rates and a worked example. In the client, open [Wallet](/user/account#balance) → `History`.
 
 ### Link or replace a wallet
 
@@ -131,7 +153,7 @@ See [Billing and cost formulas](/development-pepeunit/mechanics/billing) for rat
 
 The server tracks direct ETH transfers on Ethereum Mainnet to the current instance address. The server checks that the transaction succeeded, the `value` is positive, `to` matches the instance address and `from` differs from it. Transfers from the instance address to itself are skipped. ERC-20 tokens such as USDT and internal contract transfers do not count.
 
-- A background job normally checks about every five minutes. It requires matching responses from at least two RPC nodes and processes up to 32 finalized blocks in sequence per pass. It shortens the wait when catching up and retries later on failure.
+- A background job queries up to four RPC nodes in parallel every minute. It requires matching responses from at least two RPC nodes and processes up to 32 finalized blocks in sequence per pass. It shortens the wait when catching up and retries later on failure.
 - The scan start time and last processed block are specific to the recipient address and chain. The server commits the deposits and scan position together. A repeated `chain_id` and `tx_hash` pair cannot credit a deposit twice.
 - The sender’s binding at the block timestamp determines the receiving account. The old binding includes `bound_at` and excludes `replaced_at`. A transfer included in a block before replacement stays with the original account even if it finalizes later. A transfer without a matching binding stays unassigned. Linking later does not credit it retroactively.
 
@@ -142,7 +164,7 @@ The server tracks direct ETH transfers on Ethereum Mainnet to the current instan
 | `GET /billing/preview` | `Owner` | Returns recent `samples`, per-user hourly usage for the previous UTC day in `hours`, and `is_calibrating`. The client evaluates scenarios locally |
 | `GET /billing/calibration` | `Admin` | Running state, effective `calibrated_ops_per_second`, timestamp `calibrated_at`, and previous `runs` with `steps` |
 | `POST /billing/calibration` | `Owner` | Starts a run with no request body. Use the returned `operation_uuid` to find the run in the history |
-| `POST /billing/bonus` | `Owner` | Send `user_uuid` and a positive integer string in `amount_wei`. This adds to the bonus balance and leaves the user’s cap unchanged |
+| `POST /billing/bonus` | `Owner` | Send `user_uuid`, including your own, and a nonzero integer string in `amount_wei`. Positive values add bonuses, negative values deduct them. The bonus balance may become negative. The cap and main balance stay unchanged |
 | `POST /billing/broadcast` | `Owner` | Send a `message` of 1–4,096 characters after trimming, with no null character. All active users receive an `OwnerAnnouncement` |
 
 Use `GET /instance/settings` and `PATCH /instance/settings` to change pricing. Check the [billing prerequisites](/deployment/instance-settings#limits-and-billing) and [calibration requirements](/deployment/instance-settings#calibration). Calibration temporarily pauses regular UnitIO processing.

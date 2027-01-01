@@ -78,7 +78,7 @@ After restoring, check the version and instance fingerprint, sign-in, repository
 
 ## Update
 
-To upgrade from 1.7 to 1.8.0, save the deployment revision, image tags, settings and `identity.pem`, then [take a backup](#creating-a-backup). Allow space for a second copy of `unit_io_resources_aggregation` during the ClickHouse migration. Continue with [upgrade preparation](#prepare-the-upgrade).
+To upgrade from 1.7 to 1.8.1, save the deployment revision, image tags, settings and `identity.pem`, then [take a backup](#creating-a-backup). Allow space for a second copy of `unit_io_resources_aggregation` during the ClickHouse migration. Continue with [upgrade preparation](#prepare-the-upgrade).
 
 ### Prepare on 1.6
 
@@ -112,9 +112,9 @@ To return to 1.6, use the old images, settings and a verified backup. The revers
 
 ### Prepare the upgrade
 
-1. Update `pepeunit_deploy` to a verified revision for 1.8.0 and preserve local changes.
+1. Update `pepeunit_deploy` to a verified revision for 1.8.1 and preserve local changes.
 2. Compare your settings with the corresponding `.example`, add [federation parameters](/deployment/env-variables/backend#federation) and configure the [external proxy](/deployment/nginx#nginx-reverse-proxy) for gRPC over HTTP/2.
-3. Check the `pepeunit-server:1.8.0` and `pepeunit-client:1.8.0` image tags in the resulting Compose configuration, including local overrides.
+3. Check the `pepeunit-server:1.8.1` and `pepeunit-client:1.8.1` image tags in the resulting Compose configuration, including local overrides.
 
 Keep the old `.env`, project name and any `federation_data` volume.
 
@@ -147,6 +147,8 @@ docker compose exec -T backend /app/bin/pepeunit --version
 ```
 
 The Backend applies PostgreSQL and ClickHouse migrations automatically. In 1.8.0, the `2026_12_30_19_04_billing` migrations add metering and billing across both databases. The PostgreSQL migration `2026_12_31_09_17_billing_wallet_history` records the periods when previous wallet addresses were linked. Restarting Nginx, Prometheus and Alloy makes them reload configuration.
+
+In 1.8.1, the PostgreSQL migration `2027_01_01_13_32_bonus_adjustments` records bonus credits and debits made by the owner. The `2027_01_01_13_34_ethereum_rpc_nodes` migration replaces the old default Ethereum RPC list and preserves custom lists.
 
 When upgrading from 1.6, the 1.7 federation migration returns previously trusted peers to `New` and clears poll results. Blocks remain in place. An instance already on 1.7 skips this migration.
 

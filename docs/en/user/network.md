@@ -47,8 +47,7 @@ You can filter peers by trust status in search. Only instance admins and owners 
 | `Moderation` | The favorite instance’s server-side peer list. Available to [Admin](/development-pepeunit/mechanics/roles#admin) and `Owner` |
 | `Announcements` | The owner can send a message to all active users |
 | `Settings` | Configuration groups available to the [Owner](/development-pepeunit/mechanics/roles#owner) |
-| `Limits and billing` | The owner can edit billing settings and resource limits and compare costs in the calculator |
-| `Calibration` | When DataPipe is enabled, admins and the owner can view reports. The owner can start a test |
+| `Monetization` | The owner manages billing and resource limits. Admins and the owner can view transaction history and calibration reports |
 
 ## Searching the network
 
@@ -105,11 +104,11 @@ Instances running 1.6 use the earlier peer list. Searching for Units through tru
 
 ## Users
 
-In `Instance users`, enter a username or part of a public key hash. You can also paste a short fingerprint from a user card, such as `123456-abcdef`. The list shows each user's role and status.
+In `Instance users`, enter a username or part of a public key hash. You can also paste a short fingerprint from a user card, such as `123456-abcdef`. The list shows each user's role and status. While billing is on, the owner also sees each user's `bonus + main` balance. On narrow screens the amounts appear below the username. Hover over the balance for exact values.
 
 - The `Owner` can use `Grant admin` or `Revoke admin` to change the `Admin` role.
 - An `Admin` or the `Owner` can select `Block` or `Unblock`.
-- When billing is enabled, the owner can open a user card and enter a positive amount under `User bonus`. Select `Grant bonus`, check the user ID and amount, then confirm. This one-time credit adds to the bonus balance. The user's daily limit stays the same.
+- When billing is enabled, the owner can open any user card, including their own. Enter a positive amount, select `Grant bonus` or `Deduct bonus`, check the user ID and amount, then confirm. Deducting more than the available bonus takes the bonus balance below zero. The main balance and daily limit stay unchanged.
 
 See [Roles](/development-pepeunit/mechanics/roles).
 
@@ -122,7 +121,11 @@ Open the favorite instance and choose a section on the left. On a phone, use the
 
 ### Limits and billing
 
-Use the federation table to compare instances. On a phone, look below each domain. On a wide screen, select a column header to sort instances by rate or bonus.
+Select a federation column header to sort instances. Select it again to reverse the order. On narrow screens, choose a field from the menu above the instances and use the arrow to reverse the order.
+
+On a phone, tap the domain to open an instance. The arrow on the right of each card reveals the full domain, rates and feature status. Tap `Rates` above the list to switch all cards between counts and prices. Sorting by price or daily bonus also shows rates.
+
+A check mark on an avatar means the instance is reachable. A cross indicates a connection error. The three icons represent users, repositories and units. The currency appears in the column header or next to the amount.
 
 | Column | Meaning |
 | --- | --- |
@@ -130,11 +133,19 @@ Use the federation table to compare instances. On a phone, look below each domai
 | `1 GB for 1 hour` | Price of storing 1,000,000,000 bytes at the end of the hour |
 | `Daily bonus` | Amount the server tops up the bonus balance to at 00:00 UTC. Higher balances stay intact |
 
-Rates reflect the last completed billing hour and depend on load. `Free` means billing is off. A dash means the data is unavailable. The bonus column is hidden when none of the listed instances publishes a bonus. The rate columns are also hidden when all instances have billing off.
+Rates reflect the last completed billing hour and depend on load. `Free` means billing is off. A clock marks rates awaiting publication. A dash means the data is unavailable. The bonus column is hidden when none of the listed instances publishes a bonus. The rate columns are also hidden when all instances have billing off.
 
 Select Gwei or ETH in account settings. The ≈ symbol marks rounded amounts. Hover over a rate or press and hold it to see the exact published amount in ETH. Try your own usage in the [account calculator](/user/account#cost-calculator).
 
-On instances with billing support, owners can open `Limits and billing` just after `Settings`. Set the price, daily bonus, deposit settings and resource limits here. The owner's calculator compares saved and proposed settings at constant load, excluding personal spending limits. Before calibration, use [Announcements](/user/alerts#notifying-users) to warn users that ordinary UnitIO processing will pause during the test.
+If the instance supports billing, open `Monetization` on the instance card. On a phone, use the second list to select a tab. Use the refresh button next to the star to update the selected tab.
+
+- **Billing**. The owner sets the price and daily bonus. Compare saved and proposed rates in the calculator before saving. The estimate assumes constant load and excludes personal limits.
+- **Wallet**. The owner sets the [instance address](/user/ethereum-wallet#instance-address) for ETH deposits and configures RPC nodes. Copy or edit the address here. Select the eye icon to reveal the list of nodes.
+- **Instance resources**. Set database and network limits, then return to `Billing` to preview costs with those limits. Select `Save` next to each field you want to apply. Other edits stay in the draft.
+- **Calibration**. Admins and the owner can view reports when DataPipe is enabled. The owner can run a test with saved limits. Use [Announcements](/user/alerts#notifying-users) to warn users that ordinary UnitIO processing will pause during the test.
+- **History**. Admins and the owner can review charges, Ethereum deposits and bonus adjustments. Expenses include only actual charges. Deposits include transfers from addresses without a matching account.
+
+To check a deposit, search by user, wallet address or transaction hash and sort by amount as needed. Group by user to bring together transfers from past and current addresses. Group by wallet to review transfers from a single address.
 
 See [instance settings](/deployment/instance-settings) and [billing formulas](/development-pepeunit/mechanics/billing).
 

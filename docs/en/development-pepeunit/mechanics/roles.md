@@ -27,6 +27,7 @@ A person receives the `User` role after [registering](/development-pepeunit/mech
 
 In addition to the actions available to users, an `Admin` can do the following.
 
+- Review [instance transactions](/user/network#limits-and-billing).
 - Review [calibration](/deployment/instance-settings#calibration) history and individual steps.
 - Change user statuses.
 - Add [peers](/development-pepeunit/mechanics/federation) and start peer scans.
@@ -40,7 +41,7 @@ One user is the instance `Owner`. For a Docker deployment, an operator with acce
 
 - The owner grants and revokes the `Admin` role.
 - The owner also changes [settings](/deployment/instance-settings), reviews resource usage and sets the instance icon.
-- The owner configures [limits and billing](/deployment/instance-settings#limits-and-billing), starts calibration, grants one-time bonuses and sends announcements to active users.
+- The owner configures [limits and billing](/deployment/instance-settings#limits-and-billing), starts calibration, grants and deducts bonuses and sends announcements to active users.
 - The owner can restart the server.
 
 Only the owner confirms peer trust and starts [API E2E](/development-pepeunit/tests/integration-test) from the interface.

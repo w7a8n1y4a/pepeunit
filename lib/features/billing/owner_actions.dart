@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
 import '../../locale/languages.dart';
+import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
 import '../workspace/workspace_page.dart';
 import 'controls.dart';
@@ -17,72 +18,141 @@ class OwnerAction extends StatefulWidget {
 
 class _OwnerActionState extends State<OwnerAction> {
   BigInt? _amount;
-  bool _busy = false;
+  BigInt? _pending;
+  bool get _busy => _pending != null;
   String? _error;
   int _completed = 0;
-  bool _sent = false;
+  BigInt? _confirm;
+  BigInt? _sent;
 
-  Future<void> _submit(String user, BigInt amount) async {
+  Future<void> _submit(BigInt amount) async {
     if (_busy) return;
     final model = AppScope.of(context);
     setState(() {
-      _busy = true;
+      _pending = amount;
+      _confirm = null;
       _error = null;
-      _sent = false;
+      _sent = null;
     });
     try {
-      await model.grantBonus(user, amount);
+      await model.grantBonus(widget.userUuid, amount);
       if (!mounted) return;
       setState(() {
         _completed++;
-        _sent = true;
+        _sent = amount;
         _amount = null;
       });
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _pending = null);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
+    final model = AppScope.of(context);
+    final language = model.vault.language;
     String t(String ru, String en) => localized(language, ru, en);
     final user = widget.userUuid;
+    final own = user == model.target?.userUuid;
+    final account = own ? model.currentBillingAccount : null;
     final wei = _amount ?? BigInt.zero;
-    final amount = AppScope.of(context).vault.billingUnit.amount(wei);
+    final amount = model.vault.billingUnit.amount(wei);
+    final ready = wei > BigInt.zero && !_busy;
+    final pending = _confirm;
     return DetailSection(
-      title: t('Бонусы пользователя', 'User bonus'),
+      title: own
+          ? t('Мои бонусы', 'My bonus')
+          : t('Бонусы пользователя', 'User bonus'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
+          if (account != null)
+            BillingLine.amount(
+              t('Бонусный баланс', 'Bonus balance'),
+              account.bonus,
+            ),
           AmountField(
-            t('Разовое начисление', 'One-time credit'),
+            t('Сумма', 'Amount'),
             key: ValueKey(_completed),
             enabled: !_busy,
             onChanged: (amount) => setState(() {
               _amount = amount;
-              _sent = false;
+              _confirm = null;
+              _sent = null;
               _error = null;
             }),
           ),
-          BillingConfirm(
-            label: t('Начислить бонусы', 'Grant bonus'),
-            description: t(
-              'Начислить $amount пользователю $user?',
-              'Grant $amount to $user?',
+          if (pending == null)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                CatalogButton(
+                  label: t('Начислить бонусы', 'Grant bonus'),
+                  hint: 'bonus-grant',
+                  primary: true,
+                  busy: _pending?.isNegative == false,
+                  onPressed: ready
+                      ? () => setState(() => _confirm = wei)
+                      : null,
+                ),
+                CatalogButton(
+                  label: t('Списать бонусы', 'Deduct bonus'),
+                  hint: 'bonus-deduct',
+                  busy: _pending?.isNegative == true,
+                  danger: true,
+                  onPressed: ready
+                      ? () => setState(() => _confirm = -wei)
+                      : null,
+                ),
+              ],
+            )
+          else ...[
+            Text(
+              pending.isNegative
+                  ? t(
+                      'Списать $amount с бонусного баланса пользователя $user?',
+                      'Deduct $amount from the bonus balance of $user?',
+                    )
+                  : t(
+                      'Начислить $amount пользователю $user?',
+                      'Grant $amount to $user?',
+                    ),
             ),
-            busy: _busy,
-            onConfirm: wei <= BigInt.zero || _busy
-                ? null
-                : () => _submit(user, wei),
-          ),
-          if (_sent || _error != null)
+            if (pending.isNegative)
+              Text(
+                t(
+                  'Бонусный баланс может стать отрицательным. Основной баланс и суточный лимит не изменятся.',
+                  'The bonus balance can go below zero. The main balance and daily limit stay unchanged.',
+                ),
+                style: TextStyle(color: WorkspaceStatusTone.warning.color),
+              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                CatalogButton(
+                  label: t('Отмена', 'Cancel'),
+                  onPressed: () => setState(() => _confirm = null),
+                ),
+                CatalogButton(
+                  label: t('Подтвердить', 'Confirm'),
+                  danger: pending.isNegative,
+                  primary: true,
+                  onPressed: () => _submit(pending),
+                ),
+              ],
+            ),
+          ],
+          if (_sent != null || _error != null)
             BillingFeedback(
               failure: _error,
-              success: t('Бонусы начислены', 'Bonus granted'),
+              success: _sent?.isNegative == true
+                  ? t('Бонусы списаны', 'Bonus deducted')
+                  : t('Бонусы начислены', 'Bonus granted'),
             ),
         ],
       ),
@@ -161,31 +231,15 @@ class _OwnerAnnouncementsState extends State<OwnerAnnouncements> {
           BillingField(
             t('Сообщение', 'Message'),
             _message,
+            help: '$count / $_maxLength',
             maxLines: 5,
             enabled: !_busy,
             onChanged: _edited,
             error: error,
           ),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: 12,
-            children: [
-              Text(t('Предпросмотр', 'Preview')),
-              Text(
-                '$count / $_maxLength',
-                style: TextStyle(
-                  color: error == null
-                      ? workspaceSecondary
-                      : WorkspaceStatusTone.error.color,
-                ),
-              ),
-            ],
-          ),
-          WorkspaceSurface(
-            padding: const EdgeInsets.all(12),
-            child: SelectableText(
-              text.isEmpty ? t('Введите сообщение.', 'Enter a message.') : text,
-            ),
+          Text(t('Предпросмотр', 'Preview'), style: workspaceTableTitle),
+          SelectableText(
+            text.isEmpty ? t('Введите сообщение.', 'Enter a message.') : text,
           ),
           BillingConfirm(
             key: ValueKey(text),

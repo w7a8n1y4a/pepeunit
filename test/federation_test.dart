@@ -291,7 +291,7 @@ void main() {
             requests.add(request);
             final body = switch (request.url.path) {
               '/api/v1/instance' => {
-                'version': '1.8.0',
+                'version': '1.8.1',
                 'feature_flags': {'pu_ff_federation_enable': true},
               },
               '/api/v1/notifications' => {

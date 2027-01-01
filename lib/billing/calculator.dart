@@ -191,6 +191,13 @@ class HourlyRates {
   PublishedRate storageCost(BigInt bytes) =>
       PublishedRate.fromRatio(_storagePrice * bytes, _storage);
 
+  double? messageShare(BillingUsage usage) {
+    final messages = _messagePrice * usage.messages * _storage;
+    final total = messages + _storagePrice * usage.bytes * _messages * _hour;
+    if (total == BigInt.zero) return null;
+    return (messages * BigInt.from(1000000) ~/ total).toInt() / 1000000;
+  }
+
   BigInt hourlyCost(BillingUsage usage) {
     // Combine both unrounded charges, then round once. Exact ties round down.
     final factor = _messages * _hour;

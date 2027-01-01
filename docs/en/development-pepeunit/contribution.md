@@ -4,7 +4,7 @@
 
 - See the [repository map](/development-pepeunit/maps) for sources and mirrors.
 - The Client and Server each list development commands in `make help`.
-- The current 1.8.0 API contract is in the [API reference](/development-pepeunit/mechanics/api).
+- The current 1.8.1 API contract is in the [API reference](/development-pepeunit/mechanics/api).
 
 ## Development environment
 

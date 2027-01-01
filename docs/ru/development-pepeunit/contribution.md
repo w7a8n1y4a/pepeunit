@@ -4,7 +4,7 @@
 
 - Основные исходники и зеркала перечислены на [карте репозиториев](/development-pepeunit/maps).
 - В Client и Server команды разработки перечисляет `make help`.
-- Рабочий контракт API 1.8.0 доступен в [справочнике API](/development-pepeunit/mechanics/api).
+- Рабочий контракт API 1.8.1 доступен в [справочнике API](/development-pepeunit/mechanics/api).
 
 ## Рабочее окружение
 

@@ -1,1 +1,1 @@
-Check your available funds and spending. Estimate hourly and daily costs in the [calculator](/user/account#balance).
+Use your [wallet](/user/account#balance) to check balances, link an address, change the daily limit and review transactions.

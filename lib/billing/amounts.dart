@@ -30,6 +30,7 @@ BigInt? parseDecimal(String text, int decimals) {
 }
 
 String formatDecimal(BigInt value, int decimals) {
+  if (value.isNegative) return '-${formatDecimal(-value, decimals)}';
   if (decimals == 0) return '$value';
   final digits = value.toString().padLeft(decimals + 1, '0');
   final stop = digits.length - decimals;
@@ -40,6 +41,9 @@ String formatDecimal(BigInt value, int decimals) {
 String displayAmount(BigInt wei, CurrencyUnit unit) =>
     _displayAmount(wei, 0, unit);
 
+String compactBalance(BigInt wei, CurrencyUnit unit) =>
+    _displayAmount(wei, 0, unit, compact: true);
+
 BigInt _roundToFiveDigits(BigInt value) {
   final shift = value.toString().length - 5;
   if (shift <= 0) return value;
@@ -47,26 +51,39 @@ BigInt _roundToFiveDigits(BigInt value) {
   return (value + (scale >> 1)) ~/ scale * scale;
 }
 
-String _displayAmount(BigInt digits, int places, CurrencyUnit unit) {
-  if (digits == BigInt.zero) return unit.amount(BigInt.zero);
+String _displayAmount(
+  BigInt digits,
+  int places,
+  CurrencyUnit unit, {
+  bool compact = false,
+  bool showUnit = true,
+}) {
+  final suffix = showUnit && !compact ? ' ${unit.symbol}' : '';
+  if (digits == BigInt.zero) return '0$suffix';
   final magnitude = digits.abs();
-  final rounded = _roundToFiveDigits(magnitude);
+  final decimalPlaces = places + unit.decimals;
+  final length = magnitude.toString().length;
+  final whole =
+      length > decimalPlaces &&
+      length <= decimalPlaces + 10 &&
+      magnitude % BigInt.from(10).pow(decimalPlaces) == BigInt.zero;
+  final rounded = whole ? magnitude : _roundToFiveDigits(magnitude);
   final leadingPower = rounded.toString().length - 1;
-  final decimals = unit.decimals;
-  final power = leadingPower - places - decimals;
-  var value = power < -9 || power > 9
+  final power = leadingPower - decimalPlaces;
+  final exponential = power < (compact ? -4 : -9) || power > 9;
+  var value = exponential
       ? '${formatDecimal(rounded, leadingPower)}e$power'
-      : formatDecimal(rounded, places + decimals);
-  // Group large balances only in the compact label. The exact value and
-  // editable fields remain plain decimals that can be copied and parsed.
-  if (power >= 4 && power <= 9) {
+      : formatDecimal(rounded, decimalPlaces);
+  // Use thin spaces in display labels. Editable values stay plain decimals.
+  if (power >= 4 && !exponential) {
     for (var i = power + 1 - 3; i > 0; i -= 3) {
       value = value.replaceRange(i, i, '\u202f');
     }
   }
   final prefix = magnitude == rounded ? '' : '≈ ';
   final sign = digits.isNegative ? '-' : '';
-  return '$prefix$sign$value ${unit.symbol}';
+  if (compact) return '$sign$value';
+  return '$prefix$sign$value$suffix';
 }
 
 BigInt positivePart(BigInt value) => value.isNegative ? BigInt.zero : value;
@@ -127,7 +144,8 @@ class PublishedRate implements Comparable<PublishedRate> {
 
   BigInt get numerator => _digits;
   BigInt get denominator => BigInt.from(10).pow(_places);
-  String display(CurrencyUnit unit) => _displayAmount(_digits, _places, unit);
+  String display(CurrencyUnit unit, {bool showUnit = true}) =>
+      _displayAmount(_digits, _places, unit, showUnit: showUnit);
   String exact(CurrencyUnit unit) =>
       '${formatDecimal(_digits, unit.decimals + _places)} ${unit.symbol}';
   String get eth => formatDecimal(_digits, CurrencyUnit.eth.decimals + _places);

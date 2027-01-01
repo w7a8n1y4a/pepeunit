@@ -55,7 +55,6 @@ class DocSidebar extends StatefulWidget {
 
 class _DocSidebarState extends State<DocSidebar> {
   final _scroll = ScrollController();
-  static const _lineHeight = 1.05;
   var _extent = 0.0;
 
   @override
@@ -92,13 +91,14 @@ class _DocSidebarState extends State<DocSidebar> {
 
   @override
   Widget build(BuildContext context) {
+    // Reserve two whole lines for wrapped titles, including system text zoom.
+    final lineHeight =
+        MediaQuery.textScalerOf(context).scale(docNavigationStyle.fontSize!) *
+        docNavigationStyle.height!;
     final extent = max(
-      widget.wide ? 34.0 : 42.0,
-      MediaQuery.textScalerOf(context).scale(docNavigationFontSize) *
-              _lineHeight *
-              2 +
-          4,
-    ).ceilToDouble();
+      widget.wide ? 40.0 : 42.0,
+      lineHeight.ceilToDouble() * 2,
+    );
     if (extent != _extent) {
       _extent = extent;
       _reveal();
@@ -230,10 +230,7 @@ class _DocRow extends StatelessWidget {
       node.text,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        fontSize: docNavigationFontSize,
-        height: _DocSidebarState._lineHeight,
-      ),
+      style: docNavigationStyle,
     );
 
     return Row(

@@ -1,6 +1,6 @@
 # AGENTS.md — Build a Unit SDK
 
-- Target Pepeunit 1.8.0 over REST and MQTT. Implement contract version V1 (`contract_version: v1` in `unit.yml`).
+- Target Pepeunit 1.8.1 over REST and MQTT. Implement contract version V1 (`contract_version: v1` in `unit.yml`).
 - Expose client start and stop, input handlers by name, and output publication.
 - Notify the app of configuration changes and errors. Use platform adapters for restart, installation, and system metrics.
 
@@ -20,7 +20,7 @@ For links between instances, keep using the Unit's own MQTT broker. The instance
 | Release asset delivery on `Update` | [Installation files](https://git.pepemoss.com/pepe/pepeunit/pepeunit/-/blob/master/docs/en/developer/files/struct-archive-update.md) |
 | Build commands for an ESP32 or ESP8266 test project | [`AGENTS.md` in the `esp_idf_builder` repository](https://git.pepemoss.com/pepe/pepeunit/env/esp_idf_builder/-/blob/master/AGENTS.md) |
 
-- Check REST against `/docs` or `/api/v1/openapi.json` on a Pepeunit 1.8.0 instance.
+- Check REST against `/docs` or `/api/v1/openapi.json` on a Pepeunit 1.8.1 instance.
 - On microcontrollers, implement `dictionary.yml` rules in code if needed. Parse the runtime `.env` and `io_topics.yml`. Document tighter platform limits.
 
 ## REST and storage

@@ -132,7 +132,7 @@
     "collapsed": true,
     "items": [
       { "text": "Карта репозиториев", "link": "/development-pepeunit/maps" },
-      { "text": "REST API 1.8.0", "link": "/development-pepeunit/mechanics/api" },
+      { "text": "REST API 1.8.1", "link": "/development-pepeunit/mechanics/api" },
       {
         "text": "Механики",
         "collapsed": true,

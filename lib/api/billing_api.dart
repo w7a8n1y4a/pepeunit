@@ -15,6 +15,8 @@ BillingAccount _account(Map<String, Object?> row) => BillingAccount(
   limit: _integer(row['billing_daily_limit_wei']),
   spent: _integer(row['spent_today_wei']),
   dailyBonus: _integer(row['daily_bonus_wei']),
+  baseMessagePrice: PublishedRate.parse(row['base_message_price_wei']),
+  baseStoragePrice: PublishedRate.parse(row['base_storage_price_wei']),
 );
 
 mixin _BillingApi on _ApiTransport {
@@ -81,15 +83,7 @@ mixin _BillingApi on _ApiTransport {
       token: token,
       query: {'offset': offset, 'limit': limit},
     ),
-    (row) => BillingDebit(
-      hour: _utc(row['hour_utc']),
-      messages: _integer(row['weighted_messages']),
-      bytes: _integer(row['stored_bytes']),
-      calculated: _integer(row['calculated_wei']),
-      limit: _integer(row['effective_daily_limit_wei']),
-      bonus: _integer(row['bonus_debit_wei']),
-      main: _integer(row['main_debit_wei']),
-    ),
+    _readDebit,
   );
 
   Future<List<BillingDeposit>> billingDeposits(
@@ -103,17 +97,60 @@ mixin _BillingApi on _ApiTransport {
       token: token,
       query: {'offset': offset, 'limit': limit},
     ),
-    (row) => BillingDeposit(
-      confirmed: _utc(row['confirmed_at']),
-      hash: row['tx_hash'] as String,
-      chain: '${row['chain_id']}',
-      block: '${row['block_number']}',
-      blockHash: row['block_hash'] as String,
-      sender: row['from_address'] as String,
-      recipient: row['to_address'] as String,
-      amount: _integer(row['amount_wei']),
-    ),
+    _readDeposit,
   );
+
+  Future<TransactionPage> billingHistory(
+    String token,
+    TransactionQuery query,
+  ) async {
+    final page = _object(
+      await _send(
+        'GET',
+        '/billing/history',
+        token: token,
+        query: {
+          'kind': query.kind.name,
+          'instance': query.instance,
+          'sort': query.order.sort,
+          'order': query.order.direction,
+          if (query.search.trim().isNotEmpty)
+            'search_string': query.search.trim(),
+          'group_by': query.groupBy.name,
+          'group': query.group,
+          'offset': query.offset,
+          'limit': query.limit,
+        },
+      ),
+    );
+    final rows = <BillingOperation>[];
+    for (final item in page['items'] as List) {
+      final row = (item as Map).cast<String, Object?>();
+      final group = row['group_key'] as String?;
+      final amount = _integer(row['amount_wei']);
+      if (query.kind == TransactionKind.hours && amount == BigInt.zero) {
+        continue;
+      }
+      rows.add(
+        BillingOperation(
+          time: _utc(row['occurred_at']),
+          amount: amount,
+          group: group,
+          count: row['operation_count'] as int? ?? 1,
+          user: row['user_uuid'] as String?,
+          login: row['login'] as String?,
+          keyHash: row['hash_public_key'] as String?,
+          deposit: group == null && query.kind == TransactionKind.deposits
+              ? _readDeposit(row)
+              : null,
+          debit: group == null && query.kind == TransactionKind.hours
+              ? _readDebit(row)
+              : null,
+        ),
+      );
+    }
+    return (count: page['total_count'] as int, rows: rows);
+  }
 
   Future<void> grantBonus(String token, String userUuid, BigInt amount) async {
     await _send(
@@ -228,3 +265,24 @@ mixin _BillingApi on _ApiTransport {
     );
   }
 }
+
+BillingDebit _readDebit(Map<String, Object?> row) => BillingDebit(
+  hour: _utc(row['occurred_at'] ?? row['hour_utc']),
+  messages: _integer(row['weighted_messages']),
+  bytes: _integer(row['stored_bytes']),
+  calculated: _integer(row['calculated_wei']),
+  limit: _integer(row['effective_daily_limit_wei']),
+  bonus: _integer(row['bonus_debit_wei']),
+  main: _integer(row['main_debit_wei']),
+);
+
+BillingDeposit _readDeposit(Map<String, Object?> row) => BillingDeposit(
+  confirmed: _utc(row['occurred_at'] ?? row['confirmed_at']),
+  hash: row['tx_hash'] as String,
+  chain: '${row['chain_id']}',
+  block: '${row['block_number']}',
+  blockHash: row['block_hash'] as String,
+  sender: row['from_address'] as String,
+  recipient: row['to_address'] as String,
+  amount: _integer(row['amount_wei']),
+);

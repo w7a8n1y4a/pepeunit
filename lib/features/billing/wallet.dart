@@ -6,13 +6,13 @@ import '../../app_scope.dart';
 import '../../billing/account.dart';
 import '../../billing/amounts.dart';
 import '../../locale/failure.dart';
-import '../../locale/languages.dart';
 import '../../locale/fonts.dart';
-import '../workspace/workspace_page.dart';
-import 'metrics.dart';
+import '../../locale/languages.dart';
+import '../account/identifier_card.dart';
 import '../secret_visibility.dart';
 import '../workspace/catalog_page.dart';
 import '../workspace/detail_layout.dart';
+import '../workspace/workspace_page.dart';
 import 'controls.dart';
 import 'wallet_guide.dart';
 
@@ -24,28 +24,42 @@ class WalletPanel extends StatefulWidget {
   State<WalletPanel> createState() => _WalletPanelState();
 }
 
+enum _WalletAction { deposit, edit }
+
 class _WalletPanelState extends State<WalletPanel> {
   final _address = TextEditingController();
   final _signature = TextEditingController();
   WalletChallenge? _challenge;
   WalletBinding? _binding;
   String? get _current => _binding?.address ?? widget.account.address;
-  bool _editing = false;
-  bool _deposit = false;
+  _WalletAction? _action;
 
-  void _edit(bool value) {
-    setState(() {
-      _editing = value;
-      _deposit = false;
-      _address.clear();
-      _signature.clear();
-      _challenge = null;
-      _error = null;
-    });
+  void _resetForm(bool editing) {
+    _action = editing ? _WalletAction.edit : null;
+    _address.clear();
+    _signature.clear();
+    _challenge = null;
+    _error = null;
   }
 
   String? _error;
   bool _busy = false;
+
+  @override
+  void didUpdateWidget(WalletPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final changed =
+        oldWidget.account.enabled != widget.account.enabled ||
+        oldWidget.account.address != widget.account.address ||
+        oldWidget.account.boundAt != widget.account.boundAt;
+    if (!changed) return;
+    if (!widget.account.enabled ||
+        _binding?.address != widget.account.address ||
+        _binding?.boundAt != widget.account.boundAt) {
+      _binding = null;
+    }
+    _resetForm(false);
+  }
 
   @override
   void dispose() {
@@ -57,6 +71,19 @@ class _WalletPanelState extends State<WalletPanel> {
   Future<void> _submit({required bool bind}) async {
     if (_busy) return;
     final model = AppScope.of(context);
+    final target = model.target;
+    final user = target?.userUuid;
+    final token = target?.token;
+    final previous = _current;
+    bool active() =>
+        mounted &&
+        model.billingEnabled &&
+        widget.account.enabled &&
+        _action == _WalletAction.edit &&
+        identical(model.target, target) &&
+        target?.userUuid == user &&
+        target?.token == token &&
+        previous == _current;
     final address = _address.text.trim();
     final signature = _signature.text.trim();
     setState(() {
@@ -67,18 +94,20 @@ class _WalletPanelState extends State<WalletPanel> {
     try {
       if (bind) {
         final binding = await model.bindWallet(address, signature);
-        if (!mounted) return;
-        _binding = binding;
-        _edit(false);
+        if (!active()) return;
+        setState(() {
+          _binding = binding;
+          _resetForm(false);
+        });
       } else {
         final challenge = await model.walletChallenge(
           address,
           previous: _current,
         );
-        if (mounted) setState(() => _challenge = challenge);
+        if (active()) setState(() => _challenge = challenge);
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!active()) return;
       final code = error is ApiException ? backendErrorCode(error.body) : null;
       setState(() {
         _challenge = null;
@@ -101,285 +130,270 @@ class _WalletPanelState extends State<WalletPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
+    final model = AppScope.of(context);
+    final language = model.vault.language;
     String t(String ru, String en) => localized(language, ru, en);
     final account = widget.account;
+    final enabled = widget.enabled && account.enabled && model.billingEnabled;
     final address = _address.text.trim();
     final signature = _signature.text.trim();
     final wallet = _current;
     final date = _binding?.boundAt ?? account.boundAt;
     final same =
         address.isNotEmpty && address.toLowerCase() == wallet?.toLowerCase();
-    final editing = widget.enabled && _editing;
-    return DetailSection(
-      title: t('Кошелёк Ethereum', 'Ethereum wallet'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          if (wallet != null)
-            WalletAddress(
-              address: wallet,
-              label: t('Ваш адрес', 'Your address'),
-            )
-          else
-            Text(
-              t(
-                'Кошелёк для пополнения ещё не привязан.',
-                'No deposit wallet linked yet.',
-              ),
-            ),
-          if (date != null && !editing)
-            Text(
-              t('Привязан ${billingDate(date)}', 'Linked ${billingDate(date)}'),
-              style: const TextStyle(color: workspaceSecondary),
-            ),
-          if (_binding != null && !editing)
-            BillingFeedback(
-              success: t('Адрес подтверждён', 'Address verified'),
-            ),
-          if (widget.enabled)
-            Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              children: [
-                if (wallet != null &&
-                    account.instanceAddress != null &&
-                    !editing)
-                  CatalogButton(
-                    label: t('Пополнить', 'Deposit'),
-                    icon: Icons.add,
-                    primary: true,
-                    hint: 'wallet-deposit',
-                    selected: _deposit,
-                    onPressed: () => setState(() => _deposit = !_deposit),
-                  ),
-                CatalogButton(
-                  label: editing
-                      ? t('Отмена', 'Cancel')
-                      : wallet == null
-                      ? t('Привязать кошелёк', 'Link wallet')
-                      : t('Сменить кошелёк', 'Change wallet'),
-                  icon: editing
-                      ? Icons.close
-                      : Icons.account_balance_wallet_outlined,
-                  hint: 'wallet-change',
-                  primary: wallet == null && !editing,
-                  onPressed: _busy ? null : () => _edit(!editing),
-                ),
-              ],
-            ),
-          if (widget.enabled && !editing)
-            const WalletGuideLink(WalletGuide.create),
-          if (widget.enabled &&
-              _deposit &&
-              wallet != null &&
-              account.instanceAddress != null) ...[
-            const Divider(height: 1, color: workspaceBorder),
-            Text(
-              t(
-                'Отправляйте только ETH в сети Ethereum Mainnet с привязанного кошелька на адрес инстанса. Переводы в USDT не зачисляются.',
-                'Send only ETH on Ethereum Mainnet from the linked wallet to the instance address. USDT transfers are not credited.',
-              ),
-            ),
-            WalletAddress(
-              address: account.instanceAddress!,
-              label: t(
-                'Адрес инстанса для пополнения',
-                'Instance deposit address',
-              ),
-              recipient: true,
-            ),
-          ],
-          if (editing) ...[
-            const Divider(height: 1, color: workspaceBorder),
-            Text(
-              wallet == null
-                  ? t(
-                      'Подтвердите адрес до первого перевода. Никому не передавайте приватный ключ.',
-                      'Verify the address before your first transfer. Never share your private key.',
-                    )
-                  : t(
-                      'Подпишите сообщение новым кошельком. Баланс и история сохранятся. После смены пополняйте только с нового адреса.',
-                      'Sign the message with the new wallet. Your balance and history will stay with your account. Use only the new address for future deposits.',
-                    ),
-            ),
-            BillingField(
-              wallet == null
-                  ? t('Ваш адрес Ethereum', 'Your Ethereum address')
-                  : t('Новый адрес Ethereum', 'New Ethereum address'),
-              _address,
-              enabled: !_busy,
-              hint: '0x…',
-              error: same
-                  ? t(
-                      'Этот адрес уже привязан',
-                      'Already linked to this address',
-                    )
-                  : address.isNotEmpty && !validEthAddress(address)
-                  ? t('Нужен адрес Ethereum', 'Enter an Ethereum address')
-                  : null,
-              onChanged: (_) => setState(() {
-                _challenge = null;
-                _signature.clear();
-                _error = null;
-              }),
-            ),
-            if (_challenge == null) const WalletGuideLink(WalletGuide.create),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: CatalogButton(
-                busy: _busy && _challenge == null,
-                label: t(
-                  'Запросить текст для подписи',
-                  'Request message to sign',
-                ),
-                onPressed: _busy || same || !validEthAddress(address)
-                    ? null
-                    : () => _submit(bind: false),
-              ),
-            ),
-            if (_challenge case final challenge?) ...[
-              Text(
-                t(
-                  'Подпишите текст без изменений в своём кошельке через personal_sign до ${billingDate(challenge.expiresAt)}.',
-                  'Sign the exact message using personal_sign in your wallet before ${billingDate(challenge.expiresAt)}.',
-                ),
-              ),
-              SelectableText(challenge.message),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: CatalogButton(
-                  label: t('Скопировать текст', 'Copy message'),
-                  icon: Icons.copy_outlined,
-                  onPressed: () =>
-                      Clipboard.setData(ClipboardData(text: challenge.message)),
-                ),
-              ),
-              const WalletGuideLink(WalletGuide.sign),
-              SecretVisibility(
-                builder: (hidden, toggle) => BillingField(
-                  t('Подпись кошелька', 'Wallet signature'),
-                  _signature,
-                  enabled: !_busy,
-                  hint: '0x…',
-                  secret: hidden,
-                  suffix: toggle,
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-              BillingConfirm(
-                label: wallet == null
-                    ? t('Привязать кошелёк', 'Link wallet')
-                    : t('Сменить кошелёк', 'Change wallet'),
-                description: wallet == null
-                    ? t(
-                        'Привязать адрес $address к этому аккаунту?',
-                        'Link $address to this account?',
-                      )
-                    : t(
-                        'Заменить $wallet на $address? Старый адрес перестанет действовать для этого аккаунта.',
-                        'Replace $wallet with $address? The old address will stop working for this account.',
-                      ),
-                busy: _busy,
-                onConfirm:
-                    _busy ||
-                        !RegExp(r'^0x[0-9a-fA-F]{130}$').hasMatch(signature)
-                    ? null
-                    : () => _submit(bind: true),
-              ),
-            ],
-            if (_error != null) BillingFeedback(failure: _error),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class WalletAddress extends StatelessWidget {
-  const WalletAddress({
-    required this.address,
-    required this.label,
-    this.recipient = false,
-    super.key,
-  });
-
-  final String address;
-  final String label;
-  final bool recipient;
-
-  @override
-  Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    String t(String ru, String en) => localized(language, ru, en);
-    final color = recipient ? availableColor : mainBalanceColor;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        color: color.withValues(alpha: .08),
-        border: Border.all(color: color.withValues(alpha: .32)),
-      ),
-      child: Row(
-        spacing: 8,
-        children: [
-          Expanded(
+    final editing = enabled && _action == _WalletAction.edit;
+    final recipient = wallet == null ? null : account.instanceAddress;
+    final deposit = _action == _WalletAction.deposit && recipient != null;
+    final challenge = _challenge;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        _CurrentAddress(wallet, date),
+        if (enabled && !editing)
+          WorkspaceSurface(
+            key: const ValueKey('wallet-management'),
+            padding: const EdgeInsets.all(12),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 6,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
               children: [
-                Row(
-                  spacing: 6,
+                if (_binding != null)
+                  BillingFeedback(
+                    success: t('Адрес подтверждён', 'Address verified'),
+                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    Icon(
-                      recipient
-                          ? Icons.south_west
-                          : Icons.account_balance_wallet_outlined,
-                      color: color,
-                      size: 18,
-                    ),
-                    Expanded(
-                      child: Text(label, style: TextStyle(color: color)),
+                    if (recipient != null)
+                      Semantics(
+                        expanded: deposit,
+                        child: CatalogButton(
+                          label: t('Пополнить', 'Deposit'),
+                          icon: deposit ? Icons.expand_less : Icons.add,
+                          primary: true,
+                          hint: 'wallet-deposit',
+                          selected: deposit,
+                          onPressed: () => setState(() {
+                            _action = deposit ? null : _WalletAction.deposit;
+                          }),
+                        ),
+                      ),
+                    CatalogButton(
+                      label: wallet == null
+                          ? t('Привязать кошелёк', 'Link wallet')
+                          : t('Сменить кошелёк', 'Change wallet'),
+                      icon: wallet == null ? Icons.add_link : null,
+                      hint: 'wallet-change',
+                      primary: wallet == null,
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() => _resetForm(true)),
                     ),
                   ],
                 ),
+                if (deposit) ...[
+                  WorkspaceStatusText(
+                    label: t(
+                      'Только ETH в Ethereum Mainnet с привязанного адреса. USDT не зачисляется.',
+                      'Send only ETH on Ethereum Mainnet from your linked address. USDT is not credited.',
+                    ),
+                    tone: WorkspaceStatusTone.warning,
+                  ),
+                  IdentifierCard(
+                    value: recipient,
+                    kind: IdentifierKind.recipient,
+                    label: t(
+                      'Адрес инстанса для пополнения',
+                      'Instance deposit address',
+                    ),
+                  ),
+                  const WalletGuideLink(WalletGuide.deposit),
+                ],
+              ],
+            ),
+          ),
+        if (editing)
+          DetailSection(
+            key: const ValueKey('wallet-management'),
+            title: t('Подтверждение адреса', 'Verify address'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                WorkspaceStatusText(
+                  label: t(
+                    'Никому не передавайте приватный ключ.',
+                    'Never share your private key.',
+                  ),
+                  tone: WorkspaceStatusTone.warning,
+                ),
+                Text(
+                  wallet == null
+                      ? t(
+                          'Подтвердите адрес до первого перевода.',
+                          'Verify the address before sending ETH.',
+                        )
+                      : t(
+                          'Баланс и история сохранятся. После смены пополняйте только с нового адреса.',
+                          'Your balance and history stay with you. After switching, send deposits only from the new address.',
+                        ),
+                ),
+                BillingField(
+                  wallet == null
+                      ? t('Ваш адрес Ethereum', 'Your Ethereum address')
+                      : t('Новый адрес Ethereum', 'New Ethereum address'),
+                  _address,
+                  enabled: !_busy,
+                  hint: '0x…',
+                  error: same
+                      ? t(
+                          'Этот адрес уже привязан',
+                          'Already linked to this address',
+                        )
+                      : address.isNotEmpty && !validEthAddress(address)
+                      ? t('Нужен адрес Ethereum', 'Enter an Ethereum address')
+                      : null,
+                  onChanged: (_) => setState(() {
+                    _challenge = null;
+                    _signature.clear();
+                    _error = null;
+                  }),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    CatalogButton(
+                      busy: _busy && challenge == null,
+                      label: challenge == null
+                          ? t(
+                              'Запросить текст для подписи',
+                              'Request message to sign',
+                            )
+                          : t('Обновить текст', 'Renew message'),
+                      icon: challenge == null ? null : Icons.refresh,
+                      primary: challenge == null,
+                      onPressed: _busy || same || !validEthAddress(address)
+                          ? null
+                          : () => _submit(bind: false),
+                    ),
+                    CatalogButton(
+                      label: t('Отмена', 'Cancel'),
+                      icon: Icons.close,
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() => _resetForm(false)),
+                    ),
+                  ],
+                ),
+                if (challenge == null)
+                  const WalletGuideLink(WalletGuide.create),
+                if (_error != null) BillingFeedback(failure: _error),
+              ],
+            ),
+          ),
+        if (editing && challenge != null)
+          DetailSection(
+            title: t('Подпись сообщения', 'Sign the message'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                Text(
+                  t(
+                    'Подпишите текст без изменений в указанном кошельке через personal_sign до ${billingDate(challenge.expiresAt)}.',
+                    'Sign this exact message in the specified wallet with personal_sign before ${billingDate(challenge.expiresAt)}.',
+                  ),
+                ),
                 SelectableText(
-                  address,
+                  challenge.message,
                   textScaler: codeTextScalerOf(context),
                   style: TextStyle(
                     fontFamily: codeFontOf(context),
                     fontSize: 13,
                   ),
                 ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: CatalogButton(
+                    label: t('Скопировать текст', 'Copy message'),
+                    icon: Icons.copy_outlined,
+                    onPressed: () => Clipboard.setData(
+                      ClipboardData(text: challenge.message),
+                    ),
+                  ),
+                ),
+                const WalletGuideLink(WalletGuide.sign),
+                SecretVisibility(
+                  builder: (hidden, toggle) => BillingField(
+                    t('Подпись кошелька', 'Wallet signature'),
+                    _signature,
+                    enabled: !_busy,
+                    hint: '0x…',
+                    secret: hidden,
+                    suffix: toggle,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                BillingConfirm(
+                  label: wallet == null
+                      ? t('Привязать кошелёк', 'Link wallet')
+                      : t('Сменить кошелёк', 'Change wallet'),
+                  description: wallet == null
+                      ? t(
+                          'Привязать адрес $address к этому аккаунту?',
+                          'Link $address to this account?',
+                        )
+                      : t(
+                          'Заменить $wallet на $address? Старый адрес перестанет действовать для этого аккаунта.',
+                          'Replace $wallet with $address? The old address will stop working for this account.',
+                        ),
+                  busy: _busy,
+                  onConfirm:
+                      _busy ||
+                          !RegExp(r'^0x[0-9a-fA-F]{130}$').hasMatch(signature)
+                      ? null
+                      : () => _submit(bind: true),
+                ),
               ],
             ),
           ),
-          CatalogButton(
-            label: recipient
-                ? t('Скопировать адрес инстанса', 'Copy instance address')
-                : t('Скопировать адрес кошелька', 'Copy wallet address'),
-            icon: Icons.copy_outlined,
-            iconOnly: true,
-            onPressed: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              String result;
-              try {
-                await Clipboard.setData(ClipboardData(text: address));
-                result = t('Адрес скопирован', 'Address copied');
-              } on PlatformException {
-                result = t(
-                  'Не удалось скопировать адрес',
-                  'Could not copy address',
-                );
-              }
-              if (context.mounted) {
-                messenger
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(SnackBar(content: Text(result)));
-              }
-            },
-          ),
+      ],
+    );
+  }
+}
+
+class _CurrentAddress extends StatelessWidget {
+  const _CurrentAddress(this.address, this.boundAt);
+
+  final String? address;
+  final DateTime? boundAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final language = AppScope.of(context).vault.language;
+    String t(String ru, String en) => localized(language, ru, en);
+    return WorkspaceSurface(
+      key: const ValueKey('wallet-current-address'),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          if (address case final value?) ...[
+            IdentifierCard(
+              value: value,
+              kind: IdentifierKind.wallet,
+              label: t('Текущий адрес Ethereum', 'Current Ethereum address'),
+            ),
+            if (boundAt case final date?)
+              BillingLine(t('Привязан', 'Linked'), billingDate(date)),
+          ] else
+            Text(
+              t('Кошелёк Ethereum не привязан.', 'No Ethereum wallet linked.'),
+            ),
         ],
       ),
     );

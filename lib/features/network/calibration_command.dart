@@ -11,14 +11,15 @@ import '../../locale/languages.dart';
 import '../billing/controls.dart';
 import '../billing/metrics.dart';
 import '../workspace/catalog_page.dart';
-import '../workspace/detail_layout.dart';
+import '../workspace/statistics_strip.dart';
 import '../workspace/workspace_page.dart';
 import '../workspace/workspace_select.dart';
-import 'calibration_group.dart';
 import 'calibration_steps.dart';
 
 class CalibrationCommand extends StatefulWidget {
-  const CalibrationCommand({super.key});
+  const CalibrationCommand({this.refreshRevision = 0, super.key});
+
+  final int refreshRevision;
 
   @override
   State<CalibrationCommand> createState() => _CalibrationCommandState();
@@ -28,6 +29,7 @@ class _CalibrationCommandState extends State<CalibrationCommand> {
   Timer? _timer;
   CalibrationReport? _report;
   String? _selected;
+  bool _expanded = false;
   bool _busy = false;
   bool _running = false;
   String? _failure;
@@ -38,6 +40,12 @@ class _CalibrationCommandState extends State<CalibrationCommand> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _request();
     });
+  }
+
+  @override
+  void didUpdateWidget(CalibrationCommand oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshRevision != oldWidget.refreshRevision) _request();
   }
 
   @override
@@ -57,6 +65,7 @@ class _CalibrationCommandState extends State<CalibrationCommand> {
         start && !target.ownsInstance) {
       return;
     }
+    final revision = widget.refreshRevision;
     final session = (target.url, target.userUuid, target.role);
     bool active() =>
         mounted &&
@@ -75,20 +84,19 @@ class _CalibrationCommandState extends State<CalibrationCommand> {
         if (!active()) return;
         setState(() {
           _running = true;
+          _expanded = false;
           _selected = null;
         });
       }
       final report = await model.calibrationReport();
-      if (!active()) return;
+      if (!active() || revision != widget.refreshRevision) return;
       setState(() {
         _report = report;
         _running = report.running;
         if (!report.runs.any((run) => run.id == _selected)) _selected = null;
       });
       final settings = model.targetSettings;
-      if (_running) {
-        _timer = Timer(const Duration(seconds: 3), _request);
-      } else if (target.ownsInstance && settings != null) {
+      if (!_running && target.ownsInstance && settings != null) {
         if (settings['pu_billing_calibrated_ops_per_second'] != report.ops ||
             DateTime.tryParse('${settings[calibratedAt]}')?.toUtc() !=
                 report.calibratedAt) {
@@ -107,7 +115,15 @@ class _CalibrationCommandState extends State<CalibrationCommand> {
         setState(() => _failure = '$failure');
       }
     } finally {
-      if (active()) setState(() => _busy = false);
+      if (active()) {
+        setState(() => _busy = false);
+        if (revision != widget.refreshRevision) {
+          // A manual refresh during a poll needs just one fresh report.
+          _request();
+        } else if (_running) {
+          _timer = Timer(const Duration(seconds: 3), _request);
+        }
+      }
     }
   }
 
@@ -122,260 +138,109 @@ class _CalibrationCommandState extends State<CalibrationCommand> {
     final selected =
         runs.where((run) => run.id == _selected).firstOrNull ??
         runs.firstOrNull;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
-      children: [
-        DetailSection(
-          title: t('Калибровка производительности', 'Performance calibration'),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
-            children: [
-              if (report != null) ...[
-                BillingGrid(
-                  minWidth: 235,
-                  children: [
-                    BillingMetric(
-                      label: t(
-                        'Действующее Q · операций UnitIO/с',
-                        'Current Q · UnitIO operations/s',
-                      ),
-                      icon: Icons.speed_outlined,
-                      color: bonusColor,
-                      value: report.ops?.toString() ?? '—',
-                    ),
-                    BillingMetric(
-                      label: t(
-                        'Последний успешный замер',
-                        'Last successful run',
-                      ),
-                      icon: Icons.history,
-                      color: mainBalanceColor,
-                      value: report.calibratedAt == null
-                          ? '—'
-                          : billingDate(report.calibratedAt!),
-                    ),
-                  ],
-                ),
-                Text(
-                  t(
-                    'Калибровка определяет максимальную устойчивую нагрузку при сохранённых лимитах. Каждое сообщение даёт две операции UnitIO на входе и выходе.',
-                    'Calibration finds the highest stable rate under the saved limits. Each message counts as two UnitIO operations, one input and one output.',
-                  ),
-                  style: const TextStyle(color: workspaceSecondary),
-                ),
-              ],
-              if (_failure != null)
-                BillingFeedback(failure: _failure)
-              else if (_running)
-                WorkspaceStatusText(
-                  live: true,
-                  label: t(
-                    'Идёт калибровка. Работа аппаратов приостановлена.',
-                    'Calibration in progress. Units are paused.',
-                  ),
-                  tone: WorkspaceStatusTone.pending,
-                )
-              else if (report != null && runs.isEmpty)
-                Text(
-                  report.ops == null
-                      ? t('Замеров пока нет.', 'No tests yet.')
-                      : t(
-                          'Для этого Q этапы не записывались. Подробности появятся после нового замера.',
-                          'No stages were recorded for this Q. Run another test to get details.',
-                        ),
-                ),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: [
-                  if (owner)
-                    BillingConfirm(
-                      label: t('Запустить калибровку', 'Start calibration'),
-                      icon: Icons.play_arrow_outlined,
-                      description: t(
-                        'Все аппараты будут приостановлены на время теста.\nЕсли Q снизится, все пользователи перейдут на оплату только бонусами.\nЗапустить калибровку?',
-                        'All user units will pause during the test.\nIf Q drops, all users switch to bonus-only spending.\nStart calibration?',
-                      ),
-                      danger: true,
-                      onConfirm:
-                          report == null ||
-                              _running ||
-                              _busy ||
-                              _failure != null
-                          ? null
-                          : () => _request(start: true),
-                    ),
-                  CatalogButton(
-                    label: t('Обновить данные', 'Refresh data'),
-                    icon: Icons.refresh,
-                    busy: _busy && !_running,
-                    onPressed: _busy ? null : _request,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        if (selected != null)
-          DetailSection(
-            title: t('Отчёт о нагрузке', 'Load report'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
-              children: [
-                if (runs.length > 1)
-                  WorkspaceSelect<String>(
-                    key: const ValueKey('calibration-history'),
-                    label: t('История замеров', 'Test history'),
-                    value: selected.id,
-                    options: [
-                      for (final run in runs)
-                        WorkspaceSelectOption(run.id, run.label(language)),
-                    ],
-                    onChanged: (id) => setState(
-                      () => _selected = id == runs.first.id ? null : id,
-                    ),
-                  )
-                else
-                  Text(selected.label(language), style: workspaceTableTitle),
-                _Result(run: selected),
-              ],
-            ),
-          ),
-        if (selected != null && selected.steps.isNotEmpty)
-          DetailSection(
-            title: t('Этапы калибровки', 'Calibration stages'),
-            child: CalibrationSteps(key: ValueKey(selected.id), run: selected),
-          ),
-      ],
-    );
-  }
-}
-
-class _Result extends StatelessWidget {
-  const _Result({required this.run});
-  final CalibrationRun run;
-
-  @override
-  Widget build(BuildContext context) {
-    final language = AppScope.of(context).vault.language;
-    String t(String ru, String en) => localized(language, ru, en);
-    final failed = run.status == 'Error';
-    final limit = run.limitingStep;
-    final ops = run.status == 'Success' ? run.ops : null;
-    final confirmed = run.confirmedIndex;
-    final reasons = run.explanationLines(language);
-    final running = run.status == 'Running';
-    final accent = failed
-        ? WorkspaceStatusTone.error.color
-        : limit != null || running
-        ? spendingColor
-        : availableColor;
+    final live = runs.where((run) => run.status == 'Running').firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        Wrap(
-          spacing: 16,
-          runSpacing: 6,
-          children: [
-            Text(
+        if (report != null)
+          WorkspaceStatisticsStrip(
+            id: 'calibration-current',
+            tiles: [
+              StatisticsTile(
+                id: 'throughput',
+                label: t('Q · операций UnitIO/с', 'Q · UnitIO operations/s'),
+                color: bonusColor,
+                value: report.ops?.toString() ?? '—',
+              ),
+              StatisticsTile(
+                id: 'date',
+                label: t('Последний успешный замер', 'Last successful run'),
+                color: mainBalanceColor,
+                value: report.calibratedAt == null
+                    ? '—'
+                    : billingDate(report.calibratedAt!),
+              ),
+            ],
+          ),
+        if (_busy && report == null) const LinearProgressIndicator(),
+        if (_failure != null) BillingFeedback(failure: _failure),
+        if (_running)
+          WorkspaceStatusText(
+            live: true,
+            label: [
               t(
-                'Маршрутов UnitIO · ${run.routeCount}',
-                'UnitIO routes · ${run.routeCount}',
+                'Идёт калибровка. Работа аппаратов приостановлена.',
+                'Calibration in progress. Units are paused.',
               ),
-              style: const TextStyle(color: workspaceSecondary),
+              if (live != null) live.explanation(language),
+            ].join(' '),
+            tone: WorkspaceStatusTone.pending,
+          )
+        else if (report != null && runs.isEmpty)
+          Text(
+            report.ops == null
+                ? t('Замеров пока нет.', 'No tests yet.')
+                : t(
+                    'Для этого Q нет данных по этапам.',
+                    'No stages were recorded for this Q.',
+                  ),
+            style: const TextStyle(color: workspaceSecondary),
+          ),
+        if (selected != null && selected.status == 'Error')
+          WorkspaceStatusText(
+            label: t(
+              'Ошибка замера. Значение Q не изменено.',
+              'Test failed. Q was not changed.',
             ),
-            if (run.routeCount > 1)
-              Text(
-                t('Нагрузка указана суммарно', 'Rates cover all routes'),
-                style: const TextStyle(color: workspaceSecondary),
-              ),
-            if (run.finished case final finished?)
-              Text(
-                t(
-                  'Длительность · ${finished.difference(run.started).inSeconds} с',
-                  'Duration · ${finished.difference(run.started).inSeconds} s',
-                ),
-                style: const TextStyle(color: workspaceSecondary),
-              ),
-          ],
-        ),
-        BillingGrid(
-          minWidth: 290,
+            tone: WorkspaceStatusTone.error,
+          ),
+        if (selected != null && selected.status == 'Error' && !_expanded)
+          Text(selected.explanationLines(language).first),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            if (ops != null)
-              CalibrationGroup(
-                title: t('Подтверждённая нагрузка', 'Confirmed throughput'),
-                icon: Icons.check_circle_outline,
-                color: availableColor,
-                children: [
-                  Text(
-                    t(
-                      'Устойчиво · ${ops ~/ 2} сообщений/с × 2 (вход и выход) = $ops операций/с',
-                      'Stable · ${ops ~/ 2} messages/s × 2 (input and output) = $ops operations/s',
-                    ),
+            if (selected != null && runs.length > 1)
+              SizedBox(
+                width: 360 * workspaceLabelScale(context),
+                child: WorkspaceSelect<String>(
+                  key: const ValueKey('calibration-history'),
+                  label: t('История замеров', 'Test history'),
+                  value: selected.id,
+                  options: [
+                    for (final run in runs)
+                      WorkspaceSelectOption(run.id, run.label(language)),
+                  ],
+                  onChanged: (id) => setState(
+                    () => _selected = id == runs.first.id ? null : id,
                   ),
-                  if (confirmed >= 0)
-                    if (run.steps[confirmed].brokerRate(language)
-                        case final rate?)
-                      Text(
-                        rate,
-                        style: const TextStyle(color: workspaceSecondary),
-                      ),
-                ],
-              ),
-            CalibrationGroup(
-              title: limit != null
-                  ? failed
-                        ? t('Последний непройденный этап', 'Last failed stage')
-                        : t(
-                            'Ближайший непройденный этап',
-                            'Lowest failed rate above Q',
-                          )
-                  : running
-                  ? t('Ход замера', 'Test progress')
-                  : t('Причина остановки', 'Stop reason'),
-              color: accent,
-              icon: running
-                  ? Icons.timelapse
-                  : failed || limit != null
-                  ? Icons.warning_amber_outlined
-                  : Icons.flag_outlined,
-              children: [
-                if (failed)
-                  Text(
-                    t(
-                      'Ошибка замера. Значение Q не изменено.',
-                      'Test failed. Q was not changed.',
-                    ),
-                  ),
-                if (limit != null)
-                  Text(
-                    t(
-                      'Цель · ${limit.rate} сообщений/с (${limit.targetOps} операций/с)',
-                      'Target · ${limit.rate} messages/s (${limit.targetOps} operations/s)',
-                    ),
-                  ),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(reasons.first, style: TextStyle(color: accent)),
                 ),
-                for (final reason in reasons.skip(1))
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 8,
-                    children: [
-                      Text('•', style: TextStyle(color: accent)),
-                      Expanded(child: Text(reason)),
-                    ],
-                  ),
-              ],
-            ),
+              ),
+            if (selected != null)
+              CatalogButton(
+                key: const ValueKey('calibration-stages'),
+                label: t('Отчёт', 'Report'),
+                icon: _expanded ? Icons.expand_less : Icons.expand_more,
+                selected: _expanded,
+                onPressed: () => setState(() => _expanded = !_expanded),
+              ),
+            if (owner && !_running)
+              BillingConfirm(
+                label: t('Запустить калибровку', 'Start calibration'),
+                description: t(
+                  'Все аппараты будут приостановлены на время теста. Если Q снизится, все пользователи перейдут на оплату только бонусами. Запустить калибровку?',
+                  'All user units will pause during the test. If Q drops, all users switch to bonus-only spending. Start calibration?',
+                ),
+                danger: true,
+                onConfirm: report == null || _busy || _failure != null
+                    ? null
+                    : () => _request(start: true),
+              ),
           ],
         ),
+        if (selected != null && _expanded)
+          CalibrationSteps(key: ValueKey(selected.id), run: selected),
       ],
     );
   }

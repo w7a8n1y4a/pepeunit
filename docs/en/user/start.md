@@ -27,7 +27,7 @@ When you sign in again, the client uses the saved favorite. On first use, the we
 
 When you use a key on an instance for the first time, the client registers an [account](/user/account) with your public key if registration is open. If registration is closed, load the key of an existing account or choose another instance.
 
-Starting with 1.8, the owner can enable charges for message processing and storage. Before starting your Units, compare [rates and daily bonuses](/user/network#limits-and-billing). Check your daily limit under [Account → Balance](/user/account#balance). By default, you spend only bonus funds.
+Starting with 1.8, the owner can enable charges for message processing and storage. Before starting your Units, compare [rates and daily bonuses](/user/network#limits-and-billing). Check your daily limit under [Account → Wallet → Balance](/user/account#balance). By default, you spend only bonus funds.
 
 ## Sections
 
@@ -60,6 +60,7 @@ The workspace sections are in the left sidebar. On a phone, open them with the m
 - The client version is shown to the right of Pepeunit in the menu. Select it to open About.
 - Open global search from the navigation panel or press Ctrl/Cmd+K. Find records on the selected instance and instances known to the client.
 - Search, filters, and pagination are above the results.
+- In a browser, hold `Ctrl` and scroll to zoom the page. Scroll sideways with the horizontal wheel or hold `Shift` and use the main wheel. Over a [dashboard canvas](/user/dashboards), these actions control the canvas.
 - The DataPipe tab shows the editor once processing is enabled. Choose Check to see YAML errors before saving.
 - Hold an action to open its tip. Middle-click a result to open it in a new browser tab.
 

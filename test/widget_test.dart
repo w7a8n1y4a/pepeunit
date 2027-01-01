@@ -31,12 +31,14 @@ void main() {
     expect(backendCompatible('1.5.9'), isFalse);
     expect(backendCompatible('1.7.0'), isTrue);
     expect(backendCompatible('1.8.0'), isTrue);
+    expect(backendCompatible('1.8.1'), isTrue);
     expect(backendCompatible('1.8.9'), isTrue);
     expect(backendCompatible('1.9.0'), isFalse);
     expect(backendCompatible(clientVersion), isTrue);
     expect(backendUsesFederationApi('1.6.9'), isFalse);
     expect(backendUsesFederationApi('1.7.0'), isTrue);
     expect(backendUsesFederationApi('1.8.0'), isTrue);
+    expect(backendUsesFederationApi('1.8.1'), isTrue);
   });
 
   test('fresh vault has no target until one is chosen', () {
