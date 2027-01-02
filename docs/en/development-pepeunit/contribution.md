@@ -37,6 +37,24 @@ To target Linux ARM64 on AMD64, use `docker/arm64.Dockerfile`.
 - The protobuf compiler runs on the build host. The linker and OpenSSL libraries must support the `aarch64-unknown-linux-gnu` target.
 - The output image contains `/pepeunit`. Run the extracted binary on a system with glibc and OpenSSL 3.
 
+## Tag releases in GitLab
+
+In each project, tag a verified commit with a version such as `1.8.1`. Each tag starts a pipeline in its own project.
+
+| Project | Preparation | Final `release` stage |
+| --- | --- | --- |
+| Client | In the `tag` stage, `tag:linux` and `tag:android` upload the AMD64 archive and ARM64 APK to the Package Registry. The `tag:web` job pushes the image to Docker Hub | Verifies the tag and packages, uploads or checks `SHA256SUMS`, then creates or updates the GitLab release with links to the files |
+| Server | In the `build` stage, `build:image` builds the image. In the `tag` stage, `tag` pushes the AMD64 image to Docker Hub and `tag:arm64` uploads the ARM64 binary to the Package Registry | Checks that the binary exists and links it from the GitLab release |
+
+Publication waits for all required jobs in earlier stages to succeed. If a build fails, retry the failed job on the same commit. Use a new version for a different commit. The server reuses the published ARM64 file by tag. Client packages are keyed by tag and commit SHA.
+
+### Release runner
+
+1. In `Settings → CI/CD → Runners`, create a [project runner](https://docs.gitlab.com/ci/runners/runners_scope/) tagged `shell-main-pc`. Disable `Run untagged jobs`, enable `Protected`, and protect version tags in both projects. Assign the runner only to trusted projects.
+2. On Linux AMD64, [register the runner](https://docs.gitlab.com/runner/register/) with `gitlab-runner register`. Enter the GitLab instance URL, the runner authentication token and the `shell` executor. The server's `build:image` job needs a separate runner tagged `shell-build-runer`.
+3. Check that the service account can use Docker, Git, Bash, curl, jq, flock and sha256sum. Run `docker login` as that account to publish to Docker Hub. Access to the system Docker daemon grants [root-level privileges](https://docs.docker.com/engine/install/linux-postinstall/).
+4. Verify that protected client jobs can access `CI_ACCESS_TOKEN` and the Android signing key. GitLab supplies `CI_JOB_TOKEN` for the lifetime of each server job.
+
 ## Bundled documentation
 
 1. Create articles at identical paths in `docs/ru` and `docs/en`. Start with one level-one heading and match the sequence of heading levels across translations.
