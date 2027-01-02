@@ -1,5 +1,4 @@
 FROM ubuntu:24.04
-ARG FLUTTER_VERSION=3.47.7
 ENV DEBIAN_FRONTEND=noninteractive \
     FLUTTER_HOME=/opt/flutter \
     PUB_CACHE=/home/flutter/.pub-cache \
@@ -8,8 +7,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl git unzip xz-utils zip \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --shell /bin/bash flutter \
-    && git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git /opt/flutter \
-    && mkdir /app && chown -R flutter:flutter /opt/flutter /app
+    && mkdir /app && chown flutter:flutter /app
+
+COPY docker/install-flutter.sh /usr/local/bin/install-flutter.sh
+ARG FLUTTER_VERSION=3.47.7
+RUN bash /usr/local/bin/install-flutter.sh "$FLUTTER_VERSION" "$FLUTTER_HOME" \
+    && chown -R flutter:flutter "$FLUTTER_HOME"
 WORKDIR /app
 
 ARG NATIVE_PLATFORM=linux

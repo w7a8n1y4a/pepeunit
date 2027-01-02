@@ -310,6 +310,54 @@ elif args[:2] == ['image', 'rm']:
         self.assertEqual(self.state["uploads"], FILES["android"])
 
 
+class FlutterInstallTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name)
+        self.destination = self.directory / "flutter"
+        git = self.directory / "git"
+        git.write_text('''#!/usr/bin/env bash
+set -eu
+echo "$*" >> calls
+mkdir "${!#}"
+if [[ ! -f retry-ok || $(wc -l < calls) -eq 1 ]]; then
+    touch "${!#}/partial"
+    exit 128
+fi
+touch "${!#}/complete"
+''')
+        git.chmod(0o755)
+        sleep = self.directory / "sleep"
+        sleep.write_text("#!/bin/sh\nexit 0\n")
+        sleep.chmod(0o755)
+
+    def install(self):
+        result = subprocess.run(
+            ["bash", ROOT / "docker/install-flutter.sh", "test-tag", self.destination],
+            cwd=self.directory, capture_output=True, text=True, timeout=10,
+            env=dict(os.environ, PATH=f"{self.directory}:{os.environ['PATH']}", TMPDIR=str(self.directory)),
+        )
+        calls = (self.directory / "calls").read_text().splitlines()
+        for call in calls:
+            self.assertIn("--branch test-tag", call)
+            self.assertFalse(Path(call.split()[-1]).exists())
+        return result, calls
+
+    def test_retry_installs_only_the_complete_clone(self):
+        (self.directory / "retry-ok").touch()
+        result, calls = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(list(self.destination.iterdir()), [self.destination / "complete"])
+
+    def test_failed_clones_leave_no_sdk_and_keep_git_exit_code(self):
+        result, calls = self.install()
+        self.assertEqual(result.returncode, 128)
+        self.assertEqual(len(calls), 3)
+        self.assertFalse(self.destination.exists())
+
+
 class WebBuildTests(unittest.TestCase):
     def test_build_ignores_runtime_instance_url(self):
         with tempfile.TemporaryDirectory() as temporary:

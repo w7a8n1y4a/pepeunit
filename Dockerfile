@@ -15,10 +15,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         zip \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --shell /bin/bash flutter \
-    && git clone --depth 1 --branch 3.47.7 https://github.com/flutter/flutter.git /opt/flutter \
     && git config --system --add safe.directory /opt/flutter \
     && mkdir -p /app \
-    && chown -R flutter:flutter /opt/flutter /app
+    && chown flutter:flutter /app
+
+COPY docker/install-flutter.sh /usr/local/bin/install-flutter.sh
+RUN bash /usr/local/bin/install-flutter.sh 3.47.7 "$FLUTTER_HOME" \
+    && chown -R flutter:flutter "$FLUTTER_HOME"
 
 USER flutter
 
